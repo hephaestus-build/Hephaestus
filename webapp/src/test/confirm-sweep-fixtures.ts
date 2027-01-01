@@ -38,7 +38,11 @@ import type {
 	WorkItemRow,
 } from "@/api/types.gen";
 import { mockAvailableModels, servedAlone } from "@/areas/ai/models/admin/workspace-llm/fixtures";
-import { adminUsageReport, usageReport } from "@/areas/ai/usage/admin/fixtures";
+import {
+	adminUsageReport,
+	organizationUsageReport,
+	usageReport,
+} from "@/areas/ai/usage/admin/fixtures";
 import {
 	catalogGroup,
 	catalogPractice,
@@ -292,8 +296,22 @@ export const instanceHandlers = [
 	http.get("*/admin/llm/personal", () => HttpResponse.json({ models: [], etag: '"1"' })),
 	http.get("*/admin/llm/usage", ({ request }) =>
 		HttpResponse.json(
-			adminUsageReport(new URL(request.url).searchParams.get("month") ?? "2026-12", []),
+			adminUsageReport(new URL(request.url).searchParams.get("month") ?? "2026-12"),
 		),
+	),
+	http.get("*/admin/llm/organization-usage", ({ request }) =>
+		HttpResponse.json(
+			organizationUsageReport(new URL(request.url).searchParams.get("month") ?? "2026-12", []),
+		),
+	),
+	http.get("*/admin/llm/organization-budget", () =>
+		HttpResponse.json({
+			confirmedCostUsd: 0,
+			unmeasured: { calls: 0, upperBoundUsd: 0 },
+			unknown: false,
+			paused: false,
+			resetsAt: "2027-01-01T00:00:00Z",
+		}),
 	),
 	http.get("*/admin/person-data/providers", () => HttpResponse.json([])),
 ];

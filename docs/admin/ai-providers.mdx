@@ -220,11 +220,10 @@ These chart values hold deployment facts:
 
 ### Installation budget
 
-The installation budget covers tests of instance models and [product feedback drafts](./product-feedback).
-It excludes workspace calls and personal conversations.
-The AI usage API returns installation spending separately for each UTC calendar month.
-It separates confirmed spend from the upper bounds of calls without a measurement.
-A later update will show the total and the budget editor on the AI usage page.
+The installation budget covers every call of a shared model: workspaces, personal questions, model tests and [product feedback drafts](./product-feedback).
+It does not count the calls that a workspace makes on its own provider.
+An instance admin sets it in **Instance administration → AI models → Usage and budget**.
+The page shows the cost of each UTC calendar month, and the cost of each organization.
 
 An upgrade sets no monthly limit if the installation already has accounts, models or usage.
 The API identifies this setting as `UPGRADE`.
@@ -247,6 +246,8 @@ Thus, a workspace can only spend less than the organization allows.
 When the limit is reached, paid calls of the organization wait until the next UTC month or until an admin raises the limit.
 Other organizations continue.
 
+Set the limit in **Organization administration → Settings → AI budget**, or with the API:
+
 | Request to `/api/admin/llm/organization-budget` | Effect |
 | --- | --- |
 | `GET` | Shows the limit, the cost of this month and whether the limit pauses calls |
@@ -257,7 +258,7 @@ Other organizations continue.
 
 Each workspace has two monthly budgets for each UTC calendar month. They are never added together:
 
-- **Shared-model budget**: caps the workspace's spend on the models that you share, which your provider account pays for. Set it in **Instance administration → AI usage** with **Choose budget** or **Change budget** on the workspace's row.
+- **Shared-model budget**: caps the workspace's spend on the shared models, which the provider account of the installation pays for. An organization admin sets it on the workspace's row in **Organization administration → Settings → AI budget**. The button is **Choose budget** or **Change budget**. An instance admin cannot change it. The [installation budget](#installation-budget) limits all organizations together.
 - **Provider cap**: caps the workspace's spend on its own provider. A workspace admin sets it, as [Set a cap on your own provider](/user/ai-models#set-a-cap-on-your-own-provider) describes.
 
 Each budget is a choice: a monthly amount, or **No limit**.
@@ -270,9 +271,9 @@ A recurring check pauses until someone chooses a budget.
 
 A conversation answer says who chooses the budget.
 Only a model with **No metered API cost** still runs, and **Test tool choice** still tests a model.
-You choose the shared-model budget. A workspace admin chooses the provider cap.
+An organization admin chooses the shared-model budget. A workspace admin chooses the provider cap.
 
-You can set the shared-model budget that each new workspace starts with.
+An instance admin can set the shared-model budget that each new workspace starts with, in every organization.
 Go to **Instance administration → AI models**, then use **Set default** or **Change default** in **Budget for new workspaces**.
 Save an amount, or select **No limit**.
 The default applies only to workspaces that are created after you save it.

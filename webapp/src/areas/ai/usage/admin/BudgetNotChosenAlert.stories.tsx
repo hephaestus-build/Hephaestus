@@ -5,7 +5,7 @@ import { BudgetNotChosenAlert } from "./BudgetNotChosenAlert";
 
 /**
  * Both consoles render it. The words name who chooses: a workspace admin for the provider cap, an
- * instance admin for the shared-model budget.
+ * organization admin for the shared-model budget.
  */
 const meta = preview.meta({
 	component: BudgetNotChosenAlert,
@@ -24,19 +24,19 @@ export const OwnProviderCap = meta.story({
 	},
 });
 
-/** The workspace admin reads it, but an instance admin chooses. */
+/** The workspace admin reads it, but an organization admin chooses. */
 export const SharedModelBudget = meta.story({
 	args: { purse: "SHARED" },
 	play: async ({ canvas }) => {
 		const alert = await canvas.findByRole("status");
 		await expect(alert).toHaveTextContent("No shared-model budget is chosen yet");
 		await expect(alert).toHaveTextContent(
-			"Paid shared models wait until an instance admin chooses a monthly amount or No limit for this workspace.",
+			"Paid shared models wait until an organization admin chooses a monthly amount or No limit for this workspace.",
 		);
 	},
 });
 
-/** On the instance console, the instance admin reads it and chooses. */
+/** On the organization’s page, its admin reads it and chooses. */
 export const SharedModelBudgetOfANamedWorkspace = meta.story({
 	args: { purse: "SHARED", subjectName: "Acme" },
 	play: async ({ canvas }) => {
@@ -48,7 +48,7 @@ export const SharedModelBudgetOfANamedWorkspace = meta.story({
 	},
 });
 
-/** On the instance console, the provider cap is the workspace's own money, so its admins choose. */
+/** On the organization’s page, the provider cap is the workspace's own money, so its admins choose. */
 export const ProviderCapOfANamedWorkspace = meta.story({
 	args: { subjectName: "Acme" },
 	play: async ({ canvas }) => {

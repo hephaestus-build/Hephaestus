@@ -88,6 +88,7 @@ export const INSTANCE_ROUTES = {
 		mustReach: ["Include Keep changes small for workspaces", "Include Retired work for workspaces"],
 	},
 	"/_authenticated/admin/feedback": { url: "/admin/feedback", heading: "Product feedback" },
+	"/_authenticated/admin/ai-budget": { url: "/admin/ai-budget", heading: "Settings" },
 	"/_authenticated/admin/integration-apps": {
 		url: "/admin/integration-apps",
 		heading: "Installation apps",

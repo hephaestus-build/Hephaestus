@@ -6,7 +6,7 @@ import type { AdminWorkspaceLlmUsage, WorkspaceLlmUsageReport } from "@/api/type
 import { expectTargetSize, horizontalScrollParentOf } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
 
-import { AdminInstanceLlmUsageTable } from "./AdminInstanceLlmUsageTable";
+import { OrganizationUsageTable } from "./OrganizationUsageTable";
 
 const FX_DISCLOSURE = /reference rate published on/u;
 
@@ -206,12 +206,12 @@ async function workspaceNames(canvas: StoryContext["canvas"]): Promise<string[]>
 }
 
 const meta = preview.meta({
-	component: AdminInstanceLlmUsageTable,
+	component: OrganizationUsageTable,
 	parameters: { layout: "padded" },
 	render: (args) => (
 		<StatefulPatch initial={args.view}>
 			{(view, patch) => (
-				<AdminInstanceLlmUsageTable
+				<OrganizationUsageTable
 					{...args}
 					view={view}
 					onViewChange={(next) => {
@@ -462,7 +462,7 @@ export const ExpandedNoCallDetailsLeft = meta.story({
 	},
 });
 
-/** The panel asks the instance admin to choose the budget that is theirs to choose. */
+/** The panel asks the organization admin to choose the budget that is theirs to choose. */
 export const ExpandedBudgetNotChosen = meta.story({
 	args: {
 		usage: { status: "ready", rows: [budgetNotChosen] },
@@ -517,10 +517,6 @@ export const ExpandedWithUnavailableCost = meta.story({
 		await expect(within(row).getByText("$13.48")).toBeVisible();
 		await expect(within(row).getByText("$21.40")).toBeVisible();
 		await expect(within(row).getByText("74")).toBeVisible();
-		await expect(within(alert).getByRole("link", { name: "AI models" })).toHaveAttribute(
-			"href",
-			"/admin/models",
-		);
 		await expect(panel.getByRole("status")).toHaveTextContent(/of its provider cap/u);
 	},
 });
@@ -738,7 +734,7 @@ export const Empty = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("No workspaces on this instance yet")).toBeVisible();
+		await expect(canvas.getByText("No workspaces in this organization yet")).toBeVisible();
 		await expect(canvas.queryByText(FX_DISCLOSURE)).toBeNull();
 	},
 });

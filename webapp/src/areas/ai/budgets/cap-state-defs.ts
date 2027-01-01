@@ -55,10 +55,10 @@ function capStateDefs(limit: "budget" | "cap", chooser: string): StatusDefs<CapS
 }
 
 /**
- * The host's limit is a budget and the workspace's own is a cap (`llm-cost-vocabulary.mdx` Rule 3). An instance
+ * The host's limit is a budget and the workspace's own is a cap (`llm-cost-vocabulary.mdx` Rule 3). An organization
  * admin chooses the budget, and a workspace admin chooses the cap.
  */
 export const CAP_STATE_DEFS = {
-	SHARED: capStateDefs("budget", "An instance admin"),
+	SHARED: capStateDefs("budget", "An organization admin"),
 	OWN_PROVIDER: capStateDefs("cap", "A workspace admin"),
 } satisfies Record<Purse, StatusDefs<CapState>>;

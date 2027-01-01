@@ -2,6 +2,7 @@ import type {
 	LlmBudgetChoice,
 	LlmUnmeasuredUsage,
 	LlmUsageByJobType,
+	OrganizationUsage,
 	WorkspaceLlmUsageReport,
 } from "@/api/types.gen";
 import type { CapState } from "@/areas/ai/budgets/cap-state-defs";
@@ -295,3 +296,17 @@ export const UNPRICED_RUNS = {
 };
 
 export const WIDE_ONLY = "hidden lg:table-cell";
+
+/** The confirmed cost of a month, and what it leaves out. */
+export function spendingText(
+	usage: Pick<OrganizationUsage, "confirmedCostUsd" | "unmeasured" | "unknown">,
+) {
+	const cost = formatCostUsd(usage.confirmedCostUsd);
+	if (usage.unknown === true) {
+		return `${cost} confirmed. Some costs are unknown.`;
+	}
+	if (usage.unmeasured.calls > 0) {
+		return `${cost} confirmed, up to ${formatCostUsd(usage.unmeasured.upperBoundUsd)} more`;
+	}
+	return `${cost} confirmed`;
+}

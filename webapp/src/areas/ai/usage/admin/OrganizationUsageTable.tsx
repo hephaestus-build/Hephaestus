@@ -1,4 +1,3 @@
-import { Link } from "@tanstack/react-router";
 import {
 	createColumnHelper,
 	functionalUpdate,
@@ -59,10 +58,10 @@ import { PurseHeading, PurseLeaf } from "./PurseHeading";
 import { UnavailableCostAlert } from "./UnavailableCostAlert";
 import { usageAlerts } from "./usage-alerts";
 import {
-	type AdminInstanceUsageView,
-	INSTANCE_USAGE_SEARCH_MAX_LENGTH,
-	INSTANCE_USAGE_SORTS,
-	type InstanceUsageSort,
+	type OrganizationUsageView,
+	ORGANIZATION_USAGE_SEARCH_MAX_LENGTH,
+	ORGANIZATION_USAGE_SORTS,
+	type OrganizationUsageSort,
 } from "./usage-search";
 import {
 	budgetUsedPercent,
@@ -77,12 +76,12 @@ import {
 	pursesOf,
 } from "./usage-utils";
 
-export const INSTANCE_USAGE_PAGE_SIZE = 25;
+export const ORGANIZATION_USAGE_PAGE_SIZE = 25;
 
 // TanStack Table caches data by array identity; share the loading fallback.
 const NO_WORKSPACES: AdminWorkspaceLlmUsage[] = [];
 type UsageDetail = PanelState<{ report: WorkspaceLlmUsageReport }>;
-export interface AdminInstanceLlmUsageTableProps {
+export interface OrganizationUsageTableProps {
 	usage: PanelState<{ rows: AdminWorkspaceLlmUsage[] }>;
 	/** ISO `yyyy-MM`. */
 	month: string;
@@ -91,8 +90,8 @@ export interface AdminInstanceLlmUsageTableProps {
 	fx?: Fx;
 	/** UTC. The verdicts read *current* caps, so only the current month can show a real pause. */
 	isCurrentMonth: boolean;
-	view: AdminInstanceUsageView;
-	onViewChange: (patch: Partial<AdminInstanceUsageView>) => void;
+	view: OrganizationUsageView;
+	onViewChange: (patch: Partial<OrganizationUsageView>) => void;
 	expandedWorkspaceSlug: string | null;
 	detail: UsageDetail;
 	onToggleDetails: (workspace: AdminWorkspaceLlmUsage) => void;
@@ -140,7 +139,7 @@ const columnHelper = createColumnHelper<DataTableFeatures, AdminWorkspaceLlmUsag
 const CAP_HELP: Record<Purse, { header: string; help: string; meter: string }> = {
 	SHARED: {
 		header: "Budget",
-		help: "The monthly limit you choose on the spend you pay for: an amount or No limit.",
+		help: "The monthly limit you choose for shared models: an amount or No limit.",
 		meter: "Shared-model budget",
 	},
 	OWN_PROVIDER: {
@@ -151,7 +150,7 @@ const CAP_HELP: Record<Purse, { header: string; help: string; meter: string }> =
 };
 
 function shownSort(
-	sort: InstanceUsageSort,
+	sort: OrganizationUsageSort,
 	desc: boolean,
 	showsOwnProvider: boolean,
 ): SortingState {
@@ -161,7 +160,7 @@ function shownSort(
 }
 
 /** The provider cap is read-only here by design: it is the workspace's own money. */
-export function AdminInstanceLlmUsageTable({
+export function OrganizationUsageTable({
 	usage,
 	month,
 	now,
@@ -173,7 +172,7 @@ export function AdminInstanceLlmUsageTable({
 	detail,
 	onToggleDetails,
 	onEditSharedModelBudget,
-}: AdminInstanceLlmUsageTableProps) {
+}: OrganizationUsageTableProps) {
 	const [detailHost, setDetailHost] = useState<HTMLDivElement | null>(null);
 	const searchId = useId();
 	const rows = usage.status === "ready" ? usage.rows : NO_WORKSPACES;
@@ -280,7 +279,7 @@ export function AdminInstanceLlmUsageTable({
 		columns,
 		onSortingChange: (updater) => {
 			const [next] = functionalUpdate(updater, sorting);
-			const sort = INSTANCE_USAGE_SORTS.find((id) => id === next?.id) ?? "sharedSpend";
+			const sort = ORGANIZATION_USAGE_SORTS.find((id) => id === next?.id) ?? "sharedSpend";
 			onViewChange({ sort, desc: next?.desc ?? true, page: 0 });
 		},
 		onGlobalFilterChange: (updater) => {
@@ -291,7 +290,7 @@ export function AdminInstanceLlmUsageTable({
 		state: { sorting, globalFilter: view.q.trim() },
 	});
 	const matching = table.getPrePaginatedRowModel().rows;
-	const pageCount = Math.max(1, Math.ceil(matching.length / INSTANCE_USAGE_PAGE_SIZE));
+	const pageCount = Math.max(1, Math.ceil(matching.length / ORGANIZATION_USAGE_PAGE_SIZE));
 	const page = Math.min(view.page, pageCount - 1);
 
 	if (usage.status === "error") {
@@ -308,7 +307,7 @@ export function AdminInstanceLlmUsageTable({
 		return (
 			<EmptyState
 				icon={<CircleDollarSign />}
-				title="No workspaces on this instance yet"
+				title="No workspaces in this organization yet"
 				description="Usage appears here after you create a workspace."
 			/>
 		);
@@ -323,8 +322,8 @@ export function AdminInstanceLlmUsageTable({
 			spendConversion(row.ownProviderTotalCostUsd, fx) != null,
 	);
 	const visibleRows = matching.slice(
-		page * INSTANCE_USAGE_PAGE_SIZE,
-		(page + 1) * INSTANCE_USAGE_PAGE_SIZE,
+		page * ORGANIZATION_USAGE_PAGE_SIZE,
+		(page + 1) * ORGANIZATION_USAGE_PAGE_SIZE,
 	);
 	const hasFilter = view.q.trim() !== "";
 	const details = expandedRow != null && (
@@ -349,7 +348,7 @@ export function AdminInstanceLlmUsageTable({
 						id={searchId}
 						className="w-full sm:w-72"
 						placeholder="Search by name…"
-						maxLength={INSTANCE_USAGE_SEARCH_MAX_LENGTH}
+						maxLength={ORGANIZATION_USAGE_SEARCH_MAX_LENGTH}
 						value={view.q}
 						onChange={(event) => table.setGlobalFilter(event.target.value)}
 					/>
@@ -520,11 +519,8 @@ function WorkspaceUsageDetails({
 								}
 								return (
 									<UnavailableCostAlert key="unavailable-cost" uses={alert.uses}>
-										Set rates for shared models in{" "}
-										<Link to="/admin/models" className="underline underline-offset-4">
-											AI models
-										</Link>
-										. {workspace.displayName}’s admins set rates for its own models.
+										An instance admin sets rates for shared models. {workspace.displayName}’s admins
+										set rates for its own models.
 									</UnavailableCostAlert>
 								);
 							})}

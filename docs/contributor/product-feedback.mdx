@@ -104,7 +104,7 @@ The admission reads the current limits.
 A reservation covers its retries. A limit of zero stops them.
 If the instance or reporter reaches the daily limit, the draft ends with `quota_exhausted`.
 
-If the [installation budget](./llm-cost-vocabulary#rule-12--the-installation-budget-covers-instance-model-tests-and-report-drafts) blocks the call, the server rolls back the new reservation.
+If the [installation budget](./llm-cost-vocabulary#rule-12--the-installation-budget-covers-every-call-of-a-shared-model) blocks the call, the server rolls back the new reservation.
 The draft ends with `budget_blocked` without a retry.
 
 The runtime asks again after a lost answer, up to three times in all, and once more after an answer that it cannot read.

@@ -1,18 +1,20 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import {
-	adminClearInstallationLlmBudgetMutation,
-	adminUpdateInstallationLlmBudgetMutation,
+	getOrganizationLlmBudgetOptions,
+	getOrganizationLlmUsageReportQueryKey,
+	getOrganizationWorkspaceLlmUsageReportQueryKey,
 	getPersonalAiReadinessQueryKey,
-	adminGetLlmUsageReportQueryKey,
-	adminUpdateWorkspaceLlmBudgetMutation,
-	getLlmUsageReportQueryKey,
+	resetOrganizationLlmBudgetMutation,
+	updateOrganizationLlmBudgetMutation,
+	updateWorkspaceSharedLlmBudgetMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { AdminWorkspaceLlmUsage } from "@/api/types.gen";
+import { panelState } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 
-export function useInstanceBudgets() {
+export function useOrganizationBudgets() {
 	const queryClient = useQueryClient();
 	const [editing, setEditing] = useState<AdminWorkspaceLlmUsage | null>(null);
 	const onScreenWorkspaceRef = useRef<AdminWorkspaceLlmUsage | null>(null);
@@ -21,11 +23,11 @@ export function useInstanceBudgets() {
 		setEditing(workspace);
 	};
 	const updateBudget = useMutation({
-		...adminUpdateWorkspaceLlmBudgetMutation(),
+		...updateWorkspaceSharedLlmBudgetMutation(),
 		onSuccess: (_data, variables) => {
-			void queryClient.invalidateQueries({ queryKey: adminGetLlmUsageReportQueryKey() });
+			void queryClient.invalidateQueries({ queryKey: getOrganizationLlmUsageReportQueryKey() });
 			void queryClient.invalidateQueries({
-				queryKey: getLlmUsageReportQueryKey({
+				queryKey: getOrganizationWorkspaceLlmUsageReportQueryKey({
 					path: { workspaceSlug: variables.path.workspaceSlug },
 				}),
 			});
@@ -43,26 +45,6 @@ export function useInstanceBudgets() {
 		},
 	});
 
-	const [editingInstallation, setEditingInstallation] = useState(false);
-	const installationSaved = async () => {
-		setEditingInstallation(false);
-		await Promise.all([
-			queryClient.invalidateQueries({ queryKey: adminGetLlmUsageReportQueryKey() }),
-			queryClient.invalidateQueries({ queryKey: getPersonalAiReadinessQueryKey() }),
-		]);
-		toast.success("Installation budget updated");
-	};
-	const setInstallation = useMutation({
-		...adminUpdateInstallationLlmBudgetMutation(),
-		onSuccess: installationSaved,
-	});
-	const clearInstallation = useMutation({
-		...adminClearInstallationLlmBudgetMutation(),
-		onSuccess: installationSaved,
-		onError: (error) =>
-			toast.error("We could not clear the budget", { description: problemDetailOf(error) }),
-	});
-
 	const handleSubmitBudget = (monthlyBudgetUsd: number | null) => {
 		if (!editing) {
 			return;
@@ -72,6 +54,24 @@ export function useInstanceBudgets() {
 			body: monthlyBudgetUsd == null ? { unlimited: true } : { monthlyBudgetUsd },
 		});
 	};
+
+	const limitOptions = getOrganizationLlmBudgetOptions();
+	const limitQuery = useQuery(limitOptions);
+	const [editingLimit, setEditingLimit] = useState(false);
+	const limitSaved = async () => {
+		setEditingLimit(false);
+		await Promise.all([
+			queryClient.invalidateQueries({ queryKey: limitOptions.queryKey }),
+			queryClient.invalidateQueries({ queryKey: getPersonalAiReadinessQueryKey() }),
+		]);
+		toast.success("Organization limit updated");
+	};
+	const setLimit = useMutation({ ...updateOrganizationLlmBudgetMutation(), onSuccess: limitSaved });
+	const removeLimit = useMutation({
+		...resetOrganizationLlmBudgetMutation(),
+		onSuccess: limitSaved,
+	});
+	const limitError = setLimit.error ?? removeLimit.error;
 
 	return {
 		editBudgetFor,
@@ -90,23 +90,27 @@ export function useInstanceBudgets() {
 			},
 			onSubmit: handleSubmitBudget,
 		},
-		installationBudget: {
-			editing: editingInstallation,
-			pending: setInstallation.isPending || clearInstallation.isPending,
-			serverError: setInstallation.error
-				? problemDetailOf(setInstallation.error, "We could not save the budget")
+		organizationBudget: {
+			state: panelState(limitQuery, (budget) => ({ status: "ready" as const, budget })),
+			editing: editingLimit,
+			pending: setLimit.isPending || removeLimit.isPending,
+			serverError: limitError
+				? problemDetailOf(limitError, "We could not save the limit")
 				: undefined,
-			onClear: () => clearInstallation.mutate({}),
 			onEdit: (open: boolean) => {
-				setEditingInstallation(open);
-				if (!open) {
-					setInstallation.reset();
+				setEditingLimit(open);
+				setLimit.reset();
+				removeLimit.reset();
+			},
+			onSubmit: (monthlyBudgetUsd: number | null) => {
+				if (monthlyBudgetUsd == null) {
+					setLimit.reset();
+					removeLimit.mutate({});
+				} else {
+					removeLimit.reset();
+					setLimit.mutate({ body: { monthlyBudgetUsd } });
 				}
 			},
-			onSubmit: (monthlyBudgetUsd: number | null) =>
-				setInstallation.mutate({
-					body: monthlyBudgetUsd == null ? { unlimited: true } : { monthlyBudgetUsd },
-				}),
 		},
 	};
 }

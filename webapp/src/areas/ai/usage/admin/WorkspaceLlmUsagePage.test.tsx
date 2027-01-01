@@ -66,7 +66,7 @@ describe("WorkspaceLlmUsagePage", () => {
 
 		const tiles = screen.getByRole("region", { name: "Spend this month" });
 		within(tiles).getByText("of $25");
-		within(tiles).getByText("Set by an instance admin");
+		within(tiles).getByText("Set by an organization admin");
 		within(tiles).getByText("of $10");
 		within(tiles).getByText("Billed to you by your provider");
 
@@ -175,7 +175,7 @@ describe("WorkspaceLlmUsagePage", () => {
 				"an exhausted shared budget",
 				{ instancePaused: true, instanceBudgetVerdict: "EXHAUSTED", instanceTotalCostUsd: 25 },
 				"Shared-model budget reached",
-				"Paused until 1 August (UTC), or until an instance admin raises the budget. Practice reviews and conversations can keep running on your own models.",
+				"Paused until 1 August (UTC), or until an organization admin raises the budget. Practice reviews and conversations can keep running on your own models.",
 				"/w/acme/admin/models",
 			],
 			[

@@ -72,7 +72,7 @@ A script can turn on silent mode with `PATCH /api/admin/settings/silent-mode` an
 A budget stops the model calls of one workspace.
 The server also refuses the next model call of a review that already runs.
 
-1. For the shared models of a workspace, open **Instance administration → AI usage**.
+1. For the shared models of a workspace, an organization admin opens **Organization administration → Settings → AI budget**.
    In the row of the workspace, select **Choose budget** or **Change budget**, and set the budget to $0.
 2. For a workspace that uses its own provider, a workspace admin sets the provider cap to $0.
    The cap is under **AI usage → Choose provider cap** or **Change provider cap** in the workspace administration.
@@ -165,7 +165,7 @@ Record the action in your incident record.
 
 1. Open **Instance administration → Instance settings**.
    The **Operating mode** card shows **Silent**, or **Stopped** if you used the emergency stop.
-2. If you set a budget of $0, open **Instance administration → AI usage**.
+2. If you set a budget of $0, open **Organization administration → Settings → AI budget**.
    The row of the workspace shows **Paused**.
 3. If you turned off providers, open **Instance administration → AI models**.
    Each provider shows that it is off.

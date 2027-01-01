@@ -30,20 +30,20 @@ export function monthOf(search: UsageSearch): string {
 
 export const USAGE_SEARCH_PARAMS: (keyof UsageSearch)[] = ["month"];
 
-export const INSTANCE_USAGE_SORTS = [
+export const ORGANIZATION_USAGE_SORTS = [
 	"workspace",
 	"sharedSpend",
 	"ownProviderSpend",
 	"runs",
 ] as const;
-export type InstanceUsageSort = (typeof INSTANCE_USAGE_SORTS)[number];
+export type OrganizationUsageSort = (typeof ORGANIZATION_USAGE_SORTS)[number];
 
-export interface AdminInstanceUsageView {
+export interface OrganizationUsageView {
 	q: string;
-	sort: InstanceUsageSort;
+	sort: OrganizationUsageSort;
 	desc: boolean;
 	/** Zero-based. */
 	page: number;
 }
 
-export const INSTANCE_USAGE_SEARCH_MAX_LENGTH = 200;
+export const ORGANIZATION_USAGE_SEARCH_MAX_LENGTH = 200;

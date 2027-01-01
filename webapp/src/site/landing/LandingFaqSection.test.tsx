@@ -63,7 +63,7 @@ describe("LandingFaqSection", () => {
 		const user = userEvent.setup();
 		render(<LandingFaqSection />);
 		await user.click(screen.getByRole("button", { name: "What does it cost?" }));
-		const answer = await screen.findByText(/The instance admin can set a monthly budget/u);
+		const answer = await screen.findByText(/The organization admin can set a monthly budget/u);
 		expect(answer.textContent).toContain("for shared models");
 		expect(answer.textContent).toContain(
 			"The workspace admin can set a cap for the workspace’s own provider",

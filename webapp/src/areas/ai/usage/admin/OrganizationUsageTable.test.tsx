@@ -9,11 +9,8 @@ import type {
 	WorkspaceLlmUsageReport,
 } from "@/api/types.gen";
 
-import {
-	AdminInstanceLlmUsageTable,
-	type AdminInstanceLlmUsageTableProps,
-} from "./AdminInstanceLlmUsageTable";
-import type { AdminInstanceUsageView } from "./usage-search";
+import { OrganizationUsageTable, type OrganizationUsageTableProps } from "./OrganizationUsageTable";
+import type { OrganizationUsageView } from "./usage-search";
 
 const workspace: AdminWorkspaceLlmUsage = {
 	workspaceSlug: "example-workspace",
@@ -75,14 +72,14 @@ const detailReport: WorkspaceLlmUsageReport = {
 	byDay: [julyFifth],
 };
 
-const DEFAULT_VIEW: AdminInstanceUsageView = { q: "", sort: "sharedSpend", desc: true, page: 0 };
+const DEFAULT_VIEW: OrganizationUsageView = { q: "", sort: "sharedSpend", desc: true, page: 0 };
 
 function renderTable(
 	rows: AdminWorkspaceLlmUsage[],
-	overrides: Partial<AdminInstanceLlmUsageTableProps> = {},
+	overrides: Partial<OrganizationUsageTableProps> = {},
 ) {
 	return render(
-		<AdminInstanceLlmUsageTable
+		<OrganizationUsageTable
 			usage={{ status: "ready", rows }}
 			detail={{ status: "loading" }}
 			month="2026-07"
@@ -127,9 +124,9 @@ function rowControlNames() {
 		.map((button) => button.getAttribute("aria-label") ?? button.textContent);
 }
 
-describe("AdminInstanceLlmUsageTable", () => {
+describe("OrganizationUsageTable", () => {
 	it("offers an accessible per-workspace detail toggle", () => {
-		const onToggleDetails = vi.fn<AdminInstanceLlmUsageTableProps["onToggleDetails"]>();
+		const onToggleDetails = vi.fn<OrganizationUsageTableProps["onToggleDetails"]>();
 		renderTable([workspace], { onToggleDetails });
 
 		screen.getByRole("columnheader", { name: "Shared models" });
@@ -346,7 +343,7 @@ describe("AdminInstanceLlmUsageTable", () => {
 			source: "ECB",
 		};
 
-		it("converts both spend columns, not just the one the host pays for", () => {
+		it("converts both spend columns, not just the one for shared models", () => {
 			renderTable([workspace], { fx: eur });
 
 			const row = within(firstDataRow());
@@ -365,7 +362,7 @@ describe("AdminInstanceLlmUsageTable", () => {
 		it("survives a month with no workspaces in it", () => {
 			renderTable([], { fx: eur });
 
-			screen.getByText("No workspaces on this instance yet");
+			screen.getByText("No workspaces in this organization yet");
 			expect(screen.queryByText(/reference rate published on/u)).toBeNull();
 		});
 

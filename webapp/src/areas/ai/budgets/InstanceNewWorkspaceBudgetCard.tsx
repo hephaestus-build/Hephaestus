@@ -77,7 +77,7 @@ function NewWorkspaceBudgetView({
 	const isSet = budget.choice !== "NOT_CHOSEN";
 	let value = "Not set";
 	let meaning =
-		"A new workspace starts without a shared-model budget. An instance admin chooses one for it.";
+		"A new workspace starts without a shared-model budget. An organization admin chooses one for it.";
 	if (budget.choice === "LIMIT") {
 		value = `${formatCapUsd(budget.monthlyBudgetUsd)} each month`;
 		meaning = "A new workspace starts with this limit on shared models.";

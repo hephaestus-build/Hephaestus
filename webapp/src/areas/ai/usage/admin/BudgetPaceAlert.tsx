@@ -9,7 +9,7 @@ import { type BudgetProjection, formatDayLabel } from "./usage-utils";
 
 export interface BudgetPaceAlertProps {
 	purse: Purse;
-	/** The workspace's name on the instance console. `null` on the workspace's own page: "You’ve used …". */
+	/** The workspace's name on the organization’s page. `null` on the workspace's own page: "You’ve used …". */
 	subjectName: string | null;
 	percent: number;
 	spendUsd: number;

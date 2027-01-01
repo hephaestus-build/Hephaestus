@@ -32,6 +32,7 @@ import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
 import { Route as AuthErrorRouteImport } from './routes/auth/error'
 import { Route as JoinWorkspaceSlugRouteImport } from './routes/join.$workspaceSlug'
 import { Route as AuthenticatedAdminIndexRouteImport } from './routes/_authenticated/admin.index'
+import { Route as AuthenticatedAdminAiBudgetRouteImport } from './routes/_authenticated/admin.ai-budget'
 import { Route as AuthenticatedAdminAuditRouteImport } from './routes/_authenticated/admin.audit'
 import { Route as AuthenticatedAdminCatalogRouteImport } from './routes/_authenticated/admin.catalog'
 import { Route as AuthenticatedAdminFeedbackRouteImport } from './routes/_authenticated/admin.feedback'
@@ -219,6 +220,12 @@ const AuthenticatedAdminIndexRoute = AuthenticatedAdminIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AuthenticatedAdminRoute,
 } as any)
+const AuthenticatedAdminAiBudgetRoute =
+  AuthenticatedAdminAiBudgetRouteImport.update({
+    id: '/ai-budget',
+    path: '/ai-budget',
+    getParentRoute: () => AuthenticatedAdminRoute,
+  } as any)
 const AuthenticatedAdminAuditRoute = AuthenticatedAdminAuditRouteImport.update({
   id: '/audit',
   path: '/audit',
@@ -653,6 +660,7 @@ export interface FileRoutesByFullPath {
   '/auth/error': typeof AuthErrorRoute
   '/join/$workspaceSlug': typeof JoinWorkspaceSlugRoute
   '/w/$workspaceSlug': typeof AuthenticatedWWorkspaceSlugRouteRouteWithChildren
+  '/admin/ai-budget': typeof AuthenticatedAdminAiBudgetRoute
   '/admin/audit': typeof AuthenticatedAdminAuditRoute
   '/admin/catalog': typeof AuthenticatedAdminCatalogRouteWithChildren
   '/admin/feedback': typeof AuthenticatedAdminFeedbackRoute
@@ -743,6 +751,7 @@ export interface FileRoutesByTo {
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/error': typeof AuthErrorRoute
   '/join/$workspaceSlug': typeof JoinWorkspaceSlugRoute
+  '/admin/ai-budget': typeof AuthenticatedAdminAiBudgetRoute
   '/admin/audit': typeof AuthenticatedAdminAuditRoute
   '/admin/feedback': typeof AuthenticatedAdminFeedbackRoute
   '/admin/integration-apps': typeof AuthenticatedAdminIntegrationAppsRoute
@@ -833,6 +842,7 @@ export interface FileRoutesById {
   '/auth/error': typeof AuthErrorRoute
   '/join/$workspaceSlug': typeof JoinWorkspaceSlugRoute
   '/_authenticated/w/$workspaceSlug': typeof AuthenticatedWWorkspaceSlugRouteRouteWithChildren
+  '/_authenticated/admin/ai-budget': typeof AuthenticatedAdminAiBudgetRoute
   '/_authenticated/admin/audit': typeof AuthenticatedAdminAuditRoute
   '/_authenticated/admin/catalog': typeof AuthenticatedAdminCatalogRouteWithChildren
   '/_authenticated/admin/feedback': typeof AuthenticatedAdminFeedbackRoute
@@ -928,6 +938,7 @@ export interface FileRouteTypes {
     | '/auth/error'
     | '/join/$workspaceSlug'
     | '/w/$workspaceSlug'
+    | '/admin/ai-budget'
     | '/admin/audit'
     | '/admin/catalog'
     | '/admin/feedback'
@@ -1018,6 +1029,7 @@ export interface FileRouteTypes {
     | '/auth/callback'
     | '/auth/error'
     | '/join/$workspaceSlug'
+    | '/admin/ai-budget'
     | '/admin/audit'
     | '/admin/feedback'
     | '/admin/integration-apps'
@@ -1107,6 +1119,7 @@ export interface FileRouteTypes {
     | '/auth/error'
     | '/join/$workspaceSlug'
     | '/_authenticated/w/$workspaceSlug'
+    | '/_authenticated/admin/ai-budget'
     | '/_authenticated/admin/audit'
     | '/_authenticated/admin/catalog'
     | '/_authenticated/admin/feedback'
@@ -1359,6 +1372,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/admin/'
       preLoaderRoute: typeof AuthenticatedAdminIndexRouteImport
+      parentRoute: typeof AuthenticatedAdminRoute
+    }
+    '/_authenticated/admin/ai-budget': {
+      id: '/_authenticated/admin/ai-budget'
+      path: '/ai-budget'
+      fullPath: '/admin/ai-budget'
+      preLoaderRoute: typeof AuthenticatedAdminAiBudgetRouteImport
       parentRoute: typeof AuthenticatedAdminRoute
     }
     '/_authenticated/admin/audit': {
@@ -1862,6 +1882,7 @@ const AuthenticatedAdminCatalogRouteWithChildren =
   )
 
 interface AuthenticatedAdminRouteChildren {
+  AuthenticatedAdminAiBudgetRoute: typeof AuthenticatedAdminAiBudgetRoute
   AuthenticatedAdminAuditRoute: typeof AuthenticatedAdminAuditRoute
   AuthenticatedAdminCatalogRoute: typeof AuthenticatedAdminCatalogRouteWithChildren
   AuthenticatedAdminFeedbackRoute: typeof AuthenticatedAdminFeedbackRoute
@@ -1880,6 +1901,7 @@ interface AuthenticatedAdminRouteChildren {
 }
 
 const AuthenticatedAdminRouteChildren: AuthenticatedAdminRouteChildren = {
+  AuthenticatedAdminAiBudgetRoute: AuthenticatedAdminAiBudgetRoute,
   AuthenticatedAdminAuditRoute: AuthenticatedAdminAuditRoute,
   AuthenticatedAdminCatalogRoute: AuthenticatedAdminCatalogRouteWithChildren,
   AuthenticatedAdminFeedbackRoute: AuthenticatedAdminFeedbackRoute,

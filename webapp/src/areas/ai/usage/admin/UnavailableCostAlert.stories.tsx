@@ -25,7 +25,7 @@ export const InstanceConsole = meta.story({
 	args: {
 		uses: 1234,
 		children:
-			"Set rates for shared models in AI models. Acme’s admins set rates for its own models.",
+			"An instance admin sets rates for shared models. Acme’s admins set rates for its own models.",
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("note")).toHaveTextContent("1,234 uses have unavailable cost");

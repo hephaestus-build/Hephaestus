@@ -2,4 +2,4 @@
 "hephaestus": minor
 ---
 
-An organization admin can set one monthly AI limit for all workspaces and personal questions of the organization, or remove it again. A workspace keeps its own budgets, and a call must fit every limit, so a workspace can only spend less than the organization allows. The AI usage page of a workspace says when the organization’s limit pauses it.
+An organization admin now sets the shared-model budget of each workspace, and can set one monthly AI limit for the whole organization, on the new AI budget page. A call must fit every limit, so a workspace can only spend less than the organization allows. An instance admin keeps the installation budget and the default for new workspaces, but can no longer change the budget of one workspace. Scripts that call the workspace budget API need the account of an organization admin. They read workspace costs from `/api/admin/llm/organization-usage`, because `/api/admin/llm/usage` no longer lists workspaces.

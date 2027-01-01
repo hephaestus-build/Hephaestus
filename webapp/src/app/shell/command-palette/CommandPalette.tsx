@@ -76,6 +76,7 @@ const ICONS: Record<string, LucideIcon | Glyph> = {
 	"workspace-audit-log": ScrollText,
 	"person-data": PrivacyIcon,
 	"instance-ai-usage": CircleDollarSign,
+	"organization-ai-budget": CircleDollarSign,
 	"login-providers": KeyRound,
 	"instance-audit-log": ScrollText,
 	"provider-resource-cleanup": ListRestart,

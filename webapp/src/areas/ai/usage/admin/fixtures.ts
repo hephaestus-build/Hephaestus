@@ -2,6 +2,7 @@ import type {
 	AdminWorkspaceLlmUsage,
 	FxRateInfo,
 	LlmUsageByJobType,
+	OrganizationLlmUsageReport,
 	WorkspaceLlmUsageReport,
 } from "@/api/types.gen";
 
@@ -11,10 +12,13 @@ import { addMonths, isCurrentMonthUtc } from "./usage-utils";
 /** The month the story clock falls in, as ISO `yyyy-MM`, so a report reads as "this month". */
 export const STORY_MONTH = new Date(STORY_NOW).toISOString().slice(0, 7);
 
-export function adminUsageReport(month: string, workspaces: AdminWorkspaceLlmUsage[]) {
+export function organizationUsageReport(month: string, workspaces: AdminWorkspaceLlmUsage[]) {
+	return { month, workspaces } satisfies OrganizationLlmUsageReport;
+}
+
+export function adminUsageReport(month: string) {
 	return {
 		month,
-		workspaces,
 		organizations: [],
 		installation: {
 			monthlyBudgetUsd: 25,

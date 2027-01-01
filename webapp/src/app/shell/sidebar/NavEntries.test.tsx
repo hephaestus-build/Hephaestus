@@ -74,6 +74,7 @@ const ORGANIZATION_DESTINATIONS: Destination[] = [
 	["/admin/users", "People"],
 	["/admin/person-data", "People"],
 	["/admin/login-providers", "Settings"],
+	["/admin/ai-budget", "Settings"],
 	["/admin/audit", "Settings"],
 ];
 const WORKSPACE_ENTRIES = [

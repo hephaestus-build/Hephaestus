@@ -390,10 +390,9 @@ The old spend query took about 110 to 120 ms on an idle connection under the wor
 The test times only this size, so it does not show how the time changes with fewer calls.
 The workspace hold now reads the stored balance under the budget lock.
 
-## Rule 12 — The installation budget covers instance model tests and report drafts
+## Rule 12 — The installation budget covers every call of a shared model
 
-The installation budget counts instance-funded probes and product feedback drafts without a workspace.
-A personal call stays outside this budget even after erasure clears its payer.
+The installation budget counts every instance-funded call (`llm_charge`): workspaces, personal questions, probes and product feedback drafts.
 Never add the workspace totals to the installation total.
 
 If the installation budget row exists, the proxy locks it before it locks the model.
@@ -437,7 +436,7 @@ Admission refuses with the verdict `NOT_CHOSEN` only for a known route, so a che
 The proxy maps that hold to its `BUDGET` refusal.
 A capability probe is the one paid call that a `NOT_CHOSEN` budget lets open, so an admin can test a model first.
 
-An instance admin chooses the shared-model budget. A workspace admin chooses the provider cap.
+An organization admin chooses the shared-model budget of each workspace. A workspace admin chooses the provider cap.
 The upgrade writes `UPGRADE` for each budget that is still `NOT_CHOSEN`.
 The instance default applies only when Hephaestus creates a workspace.
 During a rolling upgrade, the previous release can create a workspace after the migration.
@@ -456,5 +455,5 @@ The new release enforces any budget that still has the state `NOT_CHOSEN`.
 | Measurement acceptance and repair eligibility (rule 9) | `MeasurementVerification`, `LlmUsageRecorder`, `LlmUsageRepricer`, `LlmUsageEventRepository` |
 | One row per model call, settlement, late calls (rule 10) | `LlmUsageRecorder`, `RuntimePayments`, `InstanceCallRecovery` |
 | The upper bound and what a row adds to a total (rule 11) | `OutputLimit`, `LlmPriceSnapshot#upperBound`, `LlmUsageEventRepository#SPEND`, `LlmUsageEventRepository#CONFIRMED`, `LlmBudgetService#hold` |
-| Installation budget for model tests and report drafts (rule 12) | `LlmBudgetService#fitsInstallation`, `LlmBudgetRepository#installationBalance` |
+| Installation budget (rule 12) | `LlmBudgetService#fitsInstallation`, `LlmBudgetRepository#installationBalance` |
 | The in-flight bound behind rule 7's "within a minute" | [ADR 0083](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md) |
