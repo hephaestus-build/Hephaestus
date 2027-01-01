@@ -231,11 +231,65 @@ class SlackMessageAdmissionTest extends BaseUnitTest {
         verify(threads).markUnstoredReply(42L, "T1", "C1", "1790000000.000001");
     }
 
+    private static ObjectNode direct() {
+        return MAPPER.createObjectNode()
+                .put("type", "message")
+                .put("channel_type", "im")
+                .put("channel", "D1")
+                .put("user", "U1")
+                .put("ts", "1790000000.000100")
+                .put("text", "Why?");
+    }
+
+    @Test
+    void shouldQueueOnlyDirectMessagesFromTheReceivingTeamAndConnection() {
+        when(slack.findActive(42L)).thenReturn(Optional.of(messageTeam("T1", "UBOT")));
+        assertThat(receive(direct())).isEqualTo(new Answer.Later(null));
+        assertThat(receiveEnvelope(envelope(direct()), null)).isEqualTo(new Answer.StoreNothing());
+        assertThat(receiveEnvelope(envelope(direct()), 2L)).isEqualTo(new Answer.StoreNothing());
+        assertThat(receiveEnvelope(envelope(direct()).put("team_id", "T2"))).isEqualTo(new Answer.StoreNothing());
+        assertThat(receive(direct().put("channel", "C1"))).isEqualTo(new Answer.StoreNothing());
+        assertThat(receive(direct().put("thread_ts", "1790000001.000100"))).isEqualTo(new Answer.StoreNothing());
+        verifyNoInteractions(deletions, participants, channels);
+    }
+
+    @Test
+    void shouldDropBotMessagesAndEditsEvenWhenOurOwnUserHasNoBotMarker() {
+        when(slack.findActive(42L)).thenReturn(Optional.of(messageTeam("T1", "UBOT")));
+        assertThat(receive(direct().put("bot_id", "B1"))).isEqualTo(new Answer.StoreNothing());
+        assertThat(receive(direct().put("user", "UBOT"))).isEqualTo(new Answer.StoreNothing());
+        var edit = direct().put("subtype", "message_changed");
+        var message = edit.putObject("message")
+                .put("ts", "1790000000.000100")
+                .put("user", "UBOT")
+                .put("text", "Correction");
+        message.putObject("edited").put("ts", "1790000002.000100");
+        assertThat(receive(edit)).isEqualTo(new Answer.StoreNothing());
+        message.put("user", "U1");
+        assertThat(receive(edit)).isEqualTo(new Answer.Later(null));
+        assertThat(receive(direct().put("channel", "C1")
+                        .put("channel_type", "channel")
+                        .put("user", "UBOT")))
+                .isEqualTo(new Answer.StoreNothing());
+        verifyNoInteractions(deletions, participants, channels);
+    }
+
+    @Test
+    void shouldNotApplyAnAnswerDeletionToAReplacedConnection() {
+        when(slack.findActive(42L)).thenReturn(Optional.of(messageTeam("T1", "UBOT")));
+        assertThat(receiveEnvelope(envelope(deletion(previousMessage())), 2L)).isEqualTo(new Answer.StoreNothing());
+        verifyNoInteractions(deletions);
+    }
+
     private Answer receive(ObjectNode event) {
         return receiveEnvelope(envelope(event));
     }
 
     private Answer receiveEnvelope(ObjectNode envelope) {
+        return receiveEnvelope(envelope, 1L);
+    }
+
+    private Answer receiveEnvelope(ObjectNode envelope, @Nullable Long connection) {
         var handoff = new SlackMessageAdmission(
                 MAPPER,
                 deletions,
@@ -246,7 +300,8 @@ class SlackMessageAdmissionTest extends BaseUnitTest {
                 new SlackChannelConsentGate(slack, channels),
                 participants,
                 true);
-        return handoff.receive(new Event("slack", "message", 42L, Instant.EPOCH, envelope.toString(), null, null));
+        return handoff.receive(
+                new Event("slack", "message", 42L, Instant.EPOCH, envelope.toString(), null, connection));
     }
 
     private static ObjectNode envelope(ObjectNode event) {
