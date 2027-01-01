@@ -40,7 +40,7 @@ export const Category = meta.story({
 export const Measurement = meta.story({
 	args: { result: MEASURED, method: MEASUREMENT.method },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("1 of 12 review threads")).toBeVisible();
+		await expect(canvas.getByText("Review threads: 1 of 12")).toBeVisible();
 		await expect(canvas.getByText(MEASUREMENT.method)).toBeVisible();
 	},
 });

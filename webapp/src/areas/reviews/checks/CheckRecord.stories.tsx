@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { FeedbackResponseForm } from "@/components/practice-vocabulary/FeedbackResponseForm";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { CheckRecord } from "./CheckRecord";
@@ -103,8 +104,63 @@ export const WithALinkToTheOpenedCheck = meta.story({
 		disagreement: <Disagreement onDisagree={fn()} />,
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: "Open check" })).toBeVisible();
-		await expect(canvas.getByRole("button", { name: "I disagree" })).toBeVisible();
+		// In a list each link names its own question.
+		const link = canvas.getByRole("link", { name: `Open check: ${RUBRIC.question}` });
+		const disagree = canvas.getByRole("button", { name: "I disagree" });
+		await expect(link.getBoundingClientRect().top).toBeLessThan(
+			disagree.getBoundingClientRect().bottom,
+		);
+	},
+});
+
+/** An open disagreement takes the whole line, and the link stands under it. */
+export const WithAnOpenDisagreementAndTheLink = meta.story({
+	args: {
+		detailLink: <Link to="/" />,
+		disagreement: (
+			<Disagreement state="OPEN" note="The description does link the issue, in the last line." />
+		),
+	},
+	play: async ({ canvas }) => {
+		const card = canvas.getByText("Disagreement").closest("div")?.parentElement;
+		const link = canvas.getByRole("link", { name: /^Open check/u });
+		const record = canvas.getByRole("article");
+		await expect(card?.getBoundingClientRect().width).toBeGreaterThan(
+			record.getBoundingClientRect().width * 0.9,
+		);
+		await expect(link.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+			card?.getBoundingClientRect().bottom ?? Infinity,
+		);
+	},
+});
+
+/** The form takes the whole line too. */
+export const WithTheDisagreementFormAndTheLink = meta.story({
+	args: {
+		detailLink: <Link to="/" />,
+		disagreement: (
+			<Disagreement>
+				<FeedbackResponseForm
+					name="Disagree with this Check"
+					label="What is not right?"
+					placeholder="Say what the Check missed or got wrong"
+					submitLabel="Send"
+					adminsCanRead={false}
+					onSave={fn()}
+					onCancel={fn()}
+				/>
+			</Disagreement>
+		),
+	},
+	play: async ({ canvas }) => {
+		const form = canvas.getByRole("form", { name: "Disagree with this Check" });
+		const record = canvas.getByRole("article");
+		await expect(form.getBoundingClientRect().width).toBeGreaterThan(
+			record.getBoundingClientRect().width * 0.9,
+		);
+		await expect(
+			canvas.getByRole("link", { name: /^Open check/u }).getBoundingClientRect().top,
+		).toBeGreaterThanOrEqual(form.getBoundingClientRect().bottom);
 	},
 });
 
@@ -126,8 +182,24 @@ export const Measurement = meta.story({
 		method: MEASUREMENT.method,
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("1 of 12 review threads")).toBeVisible();
+		await expect(canvas.getByText("Review threads: 1 of 12")).toBeVisible();
 		await expect(canvas.getByText(MEASUREMENT.method)).toBeVisible();
+		// A measurement counts in no standing, so nothing says that it counts.
+		await expect(canvas.queryByText(/No Finding\./u)).not.toBeInTheDocument();
+	},
+});
+
+/** The question declares one form of the unit, so a value of 1 stands after it. */
+export const MeasurementOfOne = meta.story({
+	args: {
+		question: MEASUREMENT.question,
+		result: {
+			status: "ANSWERED",
+			answer: { form: "measurement", value: 1, unit: MEASUREMENT.unit },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Review threads: 1")).toBeVisible();
 	},
 });
 

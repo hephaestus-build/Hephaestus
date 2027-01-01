@@ -26,7 +26,7 @@ export interface CheckRecordProps {
 	method?: string;
 	/** Why this answer, in the words of the Check. */
 	explanation?: ReactNode;
-	/** The Findings that explain the answer (`FindingRecord`). A Check can have none and still counts. */
+	/** The Findings that explain the answer (`FindingRecord`). A chosen option can have none and still counts. */
 	findings?: ReactNode;
 	/** The reader's say on the Check (`Disagreement`). */
 	disagreement?: ReactNode;
@@ -38,8 +38,9 @@ export interface CheckRecordProps {
 
 /**
  * One Check in a list: the question, what it was asked about, the answer and why. Its Findings come
- * after it. An answer without a Finding says that it still counts, as it does in the standing. The
- * opened Check (`CheckDetail`) has the options, the evidence and how the Check was answered.
+ * after it. A chosen option without a Finding says that it still counts, as it does in the standing.
+ * A measurement counts in no standing, so it says nothing of the kind. The opened Check
+ * (`CheckDetail`) has the options, the evidence and how the Check was answered.
  */
 export function CheckRecord({
 	question,
@@ -75,14 +76,21 @@ export function CheckRecord({
 			</header>
 			{explanation !== undefined && <div className="text-sm">{explanation}</div>}
 			{findings ??
-				(result.status === "ANSWERED" && (
+				(result.status === "ANSWERED" && result.answer.form !== "measurement" && (
 					<p className="text-xs text-muted-foreground">No Finding. This answer still counts.</p>
 				))}
 			{(detailLink !== undefined || disagreement !== undefined) && (
 				<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
 					{disagreement}
 					{detailLink !== undefined && (
-						<Button variant="ghost" size="sm" className="ms-auto" render={detailLink}>
+						<Button
+							variant="ghost"
+							size="sm"
+							className="ms-auto"
+							// Each link of a list needs a name of its own.
+							aria-label={`Open check: ${question}`}
+							render={detailLink}
+						>
 							Open check
 							<ArrowRightIcon aria-hidden className="rtl:-scale-x-100" />
 						</Button>

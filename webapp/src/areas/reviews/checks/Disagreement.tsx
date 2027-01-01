@@ -1,5 +1,7 @@
 import type { ReactElement, ReactNode } from "react";
 
+import { cn } from "cn";
+
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Button } from "@/components/ui/button";
@@ -30,6 +32,9 @@ export interface DisagreementProps {
 	children?: ReactElement;
 }
 
+/** The form and the card take the whole line also in a row, such as beside the link of a Check. */
+const FULL_WIDTH = "w-full min-w-0";
+
 /**
  * A disagreement with a Check or a Finding: the way to disagree, and then where the disagreement
  * stands. A disagreement changes nothing by itself, so the open state says that the record still counts.
@@ -47,7 +52,7 @@ export function Disagreement({
 	if (state === undefined) {
 		if (children !== undefined) {
 			return (
-				<div className="flex flex-col gap-2">
+				<div className={cn(FULL_WIDTH, "flex flex-col gap-2")}>
 					{children}
 					<p className="text-xs text-muted-foreground">
 						Everyone who can read this work can read what you write here.
@@ -65,7 +70,7 @@ export function Disagreement({
 	}
 	const def = definitionFor(DISAGREEMENT_DEFS, state);
 	return (
-		<div className="flex flex-col gap-1.5 rounded-lg border p-3 text-sm">
+		<div className={cn(FULL_WIDTH, "flex flex-col gap-1.5 rounded-lg border p-3 text-sm")}>
 			<div className="flex flex-wrap items-center gap-x-2 gap-y-1">
 				<span className="font-medium">Disagreement</span>
 				<StatusBadge def={def} />

@@ -83,6 +83,25 @@ export const Default = meta.story({
 	},
 });
 
+/**
+ * What the review looked at comes before its Checks. The sentence stands in for the picture of the
+ * Workflow, which another folder draws.
+ */
+export const WithWhatTheReviewLookedAt = meta.story({
+	args: {
+		picture: (
+			<p className="text-sm text-muted-foreground">
+				3 of 3 questions answered. 12 review threads found, 12 examined.
+			</p>
+		),
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
+		).toEqual(["What this review looked at", "Checks", "Also noticed"]);
+	},
+});
+
 export const OnlyChecks = meta.story({
 	args: { otherFindingCount: 0, otherFindings: undefined },
 	play: async ({ canvas }) => {

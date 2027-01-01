@@ -7,7 +7,8 @@ import { countOf } from "./check-answer";
 export interface ReviewChecksProps {
 	/**
 	 * What the review looked at, for each question: found, examined, left out and why, and the answers
-	 * (`WorkflowPicture` with its review). It comes first, so no count below is read without it.
+	 * (`WorkflowPicture` with its review). Where the page has it, it comes first, so no count below
+	 * is read without it.
 	 */
 	picture?: ReactNode;
 	/** How many Checks the review recorded, answers and non-answers together. */
