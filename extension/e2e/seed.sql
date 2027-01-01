@@ -12,6 +12,10 @@
 --     ext-e2e and item 922111 in ext-e2e-alternate.
 -- Run after dev-login has created the `e2e` and `e2e-dev` accounts. Re-running resets both reviews.
 BEGIN;
+SELECT set_config('hephaestus.organization_id', (SELECT id::text FROM organization WHERE first_organization), true);
+INSERT INTO integration_server (type, server_url)
+VALUES ('GITHUB', 'https://github.com')
+ON CONFLICT (organization_id, workspace_id, type, server_url) DO NOTHING;
 
 DO $$
 BEGIN
@@ -27,14 +31,14 @@ LANGUAGE sql IMMUTABLE AS $$ SELECT prefix || lpad(number::text, 36, '0') $$;
 -- (ScmVersion.pullRequest): base, head and a length-prefixed digest of the title.
 CREATE FUNCTION pg_temp.pull_request_version(number integer, title text) RETURNS text
 LANGUAGE sql IMMUTABLE AS $$
-  SELECT 'scm.pull_request:v1:' || pg_temp.object_id('e2e0', number) || ':' || pg_temp.object_id('e2e1', number) || ':'
+  SELECT 'change:v1:' || pg_temp.object_id('e2e0', number) || ':' || pg_temp.object_id('e2e1', number) || ':'
     || encode(sha256('\x01'::bytea || int4send(octet_length(convert_to(title, 'UTF8'))) || convert_to(title, 'UTF8')
       || '\x00'::bytea), 'hex')
 $$;
 
-INSERT INTO identity_provider (type, server_url, created_at)
+INSERT INTO integration_server (type, server_url, created_at)
 VALUES ('GITLAB', 'https://gitlab.example.test', now())
-ON CONFLICT (type, server_url) DO NOTHING;
+ON CONFLICT (organization_id, workspace_id, type, server_url) DO NOTHING;
 
 INSERT INTO workspace (id, account_login, account_type, created_at, display_name, slug, status,
   practices_enabled, practice_review_event_enabled, practice_review_request_enabled)
@@ -58,11 +62,13 @@ INSERT INTO feedback_settings (workspace_id, version)
 VALUES (20, 0), (21, 0)
 ON CONFLICT DO NOTHING;
 
-INSERT INTO connection (workspace_id, kind, credentials_associated_data, state, server_url, origin, gitlab_group_id, root_native_id, root_type, root_path, config, created_at, updated_at, version)
-SELECT workspace_id, 'GITLAB', 'https://gitlab.example.test:', 'ACTIVE', 'https://gitlab.example.test', 'https://gitlab.example.test', 920000, 920000, 'ORG', 'ext',
+INSERT INTO connection (workspace_id, server_id, kind, credentials_associated_data, state, server_url, origin, gitlab_group_id, root_native_id, root_type, root_path, config, created_at, updated_at, version)
+SELECT workspaces.workspace_id, server.id, 'GITLAB', 'https://gitlab.example.test:', 'ACTIVE', 'https://gitlab.example.test', 'https://gitlab.example.test', 920000, 920000, 'ORG', 'ext',
   '{"mode":"GITLAB"}'::jsonb,
   now(), now(), 0
 FROM (VALUES (20), (21)) AS workspaces(workspace_id)
+JOIN integration_server server ON server.organization_id = current_organization() AND server.workspace_id IS NULL
+  AND server.type = 'GITLAB' AND server.server_url = 'https://gitlab.example.test'
 WHERE NOT EXISTS (SELECT 1 FROM connection existing WHERE existing.workspace_id = workspaces.workspace_id);
 
 INSERT INTO gitlab.project (id, provider_id, native_id, path_with_namespace, name, web_url, visibility, archived,
@@ -70,7 +76,7 @@ INSERT INTO gitlab.project (id, provider_id, native_id, path_with_namespace, nam
 SELECT r.id, p.id, r.id, 'ext/' || r.name, r.name, 'https://gitlab.example.test/ext/' || r.name, 'PUBLIC', false,
   'ENABLED', 'ENABLED', 'ENABLED', statement_timestamp(), now(), now()
 FROM (VALUES (920001, 'demo'), (922001, 'choice')) AS r(id, name)
-JOIN identity_provider p ON p.type = 'GITLAB' AND p.server_url = 'https://gitlab.example.test'
+JOIN integration_server p ON p.organization_id = current_organization() AND p.workspace_id IS NULL AND p.type = 'GITLAB' AND p.server_url = 'https://gitlab.example.test'
 ON CONFLICT (id) DO UPDATE SET issues_access = EXCLUDED.issues_access,
   merge_requests_access = EXCLUDED.merge_requests_access, repository_access = EXCLUDED.repository_access,
   feature_access_read_at = EXCLUDED.feature_access_read_at;
@@ -92,7 +98,7 @@ FROM (VALUES
   (920003, 'GITLAB', 'https://gitlab.example.test', 'ext-developer', 'Ext Developer', 'https://gitlab.example.test/ext-developer'),
   (920004, 'GITHUB', 'https://github.com', 'e2e-dev', 'E2E Developer', 'https://github.com/e2e-dev')
 ) AS u(id, provider_type, server_url, login, name, html_url)
-JOIN identity_provider p ON p.type = u.provider_type AND p.server_url = u.server_url
+JOIN integration_server p ON p.organization_id = current_organization() AND p.workspace_id IS NULL AND p.type = u.provider_type AND p.server_url = u.server_url
 ON CONFLICT (id) DO NOTHING;
 
 -- Merge requests carry the commits their version is derived from; without them the work does not resolve.
@@ -107,7 +113,7 @@ FROM (VALUES
   (920012, 5, 'Add the settings page', 8, 1, 1, 920002),
   (920013, 6, 'Tidy the README', 2, 2, 1, 920003)
 ) AS w(id, iid, title, additions, deletions, changed_files, author_id)
-JOIN identity_provider p ON p.type = 'GITLAB' AND p.server_url = 'https://gitlab.example.test'
+JOIN integration_server p ON p.organization_id = current_organization() AND p.workspace_id IS NULL AND p.type = 'GITLAB' AND p.server_url = 'https://gitlab.example.test'
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO gitlab.issue (id, provider_id, native_id, project_id, iid, title, web_url, state, author_id,
@@ -133,7 +139,7 @@ FROM (VALUES
   (920003, 'e2e-dev', 'GITLAB', 'https://gitlab.example.test', '920003', 'SIGN_IN', timestamptz '2026-09-02 08:00:00+00')
 ) AS i(id, owner, provider_type, server_url, provider_user_key, linked_via, linked_at)
 JOIN account a ON (i.owner = 'ext-author' AND a.id = 920002) OR a.primary_email = i.owner || '@dev.invalid'
-JOIN identity_provider p ON p.type = i.provider_type AND p.server_url = i.server_url
+JOIN integration_server p ON p.organization_id = current_organization() AND p.workspace_id IS NULL AND p.type = i.provider_type AND p.server_url = i.server_url
 ON CONFLICT DO NOTHING;
 
 -- `e2e` administers both workspaces; `e2e-dev` is a member who is not an admin.
@@ -145,30 +151,32 @@ JOIN account a ON (m.owner = 'ext-author' AND a.id = 920002) OR a.primary_email 
 ON CONFLICT DO NOTHING;
 
 -- Items: each workspace has its own rows for the same provider work.
-INSERT INTO item (id, workspace_id, kind, parent_id, source_id, source_tool)
-SELECT i.*, 'GITLAB'
-FROM (VALUES
-  (920100, 20, 'scm.repository', NULL, 920001),
-  (920110, 20, 'scm.pull_request', 920100, 920010),
-  (920111, 20, 'scm.issue', 920100, 920011),
-  (920112, 20, 'scm.pull_request', 920100, 920012),
-  (920113, 20, 'scm.pull_request', 920100, 920013),
-  (922100, 20, 'scm.repository', NULL, 922001),
-  (922110, 20, 'scm.issue', 922100, 922010),
-  (922101, 21, 'scm.repository', NULL, 922001),
-  (922111, 21, 'scm.issue', 922101, 922010)
-) AS i(id, workspace_id, kind, parent_id, source_id)
-ON CONFLICT DO NOTHING;
--- The connection of the workspace reads each repository, and the work under it through the repository.
-INSERT INTO item_connection (item_id, workspace_id, connection_id, source_tool)
-SELECT i.id, i.workspace_id, c.id, c.kind FROM item i
-JOIN connection c ON c.workspace_id = i.workspace_id AND c.kind = 'GITLAB' AND c.gitlab_group_id = 920000
-WHERE i.id IN (920100, 922100, 922101)
+WITH selected AS (
+  SELECT i.*, c.id AS connection_id, c.server_id
+  FROM (VALUES
+  (920100, 20, 'gitlab.project', NULL, 920001),
+  (920110, 20, 'gitlab.merge_request', 920100, 920010),
+  (920111, 20, 'gitlab.work_item', 920100, 920011),
+  (920112, 20, 'gitlab.merge_request', 920100, 920012),
+  (920113, 20, 'gitlab.merge_request', 920100, 920013),
+  (922100, 20, 'gitlab.project', NULL, 922001),
+  (922110, 20, 'gitlab.work_item', 922100, 922010),
+  (922101, 21, 'gitlab.project', NULL, 922001),
+  (922111, 21, 'gitlab.work_item', 922101, 922010)
+) AS i(id, workspace_id, kind, parent_item_id, native_id)
+  JOIN connection c ON c.workspace_id = i.workspace_id AND c.kind = 'GITLAB' AND c.gitlab_group_id = 920000
+), inserted AS (
+  INSERT INTO item (id, workspace_id, kind, native_id, server_id, source_tool, acting_connection_id)
+  SELECT id, workspace_id, kind, native_id::text, server_id, 'GITLAB', connection_id FROM selected
+  ON CONFLICT DO NOTHING
+)
+INSERT INTO item_connection (item_id, workspace_id, connection_id, server_id, source_tool, parent_item_id)
+SELECT id, workspace_id, connection_id, server_id, 'GITLAB', parent_item_id FROM selected
 ON CONFLICT DO NOTHING;
 
 -- Synthetic practices. They name no event, so no provider event starts a review of them.
 INSERT INTO practice (id, workspace_id, slug, kind, current_version_id, feedback_mode, created_at)
-SELECT d.id, 20, d.slug, 'scm.pull_request', d.id, 'OFF', timestamptz '2026-09-27 08:00:00+00'
+SELECT d.id, 20, d.slug, 'change', d.id, 'OFF', timestamptz '2026-09-27 08:00:00+00'
 FROM (VALUES (923101, 'e2e-explain-validation'), (923102, 'e2e-keep-changes-focused'),
   (923103, 'e2e-unposted-proposal')) AS d(id, slug)
 ON CONFLICT (id) DO NOTHING;
@@ -190,9 +198,9 @@ ON CONFLICT (id) DO NOTHING;
 -- !4's history: an event withheld for want of a model, and two reviews that never run.
 INSERT INTO item_event (id, workspace_id, item_id, name, item_version, occurred_at, found_by)
 VALUES
-  ('6f1c2a90-2b7e-4c1d-9a8f-0e1d2c3b4a59', 20, 920110, 'scm.pull_request.opened',
+  ('6f1c2a90-2b7e-4c1d-9a8f-0e1d2c3b4a59', 20, 920110, 'gitlab.merge_request.opened',
    pg_temp.pull_request_version(4, 'Add the login screen'), now() - interval '30 minutes', 'WEBHOOK'),
-  ('6f1c2a90-2b7e-4c1d-9a8f-0e1d2c3b4a61', 20, 920110, 'scm.pull_request.ready',
+  ('6f1c2a90-2b7e-4c1d-9a8f-0e1d2c3b4a61', 20, 920110, 'gitlab.merge_request.ready',
    pg_temp.pull_request_version(4, 'Add the login screen'), now() - interval '2 hours', 'WEBHOOK')
 ON CONFLICT (id) DO NOTHING;
 -- Without its decision the server would treat each event as missed and review it again.
@@ -206,7 +214,7 @@ ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO review (id, workspace_id, item_id, item_kind, item_version, base_version, origin, event_id, requested_by_id, status,
   stop_reason, ordered_at, created_at, admitted_at, completed_at, version_kind, audience)
-SELECT r.id, 20, 920110, 'scm.pull_request', pg_temp.pull_request_version(4, 'Add the login screen'), pg_temp.object_id('e2e0', 4), r.origin,
+SELECT r.id, 20, 920110, 'gitlab.merge_request', pg_temp.pull_request_version(4, 'Add the login screen'), pg_temp.object_id('e2e0', 4), r.origin,
   r.event_id, CASE WHEN r.origin = 'REQUEST' THEN a.id END, r.status, r.stop_reason, r.at, r.at,
   CASE WHEN r.status = 'FAILED' THEN r.at END, CASE WHEN r.status = 'FAILED' THEN r.at + interval '10 minutes' END,
   'ITEM_REVISION', 'PERSONAL'
@@ -225,7 +233,7 @@ VALUES ('7d5e0c3a-1b2c-4d3e-8f40-000000000001', 923101, 20, 923101, 'QUEUED', NU
 ON CONFLICT (review_id, practice_id) DO UPDATE SET status = EXCLUDED.status, reason = EXCLUDED.reason;
 
 INSERT INTO review_item (workspace_id, review_id, practice_id, item_id, item_kind, item_version, state, attempted_at)
-SELECT 20, r.id, 923101, 920110, 'scm.pull_request', r.item_version, 'LISTED', r.completed_at
+SELECT 20, r.id, 923101, 920110, 'gitlab.merge_request', r.item_version, 'LISTED', r.completed_at
 FROM review r WHERE r.id IN ('7d5e0c3a-1b2c-4d3e-8f40-000000000001', '7d5e0c3a-1b2c-4d3e-8f40-000000000002')
 ON CONFLICT DO NOTHING;
 
@@ -271,7 +279,7 @@ BEGIN
 
     INSERT INTO review (id, workspace_id, item_id, item_kind, item_version, base_version, origin, requested_by_id, status,
       ordered_at, created_at, admitted_at, completed_at, version_kind, audience)
-    VALUES (this_review, 20, target.item_id, 'scm.pull_request', version, pg_temp.object_id('e2e0', target.number), 'REQUEST', reader,
+    VALUES (this_review, 20, target.item_id, 'gitlab.merge_request', version, pg_temp.object_id('e2e0', target.number), 'REQUEST', reader,
       'COMPLETE', fixture_time, fixture_time, fixture_time, fixture_time + interval '1 minute', 'ITEM_REVISION', 'PERSONAL')
     ON CONFLICT (id) DO NOTHING;
     FOR f IN SELECT * FROM (VALUES (1, 'NOT_MET'), (2, 'MET'), (3, 'MET')) AS checks(ordinal, outcome) LOOP
@@ -283,12 +291,12 @@ BEGIN
       -- The assignment exists before its check, then records it; custody is retained on it.
       INSERT INTO review_item (workspace_id, review_id, practice_id, item_id, item_kind, item_version, state,
         attempted_at, detail)
-      VALUES (20, this_review, 923100 + f.ordinal, target.item_id, 'scm.pull_request', version, 'LISTED', fixture_time,
+      VALUES (20, this_review, 923100 + f.ordinal, target.item_id, 'gitlab.merge_request', version, 'LISTED', fixture_time,
         '{"custody":{"complete":true,"copiedIdentities":[],"repositoryIds":[],"sourceJobIds":[]}}'::jsonb)
       ON CONFLICT DO NOTHING;
       INSERT INTO review_check (id, workspace_id, review_id, practice_id, practice_version_id, item_id, item_kind, revision,
         about_account_id, about_role, outcome, summary, explanation, source_kinds, recorded_at)
-      VALUES (this_check, 20, this_review, 923100 + f.ordinal, 923100 + f.ordinal, target.item_id, 'scm.pull_request', version, reader, 'AUTHOR',
+      VALUES (this_check, 20, this_review, 923100 + f.ordinal, 923100 + f.ordinal, target.item_id, 'gitlab.merge_request', version, reader, 'AUTHOR',
         f.outcome, 'Synthetic browser-test check; no model reviewed this work.',
         'Synthetic explanation for deterministic browser validation only.',
         -- Without the sources that it read, a check hides its words and its practice.
@@ -336,7 +344,7 @@ BEGIN
         replaces_id, created_at, delivered_at)
       VALUES (this_feedback, 20, this_review,
         CASE WHEN f.destination = 'PRACTICE_PAGE' THEN NULL ELSE target.item_id END,
-        CASE WHEN f.destination <> 'PRACTICE_PAGE' THEN 'scm.pull_request' END,
+        CASE WHEN f.destination <> 'PRACTICE_PAGE' THEN 'gitlab.merge_request' END,
         CASE WHEN f.destination <> 'PRACTICE_PAGE' THEN 'GITLAB' END,
         CASE WHEN f.other_account THEN other ELSE reader END, f.destination, f.state,
         f.body || '_MR' || target.number,
