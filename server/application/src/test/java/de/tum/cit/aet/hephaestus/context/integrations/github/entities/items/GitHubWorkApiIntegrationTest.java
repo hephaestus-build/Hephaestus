@@ -56,6 +56,6 @@ class GitHubWorkApiIntegrationTest extends RepositoryWorkContract {
                 .thenReturn(new GitHubWorkRequests.Revision("issue-node", "open", at, ref, false, false, false));
         when(tool.read(eq(GitHubRequests.MESSAGES), any()))
                 .thenReturn(List.of(
-                        new GitHubRequests.Message(5, new GitHubRequests.Author(author), words, null, null, at)));
+                        new GitHubRequests.Message(5, new GitHubRequests.Author(author), words, null, null, at, null)));
     }
 }

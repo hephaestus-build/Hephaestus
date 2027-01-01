@@ -346,8 +346,8 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
 
     /** A message that is left out was not deleted, so its item is no longer complete. */
     private ItemParts.Messages permitted(ItemParts.Messages said) {
-        var refusing = refusing(
-                said.messages().stream().map(ItemParts.Posted::writer).collect(Collectors.toSet()));
+        var refusing =
+                refusing(said.messages().stream().map(ItemParts.Posted::writer).collect(Collectors.toSet()));
         if (refusing.isEmpty()) return said;
         var complete = new HashSet<>(said.complete());
         said.messages().stream()

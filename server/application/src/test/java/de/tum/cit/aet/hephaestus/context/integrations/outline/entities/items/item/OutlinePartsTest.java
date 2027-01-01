@@ -307,7 +307,11 @@ class OutlinePartsTest {
                 .as("a person does not read for everybody")
                 .isEmpty();
         var shared = new PartReads<>(
-                reader.outline(new OutlineActions(mock())), grants, "SHARED", Optional.of((_, _, _, _, _) -> true));
+                reader.outline(new OutlineActions(mock())),
+                grants,
+                "SHARED",
+                mock(),
+                Optional.of((_, _, _, _, _) -> true));
         assertThat(shared.discussion(BODY.at("2")).orElseThrow().messages())
                 .extracting(
                         ItemParts.Posted::thread,

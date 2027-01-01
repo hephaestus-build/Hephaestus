@@ -70,7 +70,7 @@ class FigmaMetadataTest {
 
     @Test
     void oneFrameCanSupportFeedbackWithoutCoveringTheFile() {
-        var source = new FigmaRead(files, clients, mock(), mock());
+        var source = new FigmaRead(files, clients, mock(), mock(), mock());
         var active = mock(ItemReaders.class);
         when(active.active(1)).thenReturn(Map.of(2L, "figma"));
         var work = new WorkDeclarations(
