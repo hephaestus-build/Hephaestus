@@ -30,8 +30,8 @@ const ISSUE = "https://gitlab.example.test/team/app/-/issues/4";
 
 function itemRef(
 	id: string,
-	kind: "scm.pull_request" | "scm.issue" = "scm.pull_request",
-	nativeLabel = kind === "scm.issue" ? "#7" : "!4",
+	kind: "gitlab.merge_request" | "gitlab.work_item" = "gitlab.merge_request",
+	nativeLabel = kind === "gitlab.work_item" ? "#7" : "!4",
 ) {
 	return {
 		id,
@@ -50,7 +50,7 @@ function itemRef(
 
 function dto(
 	id: string,
-	kind: "scm.pull_request" | "scm.issue" = "scm.pull_request",
+	kind: "gitlab.merge_request" | "gitlab.work_item" = "gitlab.merge_request",
 	slug = "team",
 ): ReviewContextDTO {
 	return {
@@ -129,7 +129,7 @@ describe("resolveContext", () => {
 		const { env, work } = environment(
 			`${MR}/diffs`,
 			inWorkspace(dto("4009")),
-			inWorkspace(dto("4009", "scm.pull_request", "course")),
+			inWorkspace(dto("4009", "gitlab.merge_request", "course")),
 		);
 		await resolveContext(env, 1);
 		expect(work.mock.calls).toStrictEqual([[MR]]);
@@ -163,7 +163,7 @@ describe("resolveContext", () => {
 		const { env } = environment(
 			MR,
 			inWorkspace(dto("4009"), { displayName: "Team" }),
-			inWorkspace(dto("4009", "scm.pull_request", "course"), { displayName: "Course" }),
+			inWorkspace(dto("4009", "gitlab.merge_request", "course"), { displayName: "Course" }),
 		);
 		await expect(resolveContext(env, 1)).resolves.toMatchObject({
 			status: "choose-workspace",
@@ -178,7 +178,7 @@ describe("resolveContext", () => {
 		const { env } = environment(
 			MR,
 			inWorkspace(dto("4009")),
-			inWorkspace(dto("4009", "scm.pull_request", "course")),
+			inWorkspace(dto("4009", "gitlab.merge_request", "course")),
 		);
 		await expect(resolveContext(env, 1, "course")).resolves.toMatchObject({
 			status: "ready",
@@ -191,7 +191,7 @@ describe("resolveContext", () => {
 		const { env } = environment(
 			MR,
 			inWorkspace(dto("4009")),
-			inWorkspace(dto("4009", "scm.pull_request", "course")),
+			inWorkspace(dto("4009", "gitlab.merge_request", "course")),
 		);
 		await expect(resolveContext(env, 1, "gone")).resolves.toMatchObject({
 			status: "choose-workspace",
@@ -353,8 +353,8 @@ describe("resolveContext", () => {
 const MR1 = "https://gitlab.example.test/team/app/-/merge_requests/1";
 const MR2 = "https://gitlab.example.test/team/app/-/merge_requests/2";
 
-const ITEM = itemRef("101", "scm.pull_request", "!1");
-const OTHER_ITEM = itemRef("999", "scm.pull_request", "!1");
+const ITEM = itemRef("101", "gitlab.merge_request", "!1");
+const OTHER_ITEM = itemRef("999", "gitlab.merge_request", "!1");
 const CHECK = "1a2b3c4d-0000-4000-8000-000000000001";
 
 function ownRow(overrides: Partial<CheckList> = {}): CheckList {
@@ -408,7 +408,7 @@ function detailsEnvironment() {
 	let url = MR1;
 	const byPage: Record<string, ReviewContextDTO> = {
 		[MR1]: { ...dto("101"), item: ITEM },
-		[MR2]: { ...dto("102"), item: itemRef("102", "scm.pull_request", "!2") },
+		[MR2]: { ...dto("102"), item: itemRef("102", "gitlab.merge_request", "!2") },
 	};
 	const api = {
 		generation: 1,
@@ -774,10 +774,10 @@ describe("the reader's own feedback on the item", () => {
 	it("accepts GitLab's other address of the same issue", async () => {
 		const { env, api, navigate } = detailsEnvironment();
 		navigate("https://gitlab.example.test/team/app/-/issues/7");
-		const context = dto("70", "scm.issue");
+		const context = dto("70", "gitlab.work_item");
 		api.resolve.mockResolvedValue(context);
 		api.workFeedback.mockResolvedValue({
-			item: itemRef("70", "scm.issue"),
+			item: itemRef("70", "gitlab.work_item"),
 			feedback: [
 				delivered({
 					copies: [

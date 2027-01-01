@@ -13,10 +13,10 @@ import { codeReference } from "~/testing/references";
 
 const ITEM = {
 	id: "1",
-	kind: "scm.pull_request",
+	kind: "gitlab.merge_request",
 	reference: codeReference({
 		id: "mr-1",
-		kind: "scm.pull_request",
+		kind: "gitlab.merge_request",
 		provider: "GITLAB",
 		host: "gitlab.example.test",
 		path: "team/app",

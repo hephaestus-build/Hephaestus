@@ -332,7 +332,7 @@ describe("siteAccessEntries", () => {
 						{ ...hub, availability: "REMOVED" },
 						{ ...hub, origin: { ...hub.origin, host: undefined } },
 						{ ...hub, traits: [{ code: "DISCONNECTED", name: "Disconnected" }] },
-						{ ...hub, kind: "scm.repository" },
+						{ ...hub, kind: "github.repository" },
 					]),
 				],
 				[],
