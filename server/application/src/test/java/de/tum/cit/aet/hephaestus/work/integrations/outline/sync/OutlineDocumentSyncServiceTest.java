@@ -206,10 +206,15 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 .thenAnswer(call -> collection.getState() == MirrorState.DELETED
                         ? Optional.of(collection.getId())
                         : Optional.empty());
+        var imports = mock(ItemImports.class);
+        lenient()
+                .when(imports.supply(any(), any(), eq(DocumentEvents.DOCUMENT), anyString(), Mockito.isNull()))
+                .thenAnswer(
+                        _ -> new ItemRef(WORKSPACE, mirrorIds.incrementAndGet(), DocumentEvents.DOCUMENT, CONNECTION));
         return new OutlineMirrorWriter(new OutlineMirrorTransactions(
                 events,
                 OutlineClientFixture.sources(access),
-                mock(ItemImports.class, Mockito.RETURNS_DEEP_STUBS),
+                imports,
                 mock(),
                 mock(),
                 locks,
