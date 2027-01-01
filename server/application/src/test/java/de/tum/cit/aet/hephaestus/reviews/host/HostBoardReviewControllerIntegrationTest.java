@@ -883,7 +883,7 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
         observed(alone, erased);
         long sharedBoard = boardOf(mine);
         long ownBoard = boardOf(alone);
-        assertThat(tablesWith(erased)).contains("public.captured_version", "public.result", "public.evidence");
+        assertThat(tablesWith(erased)).contains("public.captured_version", "public.review_check", "public.evidence");
 
         eraseAccount(asker.account());
 
@@ -899,16 +899,21 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
                 .as("a board without a version goes, a board of another member stays")
                 .containsExactly(sharedBoard);
         // The item stays as the number that a review names. It says nothing about the board or a person.
-        assertThat(owner.queryForObject(
-                        "SELECT count(*) FROM item i WHERE i.workspace_id = ? AND i.kind = 'design.board'"
-                                + " AND i.source_id IN (?, ?) AND (i.listed"
-                                + " OR num_nonnulls(i.title, i.reference, i.url, i.status) > 0"
-                                + " OR EXISTS (SELECT FROM item_person p WHERE p.item_id = i.id))",
+        assertThat(owner.queryForList(
+                        """
+                        SELECT i.submission_id FROM item i
+                        WHERE i.workspace_id = ? AND i.kind = 'design.board'
+                          AND i.submission_id IN (?, ?)
+                          AND i.server_id IS NULL AND i.source_tool IS NULL AND i.native_id IS NULL
+                          AND i.acting_connection_id IS NULL
+                          AND NOT EXISTS (SELECT FROM item_connection c
+                                          WHERE c.workspace_id = i.workspace_id AND c.item_id = i.id)
+                        """,
                         Long.class,
                         workspace(),
                         sharedBoard,
                         ownBoard))
-                .isZero();
+                .containsExactlyInAnyOrder(sharedBoard, ownBoard);
     }
 
     @Test

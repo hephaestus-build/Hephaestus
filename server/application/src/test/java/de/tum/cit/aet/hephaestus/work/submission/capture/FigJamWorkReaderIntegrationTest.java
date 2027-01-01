@@ -11,10 +11,7 @@ import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.work.api.AdmittedWorkDetailDTO;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.spi.FigJamSectionDTO;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkActivityReader.History;
@@ -48,9 +45,6 @@ class FigJamWorkReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private BoardStorageData boards;
 
     @Autowired
-    private ItemIndexService index;
-
-    @Autowired
     private SqlReadMeasurement reads;
 
     @Autowired
@@ -80,11 +74,6 @@ class FigJamWorkReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .setAuthentication(new JwtAuthenticationToken(decoder.decode("mock-jwt-member-" + mine)));
     }
 
-    private long item(long board) {
-        return index.upsert(new ItemRegistration(ws, new ItemKind(ItemKind.CAPTURED_BOARD), board, null))
-                .itemId();
-    }
-
     @AfterEach
     void clearPrincipal() {
         SecurityContextHolder.clearContext();
@@ -102,7 +91,7 @@ class FigJamWorkReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldShowOnlyTheReadersSubmissionsWhenTwoMembersSendOneBoard() {
         long board = BoardRows.board(ws);
-        long item = item(board);
+        long item = boards.item(workspace, board);
         var other = boards.version(workspace, board, theirs, "Peer only");
         assertThat(reader.forMember(ws, mine)).isEmpty();
         var retired = boards.version(workspace, board, mine, "Expired");
@@ -200,13 +189,13 @@ class FigJamWorkReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldPageWholeBoardsAtConstantCostWhenOneHasMoreThanTwentyVersions() {
         long board = BoardRows.board(ws);
-        long first = item(board);
+        long first = boards.item(workspace, board);
         boards.version(workspace, board, mine);
         var query = new SourceActivityReader.Query(ws, mine, ALL, true, null, null, 10);
         var one = reads.measure(() -> reader.activity(query));
         assertThat(one.value()).hasSize(1);
         long secondBoard = BoardRows.board(ws);
-        long second = item(secondBoard);
+        long second = boards.item(workspace, secondBoard);
         boards.version(workspace, secondBoard, mine);
         for (int i = 0; i < 21; i++) boards.version(workspace, board, mine, "Draft " + i);
         var many = reads.measure(() -> reader.activity(query));
