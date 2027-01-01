@@ -198,7 +198,7 @@ See `context/sync/webhook/`.
 `WebhookController` receives each delivery at `/webhooks/{kind}` and below it.
 `WebhookIngestPipeline` gives the path, query, headers and body to the `WebhookSignatureVerifier` of that adapter.
 The verifier refuses each path that its provider does not use. Only Slack's reads the database.
-The pipeline then finds the organization from the host.
+Then the host gives the organization.
 
 The `Verified` result carries the delivery key and a `VerifiedEvent`.
 The event has the subject, the sender and the resources to store. It says whether it only removes.
