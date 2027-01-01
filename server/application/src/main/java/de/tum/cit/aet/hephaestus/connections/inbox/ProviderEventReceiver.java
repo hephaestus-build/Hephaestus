@@ -136,7 +136,7 @@ public class ProviderEventReceiver {
             if (event.sender() instanceof VerifiedEvent.Installation installation) {
                 owner = InstallationWork.bind()
                         .call(() -> installations.stream()
-                                .filter(lookup -> lookup.kind() == kind)
+                                .filter(lookup -> lookup.kind().equals(kind))
                                 .findFirst()
                                 .orElseThrow()
                                 .find(installation.id()));
