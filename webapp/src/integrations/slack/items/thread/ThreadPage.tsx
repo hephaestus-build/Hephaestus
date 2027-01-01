@@ -6,7 +6,7 @@ import { messageState } from "@/integrations/slack/components/states";
 import { Thread } from "@/integrations/slack/foundations/glyphs";
 import { icon } from "@/integrations/slack/foundations/metrics";
 import { isAvailableReference } from "@/lib/item-reference";
-import { firstNonBlank } from "@/lib/text";
+import { firstNonBlank, hasText } from "@/lib/text";
 import type { ChannelInfo } from "./Channel";
 import { ChannelName } from "./ChannelName";
 import { openingOf } from "./thread-facts";
@@ -34,7 +34,11 @@ export function ThreadPage({
 	channel,
 }: ThreadPageProps) {
 	const Heading = level === 2 ? "h1" : "h2";
-	const title = firstNonBlank(reference.title, openingOf(thread)?.text.split("\n", 1)[0]);
+	const opening = openingOf(thread)?.text ?? "";
+	const title =
+		hasText(reference.title) && opening.startsWith(reference.title)
+			? reference.title
+			: firstNonBlank(opening.split("\n", 1)[0]);
 	const place = isAvailableReference(reference.place) ? reference.place : undefined;
 	return (
 		<article className={cn(layout.page, "grid min-w-0 gap-6")}>
