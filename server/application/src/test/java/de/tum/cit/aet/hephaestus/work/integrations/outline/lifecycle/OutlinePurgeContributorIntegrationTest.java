@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.outline.lifecycle;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -11,6 +12,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumen
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -67,10 +69,16 @@ class OutlinePurgeContributorIntegrationTest extends BaseIntegrationTest {
 
         // The production purge runs the contributor chain inside one transaction (WorkspacePurgeIntegrationTest →
         // workspaceLifecycleService.purgeWorkspace); mirror that boundary so the bulk delete has an active tx.
-        transactionTemplate.executeWithoutResult(status -> contributor.deleteWorkspaceData(wsA));
+        OrganizationJobs.workspace(wsA)
+                .run(() -> transactionTemplate.executeWithoutResult(status -> contributor.deleteWorkspaceData(wsA)));
 
-        assertThat(repository.findByWorkspaceIdAndId(wsA, a1.getId())).isEmpty();
-        assertThat(repository.findByWorkspaceIdAndId(wsA, a2.getId())).isEmpty();
-        assertThat(repository.findByWorkspaceIdAndId(wsB, b1.getId())).isPresent();
+        assertThat(stored(wsA, a1)).isEmpty();
+        assertThat(stored(wsA, a2)).isEmpty();
+        assertThat(stored(wsB, b1)).isPresent();
+    }
+
+    private Optional<OutlineDocument> stored(long workspace, OutlineDocument document) {
+        return OrganizationJobs.workspace(workspace)
+                .call(() -> repository.findByWorkspaceIdAndId(workspace, document.getId()));
     }
 }

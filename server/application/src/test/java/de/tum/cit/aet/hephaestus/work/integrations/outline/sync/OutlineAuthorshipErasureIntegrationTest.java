@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.work.integrations.outline.sync;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -95,6 +97,9 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest implem
 
     @Autowired
     private OwnerScope owners;
+
+    @Autowired
+    private AccountRepository accounts;
 
     private Workspace workspace;
     private Connection connection;
@@ -192,12 +197,15 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest implem
     @Test
     void shouldWriteTheDocumentOfADisabledAuthorAndTheNextOne() {
         String disabled = other();
-        export(disabled, "Ada", null, null, List.of());
-        assertThat(jdbc.update(
-                        "UPDATE identity SET disabled_at = now() WHERE server_id = ? AND provider_user_key = ?",
-                        serverId,
-                        disabled))
-                .isOne();
+        long account =
+                Objects.requireNonNull(accounts.saveAndFlush(new Account("Ada")).getId());
+        jdbc.update(
+                "INSERT INTO identity (account_id, server_id, provider_user_key, provider_team_id, linked_via, disabled_at)"
+                        + " VALUES (?, ?, ?, ?, 'SIGN_IN', now())",
+                account,
+                serverId,
+                disabled,
+                TEAM);
 
         OutlineDocument row = export(disabled, "Ada", disabled, "Ada", List.of(disabled));
         String next = other();
@@ -259,6 +267,7 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest implem
                 .findFirst()
                 .orElseThrow();
         var person = new PersonScope(null, List.of(new PersonIdentity(serverId, victim, TEAM)), List.of());
+        var organization = OrganizationJobs.requireCurrent();
         var erasedOnce = new AtomicBoolean();
         Instant archivedAt = Instant.now();
 
@@ -269,8 +278,10 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest implem
                 doc -> {
                     if (erasedOnce.compareAndSet(false, true)) {
                         // Another transaction erases the row after this one read it.
-                        CompletableFuture.runAsync(OrganizationJobs.capture(
-                                        () -> transactions.executeWithoutResult(status -> {
+                        // An erasure has the person as its owner and no workspace.
+                        CompletableFuture.runAsync(() -> organization
+                                        .bind()
+                                        .run(() -> transactions.executeWithoutResult(status -> {
                                             owners.ofPerson(person.accountId(), person.identities());
                                             store.erase(store.select(person), person);
                                         })))

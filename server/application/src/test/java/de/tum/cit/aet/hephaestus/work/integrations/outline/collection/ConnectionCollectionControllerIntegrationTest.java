@@ -22,19 +22,24 @@ import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Fai
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Part;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Text;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.OutlineApiClient;
+import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.OutlineApiClient.OutlineIdentity;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook.OutlineWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook.OutlineWebhookTestFixtures;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection.MirrorState;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection.SyncStatus;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentSnapshot;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.sync.api.ConnectionSyncStatusDTO;
@@ -48,6 +53,8 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.function.Supplier;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -58,6 +65,7 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -70,6 +78,10 @@ import tools.jackson.databind.json.JsonMapper;
 class ConnectionCollectionControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String SERVER_URL = "https://outline.example.test";
     private static final String COLLECTION_ID = "col-1";
+
+    /** A sync first asks Outline which team and account its key has. */
+    @MockitoBean(enforceOverride = true)
+    private OutlineApiClient transport;
 
     @Autowired
     private WebTestClient webTestClient;
@@ -112,6 +124,9 @@ class ConnectionCollectionControllerIntegrationTest extends AbstractWorkspaceInt
                 AccountType.ORG,
                 owner);
         connectionId = seedOutlineConnection("team-1", ConnectionState.ACTIVE);
+        lenient()
+                .when(transport.validateToken(eq(SERVER_URL), anyString()))
+                .thenReturn(new OutlineIdentity("team-1", "Design", "owner"));
 
         // The registration kick runs the real sync service against the mocked client off the request
         // thread; benign empty stubs keep that background pass a harmless no-op. The candidates path
@@ -127,6 +142,9 @@ class ConnectionCollectionControllerIntegrationTest extends AbstractWorkspaceInt
         lenient()
                 .when(outlineApiClient.text(any(), eq(Part.DOCUMENTS), anyString(), any()))
                 .thenReturn(new OutlineContent.Listing(List.of()));
+        lenient()
+                .when(outlineApiClient.collectionAccess(any(), anyString(), any()))
+                .thenReturn(Optional.of(new OutlineContent.CollectionAccess(List.of(), List.of())));
         lenient()
                 .when(outlineApiClient.text(any(), eq(Part.TREE), anyString(), any()))
                 .thenReturn(new Text(JsonMapper.shared().writeValueAsString(List.of())));
@@ -312,8 +330,7 @@ class ConnectionCollectionControllerIntegrationTest extends AbstractWorkspaceInt
                 .expectBody()
                 .jsonPath("$.results[0].collection.version")
                 .isEqualTo(included.getId().toString());
-        assertThat(collectionRepository.findByWorkspaceIdAndConnectionId(workspace.getId(), connectionId))
-                .hasSize(1);
+        assertThat(collectionsOf(connectionId)).hasSize(1);
     }
 
     @Test
@@ -421,11 +438,9 @@ class ConnectionCollectionControllerIntegrationTest extends AbstractWorkspaceInt
 
         endRequest(COLLECTION_ID, first).expectStatus().isNoContent().expectBody(Void.class);
         endRequest(COLLECTION_ID, first).expectStatus().isNoContent().expectBody(Void.class);
-        assertThat(collectionRepository.findByWorkspaceIdAndConnectionId(workspace.getId(), connectionId))
-                .isEmpty();
+        assertThat(collectionsOf(connectionId)).isEmpty();
         // The bodies left the database, and no tombstones remain.
-        assertThat(documentRepository.findSnapshotsByWorkspaceIdAndConnectionId(workspace.getId(), connectionId))
-                .isEmpty();
+        assertThat(documentsOf(connectionId)).isEmpty();
 
         includeRequest(COLLECTION_ID).expectStatus().isOk().expectBody(Void.class);
         assertThat(version()).isNotEqualTo(first);
@@ -439,9 +454,12 @@ class ConnectionCollectionControllerIntegrationTest extends AbstractWorkspaceInt
     @WithAdminUser
     void shouldChangeOnlyTheCollectionOfTheNamedConnection() {
         ensureAdminMembership(workspace);
-        long ended = seedOutlineConnection("team-before", ConnectionState.DISCONNECTED);
+        long ended = seedOutlineConnection("team-before", "earlier-token", ConnectionState.ACTIVE);
         seedCollection(ended, MirrorState.ENABLED, SyncStatus.COMPLETE);
         seedDocument(ended, "doc-1");
+        var former = connectionRepository.findById(ended).orElseThrow();
+        ConnectionFixtures.reachState(former, ConnectionState.DISCONNECTED);
+        connectionRepository.saveAndFlush(former);
 
         availableRequest()
                 .expectStatus()
@@ -465,14 +483,10 @@ class ConnectionCollectionControllerIntegrationTest extends AbstractWorkspaceInt
                 .isEmpty();
 
         endRequest(COLLECTION_ID, version()).expectStatus().isNoContent().expectBody(Void.class);
-        assertThat(collectionRepository.findByWorkspaceIdAndConnectionId(workspace.getId(), connectionId))
-                .isEmpty();
-        assertThat(documentRepository.findSnapshotsByWorkspaceIdAndConnectionId(workspace.getId(), connectionId))
-                .isEmpty();
-        assertThat(collectionRepository.findByWorkspaceIdAndConnectionId(workspace.getId(), ended))
-                .hasSize(1);
-        assertThat(documentRepository.findSnapshotsByWorkspaceIdAndConnectionId(workspace.getId(), ended))
-                .hasSize(1);
+        assertThat(collectionsOf(connectionId)).isEmpty();
+        assertThat(documentsOf(connectionId)).isEmpty();
+        assertThat(collectionsOf(ended)).hasSize(1);
+        assertThat(documentsOf(ended)).hasSize(1);
     }
 
     @Test
@@ -565,9 +579,7 @@ class ConnectionCollectionControllerIntegrationTest extends AbstractWorkspaceInt
         assertThat(resource.state()).isEqualTo(SyncStatus.COMPLETE.name());
 
         // A pending collection and a sync error show up in the resource row.
-        OutlineCollection stored = collectionRepository
-                .findByWorkspaceIdAndConnectionIdAndCollectionId(workspace.getId(), connectionId, COLLECTION_ID)
-                .orElseThrow();
+        OutlineCollection stored = registeredCollection();
         stored.setSyncStatus(SyncStatus.PENDING);
         stored.setLastSyncError("Outline /api/documents.export failed (HTTP 500)");
         databaseTestUtils.saveInWorkspace(workspace.getId(), collectionRepository, stored);
@@ -665,18 +677,35 @@ class ConnectionCollectionControllerIntegrationTest extends AbstractWorkspaceInt
     }
 
     private long seedOutlineConnection(String team, ConnectionState state) {
-        Connection connection =
-                new Connection(workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig(SERVER_URL, team));
+        return seedOutlineConnection(team, "outline-token", state);
+    }
 
-        connection.setCredentials(new BearerToken("outline-token", null), credentialConverter);
+    private long seedOutlineConnection(String team, String token, ConnectionState state) {
+        Connection connection = ConnectionFixtures.outline(workspace.getId(), SERVER_URL, team);
+
+        connection.setCredentials(new BearerToken(token, null), credentialConverter);
         ConnectionFixtures.reachState(connection, state);
         return connectionRepository.save(connection).getId();
     }
 
     private OutlineCollection registeredCollection() {
-        return collectionRepository
+        return inWorkspace(() -> collectionRepository
                 .findByWorkspaceIdAndConnectionIdAndCollectionId(workspace.getId(), connectionId, COLLECTION_ID)
-                .orElseThrow();
+                .orElseThrow());
+    }
+
+    /** A request selects its own workspace. Only the direct reads of this test need it. */
+    private <T> T inWorkspace(Supplier<T> read) {
+        return OrganizationJobs.workspace(workspace.getId()).call(read::get);
+    }
+
+    private List<OutlineCollection> collectionsOf(long connection) {
+        return inWorkspace(() -> collectionRepository.findByWorkspaceIdAndConnectionId(workspace.getId(), connection));
+    }
+
+    private List<OutlineDocumentSnapshot> documentsOf(long connection) {
+        return inWorkspace(
+                () -> documentRepository.findSnapshotsByWorkspaceIdAndConnectionId(workspace.getId(), connection));
     }
 
     private void seedOpenCollection() {
@@ -712,6 +741,8 @@ class ConnectionCollectionControllerIntegrationTest extends AbstractWorkspaceInt
         document.setConnectionId(connection);
         document.setCollectionId(COLLECTION_ID);
         document.setDocumentId(documentId);
+        document.setItemId(WorkFixtures.supply(workspace.getId(), connection, DocumentEvents.DOCUMENT, documentId, null)
+                .itemId());
         document.setTitle(documentId);
         document.setBodyMarkdown("# " + documentId);
         return databaseTestUtils.saveInWorkspace(workspace.getId(), documentRepository, document);

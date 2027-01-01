@@ -81,19 +81,35 @@ public final class WorkFixtures {
     public static long slackServer(long workspaceId) {
         return write(jdbc -> {
             registerSlackServer(jdbc, workspaceId);
-            return jdbc.sql("""
-                    SELECT s.id FROM workspace w JOIN integration_server s ON s.organization_id=w.organization_id
-                    WHERE w.id=? AND s.type='SLACK' AND s.server_url='https://slack.com'
-                    """).param(workspaceId).query(Long.class).single();
+            return server(jdbc, workspaceId, "SLACK", "https://slack.com");
         });
     }
 
+    /** The Outline server that owns the identities at this address in the organization of the workspace. */
+    public static long outlineServer(long workspaceId, String url) {
+        return write(jdbc -> {
+            registerServer(jdbc, workspaceId, "OUTLINE", url);
+            return server(jdbc, workspaceId, "OUTLINE", url);
+        });
+    }
+
+    private static long server(JdbcClient jdbc, long workspaceId, String type, String url) {
+        return jdbc.sql("""
+                SELECT s.id FROM workspace w JOIN integration_server s ON s.organization_id=w.organization_id
+                WHERE w.id=? AND s.type=? AND s.server_url=?
+                """).params(workspaceId, type, url).query(Long.class).single();
+    }
+
     private static void registerSlackServer(JdbcClient jdbc, long workspaceId) {
+        registerServer(jdbc, workspaceId, "SLACK", "https://slack.com");
+    }
+
+    private static void registerServer(JdbcClient jdbc, long workspaceId, String type, String url) {
         jdbc.sql("""
-                INSERT INTO integration_server (organization_id,type,server_url)
-                SELECT organization_id,'SLACK','https://slack.com' FROM workspace WHERE id=?
+                INSERT INTO integration_server (organization_id,type,server_url,outline_origin)
+                SELECT organization_id,?,?,CASE WHEN ?='OUTLINE' THEN ? END FROM workspace WHERE id=?
                 ON CONFLICT ON CONSTRAINT uq_integration_server DO NOTHING
-                """).param(workspaceId).update();
+                """).params(type, url, type, url, workspaceId).update();
     }
 
     private static SlackApp slackApp(JdbcClient jdbc, long workspaceId) {

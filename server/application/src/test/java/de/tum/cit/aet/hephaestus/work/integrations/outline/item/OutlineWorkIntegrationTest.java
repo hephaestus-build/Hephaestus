@@ -197,15 +197,8 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private void checkEvidence(SourceOperations.Access reader, SourceOperations.Access other, String id) {
         var snapshot = operations.capture(reader, id, null).orElseThrow();
-        assertThat(snapshot.sections()).singleElement().satisfies(section -> {
-            assertThat(section.scope()).isEqualTo("document");
-            assertThat(section.status()).isEqualTo("complete");
-            assertThat(section.entries()).singleElement().satisfies(entry -> {
-                assertThat(entry.revision()).isEqualTo(snapshot.revision());
-                assertThat(entry.path()).isEqualTo("item/document.md");
-                assertThat(entry.text()).isEqualTo(BODY);
-            });
-        });
+        // The pin holds no words. Each part is read, and its access checked, when the Review opens it.
+        assertThat(snapshot.sections()).isEmpty();
         assertThat(operations.permits(reader, id, snapshot.revision(), snapshot.dependencies()))
                 .isTrue();
         assertThat(operations.capture(other, id, null)).isEmpty();
@@ -464,8 +457,9 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 });
         assertThat(reader.activity(otherReader)).isEmpty();
         assertThat(reader.document(child, theirs, childRef, "4")).isEmpty();
-        connection.setCredentials(null, credentials);
-        connections.saveAndFlush(connection);
+        var stored = connections.findById(connection.getId()).orElseThrow();
+        stored.setCredentials(null, credentials);
+        connections.saveAndFlush(stored);
         assertThat(reader.activity(all)).isEmpty();
         assertThat(reader.forMember(space, mine)).isEmpty();
         assertThat(reader.document(item, mine, visible, "3")).isEmpty();
@@ -830,8 +824,9 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 workspace.getId(),
                 collection.getId());
         read("/collections", true).expectBody().jsonPath("$.length()").isEqualTo(1);
-        connection.setCredentials(null, credentials);
-        connections.saveAndFlush(connection);
+        var current = connections.findById(connection.getId()).orElseThrow();
+        current.setCredentials(null, credentials);
+        connections.saveAndFlush(current);
         read("/collections", true).expectBody().jsonPath("$").isEmpty();
     }
 

@@ -8,7 +8,6 @@ import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
@@ -20,10 +19,10 @@ import de.tum.cit.aet.hephaestus.connections.connection.WebhookRegistrar;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSet;
-import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook.OutlineWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook.OutlineWebhookClient.Subscription;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook.OutlineWebhookSetup;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -114,7 +113,7 @@ class OutlineWebhookAddressIntegrationTest extends BaseIntegrationTest {
     }
 
     private void check(long workspace) {
-        registrar.check(workspace, setup, true, Duration.ofMinutes(1));
+        OrganizationJobs.workspace(workspace).run(() -> registrar.check(workspace, setup, true, Duration.ofMinutes(1)));
     }
 
     @Test
@@ -189,10 +188,8 @@ class OutlineWebhookAddressIntegrationTest extends BaseIntegrationTest {
         return Objects.requireNonNull(transactions.execute(status -> {
             var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
                     "outline-address-" + UUID.randomUUID().toString().substring(0, 8)));
-            var starting = new Connection(
-                    workspace.getId(),
-                    IntegrationKind.OUTLINE,
-                    new OutlineConfig(OUTLINE, "team-" + workspace.getId()));
+            workspaces.flush();
+            var starting = ConnectionFixtures.outline(workspace.getId(), OUTLINE, "team-" + workspace.getId());
             starting.setCredentials(new BearerToken("outline-token", null), converter);
             ConnectionFixtures.reachState(starting, ConnectionState.ACTIVE);
             return connections.saveAndFlush(starting);

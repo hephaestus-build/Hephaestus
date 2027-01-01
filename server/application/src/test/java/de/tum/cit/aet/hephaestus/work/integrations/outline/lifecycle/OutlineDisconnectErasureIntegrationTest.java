@@ -20,7 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -51,6 +51,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -141,7 +142,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private Connection connect(String serverUrl, String team) {
-        var outline = new Connection(workspaceId, IntegrationKind.OUTLINE, new OutlineConfig(serverUrl, team));
+        var outline = ConnectionFixtures.outline(workspaceId, serverUrl, team);
         ConnectionFixtures.reachState(outline, ConnectionState.ACTIVE);
         outline.setCredentials(new BearerToken("outline-token", null), credentials);
         var connected = connections.saveAndFlush(outline);
@@ -161,11 +162,18 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private String registration() {
-        return collections
-                .findByWorkspaceIdAndConnectionIdAndCollectionId(workspaceId, connection.getId(), COLLECTION)
-                .orElseThrow()
-                .getId()
-                .toString();
+        return stored(COLLECTION).getId().toString();
+    }
+
+    private OutlineCollection stored(String collection) {
+        return inWorkspace(() -> collections
+                .findByWorkspaceIdAndConnectionIdAndCollectionId(workspaceId, connection.getId(), collection)
+                .orElseThrow());
+    }
+
+    /** A disconnect and the sweeper select the workspace themselves. Only the direct reads of this test need it. */
+    private <T> T inWorkspace(Supplier<T> read) {
+        return OrganizationJobs.workspace(workspaceId).call(read::get);
     }
 
     @AfterEach
@@ -177,12 +185,13 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldFinishDisconnectWhenAnAdminPausesOrRemovesTheCollectionFirst(boolean remove) throws Exception {
-        var edit = HeldTransaction.holdIn(transactions, jdbc, () -> {
-            if (remove) admin.delete(workspaceId, connection.getId(), COLLECTION, registration());
+        var registration = registration();
+        var edit = inWorkspace(() -> HeldTransaction.holdIn(transactions, jdbc, () -> {
+            if (remove) admin.delete(workspaceId, connection.getId(), COLLECTION, registration);
             else admin.updateState(workspaceId, connection.getId(), COLLECTION, OutlineCollection.MirrorState.PAUSED);
             collections.flush();
-        });
-        var ending = CompletableFuture.runAsync(this::disconnect);
+        }));
+        var ending = CompletableFuture.runAsync(OrganizationJobs.capture(this::disconnect));
         edit.commitAfter(ending, () -> assertThat(ending).isNotDone());
         ending.get(30, TimeUnit.SECONDS);
 
@@ -233,7 +242,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 .singleElement()
                 .extracting(OutlineDocument::getId, OutlineDocument::getConnectionId, OutlineDocument::getBodyMarkdown)
                 .containsExactly(endsTheSecond ? atFirst : atSecond, kept.getId(), "The handbook document.");
-        assertThat(collections.findByWorkspaceIdOrderByCreatedAtAsc(workspaceId))
+        assertThat(inWorkspace(() -> collections.findByWorkspaceIdOrderByCreatedAtAsc(workspaceId)))
                 .singleElement()
                 .extracting(OutlineCollection::getConnectionId)
                 .isEqualTo(kept.getId());
@@ -253,21 +262,20 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         feedbackOn(ofFormer);
         ConnectionFixtures.removeAndKeepData(connection, Instant.now().minusSeconds(60));
         connection = connections.saveAndFlush(connection);
-        var fresh = new Connection(
-                workspaceId, IntegrationKind.OUTLINE, new OutlineConfig("https://docs.example.org", "team-10"));
+        var fresh = ConnectionFixtures.outline(workspaceId, "https://docs.example.org", "team-10");
         fresh.setCredentials(new BearerToken("outline-token", null), credentials);
         var current = ConnectionFixtures.connect(connectionLifecycle, connections.saveAndFlush(fresh));
         collection(current);
         long kept = document(current, "current", "same-document");
         ReviewCheck ofCurrent = checkOn(kept);
         UUID feedback = feedbackOn(ofCurrent);
-        assertThat(documents.existsById(former)).isTrue();
+        assertThat(inWorkspace(() -> documents.existsById(former))).isTrue();
 
         sweeper.sweepNow();
 
         assertThat(reloaded().getEraseAfter()).isNull();
         assertThat(storedDocuments()).extracting(OutlineDocument::getId).containsExactly(kept);
-        assertThat(collections.findByWorkspaceIdOrderByCreatedAtAsc(workspaceId))
+        assertThat(inWorkspace(() -> collections.findByWorkspaceIdOrderByCreatedAtAsc(workspaceId)))
                 .extracting(OutlineCollection::getConnectionId)
                 .containsExactly(current.getId());
         assertThat(exists(ofFormer)).isFalse();
@@ -292,9 +300,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepTheErasureOfTheResultsAndEraseTheRestLaterWhenTheLastErasureFails() {
-        var collection = collections
-                .findByWorkspaceIdAndConnectionIdAndCollectionId(workspaceId, connection.getId(), COLLECTION)
-                .orElseThrow();
+        var collection = stored(COLLECTION);
         collection.recordAccess(collection.selection(), collections.databaseNow(), "read");
         databaseTestUtils.saveInWorkspace(workspaceId, collections, collection);
         ReviewCheck onDocument = checkOn(document("handbook"));
@@ -309,7 +315,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(reloaded().getEraseAfter()).isBeforeOrEqualTo(Instant.now());
         assertThat(exists(onDocument)).isFalse();
         assertThat(rows("outline.document")).isOne();
-        assertThat(collections.findByWorkspaceIdAndConnectionId(workspaceId, connection.getId()))
+        assertThat(inWorkspace(() -> collections.findByWorkspaceIdAndConnectionId(workspaceId, connection.getId())))
                 .singleElement()
                 .satisfies(kept -> {
                     assertThat(kept.getPermission()).isNull();
@@ -356,7 +362,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                         null)
                 .orElseThrow();
 
-        assertThatThrownBy(() -> mirror.upsertDocument(
+        assertThatThrownBy(() -> inWorkspace(() -> mirror.upsertDocument(
                         grant,
                         "late",
                         null,
@@ -365,12 +371,13 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                             document.setTitle("Late");
                             document.setBodyMarkdown("Read before the disconnect.");
                             try {
-                                CompletableFuture.runAsync(this::disconnect).get(30, TimeUnit.SECONDS);
+                                CompletableFuture.runAsync(OrganizationJobs.capture(this::disconnect))
+                                        .get(30, TimeUnit.SECONDS);
                             } catch (Exception failure) {
                                 throw new IllegalStateException(failure);
                             }
                         },
-                        EventSteps.untracked()))
+                        EventSteps.untracked())))
                 .isInstanceOf(OptimisticLockingFailureException.class);
 
         assertThat(reloaded().getState()).isEqualTo(ConnectionState.DISCONNECTED);
@@ -407,7 +414,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<OutlineDocument> storedDocuments() {
-        return documents.findByWorkspaceId(workspaceId);
+        return inWorkspace(() -> documents.findByWorkspaceId(workspaceId));
     }
 
     private long document(String title) {
@@ -435,7 +442,8 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private ReviewCheck checkOn(long documentId) {
-        var document = documents.findByWorkspaceIdAndId(workspaceId, documentId).orElseThrow();
+        var document = inWorkspace(
+                () -> documents.findByWorkspaceIdAndId(workspaceId, documentId).orElseThrow());
         var item = items.findByIdAndWorkspaceId(Objects.requireNonNull(document.getItemId()), workspaceId)
                 .orElseThrow();
         return data.check(
@@ -466,7 +474,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private long rows(String table) {
-        return Objects.requireNonNull(fixtureRows.queryForObject(
-                "SELECT count(*) FROM " + table + " WHERE workspace_id = ?", Long.class, workspaceId));
+        return inWorkspace(() -> Objects.requireNonNull(fixtureRows.queryForObject(
+                "SELECT count(*) FROM " + table + " WHERE workspace_id = ?", Long.class, workspaceId)));
     }
 }

@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
@@ -18,7 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.Connection.Grant;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Comment;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Revision;
-import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -132,11 +131,12 @@ class OutlinePersonDataTeamIntegrationTest extends BaseIntegrationTest {
                         .hasSize(3);
             });
         }
-        var before = Objects.requireNonNull(transactions.execute(status -> listed(
-                documents
-                        .findByWorkspaceIdAndId(doc.getWorkspaceId(), doc.getId())
-                        .orElseThrow(),
-                selection)));
+        var before = OrganizationJobs.workspace(doc.getWorkspaceId())
+                .call(() -> Objects.requireNonNull(transactions.execute(status -> listed(
+                        documents
+                                .findByWorkspaceIdAndId(doc.getWorkspaceId(), doc.getId())
+                                .orElseThrow(),
+                        selection))));
         var provider = providers
                 .findByTypeAndServerUrl(IdentityProviderType.OUTLINE, "https://wiki.example.com")
                 .orElseGet(() -> providers.saveAndFlush(
@@ -159,24 +159,34 @@ class OutlinePersonDataTeamIntegrationTest extends BaseIntegrationTest {
             assertThat(store.erase(frozen, scope)).isEqualTo(1);
             return frozen;
         }));
-        transactions.executeWithoutResult(status -> activity.replace(
-                grant(source),
-                selection,
-                before,
-                Objects.requireNonNull(before.version()) + 1,
-                Optional.of(comments),
-                Optional.of(revisions)));
+        OrganizationJobs.workspace(doc.getWorkspaceId())
+                .run(() -> transactions.executeWithoutResult(status -> activity.replace(
+                        grant(source),
+                        selection,
+                        before,
+                        Objects.requireNonNull(before.version()) + 1,
+                        Optional.of(comments),
+                        Optional.of(revisions))));
         transactions.executeWithoutResult(status -> {
             owners.ofPerson(scope.accountId(), scope.identities());
             assertThat(store.select(scope).rows()).isEmpty();
             assertThat(store.erase(keys, scope)).isZero();
         });
-        transactions.executeWithoutResult(status -> assertThat(
-                        activity.activity(doc.getWorkspaceId(), doc.getConnectionId(), List.of(doc.getId())))
-                .hasSize(2));
-        transactions.executeWithoutResult(status -> assertThat(
-                        activity.activity(other.getWorkspaceId(), other.getConnectionId(), List.of(other.getId())))
-                .hasSize(3));
+        assertThat(activityOf(doc)).hasSize(2);
+        assertThat(activityOf(other)).hasSize(3);
+    }
+
+    private List<OutlineActivityRepository.Activity> activityOf(OutlineDocument doc) {
+        return OrganizationJobs.workspace(doc.getWorkspaceId())
+                .call(() -> Objects.requireNonNull(transactions.execute(status ->
+                        activity.activity(doc.getWorkspaceId(), doc.getConnectionId(), List.of(doc.getId())))));
+    }
+
+    private OutlineDocument stored(OutlineDocument doc) {
+        return OrganizationJobs.workspace(doc.getWorkspaceId())
+                .call(() -> documents
+                        .findByWorkspaceIdAndId(doc.getWorkspaceId(), doc.getId())
+                        .orElseThrow());
     }
 
     private OutlineDocumentSnapshot listed(OutlineDocument doc, Selection selection) {
@@ -208,7 +218,6 @@ class OutlinePersonDataTeamIntegrationTest extends BaseIntegrationTest {
         var first = document(connection(firstTeam));
         var second = document(connection(secondTeam));
         long firstId = first.getId();
-        long secondId = second.getId();
         var provider = providers
                 .findByTypeAndServerUrl(IdentityProviderType.OUTLINE, "https://wiki.example.com")
                 .orElseGet(() ->
@@ -234,16 +243,12 @@ class OutlinePersonDataTeamIntegrationTest extends BaseIntegrationTest {
             assertThat(PersonDataBundles.records(store, selected, person)).hasSize(1);
             assertThat(store.erase(selected, person)).isEqualTo(1L);
         });
-        var untouched = documents
-                .findByWorkspaceIdAndId(second.getWorkspaceId(), secondId)
-                .orElseThrow();
+        var untouched = stored(second);
         assertThat(untouched.getCreatedBySubject()).isEqualTo("same-native-subject");
         assertThat(untouched.getUpdatedBySubject()).isEqualTo("same-native-subject");
         assertThat(untouched.getCollaboratorSubjects()).containsExactlyInAnyOrder("same-native-subject");
         assertThat(untouched.getBodyMarkdown()).isEqualTo("Other team retains its source");
-        var erased = documents
-                .findByWorkspaceIdAndId(first.getWorkspaceId(), firstId)
-                .orElseThrow();
+        var erased = stored(first);
         // The document is the team's: an erasure takes the person's name off it and keeps its words.
         assertThat(erased.getTitle()).isEqualTo("Shared native subject");
         assertThat(erased.getBodyMarkdown()).isEqualTo("Other team retains its source");
@@ -262,8 +267,7 @@ class OutlinePersonDataTeamIntegrationTest extends BaseIntegrationTest {
 
     private Connection connection(String team) {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("outline-team-" + UUID.randomUUID()));
-        var connection = new Connection(
-                workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig("https://wiki.example.com", team));
+        var connection = ConnectionFixtures.outline(workspace.getId(), "https://wiki.example.com", team);
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         return connections.saveAndFlush(connection);
     }

@@ -71,7 +71,8 @@ public abstract class RealAuthIntegrationTest {
             // Setup and cleanup stand in for callers. Only the test method is the entry point.
             if (context.getRequiredTestClass().isAnnotationPresent(UnboundEntryPoint.class)
                     || (test && context.getRequiredTestMethod().isAnnotationPresent(UnboundEntryPoint.class))) {
-                if (caller.isPresent())
+                // A nested class of entry points keeps the fixtures of the class around it, but not its workspace.
+                if (context.getRequiredTestInstance() instanceof ServiceWorkspace)
                     throw new IllegalStateException(
                             "@UnboundEntryPoint cannot use ServiceWorkspace. The entry point must select its own workspace.");
                 invocation.proceed();

@@ -147,10 +147,7 @@ class OutlineFrameworkRegistrationIntegrationTest extends BaseIntegrationTest {
         long workspaceId = workspace.getId();
         var route = outlineRoutes.issue();
         String subscription = UUID.randomUUID().toString();
-        var connection = new Connection(
-                workspaceId,
-                IntegrationKind.OUTLINE,
-                new OutlineConfig("https://outline.example", "https://outline.example"));
+        var connection = ConnectionFixtures.outline(workspaceId, "https://outline.example", "https://outline.example");
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         long id = Objects.requireNonNull(connections.saveAndFlush(connection).getId());
         ConnectionWebhookFixtures.store(

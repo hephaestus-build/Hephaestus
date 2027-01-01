@@ -44,6 +44,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ProviderResource.Resou
 import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.OutlineApiClient.OutlineIdentity;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.OutlineClientModels;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.credential.OutlineApiKeyClient;
@@ -51,7 +52,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook.Outlin
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook.OutlineWebhookClient.Subscription;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook.OutlineWebhookSigningSecret;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook.OutlineWebhookTestFixtures;
-import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
@@ -110,6 +111,7 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
@@ -137,6 +139,10 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     private static final String NEW_SERVER_URL = "https://docs.example.com";
     private static final String COLLECTION = "collection-1";
     private static final String DOCUMENT = "document-1";
+
+    /** A sync first asks Outline which team and account its key has. */
+    @MockitoBean(enforceOverride = true)
+    private OutlineApiClient transport;
 
     @Autowired
     private WebTestClient webTestClient;
@@ -481,9 +487,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         ensureAdminMembership(workspace);
         mirrorOldDocument();
         disconnectRequest();
-        assertThat(documentRepository.findByWorkspaceIdAndConnectionIdAndDocumentId(
-                        workspace.getId(), connection.getId(), DOCUMENT))
-                .isEmpty();
+        assertThat(documentOf(connection.getId())).isEmpty();
         acceptTeam(NEW_SERVER_URL, "team-1");
         serveNewDocument();
         OutlineWebhookTestFixtures.acceptsSubscriptions(outlineWebhookClient);
@@ -497,8 +501,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
 
         Awaitility.await()
                 .atMost(Duration.ofSeconds(30))
-                .untilAsserted(() -> assertThat(documentRepository.findByWorkspaceIdAndConnectionIdAndDocumentId(
-                                workspace.getId(), connection.getId(), DOCUMENT))
+                .untilAsserted(() -> assertThat(documentOf(connection.getId()))
                         .map(OutlineDocument::getBodyMarkdown)
                         .contains("# New address"));
         assertThat(connectionRepository.findByWorkspaceId(workspace.getId()))
@@ -789,11 +792,13 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         ensureAdminMembership(workspace);
         Workspace other = createWorkspace("other-team", "Other", "other-team", AccountType.ORG, persistUser("other"));
         Connection foreign = seedActiveOutlineConnection(other);
-        var slack = ConnectionFixtures.slack(workspace.getId(), new SlackConfig("T1", "Acme", null));
-        ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
+        connectActivitySource(workspace, ensureGitHubProvider());
+        var github = connectionRepository
+                .findActive(workspace.getId(), IntegrationKind.GITHUB)
+                .orElseThrow();
 
         tokenRequest(foreign.getId()).expectStatus().isNotFound().expectBody(Void.class);
-        tokenRequest(connectionRepository.save(slack).getId())
+        tokenRequest(github.getId())
                 .expectStatus()
                 .isEqualTo(HttpStatus.CONFLICT)
                 .expectBody(Void.class);
@@ -1027,7 +1032,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     }
 
     private long formerTeam(String team) {
-        var former = new Connection(workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig(SERVER_URL, team));
+        var former = ConnectionFixtures.outline(workspace.getId(), SERVER_URL, team);
         ConnectionFixtures.reachState(former, ConnectionState.ACTIVE);
         ConnectionFixtures.reachState(former, ConnectionState.DISCONNECTED);
         return connectionRepository.saveAndFlush(former).getId();
@@ -1077,6 +1082,9 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     private void serveNewDocument() {
         Instant changed = Instant.parse("2026-02-01T00:00:00Z");
         var author = OutlineClientModels.user("user-1", "Ada Lovelace");
+        lenient()
+                .when(transport.validateToken(eq(NEW_SERVER_URL), anyString()))
+                .thenReturn(new OutlineIdentity("team-1", "Acme", "user-1"));
         lenient()
                 .when(outlineContentClient.catalog(at(NEW_SERVER_URL), any(OutlineContent.CatalogMode.class)))
                 .thenReturn(new Entries(List.of(
@@ -1210,12 +1218,22 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                 .exchange();
     }
 
+    /** A request selects its own workspace. Only the direct reads of this test need it. */
+    private Optional<OutlineDocument> documentOf(long connection) {
+        return fixtureSql
+                .first()
+                .bind()
+                .call(() -> OrganizationJobs.workspace(workspace.getId())
+                        .call(() -> documentRepository.findByWorkspaceIdAndConnectionIdAndDocumentId(
+                                workspace.getId(), connection, DOCUMENT)));
+    }
+
     private Connection seedActiveOutlineConnection(Workspace ws) {
         return seedActiveOutlineConnection(ws, SERVER_URL, "team-1");
     }
 
     private Connection seedActiveOutlineConnection(Workspace ws, String serverUrl, String team) {
-        Connection seeded = new Connection(ws.getId(), IntegrationKind.OUTLINE, new OutlineConfig(serverUrl, team));
+        Connection seeded = ConnectionFixtures.outline(ws.getId(), serverUrl, team);
 
         seeded.setCredentials(new BearerToken("outline-token", null), credentialConverter);
         ConnectionFixtures.reachState(seeded, ConnectionState.ACTIVE);

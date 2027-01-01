@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy.Con
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.TokenCheck;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -55,6 +56,13 @@ public final class ConnectionFixtures {
                         config.teamUrl(),
                         app.id()));
         connection.bindServer(app.serverId());
+        return connection;
+    }
+
+    /** Connecting binds the server of the address. Without it, no caller gets access to the connection. */
+    public static Connection outline(long workspace, String url, String team) {
+        var connection = new Connection(workspace, IntegrationKind.OUTLINE, new OutlineConfig(url, team));
+        connection.bindServer(WorkFixtures.outlineServer(workspace, url));
         return connection;
     }
 

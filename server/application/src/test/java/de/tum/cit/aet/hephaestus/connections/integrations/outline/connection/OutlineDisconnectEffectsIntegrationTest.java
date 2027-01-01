@@ -97,7 +97,7 @@ class OutlineDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrati
         check.seedSync(workspaceId, connectionId, IntegrationKind.OUTLINE);
 
         var tables = DisconnectErasureCheck.derivedTables();
-        tables.put(Erased.DOCUMENTS, Set.of("outline.document"));
+        tables.put(Erased.DOCUMENTS, Set.of("outline.document", "item_connection"));
         tables.put(Erased.COLLECTIONS, Set.of("outline.collection"));
 
         var kept = DisconnectErasureCheck.keptEverywhere();

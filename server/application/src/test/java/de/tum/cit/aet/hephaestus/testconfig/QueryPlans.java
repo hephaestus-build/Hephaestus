@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
@@ -85,6 +86,10 @@ public class QueryPlans {
                 Statement statement = connection.createStatement()) {
             requirePostgres18(statement);
             statement.execute("SET enable_seqscan = off");
+            // A row policy asks for the workspace while the statement is planned.
+            var workspace = OrganizationJobs.currentWorkspace();
+            if (workspace.isPresent())
+                statement.execute("SET hephaestus.owner_workspace = '" + workspace.orElseThrow() + "'");
             for (String sql : new LinkedHashSet<>(statements)) {
                 JsonNode plan = plan(statement, sql);
                 if (plan != null) plans.add(new Planned(sql, plan));
