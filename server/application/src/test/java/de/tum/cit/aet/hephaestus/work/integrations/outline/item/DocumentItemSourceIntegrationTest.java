@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
@@ -537,6 +538,17 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void aContextualCollaboratorsNoAiChoiceStillLetsAHumanStandingCountTheDocument() {
         var fixture = readableDocument("https://wiki.example.com");
+        OrganizationJobs.workspace(fixture.item().workspaceId()).run(() -> checkHumanStanding(fixture));
+        var unapproved = readableDocument("https://unapproved.example.com");
+        OrganizationJobs.workspace(unapproved.item().workspaceId())
+                .run(() -> assertThat(resolver.permits(
+                                unapproved.item(),
+                                SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY,
+                                SourceReadAudience.HUMAN_RECORDED_STANDING))
+                        .isFalse());
+    }
+
+    private void checkHumanStanding(ReadableDocument fixture) {
         var human = SourceReadAudience.HUMAN_RECORDED_STANDING;
         var pinned = resolver.pin(fixture.item(), null);
         var collaborator = accounts.findById(fixture.collaboratorId()).orElseThrow();
@@ -561,9 +573,6 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
                         new ItemRef(foreignWorkspace, fixture.item().itemId(), DocumentEvents.DOCUMENT, null),
                         SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY,
                         human))
-                .isFalse();
-        var unapproved = readableDocument("https://unapproved.example.com");
-        assertThat(resolver.permits(unapproved.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, human))
                 .isFalse();
     }
 
@@ -672,6 +681,9 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
                         document.getDocumentId(),
                         null)
                 .itemId());
+        // WorkFixtures registers the server through JDBC. Later connection updates must keep that registration.
+        var session = Objects.requireNonNull(entities);
+        if (session.contains(connection)) session.refresh(connection);
         document.setSlug("document");
         document.setTitle("Complete document");
         document.setCollectionId("collection");
