@@ -32,6 +32,7 @@ erDiagram
     }
 
     EventPublication {
+        BIGINT organization_id FK
         UUID id PK
         TEXT listener_id "NOT NULL"
         TEXT event_type "NOT NULL"
@@ -191,6 +192,7 @@ erDiagram
     GithubTeam["GithubTeam · Work"]
     Identity["Identity · Accounts"]
     IntegrationServer["IntegrationServer · Accounts"]
+    Organization["Organization · Accounts"]
     OutlineCollection["OutlineCollection · Work"]
     OutlineDocument["OutlineDocument · Work"]
     Review["Review · Reviews"]
@@ -205,6 +207,7 @@ erDiagram
     Feedback ||--o{ CardCommand : copy_feedback_id
     Feedback ||--o{ CardCommand : feedback_id
     Workspace ||--o{ CardCommand : has
+    Organization ||--o{ EventPublication : has
     IntegrationServer ||--o{ GitRepository : references
     Connection ||--o{ GithubStoppedRepository : has
     IntegrationServer ||--o{ GithubStoppedRepository : references
@@ -244,6 +247,7 @@ erDiagram
     class GithubTeam referenceEntity
     class Identity referenceEntity
     class IntegrationServer referenceEntity
+    class Organization referenceEntity
     class OutlineCollection referenceEntity
     class OutlineDocument referenceEntity
     class Review referenceEntity

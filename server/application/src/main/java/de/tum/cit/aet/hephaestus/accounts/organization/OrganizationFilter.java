@@ -12,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -22,6 +23,14 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @RequiredArgsConstructor
 class OrganizationFilter extends OncePerRequestFilter {
     private final OrganizationDirectory directory;
+    private static final PathPatternRequestMatcher RUNTIME =
+            PathPatternRequestMatcher.withDefaults().matcher("/internal/runtime/*");
+
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        // The separate runtime connector authenticates the caller before resolving the workspace or draft.
+        return RUNTIME.matches(request);
+    }
 
     @Override
     protected boolean shouldNotFilterAsyncDispatch() {

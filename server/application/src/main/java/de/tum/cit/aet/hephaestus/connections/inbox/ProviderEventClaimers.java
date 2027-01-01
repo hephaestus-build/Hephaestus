@@ -161,7 +161,7 @@ public class ProviderEventClaimers implements SmartLifecycle {
         }
     }
 
-    @InstallationJob("The inbox runs each pass for pending installations and then for each active organization.")
+    @InstallationJob("The inbox visits unassigned installations and each organization separately.")
     @Scheduled(fixedDelayString = "PT30S", initialDelayString = "PT30S")
     @WorkspaceAgnostic("Each organization reclaims its own leases")
     public void reap() {
@@ -169,7 +169,7 @@ public class ProviderEventClaimers implements SmartLifecycle {
         for (var organization : organizations.active()) organization.bind().run(consumer::reap);
     }
 
-    @InstallationJob("The inbox runs each pass for pending installations and then for each active organization.")
+    @InstallationJob("The inbox visits unassigned installations and each organization separately.")
     @Scheduled(fixedDelayString = "PT1H", initialDelayString = "PT5M")
     @SchedulerLock(name = "provider-event-retention", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
     @WorkspaceAgnostic("Retention visits each organization and the installation queue separately")

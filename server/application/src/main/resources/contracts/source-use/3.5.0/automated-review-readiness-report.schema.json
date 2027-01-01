@@ -20,7 +20,7 @@
 			"description": "Source contract used to interpret the referenced manifest and source checks."
 		},
 		"catalogDigest": {
-			"const": "5ea1099143bd5798012b70f91fe701f54e484164d18a64a3abd3f2ac98d65ee0",
+			"const": "a6c6f3887d0945340b75ce35e009c0a1a7fbafcc1999332d93e01f68d9eb1206",
 			"description": "SHA-256 digest of the exact source catalog used by the runtime."
 		},
 		"itemKind": {
@@ -531,8 +531,9 @@
 				"properties": {
 					"itemKind": {
 						"enum": [
-							"scm.pull_request",
-							"scm.pull_request_review"
+							"github.pull_request",
+							"github.pull_request_review",
+							"gitlab.merge_request"
 						]
 					}
 				},
@@ -596,7 +597,10 @@
 				"type": "object",
 				"properties": {
 					"itemKind": {
-						"const": "scm.issue"
+						"enum": [
+							"github.issue",
+							"gitlab.work_item"
+						]
 					}
 				},
 				"required": [

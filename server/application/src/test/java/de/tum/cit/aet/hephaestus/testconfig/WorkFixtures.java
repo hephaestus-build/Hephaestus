@@ -28,23 +28,46 @@ public final class WorkFixtures {
                 .query(Long.class)
                 .optional()
                 .orElseGet(() -> {
+                    if (tool.equals("SLACK")) return connectSlack(jdbc, workspaceId);
                     String origin = switch (tool) {
                         case "GITHUB" -> "https://github.com";
                         case "GITLAB" -> "https://gitlab.example.test";
-                        case "SLACK" -> "https://slack.com";
                         case "OUTLINE" -> "https://docs.example.test";
                         default -> throw new IllegalArgumentException("Select the connection for " + tool);
                     };
                     return jdbc.sql("""
                     INSERT INTO connection(workspace_id,kind,credentials_associated_data,state,config,server_url,origin)
                     VALUES (?,?,gen_random_uuid()::text,'ACTIVE',
-                      CASE WHEN ?='GITHUB' THEN '{"mode":"GITHUB_PAT"}'::jsonb ELSE '{}'::jsonb END,
-                      CASE WHEN ?='SLACK' THEN NULL ELSE ? END,?) RETURNING id
+                      jsonb_build_object('mode', CASE WHEN ?='GITHUB' THEN 'GITHUB_PAT' ELSE ? END),?,?) RETURNING id
                     """)
                             .params(workspaceId, tool, tool, tool, origin, origin)
                             .query(Long.class)
                             .single();
                 }));
+    }
+
+    private static long connectSlack(JdbcClient jdbc, long workspaceId) {
+        jdbc.sql("""
+                INSERT INTO integration_server (organization_id,type,server_url)
+                SELECT organization_id,'SLACK','https://slack.com' FROM workspace WHERE id=?
+                ON CONFLICT ON CONSTRAINT uq_integration_server DO NOTHING
+                """).param(workspaceId).update();
+        return jdbc.sql("""
+                WITH registration AS (
+                    INSERT INTO integration_app (id, organization_id, workspace_id, server_id, native_app_id,
+                                                 signing_secret, client_id, client_secret, scopes, version)
+                    SELECT gen_random_uuid(), w.organization_id, w.id, s.id, 'A' || s.id || 'W' || w.id,
+                           'sealed', 'test', 'sealed', 'read', 1
+                    FROM workspace w JOIN integration_server s ON s.organization_id=w.organization_id
+                    WHERE w.id=? AND s.workspace_id IS NULL AND s.type='SLACK' AND s.server_url='https://slack.com'
+                    ON CONFLICT ON CONSTRAINT uk_native_app DO UPDATE SET scopes=EXCLUDED.scopes
+                    RETURNING id, workspace_id, server_id
+                )
+                INSERT INTO connection (workspace_id,kind,credentials_associated_data,state,config,origin,
+                                        server_id,app_id,provider_team_id)
+                SELECT workspace_id,'SLACK',gen_random_uuid()::text,'ACTIVE','{"mode":"SLACK"}','https://slack.com',
+                       server_id,id,'T' || workspace_id FROM registration RETURNING id
+                """).param(workspaceId).query(Long.class).single();
     }
 
     public static ItemRef supply(

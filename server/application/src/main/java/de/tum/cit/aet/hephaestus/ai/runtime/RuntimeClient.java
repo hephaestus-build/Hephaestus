@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.ai.runtime;
 
+import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Duration;
 import java.time.Instant;
@@ -87,9 +88,10 @@ public class RuntimeClient {
         return send("event", Long.toString(workspace), owner, principal, generation, audience, key, body);
     }
 
-    public JsonNode compile(long workspace, long account, String workflow, String source) {
+    public JsonNode compile(long workspace, long account, String workflow, String source, JsonNode declarations) {
         var body =
                 JsonNodeFactory.instance.objectNode().put("workflow", workflow).put("source", source);
+        body.set("declarations", declarations);
         var reply = send(
                 "compile",
                 Long.toString(workspace),
@@ -100,12 +102,15 @@ public class RuntimeClient {
                 workflow,
                 body);
         if (!reply.path("ok").isBoolean() || !reply.path("ok").asBoolean()) {
-            throw new IllegalArgumentException("Invalid workflow");
+            var diagnostic = reply.path("diagnostic").asString("");
+            if (diagnostic.length() <= 4096 && diagnostic.matches("workflow[.]ts:[1-9][0-9]{0,5}: [^\\p{Cntrl}]+"))
+                throw new InvalidInputException(diagnostic);
+            throw new InvalidInputException("Check the workflow source and try again.");
         }
         return reply.required("value");
     }
 
-    /** A call to one session. A Mentor belongs to one person, and every other session works for the workspace. */
+    /** A call to one session. A personal session belongs to one person, and every other session works for the workspace. */
     public JsonNode post(String op, long workspace, String owner, String principal, String key, JsonNode body) {
         String audience = owner.startsWith("session:personal:") ? "PERSONAL" : "OPERATIONAL";
         return send(op, Long.toString(workspace), owner, principal, 1, audience, key, body);

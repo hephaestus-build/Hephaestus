@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Read;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Unread;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
@@ -213,9 +214,7 @@ public class WorkTools {
             }
             var bound = new Read(source, read.cause(), read.owner());
             var requested = new Address(kind, id, part, member, version);
-            var prior = version.isEmpty() || declaration.independentVersions().contains(part)
-                    ? work.previous(bound, requested)
-                    : Optional.<WorkReads.Reference>empty();
+            var prior = work.previous(bound, requested);
             var address = prior.map(WorkReads.Reference::address).orElse(requested);
             if (!source.covers(address)) return gap(Gap.REFUSED);
             return switch (operation) {
@@ -314,6 +313,12 @@ public class WorkTools {
             } while (start < text.length());
         }
         if (offset > 0 && offset >= position) return gap(Gap.UNSUPPORTED);
+        if (offset == 0)
+            opened.image()
+                    .ifPresent(image -> answer.putObject("image")
+                            .put("mimeType", image.mimeType())
+                            .put("data", Base64.getEncoder().encodeToString(image.data()))
+                            .put("sha256", image.sha256()));
         opened.gap().ifPresent(reason -> answer.put("gap", lower(reason)));
         return answer;
     }

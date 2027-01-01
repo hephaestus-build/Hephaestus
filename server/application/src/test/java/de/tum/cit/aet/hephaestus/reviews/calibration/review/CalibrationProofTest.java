@@ -168,7 +168,20 @@ class CalibrationProofTest {
         var setting = new SettingDTO("demo", 1, "automatic", criteria, false, BigDecimal.ONE);
         var policy = JSON.createObjectNode();
         policy.set("policy", JSON.valueToTree(setting));
-        var state = new State("1", "2", 3, 1, practices, "2", Map.of(), null, List.of(), 3L, policy, List.of());
+        var state = new State(
+                "1",
+                "2",
+                3,
+                1,
+                practices,
+                JSON.createObjectNode(),
+                "2",
+                Map.of(),
+                null,
+                List.of(),
+                3L,
+                policy,
+                List.of());
         when(drafts.read(8, 3, "demo", null, true)).thenReturn(state);
         when(trials.expected(8, 3, saved, at)).thenReturn(Optional.empty());
         service.adoptProven(new TrialFinished(8, 3, initial, "demo"));
@@ -181,7 +194,20 @@ class CalibrationProofTest {
         var frozen = paused.getValue().setting();
         assertThat(frozen.required("paused").asString()).isEqualTo("CASE_UNAVAILABLE_OR_CHANGED");
         assertThat(frozen.at("/policy/revision").asLong()).isEqualTo(2);
-        var next = new State("1", "2", 3, 2, practices, "2", Map.of(), null, List.of(), null, frozen, List.of());
+        var next = new State(
+                "1",
+                "2",
+                3,
+                2,
+                practices,
+                JSON.createObjectNode(),
+                "2",
+                Map.of(),
+                null,
+                List.of(),
+                null,
+                frozen,
+                List.of());
         when(drafts.read(8, 3, "demo", null, true)).thenReturn(next);
         var stale = new SettingDTO("demo", 2, "automatic", criteria, false, BigDecimal.ONE);
         assertThatThrownBy(() -> service.configure(8, 3, stale)).isInstanceOf(InvalidInputException.class);
