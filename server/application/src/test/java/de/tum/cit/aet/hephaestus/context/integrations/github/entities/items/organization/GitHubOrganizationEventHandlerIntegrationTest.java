@@ -398,7 +398,8 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
         assertThat(delivery.handle(
                         suspended,
                         "github.HephaestusTest.?.organization",
-                        new ClassPathResource("integrations/github/organization.member_added.json").getContentAsByteArray()))
+                        new ClassPathResource("integrations/github/organization.member_added.json")
+                                .getContentAsByteArray()))
                 .isEqualTo("QUEUED");
         assertThat(storedRole()).isEqualTo(OrganizationMemberRole.ADMIN);
 

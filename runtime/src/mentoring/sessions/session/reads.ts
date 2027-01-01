@@ -1,8 +1,12 @@
 import { defineTool, type ToolExecutionApi } from "@earendil-works/pi-durable";
-import type { Cause } from "#src/reviews/workflows/contract/review.ts";
-import { readSchemas, type ReadName, type ReadResult } from "#src/reviews/workflows/contract/work.ts";
 import { readResult } from "#src/platform/runtime/schema.ts";
 import { sha } from "#src/platform/runtime/transport.ts";
+import type { Cause } from "#src/reviews/workflows/contract/review.ts";
+import {
+	readSchemas,
+	type ReadName,
+	type ReadResult,
+} from "#src/reviews/workflows/contract/work.ts";
 import type { Java } from "./java.ts";
 
 import { descriptions, readNames, readText } from "#src/context/queries/reads.ts";

@@ -37,8 +37,9 @@ class IntegrationConsumerBoundaryTest extends HephaestusArchitectureTest {
                 .collect(Collectors.toList());
 
         assertThat(violations)
-                .as("context/entities/items/scm/sync/ must be empty of production code: the unified consumer lives under "
-                        + "context/sync/inbox/ and the sync drivers live with their provider")
+                .as(
+                        "context/entities/items/scm/sync/ must be empty of production code: the unified consumer lives under "
+                                + "context/sync/inbox/ and the sync drivers live with their provider")
                 .isEmpty();
     }
 

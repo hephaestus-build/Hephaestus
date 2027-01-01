@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.ai.models.LlmModelCapabilitiesDTO;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelCapabilityProbe;
 import de.tum.cit.aet.hephaestus.ai.models.ToolChoiceTestError;
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelCalls;
-import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.context.evidence.pin.InMemoryEvidenceObjects;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubAppUserAuthorizationClient;
@@ -19,6 +18,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.sync.webhooks.ingr
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.connection.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspacePurgeContributor;
+import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewStarts;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;

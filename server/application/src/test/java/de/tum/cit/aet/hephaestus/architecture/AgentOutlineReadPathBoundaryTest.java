@@ -25,8 +25,8 @@ class AgentOutlineReadPathBoundaryTest extends HephaestusArchitectureTest {
             Pattern.compile("(?is)\\b(from|join|into|update)\\s+outline\\.document\\b");
 
     /** The owner of the table. It lies inside Work, whose other folders must use its port. */
-    private static final Path OUTLINE =
-            Path.of("src/main/java", (BASE_PACKAGE + ".context.entities.items.integrations").replace('.', '/'), "outline");
+    private static final Path OUTLINE = Path.of(
+            "src/main/java", (BASE_PACKAGE + ".context.entities.items.integrations").replace('.', '/'), "outline");
 
     @Test
     @DisplayName("the outline.document SQL detector matches real tunnels and ignores JSON-key / javadoc lookalikes")
@@ -72,8 +72,9 @@ class AgentOutlineReadPathBoundaryTest extends HephaestusArchitectureTest {
             if (OUTLINE_TABLE_IN_SQL.matcher(Files.readString(source)).find()) offenders.add(source);
         }
         assertThat(offenders)
-                .as("agent source files must not embed raw SQL against Outline's private table (outline.document) — "
-                        + "read it through the context.entities.items.docs.item SPI implemented by context.integrations.outline.entities.items")
+                .as(
+                        "agent source files must not embed raw SQL against Outline's private table (outline.document) — "
+                                + "read it through the context.entities.items.docs.item SPI implemented by context.integrations.outline.entities.items")
                 .isEmpty();
     }
 }

@@ -1,8 +1,8 @@
 import { z } from "zod";
 import type { Pin } from "#src/reviews/workflows/contract/kit.ts";
+import type { Signal, Reached } from "../../reviews/runs/signals.ts";
 import { Erasable } from "./erasable.ts";
 import { start, equal, type ReviewStart, type TextStart } from "./schema.ts";
-import type { Signal, Reached } from "../../reviews/runs/signals.ts";
 import { permission, startDigest } from "./start.ts";
 import { javaRequest, type Env, type Binding } from "./transport.ts";
 

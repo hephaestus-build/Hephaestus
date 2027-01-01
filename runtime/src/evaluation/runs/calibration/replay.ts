@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { WorkflowError } from "#src/platform/runtime/channel.ts";
-import type { Read, Target } from "#src/reviews/workflows/contract/review.ts";
 import { equal, query, type ReviewStart } from "#src/platform/runtime/schema.ts";
 import { sha, type Host } from "#src/platform/runtime/transport.ts";
+import type { Read, Target } from "#src/reviews/workflows/contract/review.ts";
 
 const packet = z.strictObject({
 	kind: z.literal("agent"),

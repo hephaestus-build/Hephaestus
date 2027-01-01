@@ -294,7 +294,12 @@ class ConnectionsStartsAloneIntegrationTest {
     /** The filter does not reach entities and repositories, so their packages are named here. */
     @TestConfiguration(proxyBeanMethods = false)
     @EntityScan({ROOT + ".context.connections", ROOT + ".accounts", ROOT + ".platform", ROOT + ".organizations"})
-    @EnableJpaRepositories({ROOT + ".context.connections", ROOT + ".accounts", ROOT + ".platform", ROOT + ".organizations"})
+    @EnableJpaRepositories({
+        ROOT + ".context.connections",
+        ROOT + ".accounts",
+        ROOT + ".platform",
+        ROOT + ".organizations"
+    })
     static class ModulesAbove {
         /**
          * Ordinary beans instead of bean overrides: when a module that starts here answers the question itself, two

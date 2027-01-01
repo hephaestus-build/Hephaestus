@@ -128,7 +128,10 @@ void test("a changed repository selects the database tests, and a class that onl
 	const repositories = new Map([[findings, "interface FindingRepository {}"]]);
 	const changes = (file: string) => affected([file], testFiles, repositories, durations).repository;
 	assert.equal(changes(findings), true);
-	assert.equal(changes(main("context/entities/items/scm/domain/repository/Repository.java")), false);
+	assert.equal(
+		changes(main("context/entities/items/scm/domain/repository/Repository.java")),
+		false,
+	);
 	assert.equal(changes(main("accounts/auth/CookieRequestRepository.java")), false);
 });
 

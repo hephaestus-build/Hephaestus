@@ -1,7 +1,6 @@
 import { defineTool } from "@earendil-works/pi-durable";
 import { arr, int, obj, oneOf, opt, str } from "@earendil-works/pi-schema";
 import { z } from "zod";
-import type { Java } from "#src/reviews/workflows/contract/boundary.ts";
 import { parts } from "#src/mentoring/sessions/session/java.ts";
 import {
 	answered,
@@ -15,6 +14,7 @@ import {
 } from "#src/mentoring/sessions/session/tools.ts";
 import type { Together } from "#src/mentoring/sessions/together/contract.ts";
 import { personText } from "#src/mentoring/sessions/together/render.ts";
+import type { Java } from "#src/reviews/workflows/contract/boundary.ts";
 
 // How a comment on the work reads. Everybody who can open the work reads it.
 const writing = `Write everything that one review found in one comment. Each comment sends one notification.

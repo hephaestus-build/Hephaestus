@@ -1,10 +1,20 @@
 import { z } from "zod";
-import type { Java as Wire } from "#src/reviews/workflows/contract/boundary.ts";
-import type { Comparison, PlaceNews, Subject, Told } from "#src/reviews/workflows/contract/session.ts";
-import { id } from "#src/platform/runtime/schema.ts";
 import type { Together } from "#src/mentoring/sessions/together/contract.ts";
 import type { Address, Readers } from "#src/mentoring/sessions/together/forms.ts";
-import { javaRequest, sha, type Env, type SessionBinding } from "#src/platform/runtime/transport.ts";
+import { id } from "#src/platform/runtime/schema.ts";
+import {
+	javaRequest,
+	sha,
+	type Env,
+	type SessionBinding,
+} from "#src/platform/runtime/transport.ts";
+import type { Java as Wire } from "#src/reviews/workflows/contract/boundary.ts";
+import type {
+	Comparison,
+	PlaceNews,
+	Subject,
+	Told,
+} from "#src/reviews/workflows/contract/session.ts";
 
 import { RefusedError } from "./refused.ts";
 

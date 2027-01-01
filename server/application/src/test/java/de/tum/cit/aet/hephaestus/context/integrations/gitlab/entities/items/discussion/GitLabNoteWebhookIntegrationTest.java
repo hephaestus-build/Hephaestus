@@ -446,8 +446,10 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
 
     /** The recorded event of a new note, about the work of this test and by the reviewer. */
     private ObjectNode payload(On on) {
-        var payload = (ObjectNode)
-                read(on == On.ISSUE ? "integrations/gitlab/note.issue.create.json" : "integrations/gitlab/note.mergerequest.create.json");
+        var payload = (ObjectNode) read(
+                on == On.ISSUE
+                        ? "integrations/gitlab/note.issue.create.json"
+                        : "integrations/gitlab/note.mergerequest.create.json");
         payload.put("project_id", project.getNativeId());
         ((ObjectNode) payload.get("project"))
                 .put("id", project.getNativeId())

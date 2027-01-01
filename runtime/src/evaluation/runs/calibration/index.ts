@@ -8,14 +8,24 @@ import {
 } from "@earendil-works/pi-durable";
 import { obj, str } from "@earendil-works/pi-schema";
 import { z } from "zod";
-import type { ReadName } from "#src/reviews/workflows/contract/work.ts";
+import { metered } from "#src/mentoring/sessions/session-model.ts";
+import {
+	conversation,
+	cx,
+	openSession,
+	sessionModels,
+} from "#src/mentoring/sessions/session/index.ts";
+import { workTools } from "#src/mentoring/sessions/session/reads.ts";
 import { Erasable, forget } from "#src/platform/runtime/erasable.ts";
 import { refused } from "#src/platform/runtime/registry.ts";
 import { id } from "#src/platform/runtime/schema.ts";
-import { metered } from "#src/mentoring/sessions/session-model.ts";
-import { conversation, cx, openSession, sessionModels } from "#src/mentoring/sessions/session/index.ts";
-import { workTools } from "#src/mentoring/sessions/session/reads.ts";
-import { javaRequest, sha, type Env, type SessionBinding } from "#src/platform/runtime/transport.ts";
+import {
+	javaRequest,
+	sha,
+	type Env,
+	type SessionBinding,
+} from "#src/platform/runtime/transport.ts";
+import type { ReadName } from "#src/reviews/workflows/contract/work.ts";
 
 const owner = z.strictObject({ kind: z.literal("case"), id: z.uuid() });
 const event = z.strictObject({

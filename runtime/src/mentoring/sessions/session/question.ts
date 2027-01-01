@@ -21,11 +21,11 @@ import {
 } from "@earendil-works/pi-durable";
 import { obj, str } from "@earendil-works/pi-schema";
 import { z } from "zod";
+import { readText } from "#src/context/queries/reads.ts";
+import { preferencesText } from "#src/mentoring/sessions/together/render.ts";
+import { cause as source } from "#src/platform/runtime/schema.ts";
 import { questionEnd, type QuestionEnd } from "#src/reviews/workflows/contract/question.ts";
 import type { Envelope, PlaceNews } from "#src/reviews/workflows/contract/session.ts";
-import { readText } from "#src/context/queries/reads.ts";
-import { cause as source } from "#src/platform/runtime/schema.ts";
-import { preferencesText } from "#src/mentoring/sessions/together/render.ts";
 import { AwayError, waits } from "./away.ts";
 import type { Conversations } from "./conversations.ts";
 import { cx } from "./index.ts";

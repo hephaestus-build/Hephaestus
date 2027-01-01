@@ -1,4 +1,6 @@
 import { z } from "zod";
+import type { Together } from "#src/mentoring/sessions/together/contract.ts";
+import type { Address, Ref } from "#src/mentoring/sessions/together/forms.ts";
 import type { Java, TurnEnd, Unfinished } from "#src/reviews/workflows/contract/boundary.ts";
 import type { Cause } from "#src/reviews/workflows/contract/review.ts";
 import type {
@@ -17,8 +19,6 @@ import type {
 	Surface,
 	Told,
 } from "#src/reviews/workflows/contract/session.ts";
-import type { Together } from "#src/mentoring/sessions/together/contract.ts";
-import type { Address, Ref } from "#src/mentoring/sessions/together/forms.ts";
 
 import { Memory, refused } from "./memory.ts";
 import { opens } from "./readers.ts";

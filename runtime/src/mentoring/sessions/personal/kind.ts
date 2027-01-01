@@ -1,7 +1,6 @@
 import { defineTool } from "@earendil-works/pi-durable";
 import { arr, obj, opt, str } from "@earendil-works/pi-schema";
 import { z } from "zod";
-import type { Delivery } from "#src/reviews/workflows/contract/session.ts";
 import { replyId, type Turn } from "#src/mentoring/sessions/session/conversations.ts";
 import { profile } from "#src/mentoring/sessions/session/java.ts";
 import type { Link } from "#src/mentoring/sessions/session/timeline.ts";
@@ -17,6 +16,7 @@ import {
 } from "#src/mentoring/sessions/session/tools.ts";
 import { delivery } from "#src/mentoring/sessions/session/wire.ts";
 import { quote } from "#src/mentoring/sessions/together/render.ts";
+import type { Delivery } from "#src/reviews/workflows/contract/session.ts";
 
 export const place = `This conversation is private: only this person reads it.
 Their profile holds their learning goals and how they want feedback. A preference changes how you say a thing, never whether a serious problem is told. It also shapes the comments on their work that Hephaestus writes to them, where other people read the result but not the preference.

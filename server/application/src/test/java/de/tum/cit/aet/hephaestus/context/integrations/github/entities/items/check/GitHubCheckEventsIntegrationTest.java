@@ -218,8 +218,9 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
                 checkRunsRecorder,
                 installationTokens,
                 transactionTemplate);
-        var skipped = (ObjectNode) objectMapper.readTree(
-                new ClassPathResource("integrations/github/check_suite.completed.json").getContentAsString(StandardCharsets.UTF_8));
+        var skipped = (ObjectNode)
+                objectMapper.readTree(new ClassPathResource("integrations/github/check_suite.completed.json")
+                        .getContentAsString(StandardCharsets.UTF_8));
         ((ObjectNode) skipped.path("check_suite")).put("conclusion", "skipped");
 
         handleIn(workspaceId, handler, objectMapper.treeToValue(skipped, GitHubCheckSuiteEventDTO.class));
@@ -251,8 +252,9 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
                 checkRunsRecorder,
                 ownApp,
                 transactionTemplate);
-        var own = (ObjectNode) objectMapper.readTree(
-                new ClassPathResource("integrations/github/check_suite.completed.json").getContentAsString(StandardCharsets.UTF_8));
+        var own = (ObjectNode)
+                objectMapper.readTree(new ClassPathResource("integrations/github/check_suite.completed.json")
+                        .getContentAsString(StandardCharsets.UTF_8));
         ((ObjectNode) own.path("check_suite")).putObject("app").put("id", 4242);
 
         handleIn(workspaceId, handler, objectMapper.treeToValue(own, GitHubCheckSuiteEventDTO.class));
@@ -337,7 +339,8 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
     }
 
     private <T> T load(String fixture, Class<T> type) throws IOException {
-        String json = new ClassPathResource("integrations/github/" + fixture + ".json").getContentAsString(StandardCharsets.UTF_8);
+        String json = new ClassPathResource("integrations/github/" + fixture + ".json")
+                .getContentAsString(StandardCharsets.UTF_8);
         return objectMapper.readValue(json, type);
     }
 }

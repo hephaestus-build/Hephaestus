@@ -1,8 +1,8 @@
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { obj, oneOf, opt, str } from "@earendil-works/pi-schema";
 import { z } from "zod";
-import type { Line, PlaceNews } from "#src/reviews/workflows/contract/session.ts";
 import { quote } from "#src/mentoring/sessions/together/render.ts";
+import type { Line, PlaceNews } from "#src/reviews/workflows/contract/session.ts";
 import { answerOf } from "./tools.ts";
 
 // What a turn knows of its place. The entry of the question keeps it, so a retry decides on the same.

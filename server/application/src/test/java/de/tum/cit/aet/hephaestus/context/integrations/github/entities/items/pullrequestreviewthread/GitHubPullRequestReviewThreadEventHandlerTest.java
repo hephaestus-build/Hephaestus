@@ -57,7 +57,8 @@ class GitHubPullRequestReviewThreadEventHandlerTest extends BaseUnitTest {
                 .disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
                 .build()
                 .readValue(
-                        new ClassPathResource("integrations/github/pull_request_review_thread.unresolved.json").getInputStream(),
+                        new ClassPathResource("integrations/github/pull_request_review_thread.unresolved.json")
+                                .getInputStream(),
                         GitHubPullRequestReviewThreadEventDTO.class);
         ZonedDateTime storedAt = ZonedDateTime.parse("2025-11-05T12:14:02Z");
         when(contextFactory.forWebhookEvent(any(), eq(event)))
@@ -116,7 +117,8 @@ class GitHubPullRequestReviewThreadEventHandlerTest extends BaseUnitTest {
                 .disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
                 .build()
                 .readValue(
-                        new ClassPathResource("integrations/github/pull_request_review_thread.unresolved.json").getInputStream(),
+                        new ClassPathResource("integrations/github/pull_request_review_thread.unresolved.json")
+                                .getInputStream(),
                         GitHubPullRequestReviewThreadEventDTO.class);
     }
 

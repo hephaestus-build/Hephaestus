@@ -24,7 +24,10 @@ class PracticesIntegrationBoundaryTest extends HephaestusArchitectureTest {
                 .that(PRACTICE_CODE)
                 .or()
                 .resideInAnyPackage(
-                        BASE_PACKAGE + ".context.commands..", BASE_PACKAGE + ".notifications..", BASE_PACKAGE + ".operations..", BASE_PACKAGE + ".organizations..")
+                        BASE_PACKAGE + ".context.commands..",
+                        BASE_PACKAGE + ".notifications..",
+                        BASE_PACKAGE + ".operations..",
+                        BASE_PACKAGE + ".organizations..")
                 .should()
                 .dependOnClassesThat()
                 .resideInAnyPackage("..context.entities.items.item..", "..context.entities.events..")

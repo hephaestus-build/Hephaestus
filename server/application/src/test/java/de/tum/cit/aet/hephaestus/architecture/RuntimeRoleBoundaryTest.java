@@ -41,8 +41,7 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     "de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceScopedController",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventReceiver",
-                    RuntimeRole.SERVER_PROPERTY),
+                    "de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventReceiver", RuntimeRole.SERVER_PROPERTY),
             Map.entry("de.tum.cit.aet.hephaestus.context.sync.inbox.InboxArrivals", RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook.SlackMessageAdmission",
@@ -52,11 +51,9 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry("de.tum.cit.aet.hephaestus.platform.runtime.ServerSchedulingConfig", RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventConsumer",
-                    RuntimeRole.SERVER_PROPERTY),
+                    "de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventConsumer", RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventClaimers",
-                    RuntimeRole.SERVER_PROPERTY),
+                    "de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventClaimers", RuntimeRole.SERVER_PROPERTY),
             // Admin surfaces and the services behind them are server-only: a context without the server role does
             // not load accounts.auth, so an admin controller mapped there is a route with no authentication layer under
             // it.
@@ -64,8 +61,7 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
             Map.entry("de.tum.cit.aet.hephaestus.ai.models.LlmConnectionService", RuntimeRole.SERVER_PROPERTY),
             Map.entry("de.tum.cit.aet.hephaestus.ai.models.LlmModelAdminController", RuntimeRole.SERVER_PROPERTY),
             Map.entry("de.tum.cit.aet.hephaestus.ai.models.LlmModelService", RuntimeRole.SERVER_PROPERTY),
-            Map.entry(
-                    "de.tum.cit.aet.hephaestus.ai.models.InstanceLlmSettingsController", RuntimeRole.SERVER_PROPERTY),
+            Map.entry("de.tum.cit.aet.hephaestus.ai.models.InstanceLlmSettingsController", RuntimeRole.SERVER_PROPERTY),
             // NOT listed: InstanceLlmSettingsService. It is deliberately ungated — the workspace-scoped
             // read of the instance policy goes through it too, and the gate belongs on the admin surface.
             Map.entry("de.tum.cit.aet.hephaestus.ai.usage.LlmUsageAdminController", RuntimeRole.SERVER_PROPERTY),
@@ -73,12 +69,14 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
             Map.entry("de.tum.cit.aet.hephaestus.ai.usage.fx.FxRateFetchScheduler", RuntimeRole.SERVER_PROPERTY),
             // Email leaves the instance from the server role only: the adapter, the listeners that feed the outbox,
             // the redelivery sweep and the admin verification surface all boot with it.
-            Map.entry("de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailAdapter", RuntimeRole.SERVER_PROPERTY),
+            Map.entry(
+                    "de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailAdapter", RuntimeRole.SERVER_PROPERTY),
             Map.entry("de.tum.cit.aet.hephaestus.notifications.delivery.email.Emails", RuntimeRole.SERVER_PROPERTY),
             // The outbox executor runs on every server replica and nowhere else.
             Map.entry("de.tum.cit.aet.hephaestus.context.commands.action.ActionExecutor", RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailAdminController", RuntimeRole.SERVER_PROPERTY),
+                    "de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailAdminController",
+                    RuntimeRole.SERVER_PROPERTY),
             Map.entry("de.tum.cit.aet.hephaestus.notifications.NotificationRedeliveryJob", RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.notifications.NotificationPublicationConfiguration",
@@ -89,7 +87,9 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
             Map.entry(
                     "de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailUnsubscribeController",
                     RuntimeRole.SERVER_PROPERTY),
-            Map.entry("de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailRateLimiter", RuntimeRole.SERVER_PROPERTY),
+            Map.entry(
+                    "de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailRateLimiter",
+                    RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.notifications.subscriptions.NotificationSubscriptionService",
                     RuntimeRole.SERVER_PROPERTY),

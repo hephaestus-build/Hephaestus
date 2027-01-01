@@ -383,7 +383,11 @@ await test("a change to a shipped workflow or its compiler rebuilds the server p
 		}
 	}
 	assert.deepEqual(scopesFor(["runtime/test/smoke.ts"]), ["agents"]);
-	for (const file of ["runtime/src/platform/runtime/engine.ts", "runtime/test/state.ts", "runtime/loader.capnp"]) {
+	for (const file of [
+		"runtime/src/platform/runtime/engine.ts",
+		"runtime/test/state.ts",
+		"runtime/loader.capnp",
+	]) {
 		assert.deepEqual(scopesFor([file]), ["agents", "server"]);
 		assert.ok(matchesAny(file, await filterGlobs("server")));
 	}

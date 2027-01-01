@@ -1,10 +1,15 @@
 import { z } from "zod";
-import type { Read, Query, Quote, Target, Claim, Span } from "#src/reviews/workflows/contract/kit.ts";
-import { WorkflowError } from "../../platform/runtime/channel.ts";
-import { readSchemas, type ReadName } from "../workflows/contract/work.ts";
-import { decision } from "./decision.ts";
-import { reference, type ImageInput } from "../../platform/runtime/images.ts";
+import type {
+	Read,
+	Query,
+	Quote,
+	Target,
+	Claim,
+	Span,
+} from "#src/reviews/workflows/contract/kit.ts";
 import { readNames, descriptions, attribution, about } from "../../context/queries/reads.ts";
+import { WorkflowError } from "../../platform/runtime/channel.ts";
+import { reference, type ImageInput } from "../../platform/runtime/images.ts";
 import {
 	answer,
 	assess,
@@ -18,6 +23,8 @@ import {
 	problemSeverity,
 	type Fault,
 } from "../../platform/runtime/schema.ts";
+import { readSchemas, type ReadName } from "../workflows/contract/work.ts";
+import { decision } from "./decision.ts";
 
 // A workflow can bound its own agent. The runtime sets no bound.
 export const tools = z.union([

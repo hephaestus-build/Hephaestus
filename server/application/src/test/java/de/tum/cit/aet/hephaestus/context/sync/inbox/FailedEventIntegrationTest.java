@@ -224,8 +224,8 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @ValueSource(strings = {"push", "tag_push.create", "tag_push.delete"})
     void shouldEraseGitLabPushEventsByTheSendersProviderIdentity(String fixture) throws Exception {
         long provider = Objects.requireNonNull(ensureGitLabProvider().getId());
-        String payload =
-                new ClassPathResource("integrations/gitlab/" + fixture + ".json").getContentAsString(StandardCharsets.UTF_8);
+        String payload = new ClassPathResource("integrations/gitlab/" + fixture + ".json")
+                .getContentAsString(StandardCharsets.UTF_8);
         long named = dead(workspace.getId(), fixture, payload, "gitlab");
         long otherUser = dead(workspace.getId(), "other-user", "{\"user_id\":900010}", "gitlab");
         long otherProvider = dead(workspace.getId(), "other-provider", payload);

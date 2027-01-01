@@ -185,7 +185,8 @@ class GitHubDispatchScopeIntegrationTest extends BaseIntegrationTest {
         monitor(target);
         monitor(other);
 
-        var payload = (ObjectNode) mapper.readTree(new ClassPathResource("integrations/github/push.json").getContentAsByteArray());
+        var payload = (ObjectNode)
+                mapper.readTree(new ClassPathResource("integrations/github/push.json").getContentAsByteArray());
         payload.put("ref", "refs/heads/main");
         assertThat(StoredEventHandling.handle(
                         store,

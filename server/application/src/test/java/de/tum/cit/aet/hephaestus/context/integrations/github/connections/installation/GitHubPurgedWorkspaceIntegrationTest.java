@@ -185,7 +185,8 @@ class GitHubPurgedWorkspaceIntegrationTest extends AbstractWorkspaceIntegrationT
     }
 
     private static String resource(String name) throws Exception {
-        return new ClassPathResource("integrations/github/" + name + ".json").getContentAsString(StandardCharsets.UTF_8);
+        return new ClassPathResource("integrations/github/" + name + ".json")
+                .getContentAsString(StandardCharsets.UTF_8);
     }
 
     private static long installationId(GitHubInstallationEventDTO event) {

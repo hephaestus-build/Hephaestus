@@ -47,7 +47,9 @@ class ConnectionWriteGuardArchitectureTest extends HephaestusArchitectureTest {
         noClasses()
                 .that()
                 .resideOutsideOfPackages(
-                        "..context.connections.connection..", "..context.connections.cleanup..", "..context.sync.inbox..")
+                        "..context.connections.connection..",
+                        "..context.connections.cleanup..",
+                        "..context.sync.inbox..")
                 .should()
                 .callMethodWhere(callsConnectionRepository(LIFECYCLE_LOCKS))
                 .because("a lock without the comparison of ConnectionLocks admits a write of an ended connection")

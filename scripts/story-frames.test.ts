@@ -570,7 +570,10 @@ await test("a cold page opens one story for each late script, each overlay of a 
 		visit("e", area, { overlay: true }),
 		visit("f", area, { overlay: true }, 320),
 		visit("g", area, {}, 200),
-		visit("h", "./src/areas/context/queries/Late.stories.tsx", { overlay: true, late: ["/assets/tip-3.js"] }),
+		visit("h", "./src/areas/context/queries/Late.stories.tsx", {
+			overlay: true,
+			late: ["/assets/tip-3.js"],
+		}),
 	]);
 	assert.deepEqual(
 		[...chosen].map(({ id }) => id),

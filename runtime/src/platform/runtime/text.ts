@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { WorkflowError, code } from "./channel.ts";
 import type { Java } from "../../reviews/workflows/contract/boundary.ts";
+import { WorkflowError, code } from "./channel.ts";
 import { model } from "./models.ts";
 import type { TextStart } from "./schema.ts";
 import type { Host } from "./transport.ts";

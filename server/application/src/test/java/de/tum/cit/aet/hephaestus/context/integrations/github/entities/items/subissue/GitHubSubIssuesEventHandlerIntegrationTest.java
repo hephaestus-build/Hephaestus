@@ -290,7 +290,8 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
     }
 
     private static String json(String filename) throws IOException {
-        return new ClassPathResource("integrations/github/" + filename + ".json").getContentAsString(StandardCharsets.UTF_8);
+        return new ClassPathResource("integrations/github/" + filename + ".json")
+                .getContentAsString(StandardCharsets.UTF_8);
     }
 
     private static <T> T required(@Nullable T value) {

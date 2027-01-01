@@ -152,7 +152,8 @@ class GitHubMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void shouldSkipAMilestoneWriteWhoseStepThePreviousVersionCommitted() throws IOException {
         String subject = "github.HephaestusTest.TestRepository.milestone";
-        var body = new ClassPathResource("integrations/github/milestone.created.json").getContentAsString(StandardCharsets.UTF_8);
+        var body = new ClassPathResource("integrations/github/milestone.created.json")
+                .getContentAsString(StandardCharsets.UTF_8);
         long event = StoredEventHandling.leased(inboxStore, jdbc, workspaceId, subject);
         fixtureRows.update(
                 "INSERT INTO provider_event_step (event_id, step_name, processed_at) "

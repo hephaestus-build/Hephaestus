@@ -3,11 +3,11 @@ import { z } from "zod";
 import type { Java } from "#src/reviews/workflows/contract/boundary.ts";
 import type { Reason } from "#src/reviews/workflows/contract/kit.ts";
 import type { Calibration } from "../../evaluation/runs/calibration/index.ts";
+import type { Session } from "../../mentoring/sessions/session/session.ts";
 import { WorkflowError } from "./channel.ts";
 import type { Run } from "./engine.ts";
 import { stripImage, type ImageInput, type ImageRef } from "./images.ts";
 import { id, type Start } from "./schema.ts";
-import type { Session } from "../../mentoring/sessions/session/session.ts";
 
 export interface Binding {
 	workspace: string;

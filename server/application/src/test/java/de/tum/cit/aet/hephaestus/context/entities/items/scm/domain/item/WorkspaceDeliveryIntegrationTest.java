@@ -261,8 +261,8 @@ class WorkspaceDeliveryIntegrationTest extends BaseIntegrationTest {
         LongConsumer sync = id -> OrganizationJobs.workspace(id)
                 .run(() -> processor.process(
                         updated,
-                        de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.ProcessingContext.forSync(
-                                id, repository, IdentityProviderType.GITHUB)));
+                        de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.ProcessingContext
+                                .forSync(id, repository, IdentityProviderType.GITHUB)));
         both("github.pull_request.synchronized", sync);
         sync.accept(a);
         assertThat(jdbc.queryForList(
@@ -306,8 +306,8 @@ class WorkspaceDeliveryIntegrationTest extends BaseIntegrationTest {
                         .run(() -> recorder.observe(
                                 place.id(),
                                 runs,
-                                de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.ProcessingContext.forSync(
-                                        id, repository, IdentityProviderType.GITHUB),
+                                de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common
+                                        .ProcessingContext.forSync(id, repository, IdentityProviderType.GITHUB),
                                 EventSteps.untracked())));
     }
 

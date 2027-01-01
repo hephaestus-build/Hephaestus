@@ -403,8 +403,8 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     /** A recorded delivery of GitHub, sent by the installation of this test. */
     private ObjectNode delivered(String name) throws IOException {
-        var payload =
-                (ObjectNode) mapper.readTree(new ClassPathResource("integrations/github/" + name + ".json").getContentAsByteArray());
+        var payload = (ObjectNode)
+                mapper.readTree(new ClassPathResource("integrations/github/" + name + ".json").getContentAsByteArray());
         ((ObjectNode) payload.path("installation")).put("id", installationId);
         return payload;
     }

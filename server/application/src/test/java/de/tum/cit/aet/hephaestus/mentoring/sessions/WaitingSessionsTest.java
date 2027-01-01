@@ -8,9 +8,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.ai.runtime.SessionWaits;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceResumedEvent;
+import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;

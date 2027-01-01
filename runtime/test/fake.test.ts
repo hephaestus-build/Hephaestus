@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { Address, Ref } from "#src/mentoring/sessions/together/forms.ts";
-import { inboxText, personText, pictureText, unsaidText } from "#src/mentoring/sessions/together/render.ts";
+import {
+	inboxText,
+	personText,
+	pictureText,
+	unsaidText,
+} from "#src/mentoring/sessions/together/render.ts";
 import { Database, type Facts } from "./fake.ts";
 import * as protocol from "./protocol.ts";
 

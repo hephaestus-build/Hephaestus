@@ -450,7 +450,8 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
         assertThat(delivery.handle(
                         repositoryHandler(suspended),
                         "github.HephaestusTest.TestRepository.team",
-                        new ClassPathResource("integrations/github/team.repo.added_to_repository.json").getContentAsByteArray()))
+                        new ClassPathResource("integrations/github/team.repo.added_to_repository.json")
+                                .getContentAsByteArray()))
                 .isEqualTo("QUEUED");
         assertThat(storedPermission(team))
                 .get()

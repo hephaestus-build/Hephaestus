@@ -4587,8 +4587,8 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                         pull.getNumber(),
                         facts,
                         Instant.now(),
-                        de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.ProcessingContext.forSync(
-                                workspaceId, project(repository))));
+                        de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.ProcessingContext
+                                .forSync(workspaceId, project(repository))));
 
         var resolved = events.findById(pending.getId()).map(OccasionHistory::of).orElseThrow();
         assertThat(resolved.getItemVersion()).isEqualTo(prepared.version().value());
@@ -5609,8 +5609,8 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                                     null,
                                     null,
                                     null),
-                            de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.ProcessingContext.forSync(
-                                            prepared.item().workspaceId(), change.getProject())
+                            de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common
+                                    .ProcessingContext.forSync(prepared.item().workspaceId(), change.getProject())
                                     .event(),
                             read);
             assertThat(check.note()).isNotNull();
@@ -5758,8 +5758,8 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                         pull.getNumber(),
                         facts,
                         Instant.now(),
-                        de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.ProcessingContext.forWebhook(
-                                workspace, project(repository), "update")));
+                        de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.ProcessingContext
+                                .forWebhook(workspace, project(repository), "update")));
     }
 
     private void command(Prepared prepared, User commenter, long noteId) {
@@ -6270,8 +6270,8 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         return action == null
                 ? de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.ProcessingContext.forSync(
                         workspaceId, repository, IdentityProviderType.GITHUB)
-                : de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.ProcessingContext.forWebhook(
-                        workspaceId, repository, action, IdentityProviderType.GITHUB);
+                : de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.ProcessingContext
+                        .forWebhook(workspaceId, repository, action, IdentityProviderType.GITHUB);
     }
 
     @Nested
@@ -7665,9 +7665,8 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             write(known, () -> {
                 var author = authorOf(known);
                 var repository = repositoryOf(known);
-                var context =
-                        de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.ProcessingContext.forWebhook(
-                                known.item().workspaceId(), project(repository), action);
+                var context = de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common
+                        .ProcessingContext.forWebhook(known.item().workspaceId(), project(repository), action);
                 var event = new JsonMapper()
                         .readValue(
                                 """
@@ -7908,8 +7907,8 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 else
                     mergeRequestProcessor.processFromSync(
                             gitLabPage(authorOf(known), found),
-                            de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.ProcessingContext.forSync(
-                                    workspaceId, project(repository)));
+                            de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common
+                                    .ProcessingContext.forSync(workspaceId, project(repository)));
             });
         }
 
@@ -7966,8 +7965,8 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                                     null,
                                     null,
                                     null),
-                            de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.ProcessingContext.forSync(
-                                    workspaceId, project(repository)));
+                            de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common
+                                    .ProcessingContext.forSync(workspaceId, project(repository)));
                 }
             });
         }

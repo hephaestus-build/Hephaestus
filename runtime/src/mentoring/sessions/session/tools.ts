@@ -8,12 +8,17 @@ import {
 } from "@earendil-works/pi-durable";
 import { arr, obj, opt, str } from "@earendil-works/pi-schema";
 import { z } from "zod";
-import type { Conversation } from "#src/reviews/workflows/contract/session.ts";
-import { id } from "#src/platform/runtime/schema.ts";
 import type { Together } from "#src/mentoring/sessions/together/contract.ts";
 import type { Source } from "#src/mentoring/sessions/together/forms.ts";
 import { unsaid } from "#src/mentoring/sessions/together/protocol.ts";
-import { internalIds, pictureText, quote, unsaidText } from "#src/mentoring/sessions/together/render.ts";
+import {
+	internalIds,
+	pictureText,
+	quote,
+	unsaidText,
+} from "#src/mentoring/sessions/together/render.ts";
+import { id } from "#src/platform/runtime/schema.ts";
+import type { Conversation } from "#src/reviews/workflows/contract/session.ts";
 import { readWork, workTools } from "./reads.ts";
 
 import { sha } from "#src/platform/runtime/transport.ts";

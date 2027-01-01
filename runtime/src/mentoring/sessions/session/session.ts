@@ -10,14 +10,6 @@ import {
 	type ToolRegistration,
 } from "@earendil-works/pi-durable";
 import { z } from "zod";
-import type {
-	Conversation,
-	Envelope,
-	Profile,
-	Subject,
-	SubjectNow,
-} from "#src/reviews/workflows/contract/session.ts";
-import { Erasable, forget } from "#src/platform/runtime/erasable.ts";
 import {
 	append,
 	interrupt,
@@ -27,10 +19,7 @@ import {
 	type Receipt,
 } from "#src/mentoring/sessions/personal/absorb.ts";
 import * as personal from "#src/mentoring/sessions/personal/kind.ts";
-import { refused } from "#src/platform/runtime/registry.ts";
-import { id } from "#src/platform/runtime/schema.ts";
 import { metered, PausedError, wire } from "#src/mentoring/sessions/session-model.ts";
-import * as work from "#src/platform/runtime/shared/kind.ts";
 import type { Address } from "#src/mentoring/sessions/together/forms.ts";
 import {
 	inboxText,
@@ -41,7 +30,18 @@ import {
 	quote,
 	refText,
 } from "#src/mentoring/sessions/together/render.ts";
+import { Erasable, forget } from "#src/platform/runtime/erasable.ts";
+import { refused } from "#src/platform/runtime/registry.ts";
+import { id } from "#src/platform/runtime/schema.ts";
+import * as work from "#src/platform/runtime/shared/kind.ts";
 import { javaRequest, sha, type Env } from "#src/platform/runtime/transport.ts";
+import type {
+	Conversation,
+	Envelope,
+	Profile,
+	Subject,
+	SubjectNow,
+} from "#src/reviews/workflows/contract/session.ts";
 
 import { AwayError, waits } from "./away.ts";
 import { Conversations, rejected, self, type Turn } from "./conversations.ts";

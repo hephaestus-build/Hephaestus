@@ -1,9 +1,14 @@
 import { z } from "zod";
 import type { Java } from "#src/reviews/workflows/contract/boundary.ts";
+import { readNames } from "../../context/queries/reads.ts";
+import {
+	inputBound,
+	type Message,
+	type Reply,
+	type ResponseTool,
+} from "../../reviews/runs/investigate.ts";
 import { WorkflowError } from "./channel.ts";
 import { withImages, type ImageInput } from "./images.ts";
-import { inputBound, type Message, type Reply, type ResponseTool } from "../../reviews/runs/investigate.ts";
-import { readNames } from "../../context/queries/reads.ts";
 import { id, type Start } from "./schema.ts";
 import { bounded, type Host, policy, sha, within } from "./transport.ts";
 

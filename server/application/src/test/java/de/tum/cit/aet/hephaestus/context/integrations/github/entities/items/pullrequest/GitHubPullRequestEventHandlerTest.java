@@ -47,7 +47,8 @@ class GitHubPullRequestEventHandlerTest extends BaseUnitTest {
                 .disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
                 .build()
                 .readValue(
-                        new ClassPathResource("integrations/github/pull_request.review_requested.json").getInputStream(),
+                        new ClassPathResource("integrations/github/pull_request.review_requested.json")
+                                .getInputStream(),
                         GitHubPullRequestEventDTO.class);
         ZonedDateTime storedAt = ZonedDateTime.parse("2025-11-01T23:31:41Z");
         when(contextFactory.forWebhookEvent(any(), eq(event)))

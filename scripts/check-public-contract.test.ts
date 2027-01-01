@@ -641,7 +641,10 @@ void test("the public contract refuses removal of a workflow function and a fiel
 		...release,
 		[
 			"runtime/src/reviews/workflows/contract/work.ts",
-			(files.get("runtime/src/reviews/workflows/contract/work.ts") ?? "").replace("follow: obj({", "links: obj({"),
+			(files.get("runtime/src/reviews/workflows/contract/work.ts") ?? "").replace(
+				"follow: obj({",
+				"links: obj({",
+			),
 		],
 	]);
 	assert.ok(

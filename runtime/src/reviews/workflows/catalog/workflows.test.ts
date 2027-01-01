@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { WorkflowError } from "#src/platform/runtime/channel.ts";
+import { quote as quoteSchema, parseAnswer } from "#src/platform/runtime/schema.ts";
+import { design } from "#src/reviews/runs/design.ts";
+import { investigate, tools } from "#src/reviews/runs/investigate.ts";
 import type {
 	Answer,
 	Branch,
@@ -15,9 +18,6 @@ import type {
 	Target,
 	Workflow,
 } from "#src/reviews/workflows/contract/kit.ts";
-import { design } from "#src/reviews/runs/design.ts";
-import { investigate, tools } from "#src/reviews/runs/investigate.ts";
-import { quote as quoteSchema, parseAnswer } from "#src/platform/runtime/schema.ts";
 import questions from "./workflows/asks-answerable-questions.ts";
 import dependencies from "./workflows/changes-dependencies-deliberately.ts";
 import issue from "./workflows/closed-issue-outcome-recorded.ts";

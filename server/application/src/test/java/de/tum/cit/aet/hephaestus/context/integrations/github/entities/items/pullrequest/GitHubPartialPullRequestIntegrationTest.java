@@ -1140,7 +1140,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest implem
     }
 
     private ObjectNode json(String fixture) throws IOException {
-        return (ObjectNode) objectMapper.readTree(
-                new ClassPathResource("integrations/github/" + fixture + ".json").getContentAsString(StandardCharsets.UTF_8));
+        return (ObjectNode) objectMapper.readTree(new ClassPathResource("integrations/github/" + fixture + ".json")
+                .getContentAsString(StandardCharsets.UTF_8));
     }
 }

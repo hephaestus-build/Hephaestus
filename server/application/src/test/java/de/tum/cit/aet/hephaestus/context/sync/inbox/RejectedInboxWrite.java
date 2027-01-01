@@ -16,8 +16,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 /** Runs an adapter inside dispatch with a step that the inbox rejects. No database or Spring context is started. */
 public final class RejectedInboxWrite {
     /** For {@code @MethodSource}: {@link #refusals()}. */
-    public static final String REFUSALS =
-            "de.tum.cit.aet.hephaestus.context.sync.inbox.RejectedInboxWrite#refusals";
+    public static final String REFUSALS = "de.tum.cit.aet.hephaestus.context.sync.inbox.RejectedInboxWrite#refusals";
 
     private RejectedInboxWrite() {}
 

@@ -1,8 +1,13 @@
 import { z } from "zod";
 import { reference, withImages, type ImageInput } from "../../platform/runtime/images.ts";
-import { grant, imageBudget, providerFailure, providerTimeoutMs, resolveModel } from "../../platform/runtime/models.ts";
+import {
+	grant,
+	imageBudget,
+	providerFailure,
+	providerTimeoutMs,
+	resolveModel,
+} from "../../platform/runtime/models.ts";
 import { id } from "../../platform/runtime/schema.ts";
-import { RefusedError } from "./session/refused.ts";
 import {
 	boundedText,
 	imageInput,
@@ -12,6 +17,7 @@ import {
 	type Env,
 	type SessionBinding,
 } from "../../platform/runtime/transport.ts";
+import { RefusedError } from "./session/refused.ts";
 
 const positive = z.int().positive();
 const chunk = z.object({

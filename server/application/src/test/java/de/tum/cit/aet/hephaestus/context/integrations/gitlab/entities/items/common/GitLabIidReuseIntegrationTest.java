@@ -777,8 +777,9 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
     }
 
     private ObjectNode hook(String fixture, long nativeId, Instant updatedAt) throws IOException {
-        ObjectNode payload = (ObjectNode) objectMapper.readTree(
-                new ClassPathResource("integrations/gitlab/" + fixture + ".json").getContentAsString(StandardCharsets.UTF_8));
+        ObjectNode payload =
+                (ObjectNode) objectMapper.readTree(new ClassPathResource("integrations/gitlab/" + fixture + ".json")
+                        .getContentAsString(StandardCharsets.UTF_8));
         ObjectNode attributes = (ObjectNode) payload.get("object_attributes");
         attributes.put("id", nativeId);
         attributes.put("iid", IID);

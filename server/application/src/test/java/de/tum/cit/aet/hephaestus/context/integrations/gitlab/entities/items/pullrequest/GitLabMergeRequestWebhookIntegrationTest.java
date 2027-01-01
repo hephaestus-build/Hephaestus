@@ -1028,8 +1028,8 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
 
     private ObjectNode payload(String fixture) {
         try {
-            var payload = (ObjectNode)
-                    mapper.readTree(new ClassPathResource("integrations/gitlab/" + fixture + ".json").getContentAsByteArray());
+            var payload = (ObjectNode) mapper.readTree(
+                    new ClassPathResource("integrations/gitlab/" + fixture + ".json").getContentAsByteArray());
             ((ObjectNode) payload.get("project"))
                     .put("id", project.getNativeId())
                     .put("path_with_namespace", project.getPathWithNamespace());

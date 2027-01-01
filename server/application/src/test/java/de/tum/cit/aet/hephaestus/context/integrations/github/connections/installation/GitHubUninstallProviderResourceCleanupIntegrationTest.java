@@ -802,8 +802,8 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends AbstractWork
     }
 
     private ObjectNode installationPayload(String name, long installationId, long accountId) throws Exception {
-        var event = (ObjectNode) objectMapper.readTree(
-                new ClassPathResource("integrations/github/" + name + ".json").getContentAsString(StandardCharsets.UTF_8));
+        var event = (ObjectNode) objectMapper.readTree(new ClassPathResource("integrations/github/" + name + ".json")
+                .getContentAsString(StandardCharsets.UTF_8));
         var installation = (ObjectNode) event.get("installation");
         installation.put("id", installationId);
         // Its own account, so no workspace of an earlier test claims the installation.

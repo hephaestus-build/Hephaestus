@@ -1,5 +1,5 @@
-import type { Note } from "#src/reviews/workflows/contract/session.ts";
 import type { Readers, Ref } from "#src/mentoring/sessions/together/forms.ts";
+import type { Note } from "#src/reviews/workflows/contract/session.ts";
 
 import { opens } from "./readers.ts";
 

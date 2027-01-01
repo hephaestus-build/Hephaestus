@@ -390,8 +390,8 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
     }
 
     private ObjectNode json(String filename) throws IOException {
-        return (ObjectNode)
-                objectMapper.readTree(new ClassPathResource("integrations/github/" + filename + ".json").getContentAsByteArray());
+        return (ObjectNode) objectMapper.readTree(
+                new ClassPathResource("integrations/github/" + filename + ".json").getContentAsByteArray());
     }
 
     private GitHubIssueCommentEventDTO loadPayload(String filename) throws IOException {

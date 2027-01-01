@@ -1,7 +1,7 @@
-import type { Conversation, Note } from "#src/reviews/workflows/contract/session.ts";
 import { self, type Conversations } from "#src/mentoring/sessions/session/conversations.ts";
 import type { Posted, State } from "#src/mentoring/sessions/session/timeline.ts";
 import { sha } from "#src/platform/runtime/transport.ts";
+import type { Conversation, Note } from "#src/reviews/workflows/contract/session.ts";
 
 export interface Incoming {
 	source: string;

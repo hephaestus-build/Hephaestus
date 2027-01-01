@@ -82,9 +82,11 @@ class ArchitectureRuleNamesTest extends HephaestusArchitectureTest {
                         BASE_PACKAGE + ".context.integrations.github.entities.items",
                         BASE_PACKAGE + ".reviews");
         assertThat(allowsEmpty(unit)).isTrue();
-        var packages = Set.of(BASE_PACKAGE + ".reviews.spi", BASE_PACKAGE + ".context.integrations.github.entities.items.app");
+        var packages =
+                Set.of(BASE_PACKAGE + ".reviews.spi", BASE_PACKAGE + ".context.integrations.github.entities.items.app");
         assertThat(exists(BASE_PACKAGE + ".reviews", packages)).isTrue();
-        assertThat(exists(BASE_PACKAGE + ".context.integrations.github.entities.items", packages)).isTrue();
+        assertThat(exists(BASE_PACKAGE + ".context.integrations.github.entities.items", packages))
+                .isTrue();
         assertThat(exists(BASE_PACKAGE + ".mentoring", packages)).isFalse();
     }
 
