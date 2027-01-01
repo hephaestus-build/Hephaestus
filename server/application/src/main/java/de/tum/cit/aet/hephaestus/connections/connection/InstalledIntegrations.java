@@ -10,11 +10,13 @@ import java.util.List;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.SmartInitializingSingleton;
+import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 @Component
 @ConditionalOnServerRole
+@Profile("!specs & !cds-training")
 record InstalledIntegrations(
         List<Integration<?, ?, ?, ?>> providers,
         List<ProviderTransport> transports,
