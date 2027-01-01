@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog.Store;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -29,13 +30,19 @@ public final class IntegrationTable {
     private final ProviderTable physical;
     private final Owner owner;
     private final List<Part> parts;
+    private final Optional<String> selection;
+
+    /** What one role wrote in this table: the step that finds the rows of a person, and the columns of that role. */
+    public record Words(Store step, List<String> columns) {}
 
     IntegrationTable(String table, Owner owner, List<Part> parts) {
-        this(ProviderTable.connection(table), owner, parts);
+        this(ProviderTable.connection(table), owner, parts, Optional.empty());
     }
 
-    private IntegrationTable(ProviderTable physical, Owner owner, List<Part> parts) {
+    private IntegrationTable(ProviderTable physical, Owner owner, List<Part> parts, Optional<String> selection) {
         this.physical = physical;
+        this.selection = selection;
+        selection.ifPresent(ProviderTable::connection);
         String table = physical.name();
         this.owner = owner;
         this.parts = List.copyOf(parts);
@@ -67,7 +74,19 @@ public final class IntegrationTable {
     }
 
     public IntegrationTable ownedBy(List<String> key, List<String> ownerColumns) {
-        return new IntegrationTable(new ProviderTable(table(), key, ownerColumns), owner, parts);
+        return new IntegrationTable(new ProviderTable(table(), key, ownerColumns), owner, parts, selection);
+    }
+
+    /**
+     * A place such as a repository belongs to no workspace. The workspaces that use it are in {@code table}, which has
+     * the same server and native key.
+     */
+    public IntegrationTable selectedIn(String table) {
+        return new IntegrationTable(physical, owner, parts, Optional.of(table));
+    }
+
+    public Optional<String> selection() {
+        return selection;
     }
 
     public Owner owner() {
@@ -110,6 +129,21 @@ public final class IntegrationTable {
             for (var column : part.columns()) result.add(table() + "." + column);
         }
         return Set.copyOf(result);
+    }
+
+    /** A link and a participant have no words: an erasure deletes their row. */
+    public List<Words> words() {
+        var words = new ArrayList<Words>();
+        for (var part : parts) {
+            switch (part) {
+                case Fields ignored -> {}
+                case Custom custom -> custom.steps().forEach(step -> words.add(new Words(step, custom.columns())));
+                case IntegrationRows.Role role -> {
+                    if (!role.delete()) words.add(new Words(role.store(this), role.columns()));
+                }
+            }
+        }
+        return List.copyOf(words);
     }
 
     List<Store> stores() {

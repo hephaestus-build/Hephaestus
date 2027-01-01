@@ -78,6 +78,13 @@ public class IntegrationAppService implements AppRegistrations {
         return update(Scope.workspace(workspaceId), id, request);
     }
 
+    @Override
+    public void eraseWorkspace(long workspaceId) {
+        entities.flush();
+        // The database removed the app from the connections, and a connection read before would write it back.
+        if (store.eraseWorkspace(workspaceId) > 0) entities.clear();
+    }
+
     @Transactional(readOnly = true)
     public AppRegistrationsDTO list(Administration scope) {
         return list(Scope.of(scope));
@@ -149,6 +156,9 @@ public class IntegrationAppService implements AppRegistrations {
 
     private List<Registered> beforeChange(Scope scope) {
         store.lockOrganization();
+        // A purge deletes the apps of its workspace, so none may appear after it.
+        if (scope.workspace() != null && !store.holdActive(scope.workspace()))
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         return store.registered(scope.organization(), scope.workspace());
     }
 

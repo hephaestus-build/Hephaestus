@@ -14,7 +14,8 @@ import org.jspecify.annotations.Nullable;
  * @param onlyRemoves whether the event only ends our access or removes stored data, and its handler asks the tool
  *     nothing. Then neither a paused workspace nor a refused credential makes it wait in the inbox.
  * @param whilePaused whether a paused workspace admits the event. An event that only removes never adds data, and the
- *     choice of a person counts at any time.
+ *     choice of a person counts at any time. GitHub reports a change of an installation once, so the workspace would
+ *     miss it after the resume.
  * @param about the resources that the delivery names, as the adapter reads them from the verified payload
  */
 public record VerifiedEvent(

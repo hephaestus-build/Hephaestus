@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ConnectRefusedExceptio
 import de.tum.cit.aet.hephaestus.connections.integrations.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
@@ -26,7 +27,10 @@ class GitHubInstallationConnect {
     private final ConnectionCompletion completion;
     private final GitHubAppTokenService app;
 
-    /** One answer for a workspace that does not exist and one that the caller does not administer. */
+    /**
+     * One answer for a workspace that does not exist and one that the caller does not administer. Its problem type tells
+     * the client that the code from GitHub is still unused, so no refusal after the use of the code may have it.
+     */
     ConnectAttempt begin(String workspaceSlug, long callerAccountId) {
         return summaries
                 .findActiveIdBySlug(workspaceSlug)
@@ -45,8 +49,10 @@ class GitHubInstallationConnect {
     }
 
     private static ResponseStatusException notAdmin(@Nullable Exception cause) {
-        return new ResponseStatusException(
+        var refused = new ResponseStatusException(
                 HttpStatus.FORBIDDEN, "You can connect GitHub only to a workspace that you administer.", cause);
+        refused.getBody().setType(ProblemType.INSTALLATION_WORKSPACE_REFUSED.uri());
+        return refused;
     }
 
     /** The completion holds the workspace and asks for the role again. */

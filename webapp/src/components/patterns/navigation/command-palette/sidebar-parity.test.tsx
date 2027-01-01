@@ -59,7 +59,11 @@ async function sidebarEntries(
 			<AppSidebar
 				brand={{ home: { to: "/" }, search: { onOpen: vi.fn() } }}
 				account={null}
-				area={context === "admin" ? <InstanceNavigation workspaceSlug="acme" /> : undefined}
+				area={
+					context === "admin" ? (
+						<InstanceNavigation isOrganizationAdmin={false} workspaceSlug="acme" />
+					) : undefined
+				}
 				isAdmin={role.isAdmin}
 				isOwner={role.isOwner}
 				showConversation={role.showConversation}

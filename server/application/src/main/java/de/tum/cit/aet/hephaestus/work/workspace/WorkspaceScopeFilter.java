@@ -94,7 +94,7 @@ public class WorkspaceScopeFilter {
     }
 
     public boolean mayMonitor(ActiveConnection source, String nameWithOwner, long nativeId) {
-        return isListed(nameWithOwner)
+        return isRepositoryAllowed(nameWithOwner)
                 && !isExcluded(exclusionsFor(source.kind(), source.serverUrl()), nameWithOwner, nativeId);
     }
 

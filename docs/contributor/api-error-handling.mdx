@@ -192,6 +192,14 @@ A host that gets this answer on any call refreshes its session first.
 It drops its session and pairs again only when the refresh also answers `401`.
 A server failure answers `5xx`, and the host keeps its session.
 
+### installation-workspace-refused
+
+The caller cannot connect this GitHub App installation to the workspace that they named.
+The workspace does not exist or is not active, it is personal, or the caller does not administer it.
+All of these causes give the same answer.
+Hephaestus did not use the code from GitHub, so the caller can send the same code with another workspace.
+Every refusal that comes after the use of the code has another type. The caller then starts again on GitHub.
+
 ### llm-connection-in-use
 
 A model or binding still uses the LLM connection.

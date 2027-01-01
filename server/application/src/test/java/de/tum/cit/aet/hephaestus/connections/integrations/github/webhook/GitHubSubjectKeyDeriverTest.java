@@ -101,8 +101,13 @@ class GitHubSubjectKeyDeriverTest extends BaseUnitTest {
     void acceptsTheProvidersInstallationControlPayloads(String file) throws Exception {
         String event =
                 file.startsWith("installation_target") ? "installation_target" : file.substring(0, file.indexOf('.'));
-        assertThat(deriver.read(fixture(file), Map.of("X-GitHub-Event", event)).subject())
-                .isEqualTo("github.?.?." + event);
+        var read = deriver.read(fixture(file), Map.of("X-GitHub-Event", event));
+
+        assertThat(read.subject()).isEqualTo("github.?.?." + event);
+        assertThat(read.whilePaused()).as("GitHub sends it once").isTrue();
+        assertThat(read.onlyRemoves())
+                .as("applies during the pause")
+                .isEqualTo(file.startsWith("installation.deleted"));
     }
 
     @Test

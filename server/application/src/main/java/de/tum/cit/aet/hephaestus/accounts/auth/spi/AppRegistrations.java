@@ -83,4 +83,7 @@ public interface AppRegistrations {
     IntegrationAppDTO create(long workspaceId, RegisterAppDTO request);
 
     IntegrationAppDTO update(long workspaceId, UUID id, UpdateAppDTO request);
+
+    /** Deletes the apps that the workspace registered, with their secrets. Its ended connections then name no app. */
+    void eraseWorkspace(long workspaceId);
 }

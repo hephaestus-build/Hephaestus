@@ -81,7 +81,7 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
     protected AccountRepository accountRepository;
 
     @Autowired
-    private IdentityRepository fixtureIdentities;
+    protected IdentityRepository fixtureIdentities;
 
     @Autowired
     private WorkspaceRepository fixtureWorkspaces;
@@ -123,8 +123,7 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
             GitHubAccountType accountType,
             @Nullable String avatarUrl) {
         ensureGitHubProvider();
-        var owner = persistUser("installer-" + installationId);
-        TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, fixtureIdentities, owner);
+        var owner = persistUserWithAccount("installer-" + installationId);
         var workspace = createWorkspace(
                 "course-" + installationId,
                 login,
@@ -191,6 +190,24 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
 
     protected User persistUser(String login) {
         return fixtureSql.read(jdbc -> insertUser(login));
+    }
+
+    /** A person who can sign in, as each person who connects a tool. */
+    protected User persistUserWithAccount(String login) {
+        User user = persistUser(login);
+        TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, fixtureIdentities, user);
+        return user;
+    }
+
+    /** What an earlier connection of {@code workspace} to this organization leaves: its link and its confirmed root. */
+    protected void keepEarlierOrganization(Workspace workspace, long organizationId, long nativeId, String login) {
+        WorkspaceTestFixtures.linkOrganization(workspace, organizationId);
+        fixtureSql.write(jdbc -> {
+            var earlier =
+                    activityConnections.findByWorkspaceId(workspace.getId()).getFirst();
+            ConnectionFixtures.confirmRoot(earlier, new Connection.Root(nativeId, AccountType.ORG, login, null));
+            activityConnections.save(earlier);
+        });
     }
 
     private User insertUser(String login) {

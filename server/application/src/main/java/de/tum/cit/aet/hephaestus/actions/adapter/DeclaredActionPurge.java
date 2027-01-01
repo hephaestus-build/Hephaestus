@@ -1,37 +1,52 @@
 package de.tum.cit.aet.hephaestus.actions.adapter;
 
+import de.tum.cit.aet.hephaestus.actions.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionSettings;
 import de.tum.cit.aet.hephaestus.actions.declared.DeclaredActions;
+import de.tum.cit.aet.hephaestus.workspaces.contract.UnsettledComments;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceBoundPurge;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeContributor;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeGuard;
+import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 /**
  * Deletes the proposed actions and the action settings of a purged workspace. A personal space has no settings. An
- * action that waits is deleted and never sent. A purge waits for one whose write started, because the check of that
- * write needs the connection. It is the first guard: a write that ends without proof while the guards run is then found
- * by one of them.
+ * action that waits is deleted and never sent. A purge waits while an attempt may be writing one. It counts one whose
+ * write started and has no outcome yet; the owner of a comment counts the one that ended without proof.
  */
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @Component
 @RequiredArgsConstructor
-public class DeclaredActionPurge implements WorkspacePurgeContributor, WorkspaceBoundPurge, WorkspacePurgeGuard {
+public class DeclaredActionPurge
+        implements WorkspacePurgeContributor, WorkspaceBoundPurge, WorkspacePurgeGuard, UnsettledComments {
     private final DeclaredActions actions;
     private final ActionSettings settings;
+    private final ObjectProvider<ActionExecutor> executor;
 
     @Override
     public Optional<String> reasonToWait(long workspaceId) {
-        return actions.anyWriteUnderWay(workspaceId)
+        return actions.anyWriteRuns(workspaceId)
                 ? Optional.of(
-                        "Hephaestus started a change in a connected tool, for example a comment, and the tool has not"
-                                + " answered yet. Wait a few minutes, then delete the workspace. Hephaestus cannot check the"
-                                + " change while silent mode is on or the workspace is suspended.")
+                        "Hephaestus is making a change in a connected tool, for example a comment, and the tool has"
+                                + " not answered yet. Wait a few minutes, then delete the workspace.")
                 : Optional.empty();
+    }
+
+    @Override
+    public void lookOnce(long workspaceId) {
+        executor.ifAvailable(
+                outbox -> outbox.runWaiting(workspaceId, List.of(DeclaredActions.outboxPrefix(workspaceId))));
+    }
+
+    @Override
+    public int count(long workspaceId) {
+        return actions.countStartedWrites(workspaceId);
     }
 
     @Override

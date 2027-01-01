@@ -117,8 +117,7 @@ public class Workspace extends OrganizationOwned {
     public static final int ACCOUNT_LOGIN_MAX_LENGTH = 255;
 
     /**
-     * From this time on, the closed workspace is erased unless the app is installed again first. Only an owner's
-     * confirmation sets it.
+     * From this time on, the closed workspace is erased. Only an owner's confirmation sets it.
      */
     @Setter(AccessLevel.NONE)
     private @Nullable Instant eraseAfter;
@@ -331,8 +330,8 @@ public class Workspace extends OrganizationOwned {
     }
 
     /**
-     * An owner deletes the workspace. The admin pause closes it until the purge: neither {@link #resume} nor a new
-     * installation ends it, so nobody works in a workspace that is about to go, and no new work holds the purge back. A repeated
+     * An owner deletes the workspace. The admin pause closes it until the purge: {@link #resume} does not end it, so
+     * nobody works in a workspace that is about to go, and no new work holds the purge back. A repeated
      * deletion keeps the first time, so the overdue gauge measures the whole wait. Returns whether this call set the time.
      */
     boolean requestDeletion(Instant now) {

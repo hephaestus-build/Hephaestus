@@ -151,7 +151,7 @@ final class FigmaConnectionStrategy implements RedirectConnectionStrategy, Token
     public Look look(Token token) {
         if (!(token.credential() instanceof OAuthToken grant)
                 || !(token.config() instanceof FigmaConfig config)
-                || !config.oauthAppId().equals(grant.appId())) return new NoAnswer(true, null);
+                || !grant.appId().equals(config.oauthAppId())) return new NoAnswer(true, null);
         // After downtime the access token may already have expired. The refresh token is still usable.
         if (clock.instant().isBefore(grant.expiresAt())) {
             try {
@@ -167,7 +167,7 @@ final class FigmaConnectionStrategy implements RedirectConnectionStrategy, Token
     public Renewal renew(Token token, LocalDate expiresAt) {
         if (!(token.credential() instanceof OAuthToken grant)
                 || !(token.config() instanceof FigmaConfig config)
-                || !config.oauthAppId().equals(grant.appId())) return new NoAnswer(true, null);
+                || !grant.appId().equals(config.oauthAppId())) return new NoAnswer(true, null);
         var app = apps.find(token.workspaceId(), kind(), grant.appId());
         if (app.isEmpty()) return new NoAnswer(true, null);
         try {

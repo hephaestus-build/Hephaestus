@@ -486,10 +486,21 @@ public class DeclaredActions {
         return keys.isEmpty() ? 0 : rows.erase(workspaceId, keys.toArray(String[]::new));
     }
 
-    /** Whether an action of the workspace may be in its tool now, and Hephaestus still has to learn its outcome. */
+    /** Whether an attempt may be writing an action of the workspace to its tool now. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean anyWriteUnderWay(long workspaceId) {
-        return rows.anyWriteUnderWay(workspaceId, DeclaredActionAdapter.idempotencyKey(workspaceId, ""));
+    public boolean anyWriteRuns(long workspaceId) {
+        return rows.anyWriteRuns(workspaceId, outboxPrefix(workspaceId));
+    }
+
+    /** How many actions of the workspace may be in their tool, while Hephaestus still has to learn their outcome. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int countStartedWrites(long workspaceId) {
+        return rows.countStartedWrites(workspaceId, outboxPrefix(workspaceId));
+    }
+
+    /** The start of the outbox key of every declared action of the workspace. */
+    public static String outboxPrefix(long workspaceId) {
+        return DeclaredActionAdapter.idempotencyKey(workspaceId, "");
     }
 
     @Transactional(propagation = Propagation.MANDATORY)

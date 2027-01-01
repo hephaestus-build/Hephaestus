@@ -55,7 +55,10 @@ public interface FeedbackErasure {
     /** The items that some checks are about, and the problems that they say something about. */
     record Sighted(Collection<Long> items, Collection<UUID> problems) {}
 
-    /** {@link #requireAcknowledged} for all feedback of the workspace. It refuses to run without a transaction. */
+    /**
+     * {@link #requireAcknowledged} for a purge of the workspace, which a comment without a receipt does not stop: only an
+     * answer without one, or a comment that is being written or checked now. It refuses to run without a transaction.
+     */
     void requireWorkspaceAcknowledged(long workspaceId);
 
     /** Deletes all feedback of the workspace and returns the rows deleted. It refuses to run without a transaction. */

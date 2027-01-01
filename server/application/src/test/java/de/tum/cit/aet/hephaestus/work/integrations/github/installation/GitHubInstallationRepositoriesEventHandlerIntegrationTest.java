@@ -13,9 +13,11 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.installation.dto.GitHubInstallationRepositoriesEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
@@ -125,6 +127,8 @@ class GitHubInstallationRepositoriesEventHandlerIntegrationTest extends BaseInte
         Workspace saved = WorkspaceTestFixtures.persistInstallationWorkspace(
                 workspaceRepository, connectionRepository, builder, installationId);
         WorkspaceTestFixtures.linkOrganization(saved, org.getId());
+        // An activation stores the server of the connection, which each stored repository refers to.
+        WorkFixtures.registerServer(saved.getId(), WorkspaceTestFixtures.sourceId(saved.getId()));
         return workspaceRepository.save(saved);
     }
 
@@ -136,9 +140,9 @@ class GitHubInstallationRepositoriesEventHandlerIntegrationTest extends BaseInte
     @Test
     void shouldHandleAddedEvent() throws Exception {
         GitHubInstallationRepositoriesEventDTO event = loadPayload("installation_repositories.added");
-        setupTestWorkspace(required(event.installation()).id(), "HephaestusTest");
+        Workspace workspace = setupTestWorkspace(required(event.installation()).id(), "HephaestusTest");
 
-        handle(handler, event);
+        deliver(workspace, event);
 
         // Then - handler processes without error
         assertThat(event.action()).isEqualTo("added");
@@ -150,12 +154,11 @@ class GitHubInstallationRepositoriesEventHandlerIntegrationTest extends BaseInte
         Workspace workspace = setupTestWorkspace(required(event.installation()).id(), "HephaestusTest");
         monitorRemovedRepositories(workspace, event);
 
-        handle(handler, event);
+        deliver(workspace, event);
 
         assertThat(monitorRepository.findByWorkspaceId(workspace.getId())).isEmpty();
     }
 
-    /** The event has no workspace, so the inbox does not keep it for the resume. */
     @Test
     void shouldStopMonitoringTheRemovedRepositoriesAlsoWhileTheWorkspaceIsSuspended() throws Exception {
         GitHubInstallationRepositoriesEventDTO event = loadPayload("installation_repositories.removed");
@@ -164,7 +167,7 @@ class GitHubInstallationRepositoriesEventHandlerIntegrationTest extends BaseInte
         workspace.suspend();
         workspaceRepository.saveAndFlush(workspace);
 
-        handle(handler, event, observations.databaseTime());
+        deliver(workspace, event);
 
         assertThat(monitorRepository.findByWorkspaceId(workspace.getId())).isEmpty();
     }
@@ -176,7 +179,7 @@ class GitHubInstallationRepositoriesEventHandlerIntegrationTest extends BaseInte
         workspace.suspend();
         workspaceRepository.saveAndFlush(workspace);
 
-        handle(handler, event, observations.databaseTime());
+        deliver(workspace, event);
 
         assertThat(monitorRepository.findByWorkspaceId(workspace.getId()))
                 .extracting(ConnectedRepository::getNativeId)
@@ -198,10 +201,10 @@ class GitHubInstallationRepositoriesEventHandlerIntegrationTest extends BaseInte
         Connection ended =
                 new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(earlier, null));
         ConnectionFixtures.reachState(ended, ConnectionState.DISCONNECTED);
-        connectionRepository.save(ended);
+        long endedId = required(connectionRepository.save(ended).getId());
         List<Long> monitored = monitorRemovedRepositories(workspace, event);
 
-        handle(handler, event);
+        handleOn(workspace.getId(), endedId, handler, event);
 
         assertThat(monitorRepository.findByWorkspaceId(workspace.getId()))
                 .extracting(ConnectedRepository::getNativeId)
@@ -227,7 +230,7 @@ class GitHubInstallationRepositoriesEventHandlerIntegrationTest extends BaseInte
             var removal = HeldTransaction.holdIn(
                     transactions, jdbc, () -> unusedRepositories.lockForRemoval(List.of(removedId)));
             var delivery =
-                    CompletableFuture.runAsync(() -> handle(handler, event, observations.databaseTime()), executor);
+                    CompletableFuture.runAsync(OrganizationJobs.capture(() -> deliver(workspace, event)), executor);
             removal.commitAfter(delivery, () -> {
                 assertThat(delivery).isNotDone();
                 assertThat(fixtureRows.queryForObject(
@@ -264,11 +267,18 @@ class GitHubInstallationRepositoriesEventHandlerIntegrationTest extends BaseInte
                 null, // repositoriesAdded null
                 null, // repositoriesRemoved null
                 baseEvent.sender());
-        setupTestWorkspace(required(baseEvent.installation()).id(), "HephaestusTest");
+        Workspace workspace =
+                setupTestWorkspace(required(baseEvent.installation()).id(), "HephaestusTest");
 
         // When - should not throw
-        handle(handler, event);
+        deliver(workspace, event);
         // Then - handler handles null lists gracefully
+    }
+
+    /** The event arrives now, on the connection of the workspace, as the inbox stores it. */
+    private void deliver(Workspace workspace, GitHubInstallationRepositoriesEventDTO event) {
+        long workspaceId = workspace.getId();
+        handleOn(workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), handler, event, observations.databaseTime());
     }
 
     /** The workspace monitors each repository that the event removes. */

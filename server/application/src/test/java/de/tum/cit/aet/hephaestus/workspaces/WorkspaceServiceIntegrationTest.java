@@ -120,7 +120,7 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldKeepTheWorkspaceOwnerWhenAnInstallationLoginWasReassigned() {
         var former = persistUser("reassigned-installation");
-        var owner = persistUser("workspace-owner");
+        var owner = persistUserWithAccount("workspace-owner");
         var workspace = createWorkspace("first", "First", "reassigned-installation", AccountType.USER, owner);
         connectInstallation(workspace, 998878L, 998877L, "reassigned-installation", GitHubAccountType.USER, null);
         assertThat(ownerOf(workspace)).isEqualTo(accountId(owner));
@@ -207,17 +207,19 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldConnectAnExistingWorkspaceWithoutChangingItsPractices() {
-        User owner = persistUser("ls1intum-owner");
+        User owner = persistUserWithAccount("ls1intum-owner");
         Workspace workspace = createWorkspace("ls1intum", "ls1intum", "ls1intum", AccountType.ORG, owner);
         workspaceRepository.saveAndFlush(workspace);
-        WorkspaceTestFixtures.linkOrganization(
+        keepEarlierOrganization(
                 workspace,
                 organizationService
                         .upsertIdentity(
                                 95711018L,
                                 "ls1intum",
                                 Objects.requireNonNull(ensureGitHubProvider().getId()))
-                        .getId());
+                        .getId(),
+                95711018L,
+                "ls1intum");
 
         Workspace promoted =
                 connectInstallation(workspace, 95711017L, 95711018L, "ls1intum", GitHubAccountType.ORGANIZATION, null);
@@ -235,7 +237,7 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldCopyPracticesOnceOnCreationAndKeepChangesWhenConnecting() {
-        var owner = persistUser("practice-owner");
+        var owner = persistUserWithAccount("practice-owner");
         String login = "installed-practices";
         Supplier<Workspace> create =
                 () -> workspaceService.createWorkspace(login, login, login, AccountType.ORG, owner.getId());

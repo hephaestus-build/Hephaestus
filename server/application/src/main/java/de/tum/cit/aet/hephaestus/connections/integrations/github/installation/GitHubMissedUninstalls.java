@@ -76,7 +76,6 @@ class GitHubMissedUninstalls {
         }
     }
 
-    // Before the daily erasure of closed workspaces, which reads GitHub in the same way.
     @OrganizationJob
     @Scheduled(cron = "0 45 3 * * *")
     @SchedulerLock(name = "github-missed-uninstalls", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")

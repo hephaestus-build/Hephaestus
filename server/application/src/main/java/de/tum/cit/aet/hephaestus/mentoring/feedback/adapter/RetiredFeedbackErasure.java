@@ -65,7 +65,7 @@ class RetiredFeedbackErasure implements FeedbackErasure {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void requireWorkspaceAcknowledged(long workspaceId) {
-        custody.release(workspaceId, feedback.idsOfWorkspace(workspaceId));
+        custody.releaseWorkspace(workspaceId);
     }
 
     @Override

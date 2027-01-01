@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects.Prov
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
@@ -689,7 +690,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
                         .isPresent(),
                 this::startSync);
 
-        var disconnect = CompletableFuture.runAsync(this::disconnect);
+        var disconnect = CompletableFuture.runAsync(OrganizationJobs.capture(this::disconnect));
         start.commitAfter(disconnect, () -> assertThat(disconnect).isNotDone());
 
         disconnect.get(20, TimeUnit.SECONDS);
@@ -709,10 +710,11 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     @Test
     void shouldRefuseASyncStartThatWaitsForADisconnect() throws Exception {
         linkOrganization();
-        var disconnect =
-                HeldTransaction.holdIn(new TransactionTemplate(transactionManager), jdbcTemplate, this::disconnect);
+        var disconnect = OrganizationJobs.workspace(workspace.getId())
+                .call(() -> HeldTransaction.holdIn(
+                        new TransactionTemplate(transactionManager), jdbcTemplate, this::disconnect));
 
-        var start = CompletableFuture.runAsync(this::startSync);
+        var start = CompletableFuture.runAsync(OrganizationJobs.capture(this::startSync));
         disconnect.commitAfter(start, () -> assertThat(start).isNotDone());
 
         assertThatThrownBy(() -> start.get(20, TimeUnit.SECONDS)).hasCauseInstanceOf(SyncStateConflictException.class);
@@ -825,21 +827,33 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
 
     private void disconnect(Connection target) {
         var actor = persistAccount("disconnect administrator " + UUID.randomUUID());
-        ConnectionFixtures.disconnect(
-                connectionLifecycle,
-                erasures,
-                target,
-                Cause.byAccount(
-                        "DISCONNECT", "ADMIN", actor.getId(), UUID.randomUUID().toString(), null),
-                strategy(target.getKind()));
+        // A test that starts a job has no organization, and the endpoint always has one.
+        fixtureSql
+                .first()
+                .bind()
+                .run(() -> ConnectionFixtures.disconnect(
+                        connectionLifecycle,
+                        erasures,
+                        target,
+                        Cause.byAccount(
+                                "DISCONNECT",
+                                "ADMIN",
+                                actor.getId(),
+                                UUID.randomUUID().toString(),
+                                null),
+                        strategy(target.getKind())));
     }
 
+    /** The token belongs to a bot user of GitLab, so its removal is part of the disconnect. */
     private Connection activeGitLabConnection(Workspace owner, String token) {
-        var config = new GitLabConfig("https://gitlab-disconnect-answer.example.test", System.nanoTime(), null);
+        var config = new GitLabConfig(
+                "https://gitlab-disconnect-answer.example.test",
+                System.nanoTime(),
+                new TokenMetadata(null, Instant.EPOCH, true));
         var source = new Connection(owner.getId(), IntegrationKind.GITLAB, config);
         source.setCredentials(new BearerToken(token, null), credentialConverter);
         ConnectionFixtures.reachState(source, ConnectionState.ACTIVE);
-        return connectionRepository.save(source);
+        return fixtureSql.read(jdbc -> connectionRepository.save(source));
     }
 
     private long addGroup(String token) {

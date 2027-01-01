@@ -325,7 +325,8 @@ class GitLabPersonData implements IntegrationTables, ToolPersonRows {
                                         "created_at",
                                         "updated_at",
                                         "last_sync_at"))
-                        .ownedBy(List.of("id"), List.of("server_id")),
+                        .ownedBy(List.of("id"), List.of("server_id"))
+                        .selectedIn("gitlab.connected_project"),
                 IntegrationTable.item(
                                 "gitlab.merge_request",
                                 nativeRole(byName, "gitlab.merge_request_closer", "closed_by_id"),
@@ -402,7 +403,7 @@ class GitLabPersonData implements IntegrationTables, ToolPersonRows {
                                         "server_id",
                                         "updated_at",
                                         "web_url"))
-                        .ownedBy(List.of("id"), List.of("discussion_id")),
+                        .ownedBy(List.of("id"), List.of("issue_id", "merge_request_id")),
                 IntegrationTable.child(
                                 "gitlab.reviewer",
                                 nativeRole(byName, "gitlab.reviewer", "user_id"),

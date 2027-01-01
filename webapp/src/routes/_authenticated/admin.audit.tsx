@@ -14,16 +14,45 @@ import { useAdminConfigAuditRead } from "@/areas/operations/hooks/use-config-aud
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { organizationAdminHead } from "@/lib/page-title";
+import { instanceAdminHead, organizationAdminHead } from "@/lib/page-title";
 import { useSearchState } from "@/lib/search-params";
 
 export const Route = createFileRoute("/_authenticated/admin/audit")({
-	head: organizationAdminHead(PAGE_LABELS["instance-audit-log"]),
+	head: ({ match }) =>
+		(match.context.isOrganizationAdmin ? organizationAdminHead : instanceAdminHead)(
+			PAGE_LABELS["instance-audit-log"],
+		)(),
 	component: AdminAuditPage,
 	validateSearch: auditSearchSchema,
 });
 
 function AdminAuditPage() {
+	const { isOrganizationAdmin } = Route.useRouteContext();
+	return isOrganizationAdmin ? <OrganizationAudit /> : <InstanceAudit />;
+}
+
+/** An instance admin without the organization role reads the entries of the instance, which name no workspace. */
+function InstanceAudit() {
+	const search = Route.useSearch();
+	const setSearch = useSearchState();
+	return (
+		<PageLayout>
+			<PageHeader
+				title={PAGE_LABELS["instance-audit-log"]}
+				description="See when a restore turned the emergency stop on. Organization admins see the other entries."
+			/>
+			<AccessTab
+				search={search}
+				onSearchChange={(patch) => {
+					void setSearch((prev) => ({ ...prev, ...patch }), { replace: true });
+				}}
+				resolveWorkspaceName={() => undefined}
+			/>
+		</PageLayout>
+	);
+}
+
+function OrganizationAudit() {
 	const search = Route.useSearch();
 	const setSearch = useSearchState();
 

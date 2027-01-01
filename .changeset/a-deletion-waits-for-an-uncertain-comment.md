@@ -2,4 +2,4 @@
 "hephaestus": patch
 ---
 
-The deletion of a workspace waits while Hephaestus sends a comment to the work, and while it does not know whether one of its comments is there. The first wait ends by itself. For the second one, the author of the work or a workspace admin says on the page of the review whether the comment is there, and then the owner can delete the workspace.
+The deletion of a workspace waits while Hephaestus writes a comment to the work. It no longer waits when Hephaestus does not know whether a comment arrived, so a closed workspace is erased at its date. Hephaestus looks for such a comment one time before it deletes the workspace. The audit log and the `workspace.purged` log record then say how many comments stayed unsettled. Comments that are already on the work stay there.

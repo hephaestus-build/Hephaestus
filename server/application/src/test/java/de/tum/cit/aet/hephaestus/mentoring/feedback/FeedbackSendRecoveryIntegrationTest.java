@@ -1394,7 +1394,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
 
     /**
      * Nobody can ask for a readback in a suspended workspace, so the erasure that stops for a copy asks for it itself,
-     * and only once. When it ends without an answer, a person's erasure can go on; a purge and retention still wait.
+     * and only once. When it ends without an answer, a person's erasure can go on; retention still waits.
      */
     @Test
     void shouldReadBackACopyThatStopsAnErasureOnceAndThenLetOnlyAPersonsErasurePass() {
@@ -1428,7 +1428,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         assertThatCode(() -> custody.requireAcknowledged(workspaceId, only)).doesNotThrowAnyException();
         assertThatThrownBy(() -> new TransactionTemplate(transactionManager)
                         .executeWithoutResult(status -> custody.release(workspaceId, only)))
-                .as("nobody decides about the copy in a purge")
+                .as("nobody decides about the copy in retention")
                 .isInstanceOf(PersonDataCopyUnresolved.class);
         assertThat(sendsOfFeedback())
                 .as("a readback that got no answer is not repeated by itself")
@@ -1444,46 +1444,49 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 .isEmpty();
     }
 
-    /** The check needs the connection, so a purge that stops for a copy has ended none. */
-    @Test
-    void shouldRefuseAPurgeForAnUnresolvedCopyBeforeItsConnectionEnds() {
-        prepare(false);
-        long workspaceId = workspace.getId();
-        provider.summaryFailure = Failure.AFTER_CREATE;
-        sender.send(workspaceId, feedbackId);
-        provider.readback = LookupPresence.UNKNOWN;
-        useUpAttempts();
-        var connection = new Connection(workspaceId, IntegrationKind.GITHUB, new GitHubAppConfig(workspaceId, null));
-        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
-        long connectionId =
-                Objects.requireNonNull(connections.saveAndFlush(connection).getId());
-        long before = sendsOfFeedback();
+    @ParameterizedTest(name = "{displayName} [{index}] {0}")
+    @CsvSource({"UNKNOWN,1", "FOUND,0"})
+    void shouldLookForTheCommentInASuspendedWorkspaceWithoutWritingIt(LookupPresence answer, int unsettled) {
+        long workspaceId = leaveTheCommentUnsettled();
+        workspaceStatus("SUSPENDED");
+        provider.readback = answer;
 
-        String slug = workspace.getWorkspaceSlug();
-        long owner = ownerOf(workspace);
+        var sendKeys = custody.checkNow(workspaceId, custody.unsettledComments(workspaceId));
+        sender.send(workspaceId, feedbackId);
+
+        assertThat(sendKeys).containsExactly("feedback:" + feedbackId + ":");
+        assertThat(custody.unsettledComments(workspaceId)).hasSize(unsettled);
+        assertThat(provider.summaryCreates).as("the look writes nothing").isEqualTo(1);
+    }
+
+    @Test
+    void shouldDeleteTheWorkspaceOfAnUnsettledCommentAndCountTheComment() {
+        long workspaceId = leaveTheCommentUnsettled();
+
         client.delete()
-                .uri("/workspaces/{workspaceSlug}", slug)
-                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + owner))
+                .uri("/workspaces/{workspaceSlug}", workspace.getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + ownerOf(workspace)))
                 .exchange()
                 .expectStatus()
-                .isEqualTo(409)
-                .expectBody()
-                .jsonPath("$.title")
-                .isEqualTo("Workspace lifecycle violation")
-                .jsonPath("$.detail")
-                .isEqualTo("Feedback copy " + children().getFirst().getId()
-                        + " of feedback " + feedbackId + " in review " + reviewId + " (workspace "
-                        + workspaceId
-                        + ") has an unresolved provider write."
-                        + " Hephaestus checks the work for the comment one time by itself, which can take more than"
-                        + " one hour. Try again after that. If the write is still unresolved then, open that"
-                        + " feedback and select Check delivery.");
+                .isNoContent();
 
-        assertThat(workspaceService.getWorkspaceBySlug(slug).orElseThrow().getDeletionRequestedAt())
-                .isNull();
-        assertThat(connections.findById(connectionId).orElseThrow().getState()).isEqualTo(ConnectionState.ACTIVE);
-        assertThat(sendsOfFeedback()).as("the purge asked for the check").isEqualTo(before + 1);
-        assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.PENDING);
+        assertThat(sendsOfFeedback()).isZero();
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForList(
+                                "SELECT CAST(new_value AS jsonb) ->> 'unsettledComments' FROM config_audit_event"
+                                        + " WHERE workspace_id = ? AND CAST(new_value AS jsonb) ->> 'status' = 'PURGED'",
+                                String.class,
+                                workspaceId))
+                .containsExactly("1");
+    }
+
+    private long leaveTheCommentUnsettled() {
+        prepare(false);
+        provider.summaryFailure = Failure.AFTER_CREATE;
+        sender.send(workspace.getId(), feedbackId);
+        provider.readback = LookupPresence.UNKNOWN;
+        useUpAttempts();
+        return workspace.getId();
     }
 
     private enum EndOfASend {

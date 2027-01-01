@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitH
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppUserAuthorizationClient.UserInstallation;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.credential.GitHubAppTokenService.AppInstallation;
+import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -33,6 +34,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
@@ -47,6 +49,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -227,11 +230,13 @@ class GitHubInstallationClaimIntegrationTest extends AbstractWorkspaceIntegratio
         givenTheCodeProvesOwnership(4242L, true);
 
         for (String slug : List.of(foreign.getWorkspaceSlug(), joined.getWorkspaceSlug(), "no-such-workspace")) {
-            claimFor(slug, installer, HttpStatus.FORBIDDEN);
+            assertThat(refusalType(slug, installer)).isEqualTo(ProblemType.INSTALLATION_WORKSPACE_REFUSED.uri());
         }
 
-        // Refused before the one-time code is used.
+        // Refused before the one-time code is used, so it still connects a workspace that the person administers.
         verify(userAuthorization, never()).exchangeCode(anyString());
+        var own = administeredBy(installer, "own-" + accountId);
+        claimFor(own.getWorkspaceSlug(), installer, HttpStatus.OK);
     }
 
     @Test
@@ -241,7 +246,9 @@ class GitHubInstallationClaimIntegrationTest extends AbstractWorkspaceIntegratio
         givenGitHubConfirms("Organization");
         givenTheCodeProvesOwnership(4242L, false);
 
-        claimFor(workspace.getWorkspaceSlug(), admin, HttpStatus.FORBIDDEN);
+        assertThat(refusalType(workspace.getWorkspaceSlug(), admin))
+                .isNotEqualTo(ProblemType.INSTALLATION_WORKSPACE_REFUSED.uri());
+        verify(userAuthorization).exchangeCode("code-1");
     }
 
     @Test
@@ -259,7 +266,8 @@ class GitHubInstallationClaimIntegrationTest extends AbstractWorkspaceIntegratio
                 .when(appTokens)
                 .installation(installationId);
 
-        claimFor(workspace.getWorkspaceSlug(), admin, HttpStatus.FORBIDDEN);
+        assertThat(refusalType(workspace.getWorkspaceSlug(), admin))
+                .isNotEqualTo(ProblemType.INSTALLATION_WORKSPACE_REFUSED.uri());
 
         assertThat(connections.findByWorkspaceIdAndKind(workspace.getId(), IntegrationKind.GITHUB))
                 .isEmpty();
@@ -338,18 +346,30 @@ class GitHubInstallationClaimIntegrationTest extends AbstractWorkspaceIntegratio
         when(userAuthorization.ownsOrganization("ghu_user", login)).thenReturn(owner);
     }
 
+    private @Nullable URI refusalType(String slug, Account caller) {
+        return Objects.requireNonNull(claim(slug, caller, installationId)
+                        .expectStatus()
+                        .isForbidden()
+                        .expectBody(ProblemDetail.class)
+                        .returnResult()
+                        .getResponseBody())
+                .getType();
+    }
+
     private @Nullable GitHubInstallationClaimDTO claimFor(String slug, Account caller, HttpStatus status) {
         return claimFor(slug, caller, installationId, status);
     }
 
-    private @Nullable GitHubInstallationClaimDTO claimFor(String slug, Account caller, long id, HttpStatus status) {
-        var answer = client.post()
+    private WebTestClient.ResponseSpec claim(String slug, Account caller, long id) {
+        return client.post()
                 .uri("/github-installations/{id}/claim", id)
                 .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + caller.getId()))
                 .bodyValue(Map.of("code", "code-1", "workspaceSlug", slug))
-                .exchange()
-                .expectStatus()
-                .isEqualTo(status);
+                .exchange();
+    }
+
+    private @Nullable GitHubInstallationClaimDTO claimFor(String slug, Account caller, long id, HttpStatus status) {
+        var answer = claim(slug, caller, id).expectStatus().isEqualTo(status);
         if (status != HttpStatus.OK) {
             answer.expectBody(Void.class);
             return null;

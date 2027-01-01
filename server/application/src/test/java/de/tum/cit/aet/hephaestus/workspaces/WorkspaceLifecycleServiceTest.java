@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -22,6 +23,7 @@ import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.workspaces.contract.UnsettledComments;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceProviderResourceCleanup;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeContributor;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeGuard;
@@ -44,6 +46,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullSource;
+import org.mockito.InOrder;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ApplicationEventPublisher;
@@ -64,6 +67,7 @@ class WorkspaceLifecycleServiceTest extends BaseUnitTest {
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final RecordingPrivacyJournal journal = new RecordingPrivacyJournal();
     private final Workspace workspace = new Workspace();
+    private List<UnsettledComments> unsettledComments = List.of();
 
     @BeforeEach
     void storeTheWorkspace() {
@@ -310,6 +314,26 @@ class WorkspaceLifecycleServiceTest extends BaseUnitTest {
         private static final long serialVersionUID = 1L;
     }
 
+    /** The provider can be gone for good, and the workspace still goes at its date. */
+    @Test
+    void shouldEraseAClosedWorkspaceWhenTheLookForItsCommentsFails() {
+        workspace.close();
+        workspace.scheduleErasure(Instant.now().minus(Workspace.ERASURE_GRACE).minusSeconds(1));
+        var comments = mock(UnsettledComments.class);
+        doThrow(new IllegalStateException("The provider does not answer."))
+                .when(comments)
+                .lookOnce(7L);
+        unsettledComments = List.of(comments);
+
+        assertThat(service(List.of(), List.of()).eraseClosedWorkspace(7L, Instant.now()))
+                .isTrue();
+
+        assertThat(workspace.getStatus()).isEqualTo(WorkspaceStatus.PURGED);
+        InOrder order = inOrder(comments);
+        order.verify(comments).lookOnce(7L);
+        order.verify(comments).count(7L);
+    }
+
     @Test
     void shouldStopIfAnOwnerCancelsErasureDuringProviderCleanup() {
         workspace.close();
@@ -410,6 +434,7 @@ class WorkspaceLifecycleServiceTest extends BaseUnitTest {
                 new WorkspaceDataPurge(admission, contributors, memberships),
                 mock(WorkspaceSlugService.class),
                 purgeGuards,
+                unsettledComments,
                 List.of(),
                 transitions,
                 removals,

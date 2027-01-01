@@ -96,10 +96,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             return;
         }
 
-        String scope = OrganizationContext.current()
-                .map(org -> "org:" + org.id() + ":")
-                .orElse("");
-        String key = scope + budget.bucket() + ":" + payer(budget.key(), request);
+        String key = bucketKey(budget, payer(budget.key(), request));
         ConsumptionProbe probe = bucketResolver.tryConsume(key, limitOf(budget).bucketConfiguration(), e -> {
             metrics.recordRateLimitBackendError();
             log.warn("Rate limit backend error: endpoint={}", budget, e);
@@ -169,6 +166,22 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         };
     }
 
+    /** The bucket of an account. The export and the erasure of the person find it by its end, whatever comes before. */
+    public static String accountKey(RateLimit budget, String subject) {
+        return bucketKey(budget, accountPayer(subject));
+    }
+
+    private static String bucketKey(RateLimit budget, String payer) {
+        String scope = OrganizationContext.current()
+                .map(org -> "org:" + org.id() + ":")
+                .orElse("");
+        return scope + budget.bucket() + ":" + payer;
+    }
+
+    private static String accountPayer(String subject) {
+        return "acct:" + subject;
+    }
+
     /**
      * Who spends the budget. An account budget falls back to the client address when the request carries no account, so
      * a flood without a sign-in is still capped.
@@ -176,9 +189,11 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
     private String payer(RateLimit.Key key, HttpServletRequest request) {
         return switch (key) {
             case ACCOUNT ->
-                currentSubject().map(subject -> "acct:" + subject).orElseGet(() -> "ip:" + clientIp(request));
+                currentSubject().map(AuthRateLimitFilter::accountPayer).orElseGet(() -> "ip:" + clientIp(request));
             case ACCOUNT_OR_NETWORK ->
-                currentSubject().map(subject -> "acct:" + subject).orElseGet(() -> "ip:" + network(clientIp(request)));
+                currentSubject()
+                        .map(AuthRateLimitFilter::accountPayer)
+                        .orElseGet(() -> "ip:" + network(clientIp(request)));
             case ADDRESS -> "ip:" + clientIp(request);
             case NETWORK -> "ip:" + network(clientIp(request));
         };

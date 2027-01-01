@@ -231,11 +231,11 @@ public class ItemSends {
                 .anyMatch(intent -> intent.open() || intent.getState() == Intent.State.UNCERTAIN);
     }
 
-    /** Whether nobody knows yet of some text in the workspace whether it is on the work. */
+    /** Of how many texts in the workspace nobody knows yet whether they are on the work. */
     @Transactional(readOnly = true)
-    public boolean anyUncertain(long workspaceId) {
+    public int countUncertain(long workspaceId) {
         locks.bind(workspaceId);
-        return intentRows.existsIn(workspaceId, Intent.State.UNCERTAIN);
+        return intentRows.countIn(workspaceId, Intent.State.UNCERTAIN);
     }
 
     /**

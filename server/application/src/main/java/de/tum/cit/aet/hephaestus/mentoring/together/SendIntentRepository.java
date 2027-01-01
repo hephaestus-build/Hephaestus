@@ -22,8 +22,8 @@ interface SendIntentRepository extends Repository<SendIntent, SendIntent.Id> {
     @Query("SELECT s FROM SendIntent s WHERE s.workspaceId = :workspaceId AND s.id.itemId = :itemId")
     List<SendIntent> of(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
 
-    @Query("SELECT COUNT(s) > 0 FROM SendIntent s WHERE s.workspaceId = :workspaceId AND s.state = :state")
-    boolean existsIn(@Param("workspaceId") long workspaceId, @Param("state") Intent.State state);
+    @Query("SELECT COUNT(s) FROM SendIntent s WHERE s.workspaceId = :workspaceId AND s.state = :state")
+    int countIn(@Param("workspaceId") long workspaceId, @Param("state") Intent.State state);
 
     /**
      * The key of a send is the key of its action, which is unique in the workspace. It gives values and no entity: the

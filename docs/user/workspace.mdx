@@ -29,8 +29,8 @@ Adding a code source does not change who belongs to the workspace.
 ## Create a workspace
 
 Creation permissions depend on the deployment.
-By default, only instance admins can create workspaces.
-If **Create workspace** is unavailable, ask an instance admin.
+By default, only the admins of your organization can create workspaces.
+If **Create workspace** is unavailable, ask one of them.
 
 1. Select **Create workspace**.
 2. Enter a display name and check the short name in the workspace address.
@@ -410,7 +410,8 @@ Installing the app again does not reopen the workspace.
 - To have it erased later, an owner selects **Erase in 30 days** and confirms. If you have not signed in recently, Hephaestus asks you to sign in again first. The settings then show the erasure date to every admin.
   Until that date, an owner can select **Keep workspace**.
   If an owner deletes the workspace in the meantime, the deletion continues.
-  On or soon after that date, Hephaestus erases the workspace as a deletion does. First, GitHub must confirm that the app is gone.
+  On or soon after that date, Hephaestus erases the workspace as a deletion does.
+  Comments that Hephaestus already wrote stay on the work.
 
 ## Remove saved support resources
 
@@ -446,8 +447,11 @@ A suspended workspace can be deleted too.
 4. Enter the short name of the workspace, and select **Delete workspace** again.
    If you have not signed in recently, Hephaestus then asks you to sign in again.
    A review that waits or runs ends with the workspace.
-   Hephaestus refuses the deletion while a sync runs, or while it cannot tell whether one of its comments arrived.
+   Hephaestus refuses the deletion while a sync runs, or while it is writing a comment.
    It then says what to do first.
+
+Comments that Hephaestus already wrote stay on the work.
+If Hephaestus does not know whether a comment arrived, it looks for the comment one time and then deletes the workspace.
 
 Hephaestus removes the GitLab webhooks and the Outline webhook subscription.
 The GitHub App stays installed because another workspace can use it.

@@ -354,6 +354,15 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         "practice_settings", // It stays with the row of the workspace and names no person.
                         "restore_target_read"); // A restore records which provider targets it checked.
         assertThat(storesWithHistory(kept.getId())).containsExactlyElementsOf(HISTORY_STORES);
+        // The app of the workspace held a client secret and a signing secret.
+        assertThat(owner.queryForObject(
+                        "SELECT count(*) FROM connection WHERE workspace_id = ? AND app_id IS NOT NULL",
+                        Long.class,
+                        ws))
+                .isZero();
+        assertThat(owner.queryForObject(
+                        "SELECT count(*) FROM integration_app WHERE workspace_id = ?", Long.class, kept.getId()))
+                .isOne();
         assertThat(jdbcTemplate.queryForObject(
                         "SELECT bool_and(state = 'DISCONNECTED') FROM connection WHERE workspace_id = ?",
                         Boolean.class,
@@ -859,7 +868,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
 
         @Test
-        void shouldRefuseThePurgeWhileACommentOnTheWorkMayStillBeWritten() {
+        void shouldDeleteTheWorkspaceAlthoughACommentMayBeOnTheWork() {
             Workspace workspace = createGitLabWorkspaceWithData("comment-under-way");
             long ws = workspace.getId();
             var work = modelFixtures.work(workspace, "comment-" + ws, ItemKind.GITLAB_MERGE_REQUEST, 1L);
@@ -871,13 +880,11 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     "Guidance");
             startWritingAComment(ws, feedback.getId());
 
-            assertThatThrownBy(() -> workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug()))
-                    .isInstanceOf(WorkspacePurgeBlockedException.class)
-                    .hasMessageContaining("has an unresolved provider write");
+            workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
 
             assertThat(workspaceRepository.findById(ws).orElseThrow().getStatus())
-                    .isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
-            assertThat(feedbackRepository.findById(feedback.getId())).isPresent();
+                    .isEqualTo(Workspace.WorkspaceStatus.PURGED);
+            assertThat(feedbackRepository.findById(feedback.getId())).isEmpty();
         }
 
         private void startWritingAComment(long ws, UUID feedback) {

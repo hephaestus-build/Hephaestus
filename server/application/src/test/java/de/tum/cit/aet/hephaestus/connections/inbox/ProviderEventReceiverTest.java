@@ -35,6 +35,8 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -120,6 +122,26 @@ class ProviderEventReceiverTest extends BaseUnitTest {
                 .flatExtracting(rows -> rows)
                 .extracting(Arrival::workspaceId)
                 .containsExactly(7L, 8L);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true, 0", "false, 1"})
+    void countsARefusalOfAnInstallationOnlyWhenNoOrganizationTakesTheDelivery(boolean taken, double refused) {
+        var second = new OrganizationContext(2, "team.example", false);
+        var third = new OrganizationContext(3, "course.example", false);
+        when(organizations.active()).thenReturn(List.of(HOST, second, third));
+        when(connections.recipients(eq(KIND), any())).thenAnswer(invocation -> {
+            boolean uses = taken && OrganizationContext.current().orElseThrow().equals(second);
+            return uses
+                    ? new Recipients(List.of(SECOND), List.of())
+                    : new Recipients(List.of(), List.of("no-subscription"));
+        });
+
+        installation(null);
+
+        assertThat(meters.counter(InboxMetricNames.WEBHOOK_REJECTED, "provider", "gitlab", "reason", "no-subscription")
+                        .count())
+                .isEqualTo(refused);
     }
 
     @Test

@@ -10,7 +10,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 public record FigmaConfig(
-        UUID oauthAppId,
+        @Nullable UUID oauthAppId,
         String providerAccountId,
         boolean folders,
         @Nullable TokenMetadata tokenMetadata) implements ConnectionConfig {

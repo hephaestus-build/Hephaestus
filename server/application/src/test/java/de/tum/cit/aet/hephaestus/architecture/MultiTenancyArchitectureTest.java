@@ -17,6 +17,7 @@ import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.accounts.AccountController;
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.accounts.access.RequireOrganizationAdmin;
+import de.tum.cit.aet.hephaestus.accounts.access.RequireOrganizationOrInstanceAdmin;
 import de.tum.cit.aet.hephaestus.accounts.operator.OperatorStatementController;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataDeliveryController;
 import de.tum.cit.aet.hephaestus.actions.notification.preferences.NotificationPreferencesController;
@@ -889,7 +890,9 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
 
                             // Administration spans the workspaces of the organization selected by the request host.
                             // The same role on a workspace route still needs that workspace's scope.
-                            if (method.getOwner().isAnnotatedWith(RequireOrganizationAdmin.class)
+                            if ((method.getOwner().isAnnotatedWith(RequireOrganizationAdmin.class)
+                                            || method.getOwner()
+                                                    .isAnnotatedWith(RequireOrganizationOrInstanceAdmin.class))
                                     && !method.isAnnotatedWith(PreAuthorize.class)
                                     && method.getOwner()
                                             .tryGetAnnotationOfType(RequestMapping.class)

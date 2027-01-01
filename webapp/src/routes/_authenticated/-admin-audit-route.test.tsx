@@ -7,6 +7,7 @@ import { adminListAuthEventsInfiniteQueryKey } from "@/api/@tanstack/react-query
 import type { AuthEventView, ConfigAuditEntryView } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 import * as download from "@/lib/download";
+import { currentUser } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { apiPathOf } from "@/test/api-path";
@@ -87,6 +88,39 @@ beforeEach(() => {
 			HttpResponse.json(ownMembership("ADMIN")),
 		),
 	);
+});
+
+describe("audit log of an instance admin without the organization role", () => {
+	it("shows the entries of the instance and reads nothing of the organization", async () => {
+		const refused: string[] = [];
+		const refuse = ({ request }: { request: Request }) => {
+			refused.push(apiPathOf(new URL(request.url)));
+			return HttpResponse.json({ status: 403 }, { status: 403 });
+		};
+		serveAuthEvents([
+			[
+				{
+					id: 51,
+					occurredAt: "2026-10-01T09:00:00Z",
+					eventType: "EMERGENCY_STOP_CHANGED",
+					result: "SUCCESS",
+					elevatedViaInstanceAdmin: false,
+				},
+			],
+		]);
+		server.use(
+			http.get("*/user", () => HttpResponse.json({ ...currentUser, roles: ["app_admin"] })),
+			http.get("*/admin/workspaces", refuse),
+			http.get("*/admin/config-audit", refuse),
+		);
+		renderRouteAtWithRouter("/admin/audit?tab=settings");
+
+		await screen.findByRole("button", { name: /^View details for/u }, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("tab", { name: "Settings" })).toBeNull();
+		screen.getByRole("link", { name: "Audit log", current: "page" });
+		expect(document.title).toContain("Instance administration");
+		expect(refused).toStrictEqual([]);
+	});
 });
 
 describe("audit read lifecycle", () => {

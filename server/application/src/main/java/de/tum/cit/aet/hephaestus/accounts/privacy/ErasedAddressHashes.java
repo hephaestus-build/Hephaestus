@@ -85,7 +85,7 @@ class ErasedAddressHashes implements ErasedAddresses {
         keep(serverId, address, null);
     }
 
-    void keep(long serverId, String address, @Nullable UUID request) {
+    public void keep(long serverId, String address, @Nullable UUID request) {
         String hash = KeyedHash.of(secrets, KEY_NAME, message(address));
         jdbc.update(
                 "INSERT INTO identity_restriction"

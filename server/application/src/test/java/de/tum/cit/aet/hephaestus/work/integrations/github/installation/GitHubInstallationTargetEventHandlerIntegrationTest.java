@@ -111,14 +111,13 @@ class GitHubInstallationTargetEventHandlerIntegrationTest extends BaseIntegratio
         GitHubInstallationTargetEventDTO event = loadPayload("installation_target");
         var workspace = setupTestWorkspace(event);
 
-        handle(handler, event);
+        handleOn(workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), handler, event);
 
         assertThat(event.action()).isEqualTo("renamed");
         assertThat(workspaceRepository.findById(workspace.getId()).orElseThrow().getAccountLogin())
                 .isEqualTo("HephaestusTest2");
     }
 
-    /** The event has no workspace, so the inbox does not keep it for the resume. */
     @Test
     void shouldRenameTheAccountAlsoWhileTheWorkspaceIsSuspended() throws Exception {
         GitHubInstallationTargetEventDTO event = loadPayload("installation_target");
@@ -127,7 +126,7 @@ class GitHubInstallationTargetEventHandlerIntegrationTest extends BaseIntegratio
         workspace = workspaceRepository.saveAndFlush(workspace);
         var monitor = monitors.saveAndFlush(connectedRepository(workspace, "HephaestusTest/demo", 41L));
 
-        handle(handler, event);
+        handleOn(workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), handler, event);
 
         Workspace renamed =
                 workspaceRepository.findById(required(workspace.getId())).orElseThrow();
@@ -143,7 +142,7 @@ class GitHubInstallationTargetEventHandlerIntegrationTest extends BaseIntegratio
         GitHubInstallationTargetEventDTO event = loadPayload("installation_target_user");
         var workspace = setupTestWorkspace(event);
 
-        handle(handler, event);
+        handleOn(workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), handler, event);
 
         assertThat(event.action()).isEqualTo("renamed");
         assertThat(event.targetType()).isEqualTo("User");
@@ -177,7 +176,7 @@ class GitHubInstallationTargetEventHandlerIntegrationTest extends BaseIntegratio
         var event = objectMapper.treeToValue(payload, GitHubInstallationTargetEventDTO.class);
         var workspace = setupTestWorkspace(event);
 
-        handle(handler, event);
+        handleOn(workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), handler, event);
 
         assertThat(workspaceRepository
                         .findById(required(workspace.getId()))

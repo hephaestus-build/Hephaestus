@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
-import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -338,8 +337,7 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
         age(due, retention + 3600);
         fixtureRows.update("UPDATE provider_event SET replayed_at = now() WHERE id = ?", ids.get(2));
 
-        ScheduledLocks.free(jdbc, ProviderEventConsumer.class, "deleteEnded");
-        consumer.deleteEnded();
+        fixtureSql.first().bind().run(consumer::deleteEnded);
 
         assertThat(fixtureRows.queryForList("SELECT id FROM provider_event ORDER BY id", Long.class))
                 .containsExactly(ids.get(1), ids.get(2), due);
@@ -369,8 +367,7 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
         age(recent, retention - 3600);
         fixtureRows.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", suspended.getWorkspaceId());
 
-        ScheduledLocks.free(jdbc, ProviderEventConsumer.class, "deleteEnded");
-        consumer.deleteEnded();
+        fixtureSql.first().bind().run(consumer::deleteEnded);
 
         assertThat(fixtureRows.queryForList("SELECT id FROM provider_event ORDER BY id", Long.class))
                 .doesNotContain(expired)
