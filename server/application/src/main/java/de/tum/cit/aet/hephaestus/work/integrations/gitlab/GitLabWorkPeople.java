@@ -96,9 +96,13 @@ class GitLabWorkPeople implements ToolWorkPeople {
     public List<StoredWork> stored(Collection<Long> itemIds) {
         return jdbc.query(
                 """
-                SELECT w.id,w.change,w.authored_text_erased,p.id,p.provider_id,p.native_id,s.type,s.server_url
-                FROM (SELECT id,false AS change,authored_text_erased,project_id FROM gitlab.issue
-                    UNION ALL SELECT id,true,authored_text_erased,project_id FROM gitlab.merge_request) w
+                SELECT w.id,false AS change,w.authored_text_erased,p.id,p.provider_id,p.native_id,s.type,s.server_url
+                FROM gitlab.issue w
+                JOIN gitlab.project p ON p.id=w.project_id JOIN integration_server_view s ON s.id=p.provider_id
+                WHERE w.id=ANY(?)
+                UNION ALL
+                SELECT w.id,true AS change,w.authored_text_erased,p.id,p.provider_id,p.native_id,s.type,s.server_url
+                FROM gitlab.merge_request w
                 JOIN gitlab.project p ON p.id=w.project_id JOIN integration_server_view s ON s.id=p.provider_id
                 WHERE w.id=ANY(?)
                 """,
@@ -112,6 +116,7 @@ class GitLabWorkPeople implements ToolWorkPeople {
                                 rs.getLong(6),
                                 Objects.requireNonNull(rs.getString(7)),
                                 Objects.requireNonNull(rs.getString(8)))),
+                bigints(itemIds),
                 bigints(itemIds));
     }
 
