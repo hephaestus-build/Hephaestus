@@ -12,7 +12,7 @@ import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.Immutable;
 import org.jspecify.annotations.Nullable;
 
-/** The one row of silent mode. While it is missing, silent mode is on. {@link SilentModeRepository} writes it in SQL. */
+/** The silent mode of one organization. While it is missing, silent mode is on. {@link SilentModeRepository} writes it in SQL. */
 @Entity
 @Immutable
 @Table(name = "silent_mode")
@@ -20,7 +20,8 @@ import org.jspecify.annotations.Nullable;
 @NoArgsConstructor
 class SilentMode {
     @Id
-    private Long id;
+    @Column(name = "organization_id", updatable = false)
+    private Long organizationId;
 
     @Column(name = "engaged", nullable = false)
     @ColumnDefault("true")
