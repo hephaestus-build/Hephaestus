@@ -13,8 +13,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.Related;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
@@ -26,6 +24,8 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.Related;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import java.util.ArrayList;
 import java.util.List;
@@ -46,7 +46,6 @@ import reactor.core.publisher.Mono;
 class GitLabSubIssueSyncServiceTest extends BaseUnitTest {
     @Mock
     private ScmWorkItemIndex index;
-
 
     private final GitLabProjectAdmission projectAdmission = mock(GitLabProjectAdmission.class);
 
@@ -81,7 +80,8 @@ class GitLabSubIssueSyncServiceTest extends BaseUnitTest {
                 graphQlClientProvider,
                 responseHandler,
                 projectAdmission,
-                index, mock(ApplicationEventPublisher.class));
+                index,
+                mock(ApplicationEventPublisher.class));
     }
 
     @Test

@@ -141,8 +141,8 @@ interface PracticesPrivacyRepository extends Repository<ReviewCheck, UUID> {
               AND (:everySource OR r.item_id=ANY(CAST(:itemIds AS bigint[])))
              UNION SELECT q.id FROM review q
               JOIN review_item_copied_identity copy ON copy.workspace_id=q.workspace_id AND copy.review_id=q.id
-              JOIN jsonb_to_record(CAST(:copied AS jsonb)) AS person("providerType" text, "providerOrigin" text, subject text, "teamId" text)
-                ON copy.provider_type=person."providerType" AND copy.provider_origin=person."providerOrigin"
+              JOIN jsonb_to_record(CAST(:copied AS jsonb)) AS person("providerType" text, "serverId" bigint, subject text, "teamId" text)
+                ON copy.provider_type=person."providerType" AND copy.server_id=person."serverId"
                 AND copy.subject=person.subject AND copy.team_id=person."teamId"
             WHERE q.workspace_id=:ws AND q.origin='TRIAL' AND (CAST(:kinds AS text) IS NULL OR q.item_kind=:kinds)
               AND (:everySource OR q.item_id=ANY(CAST(:itemIds AS bigint[])))

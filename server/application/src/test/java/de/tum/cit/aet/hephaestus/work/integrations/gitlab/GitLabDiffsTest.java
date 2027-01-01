@@ -54,7 +54,8 @@ class GitLabDiffsTest extends BaseUnitTest {
     @Test
     void refusesToPlaceANoteWhenTheHeadChangesDuringTheRead() {
         when(client.send(GitLabWorkRequests.REVISION, SUBJECT))
-                .thenReturn(revision(HEAD, 1)).thenReturn(revision("b".repeat(40), 1));
+                .thenReturn(revision(HEAD, 1))
+                .thenReturn(revision("b".repeat(40), 1));
         when(client.send(GitLabWorkRequests.DIFFS, new Diffs(SUBJECT, 1))).thenReturn(List.of(file(1)));
         assertThat(GitLabDiffs.position(client, SUBJECT, 56, HEAD, "file-1#L1")).isEmpty();
     }

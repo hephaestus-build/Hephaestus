@@ -153,6 +153,7 @@ class GitHubInstallationRecheckTest extends BaseUnitTest {
                         true,
                         config,
                         true,
+                        null,
                         null)));
     }
 

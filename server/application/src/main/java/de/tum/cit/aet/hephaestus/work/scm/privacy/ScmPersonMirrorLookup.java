@@ -63,11 +63,14 @@ public class ScmPersonMirrorLookup implements ProviderPersonLookup {
     public List<String> names(Collection<Long> mirrorIds) {
         if (mirrorIds.isEmpty()) return List.of();
         // A review reads a committer's name as Git records it, and that can differ from the profile.
-        return jdbc.query("""
+        return jdbc.query(
+                """
                 SELECT DISTINCT BTRIM(stored.name) FROM "user" u
                 LEFT JOIN commit_contributor c ON c.user_id=u.id
                 CROSS JOIN LATERAL (VALUES (u.login), (u.name), (c.name)) stored(name)
                 WHERE u.id=ANY(?) AND BTRIM(stored.name)<>''
-                """, (rs, row) -> Objects.requireNonNull(rs.getString(1)), new SqlArrayValue("bigint", mirrorIds.toArray()));
+                """,
+                (rs, row) -> Objects.requireNonNull(rs.getString(1)),
+                new SqlArrayValue("bigint", mirrorIds.toArray()));
     }
 }

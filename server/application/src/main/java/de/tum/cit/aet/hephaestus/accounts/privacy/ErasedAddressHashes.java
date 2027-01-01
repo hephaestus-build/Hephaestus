@@ -6,10 +6,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.security.KeyedHash;
 import de.tum.cit.aet.hephaestus.platform.security.StoredSystemSecrets;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -54,7 +52,6 @@ class ErasedAddressHashes implements ErasedAddresses {
             PersonScope person, LongFunction<? extends Collection<String>> candidates) {
         var kept = new TreeMap<Long, Set<String>>();
         for (PersonIdentity identity : person.identities()) {
-            // The scope can hold the person's identity at another address of a team, which another erasure can own.
             if (identity.teamId() != null) continue;
             jdbc.query(
                     "SELECT a.provider_id,a.provider_user_key FROM identity_restriction e"
@@ -83,34 +80,19 @@ class ErasedAddressHashes implements ErasedAddresses {
         keep(providerId, address, null);
     }
 
-    /**
-     * As {@link #keep(long, String)}, for the erasure that owns the hash until it completes. At another row of the same
-     * provider, the hash can belong to the erasure of somebody whose address is stored there. That one keeps it.
-     */
     void keep(long providerId, String address, @Nullable UUID request) {
         String hash = KeyedHash.of(secrets, KEY_NAME, message(address));
-        for (long provider : rowsOfSameProvider(providerId))
-            jdbc.update(
-                    "INSERT INTO identity_restriction"
-                            + "(id,provider_id,provider_user_key,provider_team_id,kind,active_request_id)"
-                            + " VALUES (?,?,?,'','ERASED_ADDRESS',CAST(? AS uuid))"
-                            + " ON CONFLICT(provider_id,provider_user_key,provider_team_id,kind) DO UPDATE"
-                            + " SET active_request_id=EXCLUDED.active_request_id"
-                            + " WHERE EXCLUDED.active_request_id IS NOT NULL"
-                            + " AND (identity_restriction.active_request_id IS NULL OR ?)",
-                    UUID.randomUUID(),
-                    provider,
-                    hash,
-                    request,
-                    provider == providerId);
-    }
-
-    @Override
-    public List<Long> rowsOfSameProvider(long providerId) {
-        var rows = new ArrayList<>(IdentityRestrictionService.equivalentProviders(jdbc, providerId));
-        rows.add(providerId);
-        rows.sort(null);
-        return rows;
+        jdbc.update(
+                "INSERT INTO identity_restriction"
+                        + "(id,provider_id,provider_user_key,provider_team_id,kind,active_request_id)"
+                        + " VALUES (?,?,?,'','ERASED_ADDRESS',CAST(? AS uuid))"
+                        + " ON CONFLICT(provider_id,provider_user_key,provider_team_id,kind) DO UPDATE"
+                        + " SET active_request_id=EXCLUDED.active_request_id"
+                        + " WHERE EXCLUDED.active_request_id IS NOT NULL",
+                UUID.randomUUID(),
+                providerId,
+                hash,
+                request);
     }
 
     private static String message(String address) {

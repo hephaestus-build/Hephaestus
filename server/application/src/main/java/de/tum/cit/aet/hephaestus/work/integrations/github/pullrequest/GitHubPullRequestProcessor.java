@@ -16,11 +16,11 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.Team;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitObservation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
@@ -477,9 +477,15 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
                 && dto.closingIssueNumbers() != null
                 && context.scopeId() != null
                 && pr.getUpdatedAt() != null
-                && index.closes(context.scopeId(), repository.getId(), pr.getId(), pr.getUpdatedAt(),
-                        "closingIssuesReferences", resolveLocalIssues(repository, dto.closingIssueNumbers()).stream()
-                                .map(Issue::getId).toList());
+                && index.closes(
+                        context.scopeId(),
+                        repository.getId(),
+                        pr.getId(),
+                        pr.getUpdatedAt(),
+                        "closingIssuesReferences",
+                        resolveLocalIssues(repository, dto.closingIssueNumbers()).stream()
+                                .map(Issue::getId)
+                                .toList());
     }
 
     private Set<Issue> resolveLocalIssues(Repository repository, List<Integer> numbers) {

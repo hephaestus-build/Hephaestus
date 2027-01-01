@@ -2152,15 +2152,8 @@ export const zGitLabWorkLabel = z.object({
 	name: z.string(),
 });
 
-/**
- * The retention and export terms that the person read before they granted.
- */
-export const zGrantSlackPersonalContextRequest = z.object({
-	bindingRevision: z.string().optional(),
-	termsVersion: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+export const zGrantSlackDirectMessageRequest = z.object({
+	bindingRevision: z.string().regex(/[a-f0-9]{64}/),
 });
 
 export const zGroupDefinition = z.object({
@@ -2693,6 +2686,7 @@ export const zItemFact = z.object({
 
 export const zItemPartsGap = z.enum([
 	"UNAVAILABLE",
+	"UNRESOLVED",
 	"REFUSED",
 	"TOO_LARGE",
 	"UNSUPPORTED",
@@ -6593,18 +6587,6 @@ export const zSlackOptOut = z.object({
 	name: z.string().nullable(),
 	optedOutAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	slackUserId: z.string(),
-});
-
-/**
- * The owner's grant to use their personal context in the DMs of this workspace's Slack app.
- */
-export const zSlackPersonalContext = z.object({
-	granted: z.boolean(),
-	grantedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	termsVersion: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
 /**
@@ -11521,7 +11503,7 @@ export const zWorkspaceSlackPreferences = z.object({
 	activeMonitoredChannelCount: z.int().optional(),
 	bindingRevision: z.string().optional(),
 	channelMessagesAllowed: z.boolean().optional(),
-	personalContext: zSlackPersonalContext,
+	directMessagesAllowed: z.boolean(),
 	removed: z.boolean(),
 	slackAccountConnected: z.boolean(),
 	slackTeamId: z.string(),

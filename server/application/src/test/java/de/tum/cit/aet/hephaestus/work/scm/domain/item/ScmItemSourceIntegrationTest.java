@@ -1961,7 +1961,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     private static PersonCopyIdentity copy(Fixture fixture, User person) {
         return new PersonCopyIdentity(
                 fixture.provider().getType().name(),
-                fixture.provider().getServerUrl(),
+                Objects.requireNonNull(fixture.provider().getId()),
                 String.valueOf(person.getNativeId()),
                 null);
     }

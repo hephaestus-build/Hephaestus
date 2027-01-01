@@ -9,16 +9,15 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
-import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCallsFixture;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
@@ -32,6 +31,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectVisibil
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import jakarta.persistence.EntityManager;
@@ -169,7 +169,8 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
                 clients,
                 responseHandler,
                 projectAdmission,
-                index, mock(ApplicationEventPublisher.class));
+                index,
+                mock(ApplicationEventPublisher.class));
     }
 
     /** GitLab sends no webhook for a link and gives no date for it, so the sync that finds it is the only occasion. */
@@ -585,7 +586,8 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
         // The schedulers sync with no transaction open, so the GraphQL calls hold no database connection.
         var storedRepository = Objects.requireNonNull(transactions.execute(
                 status -> repositories.findById(repository.getId()).orElseThrow()));
-        var result = OrganizationJobs.workspace(scopeId).call(() -> service.syncSubIssuesForRepository(scopeId, storedRepository));
+        var result = OrganizationJobs.workspace(scopeId)
+                .call(() -> service.syncSubIssuesForRepository(scopeId, storedRepository));
         assertThat(answers).as("every supplied page must be consumed").isEmpty();
         return Objects.requireNonNull(result);
     }

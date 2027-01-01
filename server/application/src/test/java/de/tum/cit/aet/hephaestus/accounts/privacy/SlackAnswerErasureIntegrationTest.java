@@ -1288,8 +1288,6 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
                 jdbc,
                 context.getBean(AccountDeletion.class),
                 transactions,
-                context.getBean(PersonDataScopeResolver.class),
-                context.getBean(PersonDataRegistry.class),
                 context.getBean(RestoredPeople.class));
     }
 

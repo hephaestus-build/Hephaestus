@@ -401,6 +401,6 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
 
     private static StoredConnection row(long id, boolean active, ConnectionConfig config) {
         return new StoredConnection(
-                7L, new ConnectionFencingToken(id, IntegrationKind.GITHUB, 1L, 1L), active, config, false, null);
+                7L, new ConnectionFencingToken(id, IntegrationKind.GITHUB, 1L, 1L), active, config, false, null, null);
     }
 }

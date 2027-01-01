@@ -57,10 +57,7 @@ final class CapturedPersonDataContributor implements PersonDataCatalog.Store {
             case "review_check", "check_mark" -> "review_check";
             case "problem" -> "problem";
             case "feedback_response" -> "finding";
-            case "feedback",
-                    "feedback_basis",
-                    "feedback_copy",
-                    "feedback_decision" -> "feedback";
+            case "feedback", "feedback_basis", "feedback_copy", "feedback_decision" -> "feedback";
             default -> "";
         };
         if (ownerTable.isEmpty() || rows.isEmpty()) return rows;
@@ -189,7 +186,7 @@ final class CapturedPersonDataContributor implements PersonDataCatalog.Store {
                         .filter(provider -> provider.id() == identity.providerId()
                                 && PersonCopyIdentity.PROVIDER_TYPES.contains(provider.type()))
                         .map(provider -> new PersonCopyIdentity(
-                                provider.type(), provider.serverUrl(), identity.subject(), identity.teamId())))
+                                provider.type(), provider.id(), identity.subject(), identity.teamId())))
                 .distinct()
                 .toList();
     }

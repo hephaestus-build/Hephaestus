@@ -105,7 +105,8 @@ public class DeliveredFeedback {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public Map<UUID, Instant> openPage(long workspace, long account, List<Card> shown) {
-        return plans.openPage(workspace, account, shown.stream().map(Card::delivery).collect(Collectors.toSet()));
+        return plans.openPage(
+                workspace, account, shown.stream().map(Card::delivery).collect(Collectors.toSet()));
     }
 
     /** The extension gets the provider's comment handle and the version that was checked, without the words. */
@@ -230,8 +231,10 @@ public class DeliveredFeedback {
 
     static boolean sameVersion(
             ItemDescriptorRegistry descriptors, String kind, CheckFacts check, @Nullable ProviderVersion version) {
-        return version != null && check.revision() != null
-                && descriptors.require(new ItemKind(kind))
+        return version != null
+                && check.revision() != null
+                && descriptors
+                        .require(new ItemKind(kind))
                         .providerVersion(new ItemVersion(check.revision(), null))
                         .equals(version);
     }

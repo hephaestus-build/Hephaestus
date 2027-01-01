@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
@@ -20,23 +19,21 @@ class OutlineAuthorsTest extends BaseUnitTest {
     @Test
     void shouldStripOnlyTheRefusedPeopleAndKeepTheWordsWhenAWriteAdmitsADocument() {
         var connections = mock(Outline.class);
-        var providers = mock(GitProviderRegistry.class);
         var removals = mock(Removals.class);
         String url = "https://wiki.example.com";
         var connection = OutlineClientFixture.server(21L, 7L, true, url, url, "team-a");
         when(connections.recorded(7L, 21L)).thenReturn(Optional.of(connection));
-        when(providers.resolveProviderId("OUTLINE", "https://wiki.example.com")).thenReturn(3L);
         // The editor is erased: the whole set is refused, and so is the editor alone.
         when(removals.holdForWrite(List.of(
-                        new PersonIdentity(3L, "creator", "team-a"),
-                        new PersonIdentity(3L, "editor", "team-a"),
-                        new PersonIdentity(3L, "colleague", "team-a"))))
+                        new PersonIdentity(31L, "creator", "team-a"),
+                        new PersonIdentity(31L, "editor", "team-a"),
+                        new PersonIdentity(31L, "colleague", "team-a"))))
                 .thenReturn(false);
-        when(removals.holdForWrite(List.of(new PersonIdentity(3L, "editor", "team-a"))))
+        when(removals.holdForWrite(List.of(new PersonIdentity(31L, "editor", "team-a"))))
                 .thenReturn(false);
-        when(removals.holdForWrite(List.of(new PersonIdentity(3L, "creator", "team-a"))))
+        when(removals.holdForWrite(List.of(new PersonIdentity(31L, "creator", "team-a"))))
                 .thenReturn(true);
-        when(removals.holdForWrite(List.of(new PersonIdentity(3L, "colleague", "team-a"))))
+        when(removals.holdForWrite(List.of(new PersonIdentity(31L, "colleague", "team-a"))))
                 .thenReturn(true);
         var document = new OutlineDocument();
         document.setWorkspaceId(7L);
@@ -51,7 +48,7 @@ class OutlineAuthorsTest extends BaseUnitTest {
         document.setUpdatedByName("Grace");
         document.setCollaboratorSubjects(List.of("editor", "colleague"));
 
-        new OutlineAuthors(connections, providers, removals).admitAuthors(document);
+        new OutlineAuthors(connections, removals).admitAuthors(document);
 
         assertThat(document.getCreatedBySubject()).isEqualTo("creator");
         assertThat(document.getUpdatedBySubject()).isNull();
@@ -68,14 +65,12 @@ class OutlineAuthorsTest extends BaseUnitTest {
     @Test
     void shouldKeepADocumentWhosePeopleAreAllAdmitted() {
         var connections = mock(Outline.class);
-        var providers = mock(GitProviderRegistry.class);
         var removals = mock(Removals.class);
         String url = "https://wiki.example.com";
         var connection = OutlineClientFixture.server(21L, 7L, true, url, url, "team-a");
         when(connections.recorded(7L, 21L)).thenReturn(Optional.of(connection));
-        when(providers.resolveProviderId("OUTLINE", "https://wiki.example.com")).thenReturn(3L);
         when(removals.holdForWrite(List.of(
-                        new PersonIdentity(3L, "creator", "team-a"), new PersonIdentity(3L, "colleague", "team-a"))))
+                        new PersonIdentity(31L, "creator", "team-a"), new PersonIdentity(31L, "colleague", "team-a"))))
                 .thenReturn(true);
         var document = new OutlineDocument();
         document.setWorkspaceId(7L);
@@ -85,7 +80,7 @@ class OutlineAuthorsTest extends BaseUnitTest {
         document.setCreatedBySubject("creator");
         document.setCollaboratorSubjects(List.of("colleague"));
 
-        new OutlineAuthors(connections, providers, removals).admitAuthors(document);
+        new OutlineAuthors(connections, removals).admitAuthors(document);
 
         assertThat(document.getCreatedBySubject()).isEqualTo("creator");
         assertThat(document.getCollaboratorSubjects()).containsExactlyInAnyOrder("colleague");

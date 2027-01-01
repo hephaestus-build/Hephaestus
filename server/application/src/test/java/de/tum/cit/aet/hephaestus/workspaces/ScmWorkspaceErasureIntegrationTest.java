@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
-import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -18,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.Gi
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
@@ -51,14 +50,15 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobStatus;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import org.jspecify.annotations.Nullable;
 import java.util.concurrent.CompletableFuture;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -90,8 +90,8 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
     private Workspaces workspaces;
 
     private int sweep(GitMirrorRetention retention) {
-        return CompletableFuture.supplyAsync(
-                () -> retention.removeUnretainedMirrors(organizations, workspaces)).join();
+        return CompletableFuture.supplyAsync(() -> retention.removeUnretainedMirrors(organizations, workspaces))
+                .join();
     }
 
     @Autowired
@@ -198,9 +198,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         for (Path root : roots) {
             var retention = retention(root);
             assertThat(sweep(retention)).isEqualTo(1);
-            assertThat(sweep(retention))
-                    .as("a retry finds nothing left")
-                    .isZero();
+            assertThat(sweep(retention)).as("a retry finds nothing left").isZero();
             assertThat(root.resolve(departing)).doesNotExist();
             assertThat(root.resolve(kept).resolve("objects")).hasContent("keeping workspace");
         }

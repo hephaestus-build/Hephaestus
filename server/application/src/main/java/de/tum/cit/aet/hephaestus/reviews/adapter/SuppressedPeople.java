@@ -21,14 +21,14 @@ public interface SuppressedPeople extends Repository<ReviewItemCopiedIdentity, L
                 PersonCopyIdentity.PROVIDER_TYPES.toArray(String[]::new));
         return refused.stream()
                 .map(person -> new PersonCopyIdentity(
-                        person.getProviderType(), person.getServerUrl(), person.getSubject(), person.getTeamId()))
+                        person.getProviderType(), person.getServerId(), person.getSubject(), person.getTeamId()))
                 .anyMatch(person -> identities.stream().anyMatch(identity -> names(person, identity)));
     }
 
     /** An Outline erasure without a team refuses each team. */
     private static boolean names(PersonCopyIdentity refused, PersonCopyIdentity identity) {
         return refused.providerType().equals(identity.providerType())
-                && refused.providerOrigin().equals(identity.providerOrigin())
+                && refused.serverId() == identity.serverId()
                 && refused.subject().equals(identity.subject())
                 && (Objects.equals(refused.teamId(), identity.teamId())
                         || (refused.providerType().equals("OUTLINE") && refused.teamId() == null));
@@ -36,7 +36,7 @@ public interface SuppressedPeople extends Repository<ReviewItemCopiedIdentity, L
 
     @WorkspaceAgnostic("An erasure refuses new records about a person in every workspace; it reads no workspace data")
     @NativeQuery("""
-            SELECT DISTINCT p.type AS "providerType", p.server_url AS "serverUrl", s.provider_user_key AS "subject",
+            SELECT DISTINCT p.type AS "providerType", p.id AS "serverId", s.provider_user_key AS "subject",
                 NULLIF(s.provider_team_id, '') AS "teamId"
             FROM person_view s JOIN integration_server_view p ON s.provider_id = p.id
             WHERE s.refuses_records AND s.provider_user_key = ANY(CAST(:subjects AS text[]))
@@ -47,7 +47,7 @@ public interface SuppressedPeople extends Repository<ReviewItemCopiedIdentity, L
     interface Refused {
         String getProviderType();
 
-        String getServerUrl();
+        long getServerId();
 
         String getSubject();
 

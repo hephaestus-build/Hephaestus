@@ -1,11 +1,5 @@
 package de.tum.cit.aet.hephaestus.accounts.auth;
 
-import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
-import de.tum.cit.aet.hephaestus.mentoring.together.People;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
-import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends;
-import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
 import static de.tum.cit.aet.hephaestus.accounts.auth.oauth.VerifiedAccountClaimFixture.verifiedClaim;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -19,9 +13,15 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
+import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends;
+import de.tum.cit.aet.hephaestus.mentoring.together.People;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
@@ -279,18 +279,27 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
         var work =
                 fixtures.work(workspace, "merge-" + UUID.randomUUID().toString().substring(0, 8), "slack.thread", 1L);
         var older = fixtures.check(work, targetId, "Older check");
-        var newer = fixtures.checkWithProblem(fixtures.forkReview(work), sourceId, "Newer check", "The example is missing.");
+        var newer = fixtures.checkWithProblem(
+                fixtures.forkReview(work), sourceId, "Newer check", "The example is missing.");
         // The review of the newer check also judged the other account of the same person, in the same moment.
         var twin = new UUID(0, newer.getId().getLeastSignificantBits());
         jdbc.update("""
                 INSERT INTO review_check SELECT (jsonb_populate_record(r, jsonb_build_object('id',?::text,'about_account_id',?))).*
                 FROM review_check r WHERE id=?
                 """, twin.toString(), targetId, newer.getId());
-        var finding = findings.findSeen(newer.getWorkspaceId(), List.of(newer.getId())).getFirst();
+        var finding = findings.findSeen(newer.getWorkspaceId(), List.of(newer.getId()))
+                .getFirst();
         ReviewIntegrationData.comment(
-                plans, sends, newer.getWorkspaceId(), newer.getItemId(), newer.getReviewId(),
-                Objects.requireNonNull(newer.getRevision()), People.toolAccount(sourceId),
-                finding.requireProblemId(), finding.getId(), "retained-copy");
+                plans,
+                sends,
+                newer.getWorkspaceId(),
+                newer.getItemId(),
+                newer.getReviewId(),
+                Objects.requireNonNull(newer.getRevision()),
+                People.toolAccount(sourceId),
+                finding.requireProblemId(),
+                finding.getId(),
+                "retained-copy");
         people.absorbUnclaimed(verifiedClaim(targetId, sourceId, sourceIdentity));
 
         assertThat(people.claim(sourceIdentity)).isEqualTo(targetId);
@@ -303,7 +312,8 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
                 .as("both checks of the review stay, and one of them holds")
                 .containsExactlyInAnyOrder(older.getId(), twin);
         assertThat(plans.delivered(newer.getWorkspaceId(), targetId))
-                .singleElement().satisfies(delivery -> {
+                .singleElement()
+                .satisfies(delivery -> {
                     assertThat(delivery.receipt()).isEqualTo("retained-copy");
                     assertThat(delivery.finding()).isEqualTo(finding.getId());
                     assertThat(delivery.key().person()).isEqualTo(People.person(targetId));

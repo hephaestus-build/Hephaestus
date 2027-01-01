@@ -1,9 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.check;
 
-import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
-import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesWorkspacePurgeAdapter;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -11,6 +10,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.Checks;
 import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeapOrder;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
@@ -87,14 +87,14 @@ class CheckRetentionPurgeLockOrderIntegrationTest extends BaseIntegrationTest {
             Future<?> expired;
             Future<?> purged;
             try {
-                expired = threads.submit(
-                        OrganizationJobs.capture(() -> retention.purgeWorkspace(ws, Instant.now().minus(Duration.ofDays(1)))));
+                expired = threads.submit(OrganizationJobs.capture(
+                        () -> retention.purgeWorkspace(ws, Instant.now().minus(Duration.ofDays(1)))));
                 int retaining = awaitWaiter(holder.get(), holder.get(), holder.get());
                 // The purge starts while retention holds its other review locks. The blocker lets go only once the
                 // purge waits too: if the two took reviews and checks in opposite orders, each would now wait for
                 // the other.
-                purged = threads.submit(
-                        OrganizationJobs.capture(() -> transactions.executeWithoutResult(status -> purge.deleteWorkspaceData(ws))));
+                purged = threads.submit(OrganizationJobs.capture(
+                        () -> transactions.executeWithoutResult(status -> purge.deleteWorkspaceData(ws))));
                 awaitWaiter(retaining, holder.get(), retaining);
             } finally {
                 release.countDown();

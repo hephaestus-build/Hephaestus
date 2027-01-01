@@ -147,13 +147,13 @@ class DatabasePrivacyJournal implements PrivacyJournal {
     private void nameIdentities(Map<String, Object> recovery) {
         var identities = jdbc.query(
                 """
-                SELECT p.type, p.server_url, i.provider_user_key, NULLIF(i.provider_team_id, ''), i.linked_at
+                SELECT p.type, p.id, i.provider_user_key, NULLIF(i.provider_team_id, ''), i.linked_at
                 FROM identity i JOIN integration_server p ON p.id = i.provider_id
                 WHERE i.account_id = ? ORDER BY i.id
                 """,
                 (row, index) -> new PersonDataRecovery.NativeIdentity(
                         Objects.requireNonNull(row.getString(1)),
-                        Objects.requireNonNull(row.getString(2)),
+                        row.getLong(2),
                         Objects.requireNonNull(row.getString(3)),
                         row.getString(4),
                         Objects.requireNonNull(row.getTimestamp(5)).toInstant()),
@@ -175,8 +175,8 @@ class DatabasePrivacyJournal implements PrivacyJournal {
     private @Nullable Instant linkedAt(
             PersonDataRecovery.NativeIdentity identity, List<PersonIdentityResolver.Provider> providers) {
         return providers.stream()
-                .filter(provider -> provider.type().equals(identity.providerType())
-                        && provider.serverUrl().equals(identity.serverUrl()))
+                .filter(provider ->
+                        provider.type().equals(identity.providerType()) && provider.id() == identity.serverId())
                 .flatMap(provider -> jdbc
                         .query(
                                 """
@@ -225,7 +225,7 @@ class DatabasePrivacyJournal implements PrivacyJournal {
                 .filter(provider -> provider.id() == identity.providerId())
                 .findFirst()
                 .map(provider -> new PersonDataRecovery.NativeIdentity(
-                        provider.type(), provider.serverUrl(), identity.subject(), identity.teamId()))
+                        provider.type(), provider.id(), identity.subject(), identity.teamId()))
                 .orElseThrow(() -> new IllegalStateException("Recovery provider is missing"));
     }
 }

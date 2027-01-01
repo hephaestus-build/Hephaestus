@@ -317,8 +317,7 @@ class SlackThreadProjectorTest extends BaseUnitTest {
 
         assertThat(conversation.path("messages")).hasSize(SlackThreadProjector.MAX_MESSAGES_PER_THREAD);
         assertThat(conversation.path("messages").get(0).path("text").asString()).isEqualTo("message 5");
-        verify(personCopies, atLeastOnce())
-                .recordWriter(new PersonCopyIdentity("SLACK", "https://slack.com", "U9", "T1"));
+        verify(personCopies, atLeastOnce()).recordWriter(new PersonCopyIdentity("SLACK", 3L, "U9", "T1"));
         verifyNoMoreInteractions(personCopies);
         assertThat(conversation.path("messageCount").asInt())
                 .isEqualTo(SlackThreadProjector.MAX_MESSAGES_PER_THREAD + 5);

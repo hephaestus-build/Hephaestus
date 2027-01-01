@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -59,6 +60,7 @@ public class EmergencyAccessService {
         }
     }
 
+    @WorkspaceAgnostic("An instance admin chooses a team from the target organization before a grant exists")
     public List<TargetDTO> targets(long organization) {
         return target(organization)
                 .call(() -> workspaces.findAllByKind(WorkspaceKind.TEAM).stream()

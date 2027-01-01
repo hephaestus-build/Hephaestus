@@ -2,17 +2,17 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.workdir;
 
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 
-import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
-import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
-import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.GitOperationException;
 import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -175,8 +175,9 @@ public class GitMirrorRetention {
                 var owner = owners.get(repository.workspaceId());
                 if (owner == null) {
                     if (deleteUnretainedRepository(repository, LOCK_WAIT, () -> false)) removed++;
-                } else if (owner.bind().call(() -> OrganizationJobs.workspace(repository.workspaceId())
-                        .call(() -> removeIfUnretained(repository)))) removed++;
+                } else if (owner.bind()
+                        .call(() -> OrganizationJobs.workspace(repository.workspaceId())
+                                .call(() -> removeIfUnretained(repository)))) removed++;
             } catch (RuntimeException e) {
                 // One mirror that cannot be removed now must not keep the others; the next pass retries it.
                 log.warn(
@@ -257,7 +258,8 @@ public class GitMirrorRetention {
 
     private boolean removeIfUnretained(RepositoryKey repository) {
         // Most mirrors are kept. Recheck under the lock only for a possible deletion.
-        return !isRetained(repository) && deleteUnretainedRepository(repository, LOCK_WAIT, () -> isRetained(repository));
+        return !isRetained(repository)
+                && deleteUnretainedRepository(repository, LOCK_WAIT, () -> isRetained(repository));
     }
 
     private boolean isRetained(RepositoryKey repository) {

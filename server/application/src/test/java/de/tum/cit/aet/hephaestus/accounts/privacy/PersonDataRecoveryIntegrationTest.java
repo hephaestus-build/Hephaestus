@@ -487,8 +487,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
             rows.insert("gitlab.approval", Map.of("merge_request_id", change, "user_id", approver.getId()));
         Path manifest = factsManifest(administratorId, """
                 {"kind":"PERSON_ERASED","refs":{"identities":[{"providerType":"GITLAB",
-                 "serverUrl":"%s","subject":"4242"}],"externalCopiesRemoved":false}}
-                """.formatted(origin));
+                 "serverId":%d,"subject":"4242"}],"externalCopiesRemoved":false}}
+                """.formatted(providerId));
         var processing = new AtomicBoolean();
         try (var context = context(manifest, processing)) {
             context.refresh();
@@ -527,31 +527,23 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(service.get(waiting).request().getFailureCode()).isEqualTo("EXTERNAL_COPIES_REQUIRE_REMOVAL");
     }
 
-    /** #4968 B1: an account or a provider that the restore lacks has no data under it, so recovery goes on. */
     @Test
-    void shouldStartWhenTheRestoreLacksTheAccountOrTheProviderOfAnErasure() throws Exception {
+    void shouldStopWhenAnErasureNamesAMissingServer(CapturedOutput output) throws Exception {
         Path manifest = manifest("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"ACCOUNT_ERASED","refs":{"accountId":%d}},
                  {"kind":"PERSON_ERASED","refs":{"identities":[{"providerType":"GITLAB",
-                  "serverUrl":"https://gitlab.added-after-the-restore.example.test","subject":"4242"},
-                  {"providerType":"FIGMA","serverUrl":"https://figma.example.test","subject":"opaque-42"}],
+                  "serverId":9000000000001,"subject":"4242"},
+                  {"providerType":"FIGMA","serverId":9000000000002,"subject":"opaque-42"}],
                   "externalCopiesRemoved":false}}]}
                 """.formatted(absentAccount()));
-        var processing = new AtomicBoolean();
-        try (var context = context(manifest, processing)) {
-            context.refresh();
-            assertThat(processing).isTrue();
-        }
+        assertBlocked(manifest);
+        assertThat(output).contains("SERVER_MISSING");
     }
 
-    /**
-     * A fact that names a team's later address still finds the person at the address that the restore has. An account that
-     * someone signed in to there is another person's decision, so it stays.
-     */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldEraseThePersonAtTheAddressThatTheRestoreHasWhenTheFactNamesALaterOne(boolean signedIn) throws Exception {
+    void shouldPreserveASubjectOnAnotherServerWhenTheExactServerIsMissing(boolean signedIn) throws Exception {
         var administrator = new Account("Recovery administrator");
         administrator.setOrganizationAdmin(true);
         long administratorId =
@@ -571,34 +563,25 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         link.setProviderUserKey(subject);
         link.setProviderTeamId("team-moved");
         beans.getBean(IdentityRepository.class).saveAndFlush(link);
-        // The same address in a second spelling is a second row, which has no link.
-        beans.getBean(IdentityProviderRepository.class)
-                .saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, "https://former-" + host + "/"));
-
         Path manifest = factsManifest(administratorId, """
                 {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[{"providerType":"OUTLINE",
-                 "serverUrl":"https://present-%s","subject":"%s","teamId":"team-moved"}],
-                 "externalCopiesRemoved":false}}""".formatted(absentAccount(), host, subject));
-        var processing = new AtomicBoolean();
-        try (var context = context(manifest, processing)) {
-            context.refresh();
-            assertThat(processing).isTrue();
-        }
+                 "serverId":9000000000003,"subject":"%s","teamId":"team-moved"}],
+                 "externalCopiesRemoved":false}}""".formatted(absentAccount(), subject));
+        assertBlocked(manifest);
 
         assertThat(accounts.findById(person).orElseThrow().getStatus())
-                .isEqualTo(signedIn ? Account.Status.ACTIVE : Account.Status.DELETED);
+                .isEqualTo(signedIn ? Account.Status.ACTIVE : Account.Status.UNCLAIMED);
         assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM identity_restriction WHERE provider_id = ? AND provider_user_key = ?"
                                 + " AND provider_team_id = 'team-moved' AND kind = 'ERASED' AND active_request_id IS NULL",
                         Long.class,
                         former,
                         subject))
-                .isEqualTo(signedIn ? 0L : 1L);
+                .isZero();
     }
 
-    /** The erasure of the account covers its link at the earlier address, so no administrator has to authorize that one. */
     @Test
-    void shouldNeedNoAdministratorWhenTheAccountOfTheFactLinksTheEarlierAddress() throws Exception {
+    void shouldRefuseAMissingServerBeforeErasingTheNamedAccount() throws Exception {
         String host = UUID.randomUUID() + ".example.test";
         long person = Objects.requireNonNull(accounts.saveAndFlush(Account.unclaimed("Listed at the former address"))
                 .getId());
@@ -614,20 +597,15 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
         Path manifest = factsManifest(-1, """
                 {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[{"providerType":"OUTLINE",
-                 "serverUrl":"https://present-%s","subject":"%s","teamId":"team-moved"}],
-                 "externalCopiesRemoved":false}}""".formatted(person, host, subject));
-        var processing = new AtomicBoolean();
-        try (var context = context(manifest, processing)) {
-            context.refresh();
-            assertThat(processing).isTrue();
-        }
+                 "serverId":9000000000003,"subject":"%s","teamId":"team-moved"}],
+                 "externalCopiesRemoved":false}}""".formatted(person, subject));
+        assertBlocked(manifest);
 
-        assertThat(accounts.findById(person).orElseThrow().getStatus()).isEqualTo(Account.Status.DELETED);
+        assertThat(accounts.findById(person).orElseThrow().getStatus()).isEqualTo(Account.Status.UNCLAIMED);
     }
 
-    /** Nothing of the person is there, so no administrator has to authorize anything, and a later sync stores nothing. */
     @Test
-    void shouldOnlyRestrictThePersonAtAnAddressThatHasNothingOfThem() throws Exception {
+    void shouldLeaveOtherServersUnrestricted() throws Exception {
         String host = UUID.randomUUID() + ".example.test";
         long former = Objects.requireNonNull(beans.getBean(IdentityProviderRepository.class)
                 .saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, "https://former-" + host))
@@ -636,13 +614,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
         Path manifest = factsManifest(-1, """
                 {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[{"providerType":"OUTLINE",
-                 "serverUrl":"https://present-%s","subject":"%s","teamId":"team-moved"}],
-                 "externalCopiesRemoved":false}}""".formatted(absentAccount(), host, subject));
-        var processing = new AtomicBoolean();
-        try (var context = context(manifest, processing)) {
-            context.refresh();
-            assertThat(processing).isTrue();
-        }
+                 "serverId":9000000000003,"subject":"%s","teamId":"team-moved"}],
+                 "externalCopiesRemoved":false}}""".formatted(absentAccount(), subject));
+        assertBlocked(manifest);
 
         assertThat(fixtureRows.queryForList(
                         "SELECT provider_team_id FROM identity_restriction WHERE provider_id = ? AND provider_user_key = ?"
@@ -650,7 +624,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                         String.class,
                         former,
                         subject))
-                .containsExactly("team-moved");
+                .isEmpty();
     }
 
     /**
@@ -704,9 +678,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertBlocked(manifest("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[
-                  {"providerType":"GITHUB","serverUrl":"https://github.com","subject":"%d"}],
+                  {"providerType":"GITHUB","serverId":%d,"subject":"%d"}],
                   "externalCopiesRemoved":false}}]}
-                """.formatted(accountId, 4_000_000 + accountId % 1_000_000)));
+                """.formatted(accountId, githubProvider(), 4_000_000 + accountId % 1_000_000)));
         assertThat(output).contains("MANIFEST_INVALID");
         if (accountRestored)
             assertThat(accounts.findById(accountId).orElseThrow().getStatus())
@@ -909,8 +883,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
         var events = recover(factsManifest(administratorId, """
                         {"kind":"PERSON_ERASED","refs":{"identities":[
-                         {"providerType":"GITHUB","serverUrl":"https://github.com","subject":"%s"}],
-                         "externalCopiesRemoved":false}}""".formatted(subject)), growing);
+                         {"providerType":"GITHUB","serverId":%d,"subject":"%s"}],
+                         "externalCopiesRemoved":false}}""".formatted(provider, subject)), growing);
 
         UUID request = fixtureRows.queryForObject(
                 "SELECT id FROM person_data_request WHERE administrator_account_id = ?", UUID.class, administratorId);
@@ -985,10 +959,13 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         String resolution = """
                 {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":true}}""".formatted(stopped.person());
         // As the live gate writes it: the account, the identities of the request's scope and the reply's digest.
-        String settled =
-                """
+        String settled = """
                 {"kind":"SLACK_REPLIES_SETTLED","refs":{"accountId":%d,"identities":[
-                 {"providerType":"GITHUB","serverUrl":"https://github.com","subject":"%s"}],"replyDigests":["%s"]}}""".formatted(stopped.person(), stopped.subject(), PersonDataReplyDeletions.digest(workspace, locator));
+                 {"providerType":"GITHUB","serverId":%d,"subject":"%s"}],"replyDigests":["%s"]}}""".formatted(
+                        stopped.person(),
+                        githubProvider(),
+                        stopped.subject(),
+                        PersonDataReplyDeletions.digest(workspace, locator));
         // A request that the restore holds as unfinished resumes in the unnamed loop; otherwise the account's admission
         // resumes it. The loop takes only a request admitted at or before the restore point, so NONE and SETTLED
         // restore
@@ -1088,9 +1065,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         String subject = Long.toString(6_000_000 + administratorId % 1_000_000);
         replies.add(workspace, locator);
         String identities = """
-                [{"providerType":"GITHUB","serverUrl":"https://github.com","subject":"%s"},
-                 {"providerType":"GITLAB","serverUrl":"https://gitlab.added-after-the-restore.example.test",
-                  "subject":"4242"}]""".formatted(subject);
+                [{"providerType":"GITHUB","serverId":%d,"subject":"%s"}]""".formatted(githubProvider(), subject);
         String person = """
                 {"kind":"PERSON_ERASED","refs":{"identities":%s,"externalCopiesRemoved":true}}""".formatted(identities);
         String settled = """
@@ -1141,13 +1116,13 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         String added = Long.toString(8_000_000 + administratorId % 1_000_000);
         replies.add(workspace, locator);
         String identity = """
-                {"providerType":"GITHUB","serverUrl":"https://github.com","subject":"%s"}""";
+                {"providerType":"GITHUB","serverId":%d,"subject":"%s"}""";
         Instant now = Instant.now();
         String fact = """
                 {"kind":"PERSON_ERASED","refs":{"identities":[%s],"externalCopiesRemoved":true},"recordedAt":"%s"}""";
-        String once = fact.formatted(identity.formatted(first), now.minusSeconds(120));
-        String again =
-                fact.formatted(identity.formatted(first) + "," + identity.formatted(added), now.minusSeconds(60));
+        String once = fact.formatted(identity.formatted(provider, first), now.minusSeconds(120));
+        String again = fact.formatted(
+                identity.formatted(provider, first) + "," + identity.formatted(provider, added), now.minusSeconds(60));
 
         var events = recover(factsManifest(administratorId, once, again), service);
 
@@ -1212,8 +1187,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                  "recordedAt":"%s"}""".formatted(person, PersonDataReplyDeletions.digest(workspace, accountReply), now.minusSeconds(120));
         String again = """
                 {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[
-                 {"providerType":"GITHUB","serverUrl":"https://github.com","subject":"%s"}],
-                 "externalCopiesRemoved":false},"recordedAt":"%s"}""".formatted(person, added, now.minusSeconds(60));
+                 {"providerType":"GITHUB","serverId":%d,"subject":"%s"}],
+                 "externalCopiesRemoved":false},"recordedAt":"%s"}""".formatted(person, provider, added, now.minusSeconds(60));
 
         var events = recover(factsManifest(administratorId, first, settled, again), service);
 
@@ -1455,9 +1430,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         Path manifest = manifest("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[
-                  {"providerType":"GITHUB","serverUrl":"https://github.com","subject":"%s"}],
+                  {"providerType":"GITHUB","serverId":%d,"subject":"%s"}],
                   "externalCopiesRemoved":false}}]}
-                """.formatted(person, subject));
+                """.formatted(person, provider, subject));
         var processing = new AtomicBoolean();
         try (var context = context(manifest, processing)) {
             if (restricted) {
@@ -1590,9 +1565,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         Path manifest = manifest("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[
-                  {"providerType":"GITHUB","serverUrl":"https://github.com","subject":"%s"}],
+                  {"providerType":"GITHUB","serverId":%d,"subject":"%s"}],
                   "externalCopiesRemoved":false}}]}
-                """.formatted(person, subject));
+                """.formatted(person, provider, subject));
         var processing = new AtomicBoolean();
         try (var context = context(manifest, processing)) {
             if (restriction.equals("OWN_REQUEST")) {
@@ -1630,9 +1605,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         Path manifest = manifest("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[
-                  {"providerType":"GITHUB","serverUrl":"https://github.com","subject":"%s"}],
+                  {"providerType":"GITHUB","serverId":%d,"subject":"%s"}],
                   "externalCopiesRemoved":false}}]}
-                """.formatted(account("Person who used another account"), subject));
+                """.formatted(account("Person who used another account"), provider, subject));
         try (var context = context(manifest, new AtomicBoolean())) {
             context.refresh();
         }
@@ -1659,22 +1634,22 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertBlocked(manifest("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountId":%d,
                  "facts":[{"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[
-                  {"providerType":"GITHUB","serverUrl":"https://github.com","subject":"%s"}],
+                  {"providerType":"GITHUB","serverId":%d,"subject":"%s"}],
                   "externalCopiesRemoved":false}}]}
-                """.formatted(administratorId, person, subject)));
+                """.formatted(administratorId, person, provider, subject)));
         assertThat(output).contains("IDENTITY_INVALID");
         assertThat(accounts.findById(other).orElseThrow().getStatus()).isEqualTo(Account.Status.ACTIVE);
     }
 
     private long githubProvider() {
+        return serverId(IdentityProviderType.GITHUB, "https://github.com");
+    }
+
+    private long serverId(IdentityProviderType type, String url) {
         var inventory = beans.getBean(IdentityProviderRepository.class);
-        if (inventory
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .isEmpty())
-            inventory.saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com"));
         return Objects.requireNonNull(inventory
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseThrow()
+                .findByTypeAndServerUrl(type, url)
+                .orElseGet(() -> inventory.saveAndFlush(new IdentityProvider(type, url)))
                 .getId());
     }
 
@@ -2009,7 +1984,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     void shouldRejectDisplayNamesAndHideManifestContentFromStartupFailures() throws Exception {
         assertBlocked(manifest("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountId":1,"facts":[
-                 {"kind":"PERSON_ERASED","refs":{"identities":[{"providerType":"GITHUB","serverUrl":"https://github.com","subject":"private-display-name-canary"}],"externalCopiesRemoved":false}}]}
+                 {"kind":"PERSON_ERASED","refs":{"identities":[{"providerType":"GITHUB","serverId":1,"subject":"private-display-name-canary"}],"externalCopiesRemoved":false}}]}
                 """));
     }
 
@@ -2019,23 +1994,25 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         administrator.setOrganizationAdmin(true);
         long administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
-        var inventory = beans.getBean(IdentityProviderRepository.class);
         List<PersonDataRecovery.NativeIdentity> identities = List.of(
-                new PersonDataRecovery.NativeIdentity("GITHUB", "https://github.com", "424242", null),
-                new PersonDataRecovery.NativeIdentity("GITLAB", "https://recovery-gitlab.example.test", "434343", null),
-                new PersonDataRecovery.NativeIdentity("SLACK", "https://slack.com", "URECOVERY", "TRECOVERY"),
-                new PersonDataRecovery.NativeIdentity("OIDC", "https://login.example.test/realms/school", "ada", null),
+                new PersonDataRecovery.NativeIdentity("GITHUB", githubProvider(), "424242", null),
+                new PersonDataRecovery.NativeIdentity(
+                        "GITLAB",
+                        serverId(IdentityProviderType.GITLAB, "https://recovery-gitlab.example.test"),
+                        "434343",
+                        null),
+                new PersonDataRecovery.NativeIdentity(
+                        "SLACK", serverId(IdentityProviderType.SLACK, "https://slack.com"), "URECOVERY", "TRECOVERY"),
+                new PersonDataRecovery.NativeIdentity(
+                        "OIDC",
+                        serverId(IdentityProviderType.OIDC, "https://login.example.test/realms/school"),
+                        "ada",
+                        null),
                 new PersonDataRecovery.NativeIdentity(
                         "OUTLINE",
-                        "https://recovery-outline.example.test",
+                        serverId(IdentityProviderType.OUTLINE, "https://recovery-outline.example.test"),
                         "00000000-0000-4000-8000-000000000042",
                         null));
-        for (var identity : identities) {
-            var type = IdentityProviderType.valueOf(identity.providerType());
-            if (inventory.findByTypeAndServerUrl(type, identity.serverUrl()).isEmpty()) {
-                inventory.saveAndFlush(new IdentityProvider(type, identity.serverUrl()));
-            }
-        }
         Path manifest = manifest(personFacts(
                 administratorId,
                 mapper.writeValueAsString(Map.of("identities", identities, "externalCopiesRemoved", false))));
@@ -2046,10 +2023,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         }
         var removals = beans.getBean(Removals.class);
         for (var identity : identities) {
-            long providerId = Objects.requireNonNull(inventory
-                    .findByTypeAndServerUrl(IdentityProviderType.valueOf(identity.providerType()), identity.serverUrl())
-                    .orElseThrow()
-                    .getId());
+            long providerId = identity.serverId();
             assertThat(removals.isRemoved(providerId, identity.subject(), identity.teamId()))
                     .isTrue();
         }
@@ -2085,13 +2059,11 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         String team = "team-" + UUID.randomUUID();
         String erased = UUID.randomUUID().toString();
         String colleague = UUID.randomUUID().toString();
-        var inventory = beans.getBean(IdentityProviderRepository.class);
-        if (inventory
-                .findByTypeAndServerUrl(IdentityProviderType.OUTLINE, server)
-                .isEmpty()) inventory.saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, server));
+        long wiki = serverId(IdentityProviderType.OUTLINE, server);
         Workspace workspace = workspace("recovery-team-wiki");
         var outline = new Connection(workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig(server, team));
 
+        ConnectionFixtures.bindServer(outline, wiki);
         ConnectionFixtures.reachState(outline, ConnectionState.ACTIVE);
         long connectionId = Objects.requireNonNull(
                 beans.getBean(ConnectionRepository.class).saveAndFlush(outline).getId());
@@ -2123,7 +2095,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 administratorId,
                 mapper.writeValueAsString(Map.of(
                         "identities",
-                        List.of(new PersonDataRecovery.NativeIdentity("OUTLINE", server, erased, team)),
+                        List.of(new PersonDataRecovery.NativeIdentity("OUTLINE", wiki, erased, team)),
                         "externalCopiesRemoved",
                         false))));
 
@@ -2209,7 +2181,6 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 new PersonDataErasureHold(
                         new IdentityRestrictionService(
                                 jdbc,
-                                beans.getBean(PersonDataCopyFence.class),
                                 journal,
                                 beans.getBean(ErasedAddressHashes.class),
                                 beans.getBeanProvider(PersonAddresses.class).stream()
@@ -2539,8 +2510,6 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                                 jdbc,
                                 beans.getBean(AccountDeletion.class),
                                 new TransactionTemplate(beans.getBean(PlatformTransactionManager.class)),
-                                beans.getBean(PersonDataScopeResolver.class),
-                                beans.getBean(PersonDataRegistry.class),
                                 beans.getBean(RestoredPeople.class)) {
                             // The shared test database holds other tests' unfinished requests; a restore would not.
                             @Override

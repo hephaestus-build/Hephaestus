@@ -114,7 +114,8 @@ public class OutlineDocumentProjector implements DocumentProjection {
         String url = source.map(connection -> documentUrl(connection, doc)).orElse(null);
         var outlineSource = source.map(connection -> {
                     String origin = connection.origin();
-                    if (origin == null) return null;
+                    var server = connection.serverId();
+                    if (origin == null || server == null) return null;
                     String team = connection.teamId();
                     var subjects = new LinkedHashSet<String>();
                     if (doc.getCreatedBySubject() != null) subjects.add(doc.getCreatedBySubject());
@@ -123,7 +124,7 @@ public class OutlineDocumentProjector implements DocumentProjection {
                     subjects.stream()
                             .filter(subject -> !subject.isBlank())
                             .forEach(subject -> personCopies.recordWriter(
-                                    new PersonCopyIdentity("OUTLINE", origin, subject, team)));
+                                    new PersonCopyIdentity("OUTLINE", server, subject, team)));
                     return new ProjectedDocument.OutlineSource(origin, Objects.requireNonNullElse(team, ""));
                 })
                 .orElse(null);
@@ -207,13 +208,11 @@ public class OutlineDocumentProjector implements DocumentProjection {
     private AuthorContext authorContext(OutlineDocument document, Map<Long, AuthorContext> contexts) {
         return contexts.computeIfAbsent(document.getConnectionId(), ignored -> {
             var connection = sources.recorded(document.getWorkspaceId(), document.getConnectionId());
-            if (connection.isEmpty()
-                    || connection.get().serverUrl() == null
-                    || connection.get().serverUrl().isBlank()) return AuthorContext.unresolvable();
+            if (connection.isEmpty() || connection.get().serverId() == null) return AuthorContext.unresolvable();
             return new AuthorContext(
                     identityResolver,
                     document.getWorkspaceId(),
-                    connection.get().serverUrl(),
+                    connection.get().serverId(),
                     connection.get().teamId());
         });
     }
@@ -225,18 +224,18 @@ public class OutlineDocumentProjector implements DocumentProjection {
 
         private final @Nullable OutlineIdentityResolver resolver;
         private final long workspaceId;
-        private final @Nullable String serverUrl;
+        private final @Nullable Long serverId;
         private final @Nullable String teamId;
         private final Map<String, Optional<Long>> accountIdBySubject = new HashMap<>();
 
         private AuthorContext(
                 @Nullable OutlineIdentityResolver resolver,
                 long workspaceId,
-                @Nullable String serverUrl,
+                @Nullable Long serverId,
                 @Nullable String teamId) {
             this.resolver = resolver;
             this.workspaceId = workspaceId;
-            this.serverUrl = serverUrl;
+            this.serverId = serverId;
             this.teamId = teamId;
         }
 
@@ -246,11 +245,11 @@ public class OutlineDocumentProjector implements DocumentProjection {
 
         @Nullable
         Long accountIdFor(@Nullable String subject) {
-            if (resolver == null || serverUrl == null || subject == null || subject.isBlank()) {
+            if (resolver == null || serverId == null || subject == null || subject.isBlank()) {
                 return null;
             }
             return accountIdBySubject
-                    .computeIfAbsent(subject, s -> resolver.resolveAccountId(workspaceId, serverUrl, teamId, s))
+                    .computeIfAbsent(subject, s -> resolver.resolveAccountId(workspaceId, serverId, teamId, s))
                     .orElse(null);
         }
     }

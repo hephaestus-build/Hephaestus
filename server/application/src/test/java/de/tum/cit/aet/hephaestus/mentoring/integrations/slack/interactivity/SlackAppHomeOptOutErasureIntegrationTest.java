@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.interactivity;
 
-import de.tum.cit.aet.hephaestus.reviews.check.StoredChecks;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.response.FeedbackResponseRepository;
 import static de.tum.cit.aet.hephaestus.accounts.auth.oauth.VerifiedAccountClaimFixture.verifiedClaim;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -33,6 +31,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationContextFence;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackEventFixture;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackConversationIdentityResolver;
@@ -50,6 +49,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.onboarding.SlackAp
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.StoredChecks;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
@@ -761,15 +761,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
 
     private SlackThreadTestSupport.ThreadCheck seedThreadCheck(long threadId, long aboutUserId) {
         return SlackThreadTestSupport.seedThreadCheck(
-                reviews,
-                assignments,
-                reviewItems,
-                fixtureRows,
-                stored,
-                workspaceId,
-                practice,
-                threadId,
-                aboutUserId);
+                reviews, assignments, reviewItems, fixtureRows, stored, workspaceId, practice, threadId, aboutUserId);
     }
 
     private UUID pullRequestCheck(long account) {
@@ -781,7 +773,8 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
         var item = StoredWorkFixtures.work(jdbcTemplate, place, true, 1, "Other work", null)
                 .select(space.getId(), connection);
         return SlackThreadTestSupport.seedCheck(
-                reviews, assignments, reviewItems, item, stored, space.getId(), practice, account).getId();
+                        reviews, assignments, reviewItems, item, stored, space.getId(), practice, account)
+                .getId();
     }
 
     private Practice savePractice(Workspace ws) {

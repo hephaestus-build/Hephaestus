@@ -57,9 +57,6 @@ class LinkedPersonAiChoicesIntegrationTest extends BaseIntegrationTest {
     private IdentityProviderRepository providers;
 
     @Autowired
-    private JdbcTemplate jdbc;
-
-    @Autowired
     @FixtureSql.Rows
     private JdbcTemplate fixtureRows;
 
@@ -73,7 +70,7 @@ class LinkedPersonAiChoicesIntegrationTest extends BaseIntegrationTest {
         NO_AI(true),
         NO_AI_BEHIND_A_DISABLED_LINK(true),
         JOINED_AN_ACCOUNT_WITH_AN_OLDER_NO_AI(true),
-        LINKED_TO_TWO_ACCOUNTS(true),
+        SAME_SUBJECT_ON_ANOTHER_SERVER(false),
         BLOCKED(false),
         BLOCKED_WITH_NO_AI(true),
         ERASED(true),
@@ -114,17 +111,19 @@ class LinkedPersonAiChoicesIntegrationTest extends BaseIntegrationTest {
                 identities.saveAndFlush(link);
             }
             case JOINED_AN_ACCOUNT_WITH_AN_OLDER_NO_AI -> joined(provider);
-            case LINKED_TO_TWO_ACCOUNTS -> {
+            case SAME_SUBJECT_ON_ANOTHER_SERVER -> {
                 linked(provider, null, null);
-                linked(provider(IdentityProviderType.GITLAB, gitLabUrl + ":443/"), null, null);
+                linked(provider(IdentityProviderType.GITLAB, movedUrl), null, AiChoice.NO_AI);
             }
             case BLOCKED -> status(linked(provider, null, null), Account.Status.BLOCKED);
             case BLOCKED_WITH_NO_AI -> status(linked(provider, null, AiChoice.NO_AI), Account.Status.BLOCKED);
-            case ERASED -> TeamPersonAddresses.restrict(jdbc, new PersonIdentity(provider, subject, null));
+            case ERASED ->
+                IdentityRestrictionService.restrict(fixtureRows, new PersonIdentity(provider, subject, null));
             case ERASED_BY_ANOTHER_IDENTITY -> {
                 var other = linked(provider(IdentityProviderType.GITHUB, "https://github.com"), null, null);
                 link(other.getAccount(), provider, null);
-                TeamPersonAddresses.restrict(jdbc, new PersonIdentity(other.getProviderId(), subject, null));
+                IdentityRestrictionService.restrict(
+                        fixtureRows, new PersonIdentity(other.getProviderId(), subject, null));
             }
             case ACCOUNT_BEING_DELETED -> status(linked(provider, null, null), Account.Status.DELETING);
         }
@@ -160,7 +159,8 @@ class LinkedPersonAiChoicesIntegrationTest extends BaseIntegrationTest {
         String url = type == IdentityProviderType.GITHUB ? "https://github.com" : gitLabUrl;
         long provider = provider(type, url);
         var words = new ScmCaptureConsent.Contributor(
-                new PersonIdentity(provider, subject, null), new PersonCopyIdentity(type.name(), url, subject, null));
+                new PersonIdentity(provider, subject, null),
+                new PersonCopyIdentity(type.name(), provider, subject, null));
         var before = List.of(words.copy());
         assertThat(capture.mayRead(words)).isTrue();
         assertThat(choices.anyRefusesAi(before)).isFalse();
@@ -176,16 +176,13 @@ class LinkedPersonAiChoicesIntegrationTest extends BaseIntegrationTest {
         assertThat(choices.anyRefusesAi(List.of())).isFalse();
     }
 
-    /** One person among many decides, however the address of their provider is written. */
     @Test
     void shouldFindOnePersonAmongManyByTheExactProviderAndSubject() {
-        linked(
-                provider(IdentityProviderType.GITLAB, "HTTPS://GitLab-" + unique + ".Example.test:443/"),
-                null,
-                AiChoice.NO_AI);
-        var other = new PersonCopyIdentity("GITLAB", gitLabUrl, subject + "0", null);
+        long gitlab = provider(IdentityProviderType.GITLAB, gitLabUrl);
+        linked(gitlab, null, AiChoice.NO_AI);
+        var other = new PersonCopyIdentity("GITLAB", gitlab, subject + "0", null);
         var otherServer = gitLab("https://other-gitlab.example.test");
-        var otherProvider = new PersonCopyIdentity("GITHUB", gitLabUrl, subject, null);
+        var otherProvider = new PersonCopyIdentity("GITHUB", gitlab, subject, null);
 
         assertThat(choices.anyRefusesAi(List.of(other, gitLab(gitLabUrl)))).isTrue();
         assertThat(choices.anyRefusesAi(List.of(other, otherServer, otherProvider)))
@@ -194,22 +191,22 @@ class LinkedPersonAiChoicesIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepTheTeamsOfOneSlackProviderApart() {
-        linked(provider(IdentityProviderType.SLACK, "https://slack.com"), "T1", AiChoice.NO_AI);
+        long slack = provider(IdentityProviderType.SLACK, "https://slack.com");
+        linked(slack, "T1", AiChoice.NO_AI);
 
-        assertThat(choices.anyRefusesAi(List.of(new PersonCopyIdentity("SLACK", "https://slack.com", subject, "T1"))))
+        assertThat(choices.anyRefusesAi(List.of(new PersonCopyIdentity("SLACK", slack, subject, "T1"))))
                 .isTrue();
-        assertThat(choices.anyRefusesAi(List.of(new PersonCopyIdentity("SLACK", "https://slack.com", subject, "T2"))))
+        assertThat(choices.anyRefusesAi(List.of(new PersonCopyIdentity("SLACK", slack, subject, "T2"))))
                 .isFalse();
     }
 
-    /** An Outline team that moved keeps its people. A copy that names no team asks each team at its own address. */
     @Test
-    void shouldFindAnOutlinePersonAtEachAddressOfTheirTeam() {
+    void shouldKeepTheSameOutlineTeamAndSubjectSeparateOnTwoServers() {
         linked(provider(IdentityProviderType.OUTLINE, outlineUrl), "team-one", AiChoice.NO_AI);
 
         assertThat(choices.anyRefusesAi(List.of(outline(outlineUrl, "team-one"))))
                 .isTrue();
-        assertThat(choices.anyRefusesAi(List.of(outline(movedUrl, "team-one")))).isTrue();
+        assertThat(choices.anyRefusesAi(List.of(outline(movedUrl, "team-one")))).isFalse();
         assertThat(choices.anyRefusesAi(List.of(outline(outlineUrl, null)))).isTrue();
         assertThat(choices.anyRefusesAi(List.of(outline(outlineUrl, "team-two"), outline(movedUrl, null))))
                 .isFalse();
@@ -227,7 +224,7 @@ class LinkedPersonAiChoicesIntegrationTest extends BaseIntegrationTest {
         assertThat(choices.anyRefusesAi(List.of(outline(outlineUrl, "team-two"))))
                 .isFalse();
 
-        TeamPersonAddresses.restrict(jdbc, new PersonIdentity(provider, subject, null));
+        IdentityRestrictionService.restrict(fixtureRows, new PersonIdentity(provider, subject, null));
 
         assertThat(choices.anyRefusesAi(List.of(outline(outlineUrl, "team-two"))))
                 .isTrue();
@@ -243,19 +240,19 @@ class LinkedPersonAiChoicesIntegrationTest extends BaseIntegrationTest {
         linked(here, "two", null);
         status(linked(there, "two", null), Account.Status.BLOCKED);
         var allowed = outline(outlineUrl, "two");
-        var missing = outline("https://missing-" + unique + ".example.test", "two");
+        var missing = new PersonCopyIdentity("OUTLINE", Long.MAX_VALUE, subject, "two");
         var page = List.of(
                 outline(outlineUrl, "one"), outline(movedUrl, "one"), allowed, outline(movedUrl, "two"), missing);
-        assertThat(choices.permittedWriters(page)).containsExactly(allowed);
+        assertThat(choices.permittedWriters(page)).containsExactlyInAnyOrder(allowed, outline(outlineUrl, "one"));
         assertThat(choices.permittedWriters(List.of(allowed))).containsExactly(allowed);
     }
 
     private PersonCopyIdentity gitLab(String origin) {
-        return new PersonCopyIdentity("GITLAB", origin, subject, null);
+        return new PersonCopyIdentity("GITLAB", provider(IdentityProviderType.GITLAB, origin), subject, null);
     }
 
     private PersonCopyIdentity outline(String origin, @Nullable String team) {
-        return new PersonCopyIdentity("OUTLINE", origin, subject, team);
+        return new PersonCopyIdentity("OUTLINE", provider(IdentityProviderType.OUTLINE, origin), subject, team);
     }
 
     private long provider(IdentityProviderType type, String url) {

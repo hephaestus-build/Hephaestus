@@ -38,8 +38,8 @@ public class OutlineSourceReader implements Outline {
     }
 
     @Override
-    public List<Server> at(Set<String> origins) {
-        return connections.findAt(IntegrationKind.OUTLINE, origins).stream()
+    public List<Server> at(Set<Long> serverIds) {
+        return connections.findAt(IntegrationKind.OUTLINE, serverIds).stream()
                 .filter(row -> row.config() instanceof OutlineConfig)
                 .map(row -> server(row, false))
                 .toList();
@@ -55,7 +55,8 @@ public class OutlineSourceReader implements Outline {
                 config.sourceOrigin(IntegrationKind.OUTLINE).orElse(null),
                 !includeLimit || url == null
                         ? null
-                        : limits.flatMap(reader -> reader.latestLimit(url)).orElse(null));
+                        : limits.flatMap(reader -> reader.latestLimit(url)).orElse(null),
+                row.serverId());
     }
 
     @Override

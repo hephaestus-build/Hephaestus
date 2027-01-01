@@ -61,7 +61,8 @@ public final class ActiveConnectionFixtures {
                 source.accountPath(),
                 source.since(),
                 source.problems(),
-                source.facts());
+                source.facts(),
+                source.serverId());
     }
 
     public static ActiveConnection withAccountPath(ActiveConnection source, String path) {
@@ -75,7 +76,8 @@ public final class ActiveConnectionFixtures {
                 path,
                 source.since(),
                 source.problems(),
-                source.facts());
+                source.facts(),
+                source.serverId());
     }
 
     public static ActiveConnection withGrant(ActiveConnection source, ConnectionFencingToken fencingToken) {
@@ -89,7 +91,8 @@ public final class ActiveConnectionFixtures {
                 source.accountPath(),
                 source.since(),
                 source.problems(),
-                source.facts());
+                source.facts(),
+                source.serverId());
     }
 
     public static ActiveConnection withProviderAccountId(ActiveConnection source, @Nullable String providerAccountId) {
@@ -103,7 +106,8 @@ public final class ActiveConnectionFixtures {
                 source.accountPath(),
                 source.since(),
                 source.problems(),
-                source.facts());
+                source.facts(),
+                source.serverId());
     }
 
     /** What stays known of the connection in {@code state}. */
@@ -125,6 +129,16 @@ public final class ActiveConnectionFixtures {
             @Nullable ToolFacts facts,
             ConnectionProblemType... problems) {
         return new ActiveConnection(
-                fencingToken, 0L, authMode, serverUrl, providerAccountId, null, null, SINCE, Set.of(problems), facts);
+                fencingToken,
+                0L,
+                authMode,
+                serverUrl,
+                providerAccountId,
+                null,
+                null,
+                SINCE,
+                Set.of(problems),
+                facts,
+                7L);
     }
 }

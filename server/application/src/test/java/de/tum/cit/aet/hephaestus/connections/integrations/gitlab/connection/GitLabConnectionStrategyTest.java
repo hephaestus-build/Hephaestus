@@ -87,6 +87,7 @@ class GitLabConnectionStrategyTest extends BaseUnitTest {
                 false,
                 new GitLabConfig(serverUrl, group, null),
                 false,
+                null,
                 null);
     }
 }

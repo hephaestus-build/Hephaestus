@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.IntegrationAppRepository.Registered;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider.ProviderType;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AppConnections;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AppRegistration;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AppRegistrations;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
@@ -35,6 +36,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class IntegrationAppService implements AppRegistrations {
     private final EntityManager entities;
     private final IntegrationAppRepository store;
+    private final AppConnections connections;
     private final List<AppRegistration> providers;
     private final SystemSecrets secrets;
     private final AuthEventLogger audit;
@@ -118,8 +120,8 @@ public class IntegrationAppService implements AppRegistrations {
 
     private IntegrationAppDTO view(Scope scope, Registered row, IntegrationApp app) {
         List<AppConnectionDTO> affected =
-                scope.organization() == null ? List.of() : store.connections(row.id(), scope.workspace());
-        long count = scope.organization() == null ? store.connectionCount(row.id()) : affected.size();
+                scope.organization() == null ? List.of() : connections.activeForApp(row.id(), scope.workspace());
+        long count = scope.organization() == null ? connections.instanceAppCount(row.id()) : affected.size();
         return new IntegrationAppDTO(
                 app.getId(),
                 row.kind(),

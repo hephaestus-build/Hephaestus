@@ -2,8 +2,6 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.subissue;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.Related;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
@@ -17,6 +15,8 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectReposit
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.Related;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
@@ -309,8 +309,13 @@ public class GitLabSubIssueSyncService {
             return 0;
         }
 
-        var move = index.parent(scopeId, repository.getId(), issue.getId(), issue.getUpdatedAt(),
-                new Related(parentIssue.getId(), parentIssue.getProject().getId()), null);
+        var move = index.parent(
+                scopeId,
+                repository.getId(),
+                issue.getId(),
+                issue.getUpdatedAt(),
+                new Related(parentIssue.getId(), parentIssue.getProject().getId()),
+                null);
         if (!move.changed()) return 0;
         if (move.previous() != null)
             issueRepository.findById(move.previous()).ifPresent(previous -> publishProgress(previous, scopeId));
@@ -330,7 +335,8 @@ public class GitLabSubIssueSyncService {
         for (GitLabIssue issue : issues) {
             if (issuesWithParentInGitLab.contains(issue.getId()) || unknownHierarchyIssueIds.contains(issue.getId()))
                 continue;
-            var move = index.parent(scopeId, issue.getProject().getId(), issue.getId(), issue.getUpdatedAt(), null, null);
+            var move =
+                    index.parent(scopeId, issue.getProject().getId(), issue.getId(), issue.getUpdatedAt(), null, null);
             if (move.changed() && move.previous() != null) {
                 issueRepository.findById(move.previous()).ifPresent(previous -> publishProgress(previous, scopeId));
                 cleared++;

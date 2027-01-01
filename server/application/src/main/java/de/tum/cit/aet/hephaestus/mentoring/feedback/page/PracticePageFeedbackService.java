@@ -64,7 +64,10 @@ public class PracticePageFeedbackService {
                 ? delivered.openPage(
                         workspaceId,
                         reader,
-                        cards.stream().filter(card -> practices.containsKey(card.check().practiceId())).toList())
+                        cards.stream()
+                                .filter(card ->
+                                        practices.containsKey(card.check().practiceId()))
+                                .toList())
                 : Map.<UUID, Instant>of();
         List<PracticePageCardDTO> page = new ArrayList<>();
         for (var card : cards) {

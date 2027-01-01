@@ -58,6 +58,10 @@ public final class ConnectionFixtures {
         return connection;
     }
 
+    public static void bindServer(Connection connection, long serverId) {
+        connection.bindServer(serverId);
+    }
+
     public static void confirmRoot(Connection connection, Connection.Root root) {
         connection.confirmRoot(root);
     }

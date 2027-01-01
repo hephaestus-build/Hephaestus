@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredPeople;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.security.ProviderNamespace;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Comparator;
@@ -57,7 +56,7 @@ class RecoveryPeople {
             for (var identity : identities)
                 erasedIdentities.addAll(addresses.computeIfAbsent(identity, named -> addresses(named, providers)));
             for (var identity : identities) {
-                var linkedAt = linkedAt(identity, identities, addresses);
+                var linkedAt = linkedAt(identity, identities);
                 if (linkedAt != null
                         && people.linkedByAnotherAfter(linkedAt, Objects.requireNonNull(addresses.get(identity)), (Long)
                                 erasure.refs().get("accountId"))) throw new IllegalArgumentException();
@@ -66,40 +65,21 @@ class RecoveryPeople {
         return new Reach(addresses, erasedIdentities, RecoveryOrder.erasedAccounts(replays));
     }
 
-    /**
-     * The latest time at which the listed identities say that this one was linked, or null if none says it. A provider
-     * can be stored under two spellings of its address, each with a link of its own, so the later one counts. Two paths
-     * on one host are two instances, and each has its own time. If the restore lacks the row of one, that one falls back
-     * to the address without a path. Then their restored rows overlap, and the later time counts for both.
-     */
-    private static @Nullable Instant linkedAt(
-            NativeIdentity identity,
-            Collection<NativeIdentity> listed,
-            Map<NativeIdentity, List<PersonIdentity>> addresses) {
-        var at = Objects.requireNonNull(addresses.get(identity));
+    /** The latest link of this exact subject, including facts recorded after a previous link ended. */
+    private static @Nullable Instant linkedAt(NativeIdentity identity, Collection<NativeIdentity> listed) {
         return listed.stream()
-                .filter(other -> {
-                    var otherAt = Objects.requireNonNull(addresses.get(other));
-                    return other.equals(identity) || holdsFirst(at, otherAt) || holdsFirst(otherAt, at);
-                })
+                .filter(other -> other.linkedAt(null).equals(identity.linkedAt(null)))
                 .map(NativeIdentity::linkedAt)
                 .filter(Objects::nonNull)
                 .max(Comparator.naturalOrder())
                 .orElse(null);
     }
 
-    private static boolean holdsFirst(List<PersonIdentity> at, List<PersonIdentity> other) {
-        return !other.isEmpty() && at.contains(other.getFirst());
-    }
-
-    /** The identity at each restored address of its provider, the exact one first. */
     private static List<PersonIdentity> addresses(
             NativeIdentity identity, List<PersonIdentityResolver.Provider> providers) {
         return providers.stream()
-                .filter(provider -> provider.type().equals(identity.providerType())
-                        && (provider.serverUrl().equals(identity.serverUrl())
-                                || ProviderNamespace.same(provider.type(), provider.serverUrl(), identity.serverUrl())))
-                .sorted(Comparator.comparing(provider -> !provider.serverUrl().equals(identity.serverUrl())))
+                .filter(provider ->
+                        provider.type().equals(identity.providerType()) && provider.id() == identity.serverId())
                 .map(provider -> new PersonIdentity(provider.id(), identity.subject(), identity.teamId()))
                 .toList();
     }
@@ -109,7 +89,7 @@ class RecoveryPeople {
     final class Reach {
         private final Map<NativeIdentity, List<PersonIdentity>> addresses;
 
-        /** The identities that an erasure of this run lists, at each restored address of their provider. */
+        /** The identities that an erasure of this run lists, at the exact server named in each fact. */
         private final Set<PersonIdentity> erasedIdentities;
 
         private final Set<Long> erased;
@@ -148,7 +128,7 @@ class RecoveryPeople {
             for (var identity : listed) {
                 var at = Objects.requireNonNull(addresses.get(identity));
                 if (at.stream().anyMatch(this::isErased)) continue;
-                var linkedAt = linkedAt(identity, listed, addresses);
+                var linkedAt = linkedAt(identity, listed);
                 var owners = people.ownersOf(named, at, linkedAt);
                 reached.addAll(owners.accounts());
                 if (owners.otherPerson()) notReached.add(identity.linkedAt(null));
@@ -162,7 +142,7 @@ class RecoveryPeople {
         private Optional<Long> newAccountFor(NativeIdentity identity, @Nullable Instant linkedAt, boolean orNew) {
             var at = Objects.requireNonNull(addresses.get(identity));
             if (!orNew || at.isEmpty()) return Optional.empty();
-            var last = linkedAt(identity, addresses.keySet(), addresses);
+            var last = linkedAt(identity, addresses.keySet());
             if (linkedAt != null && last != null && linkedAt.isBefore(last)) return Optional.empty();
             return people.newAccountFor(at.getFirst(), last);
         }

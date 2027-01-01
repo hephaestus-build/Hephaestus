@@ -144,6 +144,7 @@ class PracticePageFeedbackWorkResolutionIntegrationTest extends AbstractFeedback
     }
 
     private void occasionedByTheWork() {
-        fixtureRows.update("UPDATE review SET origin='EVENT' WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
+        fixtureRows.update(
+                "UPDATE review SET origin='EVENT' WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
     }
 }

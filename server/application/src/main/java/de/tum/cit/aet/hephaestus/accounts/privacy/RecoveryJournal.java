@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -36,6 +37,10 @@ class RecoveryJournal {
      */
     List<Replay> unapplied(List<Replay> declared) {
         if (declared.isEmpty()) return List.of();
+        return Objects.requireNonNull(transactions.execute(status -> missing(declared)));
+    }
+
+    private List<Replay> missing(List<Replay> declared) {
         Set<UUID> restored = Set.copyOf(jdbc.queryForList(
                 "SELECT entry_id FROM privacy_journal WHERE entry_id = ANY(?)",
                 UUID.class,
@@ -72,6 +77,10 @@ class RecoveryJournal {
      * margin, which skips IDs and repeats none.
      */
     void reserveIds(List<Replay> declared, Map<JournalIdSequence, Long> marks) {
+        transactions.executeWithoutResult(status -> reserve(declared, marks));
+    }
+
+    private void reserve(List<Replay> declared, Map<JournalIdSequence, Long> marks) {
         Map<JournalIdSequence, Long> highest = new EnumMap<>(JournalIdSequence.class);
         highest.putAll(marks);
         for (var replay : declared) {

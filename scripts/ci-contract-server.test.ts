@@ -44,10 +44,7 @@ void test("the integration courses run on server changes in every pull request t
 	const filters = pathFilters(await readFile(".github/workflows/cicd.yml", "utf8"));
 	for (const course of ["github", "gitlab", "slack", "outline", "figma"]) {
 		const file = `scripts/${course}-course.ts`;
-		assert.ok(
-			filters["server"]?.some((pattern) => minimatch(file, pattern)),
-			file,
-		);
+		assert.ok(filters.server?.some((pattern) => minimatch(file, pattern)) === true, file);
 	}
 	const courseJob = "server-courses";
 	const command = namedStep(tests, ["jobs", courseJob], "Verify the integration courses");

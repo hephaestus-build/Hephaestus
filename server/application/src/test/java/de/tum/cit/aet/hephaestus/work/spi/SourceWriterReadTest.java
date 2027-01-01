@@ -4,13 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
@@ -65,9 +63,8 @@ class SourceWriterReadTest extends BaseUnitTest {
             items, index, mock(), stored, access, people, removals, mock(), identities, accounts);
     private final OutlineDocumentRepository documents = mock();
     private final Outline history = mock();
-    private final GitProviderRegistry providers = mock();
     private final OutlineDocumentPermission outline = new OutlineDocumentPermission(
-            documents, history, providers, identities, accounts, removals, new OutlineOriginPolicy(Set.of(URL)));
+            documents, history, identities, accounts, removals, new OutlineOriginPolicy(Set.of(URL)));
 
     private void store(ItemRef item) {
         when(items.require(item)).thenReturn(item);
@@ -93,8 +90,15 @@ class SourceWriterReadTest extends BaseUnitTest {
     private void document() {
         when(documents.findAccess(1, 2))
                 .thenReturn(Optional.of(new OutlineDocumentAccess(1, 2, 3, "author", null, new String[0], null)));
-        when(history.recorded(1, 3)).thenReturn(Optional.of(OutlineClientFixture.server(3, 1, true, URL, URL, "team")));
-        when(providers.findProviderId("OUTLINE", URL)).thenReturn(Optional.of(7L));
+        when(history.recorded(1, 3))
+                .thenReturn(Optional.of(new Outline.Server(
+                        OutlineClientFixture.server(3, 1, true, URL, URL, "team")
+                                .connection(),
+                        true,
+                        URL,
+                        URL,
+                        null,
+                        7L)));
     }
 
     @Test
@@ -106,7 +110,6 @@ class SourceWriterReadTest extends BaseUnitTest {
         when(accounts.find(8))
                 .thenReturn(
                         Optional.of(new People.AccountView(8, Account.Status.UNCLAIMED, "Author", null, null, true)));
-        when(identities.accountsAtOtherAddresses(AUTHOR)).thenReturn(List.of(9L));
 
         assertThat(scm.permits(PULL, PURPOSE)).isTrue();
         assertThat(outline.permits(1, 2)).isTrue();
@@ -120,8 +123,6 @@ class SourceWriterReadTest extends BaseUnitTest {
         order.verify(identities).accountFor(AUTHOR);
         order.verify(removals).removedAccounts(Set.of(8L));
         order.verify(accounts).find(8);
-        order.verify(identities).accountsAtOtherAddresses(AUTHOR);
-        order.verify(accounts).find(9);
         order.verifyNoMoreInteractions();
     }
 
@@ -145,7 +146,7 @@ class SourceWriterReadTest extends BaseUnitTest {
         verifyNoInteractions(history);
         when(history.recorded(1, 3)).thenReturn(Optional.of(OutlineClientFixture.server(3, 1, true, " ", URL, "team")));
         assertThat(outline.permits(1, 2)).isFalse();
-        verifyNoInteractions(providers, identities);
+        verifyNoInteractions(identities);
     }
 
     @Test
@@ -162,12 +163,11 @@ class SourceWriterReadTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldSkipOtherAddressesWhenOnlyAHumanReadsAStanding() {
+    void shouldCheckTheWriterWhenAHumanReadsAStanding() {
         document();
         assertThat(outline.permits(1, 2, SourceReadAudience.HUMAN_RECORDED_STANDING))
                 .isTrue();
         verify(identities).accountFor(AUTHOR);
-        verify(identities, never()).accountsAtOtherAddresses(AUTHOR);
     }
 
     @Test

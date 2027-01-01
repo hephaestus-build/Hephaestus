@@ -20,11 +20,11 @@ public class SlackDirectMessageGrants {
 
     /** A backup cannot prove that the owner still wants direct messages. */
     public void clearRestoredGrants() {
-        var workspaces = jdbc.sql("SELECT id FROM public.workspace WHERE organization_id = public.current_organization() ORDER BY id")
-                .query(Long.class)
+        var workspaces = jdbc.sql(
+                        "SELECT id FROM public.workspace WHERE organization_id = public.current_organization() ORDER BY id")
+                .query((row, index) -> row.getLong(1))
                 .list();
-        for (long workspace : workspaces)
-            owners.inWorkspaceJob(workspace, () -> deleteByWorkspaceId(workspace));
+        for (long workspace : workspaces) owners.inWorkspaceJob(workspace, () -> deleteByWorkspaceId(workspace));
     }
 
     public void grant(long workspace, long account, long connection, String user) {
@@ -74,16 +74,18 @@ public class SlackDirectMessageGrants {
     }
 
     public void revokeMember(long workspace, long account) {
-        owners.inWorkspaceJob(workspace, () ->
-                jdbc.sql("DELETE FROM slack.direct_message_grant WHERE workspace_id=? AND account_id=?")
+        owners.inWorkspaceJob(
+                workspace,
+                () -> jdbc.sql("DELETE FROM slack.direct_message_grant WHERE workspace_id=? AND account_id=?")
                         .param(workspace)
                         .param(account)
                         .update());
     }
 
     public void disconnect(long workspace, long connection) {
-        owners.inWorkspaceJob(workspace, () ->
-                jdbc.sql("DELETE FROM slack.direct_message_grant WHERE workspace_id=? AND connection_id=?")
+        owners.inWorkspaceJob(
+                workspace,
+                () -> jdbc.sql("DELETE FROM slack.direct_message_grant WHERE workspace_id=? AND connection_id=?")
                         .param(workspace)
                         .param(connection)
                         .update());

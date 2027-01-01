@@ -80,7 +80,11 @@ class SlackParticipantRecoveryAdapter implements RestoredSlackParticipants {
                 workspaceId,
                 account.orElse(null),
                 new PersonCopyIdentity(
-                        "SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL, slackUserId, slackTeamId));
+                        "SLACK",
+                        provider.orElseThrow(
+                                () -> new IllegalStateException("The restored database has no Slack server.")),
+                        slackUserId,
+                        slackTeamId));
         provider.ifPresent(id -> actions.eraseRecipient(workspaceId, new PersonIdentity(id, slackUserId, slackTeamId)));
     }
 }

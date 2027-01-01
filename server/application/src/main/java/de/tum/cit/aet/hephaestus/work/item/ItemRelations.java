@@ -9,9 +9,9 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Located;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Matches;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
-import java.util.ArrayList;
 import de.tum.cit.aet.hephaestus.work.item.RelationRows.Pending;
 import java.net.URI;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -40,8 +40,8 @@ public class ItemRelations {
     public boolean replace(long workspaceId, long connectionId, Address source, String relation, List<Target> targets) {
         if (relation.isBlank() || source.version().isEmpty())
             throw new IllegalArgumentException("Missing relation or version");
-        if (relation.equals("parent") && targets.stream().anyMatch(t -> t.address().item().equals(source.item())))
-            return false;
+        if (relation.equals("parent")
+                && targets.stream().anyMatch(t -> t.address().item().equals(source.item()))) return false;
         return rows.replace(
                 workspaceId,
                 connectionId,
@@ -96,19 +96,19 @@ public class ItemRelations {
         }
         rows.lockLinks(workspace);
         var resolve = new LinkedHashSet<String>();
-        if (imported && rows.identify(workspace, connection, Long.parseLong(source.item()), keys))
-            resolve.addAll(keys);
+        if (imported && rows.identify(workspace, connection, Long.parseLong(source.item()), keys)) resolve.addAll(keys);
         rows.replace(workspace, connection, source, "mentions", List.of());
         for (var link : pending) {
             rows.pending(workspace, connection, source, link);
             resolve.add(link.target().key());
         }
-        for (var key : resolve)
-            rows.lookup(workspace, key).ifPresent(target -> rows.arrived(workspace, target, key));
+        for (var key : resolve) rows.lookup(workspace, key).ifPresent(target -> rows.arrived(workspace, target, key));
     }
 
     public enum Inventory {
-        BLOCKED_BY("blocks"), BLOCKING("blocks"), RELATED("related");
+        BLOCKED_BY("blocks"),
+        BLOCKING("blocks"),
+        RELATED("related");
 
         final String relation;
 

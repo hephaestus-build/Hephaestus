@@ -23,7 +23,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -58,6 +57,7 @@ final class PersonDataRecovery implements SmartLifecycle {
         RESTORE_POINT_FORMAT,
         MANIFEST_INVALID,
         IDENTITY_INVALID,
+        SERVER_MISSING,
         JOURNAL_STEP_MISSING,
         ID_SEQUENCES,
         ERASURE_INCOMPLETE
@@ -107,23 +107,27 @@ final class PersonDataRecovery implements SmartLifecycle {
 
     /**
      * @param linkedAt when the identity was linked, so that a later holder of a reused user ID is not taken for the
-     *     person. It is absent for an identity that nobody linked, and in a fact of an earlier release.
+     *     person. It is absent for an identity that nobody linked.
      */
     record NativeIdentity(
             String providerType,
-            String serverUrl,
+            long serverId,
             String subject,
             @Nullable String teamId,
 
             @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable
             Instant linkedAt) {
 
-        NativeIdentity(String providerType, String serverUrl, String subject, @Nullable String teamId) {
-            this(providerType, serverUrl, subject, teamId, null);
+        NativeIdentity {
+            if (serverId <= 0) throw new IllegalArgumentException("A recovery fact needs a server ID.");
+        }
+
+        NativeIdentity(String providerType, long serverId, String subject, @Nullable String teamId) {
+            this(providerType, serverId, subject, teamId, null);
         }
 
         NativeIdentity linkedAt(@Nullable Instant time) {
-            return new NativeIdentity(providerType, serverUrl, subject, teamId, time);
+            return new NativeIdentity(providerType, serverId, subject, teamId, time);
         }
 
         /** The subject has the exact shape that its provider gives. Another one could name another person. */
@@ -171,10 +175,8 @@ final class PersonDataRecovery implements SmartLifecycle {
                 throw new IllegalStateException();
             // Validate every native identity before the first erasure changes a store.
             reason = FailureReason.IDENTITY_INVALID;
-            var skippedIdentities = new AtomicInteger();
             var settled = settledReplies(replays);
-            List<PersonIdentity> restrictOnly = new ArrayList<>();
-            List<Subject> subjects = subjects(replays, skippedIdentities, restrictOnly);
+            List<Subject> subjects = subjects(replays);
             var reach = steps.reach(replays);
             reason = FailureReason.MANIFEST_INVALID;
             Long administrator = manifest.administratorAccountId();
@@ -186,7 +188,6 @@ final class PersonDataRecovery implements SmartLifecycle {
             List<Replay> departures = reach.forEachAccount(replays);
             steps.reapply(departures, manifest.restorePoint());
             int skippedStops = workspaceSteps.reapply(departures, manifest.restorePoint());
-            erasures.restrict(restrictOnly);
             Erasures people = reapplyPeople(subjects, administrator, manifest.restorePoint(), settled);
             workspaceSteps.reapplyNamespaces(replays);
             steps.reapplyAccountFacts(replays, manifest.restorePoint(), reach);
@@ -209,7 +210,6 @@ final class PersonDataRecovery implements SmartLifecycle {
                     .addKeyValue(
                             "person_data.recovery.erasures.unfinished",
                             people.unfinished().size())
-                    .addKeyValue("person_data.recovery.identities.skipped", skippedIdentities.get())
                     // A fact about an account did not reach these, so an operator checks the person by hand.
                     .addKeyValue("person_data.recovery.identities.not_reached", reach.notReached())
                     .addKeyValue("person_data.recovery.identities.reerased", reerased)
@@ -236,9 +236,12 @@ final class PersonDataRecovery implements SmartLifecycle {
                     .addKeyValue("event.name", "person_data.recovery.failed")
                     .addKeyValue("person_data.recovery.reason", reason)
                     .log("Erasure recovery blocked startup: {}", reason);
-            String advice = reason == FailureReason.RESTORE_POINT_FORMAT
-                    ? "Give restorePoint as an ISO 8601 time, to the microsecond at most."
-                    : "Check the private manifest and erasure receipts.";
+            String advice = switch (reason) {
+                case RESTORE_POINT_FORMAT -> "Give restorePoint as an ISO 8601 time, to the microsecond at most.";
+                case SERVER_MISSING ->
+                    "The restored database has no matching server for an erasure. Check the server ID and provider type in the manifest.";
+                default -> "Check the private manifest and erasure receipts.";
+            };
             throw new IllegalStateException(
                     "Erasure recovery is incomplete (" + reason + "). Keep all other roles stopped. " + advice);
         }
@@ -273,8 +276,7 @@ final class PersonDataRecovery implements SmartLifecycle {
         return Set.copyOf(digests);
     }
 
-    private List<Subject> subjects(
-            List<Replay> replays, AtomicInteger skippedIdentities, List<PersonIdentity> restrictOnly) {
+    private List<Subject> subjects(List<Replay> replays) {
         Map<Long, Subject> accounts = new LinkedHashMap<>();
         List<Subject> subjects = new ArrayList<>();
         for (var fact : replays) {
@@ -285,22 +287,7 @@ final class PersonDataRecovery implements SmartLifecycle {
             boolean removed = Boolean.TRUE.equals(fact.refs().get("externalCopiesRemoved"));
             boolean unconfirmed = !removed && Boolean.TRUE.equals(fact.refs().get("externalCopiesUnconfirmed"));
             if (fact.kind() == PrivacyJournalKind.PERSON_ERASED) {
-                for (var identity : RecoveryOrder.identities(fact)) {
-                    @Nullable PersonIdentity resolved = resolve(identity);
-                    if (resolved != null) {
-                        identities.add(resolved);
-                        continue;
-                    }
-                    var elsewhere = erasures.unfinishedAtKnownAddresses(
-                            identity.providerType(), identity.subject(), identity.teamId(), accountId);
-                    if (elsewhere.isEmpty()) skippedIdentities.incrementAndGet();
-                    for (var known : elsewhere) {
-                        // Nothing to erase needs no administrator, only the restriction that the fact stands for.
-                        if (!erasures.holdsRowsOf(known)) restrictOnly.add(known);
-                        // One subject for each address: two accounts that no one signed in to can link the person.
-                        else subjects.add(new Subject(null, List.of(known), removed, unconfirmed));
-                    }
-                }
+                for (var identity : RecoveryOrder.identities(fact)) identities.add(resolve(identity));
             }
             if (accountId == null) {
                 if (!identities.isEmpty()) subjects.add(new Subject(null, identities, removed, unconfirmed));
@@ -505,14 +492,13 @@ final class PersonDataRecovery implements SmartLifecycle {
                 Objects.requireNonNull(service.get(request).request().getScopeJson()), PersonScope.class);
     }
 
-    /** Null for an identity of an address that the restored inventory lacks. */
-    private @Nullable PersonIdentity resolve(NativeIdentity identity) {
+    private PersonIdentity resolve(NativeIdentity identity) {
         identity.requireExact();
         var providers = resolver.providers().stream()
-                .filter(provider -> provider.type().equals(identity.providerType())
-                        && provider.serverUrl().equals(identity.serverUrl()))
+                .filter(provider ->
+                        provider.type().equals(identity.providerType()) && provider.id() == identity.serverId())
                 .toList();
-        if (providers.isEmpty()) return null;
+        if (providers.isEmpty()) throw new RecoveryManifest.Refused(FailureReason.SERVER_MISSING);
         if (providers.size() != 1) throw new IllegalArgumentException();
         return new PersonIdentity(providers.getFirst().id(), identity.subject(), identity.teamId());
     }

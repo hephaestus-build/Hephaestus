@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.figma;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.PersonSourceScope;
 import de.tum.cit.aet.hephaestus.work.spi.SourcePeople;
 import java.util.ArrayList;
@@ -21,8 +22,32 @@ import org.springframework.transaction.annotation.Transactional;
 @Repository
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class FigmaFileAuthors implements SourcePeople {
+class FigmaFileAuthors implements SourcePeople.Indexed {
     private final JdbcClient jdbc;
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<ItemRef, Long> selectedSources(long workspaceId, List<ItemRef> items) {
+        var requested = Set.copyOf(items);
+        if (requested.isEmpty()) return Map.of();
+        var found = new HashMap<ItemRef, Long>();
+        jdbc
+                .sql("""
+                SELECT f.item_id,f.connection_id FROM figma.file f
+                JOIN item i ON i.workspace_id=f.workspace_id AND i.id=f.item_id AND i.kind='figma.file'
+                JOIN active_connection c ON c.workspace_id=f.workspace_id AND c.connection_id=f.connection_id
+                    AND c.kind='FIGMA' AND c.provider_id=i.server_id
+                WHERE f.workspace_id=? AND i.removed_at IS NULL AND f.item_id=ANY(CAST(? AS bigint[]))
+                """)
+                .params(workspaceId, requested.stream().map(ItemRef::itemId).toArray(Long[]::new))
+                .query((row, index) ->
+                        new ItemRef(workspaceId, row.getLong(1), FigmaFileDescriptor.FILE, row.getLong(2)))
+                .list()
+                .stream()
+                .filter(requested::contains)
+                .forEach(item -> found.put(item, item.itemId()));
+        return found;
+    }
 
     @Override
     public Set<String> itemKinds() {

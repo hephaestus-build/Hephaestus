@@ -63,7 +63,6 @@ class CasePeople {
             if (removals.isRemoved(writer.providerId(), writer.subject(), writer.teamId())) return true;
             try {
                 identities.accountFor(writer).ifPresent(accounts::add);
-                accounts.addAll(identities.accountsAtOtherAddresses(writer));
             } catch (ResponseStatusException conflict) {
                 if (conflict.getStatusCode().value() == HttpStatus.CONFLICT.value()) return true;
                 throw conflict;

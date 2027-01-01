@@ -4,13 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.lang.ref.Reference;
@@ -214,7 +214,8 @@ class GitMirrorRetentionTest extends BaseUnitTest {
         var first = new OrganizationContext(11, "first.example", true);
         var second = new OrganizationContext(22, "second.example", false);
         when(organizations.all()).thenReturn(List.of(first, second));
-        when(workspaces.allIds()).thenAnswer(call -> OrganizationJobs.requireCurrent().equals(first) ? List.of(1L) : List.of(2L));
+        when(workspaces.allIds())
+                .thenAnswer(call -> OrganizationJobs.requireCurrent().equals(first) ? List.of(1L) : List.of(2L));
         when(monitors.removalRepositoryIds(1L, null)).thenAnswer(call -> {
             assertThat(OrganizationJobs.requireCurrent()).isEqualTo(first);
             assertThat(OrganizationJobs.currentWorkspace()).contains(1L);
@@ -225,7 +226,8 @@ class GitMirrorRetentionTest extends BaseUnitTest {
             assertThat(OrganizationJobs.currentWorkspace()).contains(2L);
             return false;
         });
-        assertThat(retention().removeUnretainedMirrors(organizations, workspaces)).isOne();
+        assertThat(retention().removeUnretainedMirrors(organizations, workspaces))
+                .isOne();
         assertThat(inventory().localRepositories()).containsExactly(OLDEST);
     }
 

@@ -2,12 +2,12 @@ package de.tum.cit.aet.hephaestus.work.integrations.github.issuedependency;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
@@ -147,7 +147,8 @@ class GitHubIssueDependenciesEventHandlerIntegrationTest extends BaseIntegration
                 .findByRepositoryIdAndNumber(repository.getId(), BLOCKED_NUMBER)
                 .orElseThrow();
         return issueRepository.findAllById(StoredWorkFixtures.blockers(workspaceId, blocked.getId())).stream()
-                .map(Issue::getNumber).toList();
+                .map(Issue::getNumber)
+                .toList();
     }
 
     private GitHubIssueDependenciesEventDTO load(String action) throws IOException {

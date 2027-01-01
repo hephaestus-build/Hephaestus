@@ -17,15 +17,12 @@ public interface IdentityProviderLookup {
 
     Optional<Provider> findByOrigin(IdentityProviderType type, String origin);
 
-    /** All registrations of this type at one of the requested origins, including retained aliases. */
-    List<Provider> atOrigins(IdentityProviderType type, Set<String> origins);
-
     Optional<Long> findId(IdentityProviderType type, String serverUrl);
 
     /** The ID of every provider row of {@code type}, aliases of one server included. */
     List<Long> findIdsByType(IdentityProviderType type);
 
-    /** Registration inherits restrictions from equivalent instances in the caller's transaction. */
+    /** Server registration takes place in the caller’s transaction. */
     interface Registration {
         /** Retains the exact URL spelling that binds a source to its provider. */
         void ensureSource(PersonSourceNamespace namespace);

@@ -2,22 +2,22 @@ package de.tum.cit.aet.hephaestus.work.integrations.github.issuedependency;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
-import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
-import java.util.Objects;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -61,8 +61,10 @@ class GitHubIssueDependencySyncServiceIntegrationTest extends BaseIntegrationTes
         // Create test repository
         testRepository = new Repository();
         long installation = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
-        var builder = WorkspaceTestFixtures.installationWorkspace(installation, "test-org").withSlug("issue-" + installation);
-        workspace = WorkspaceTestFixtures.persistInstallationWorkspace(workspaces, connections, builder, installation).getId();
+        var builder = WorkspaceTestFixtures.installationWorkspace(installation, "test-org")
+                .withSlug("issue-" + installation);
+        workspace = WorkspaceTestFixtures.persistInstallationWorkspace(workspaces, connections, builder, installation)
+                .getId();
         testRepository.setNativeId(installation);
         testRepository.setName("test-repo");
         testRepository.setNameWithOwner("test-org/test-repo-" + installation);
@@ -123,7 +125,8 @@ class GitHubIssueDependencySyncServiceIntegrationTest extends BaseIntegrationTes
         OrganizationJobs.workspace(workspace).run(() -> {
             issueDependencySyncService.processIssueDependencyEvent(workspace, -1, blockingIssue.getId(), true);
             issueDependencySyncService.processIssueDependencyEvent(workspace, blockedIssue.getId(), -1, true);
-            assertThat(StoredWorkFixtures.blockers(workspace, blockedIssue.getId())).isEmpty();
+            assertThat(StoredWorkFixtures.blockers(workspace, blockedIssue.getId()))
+                    .isEmpty();
         });
     }
 }

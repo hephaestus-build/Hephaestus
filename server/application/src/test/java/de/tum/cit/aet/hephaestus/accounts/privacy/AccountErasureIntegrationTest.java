@@ -333,7 +333,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         String withdrawnWords = "Feedback withdrawn before erasure.";
         String keptWords = "Unrelated feedback for the same recipient.";
         var affectedCheck = modelFixtures.check(affected, developer, "Affected check");
-        modelFixtures.copied(affectedCheck, new PersonCopyIdentity("GITLAB", provider.getServerUrl(), "42", null));
+        modelFixtures.copied(
+                affectedCheck, new PersonCopyIdentity("GITLAB", Objects.requireNonNull(provider.getId()), "42", null));
         var withdrawn = modelFixtures.feedback(
                 affectedCheck, FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, withdrawnWords);
         modelFixtures.feedback(
@@ -678,11 +679,15 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 INSERT INTO slack.message (workspace_id,slack_team_id,slack_channel_id,slack_ts,author_account_id,text)
                 VALUES (?,'T1','C1','1795680000.000001',?,'Own message') RETURNING id
                 """, Long.class, workspace, person));
-        jdbc.update("""
+        WorkspaceTestFixtures.inWorkspace(
+                jdbc,
+                workspace,
+                rows -> assertThat(rows.update("""
                 INSERT INTO slack.direct_message_grant
                     (workspace_id,account_id,connection_id,slack_user_id,granted_at)
                 VALUES (?,?,?,'UTARGET',now())
-                """, workspace, person, connection);
+                """, workspace, person, connection))
+                        .isOne());
 
         var id = personData.preview(operator, person, List.of()).request().getId();
         personData.requestErasure(id, operator, true, false);
@@ -706,13 +711,20 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         assertThat(Objects.requireNonNull(receipts.get("slack_direct_message_grant"))
                         .count())
                 .isOne();
+        WorkspaceTestFixtures.inWorkspace(
+                jdbc,
+                workspace,
+                rows -> assertThat(rows.queryForObject(
+                                "SELECT count(*) FROM slack.direct_message_grant WHERE workspace_id=? AND account_id=?",
+                                Long.class,
+                                workspace,
+                                person))
+                        .isZero());
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM slack.direct_message_grant WHERE workspace_id=? AND account_id=?",
+                        "SELECT count(*) FROM slack.message WHERE workspace_id=? AND id=?",
                         Long.class,
                         workspace,
-                        person))
-                .isZero();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM slack.message WHERE id=?", Long.class, message))
+                        message))
                 .isZero();
     }
 
@@ -3243,7 +3255,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
             var copiedCheck = practiceCheckRepository
                     .findById(derived.practiceCheckIds().getFirst())
                     .orElseThrow();
-            modelFixtures.copied(copiedCheck, new PersonCopyIdentity("GITLAB", provider.getServerUrl(), "42", null));
+            modelFixtures.copied(
+                    copiedCheck,
+                    new PersonCopyIdentity("GITLAB", Objects.requireNonNull(provider.getId()), "42", null));
             checkMarks.saveAndFlush(CheckMark.builder()
                     .id(UUID.randomUUID())
                     .workspaceId(copiedCheck.getWorkspaceId())

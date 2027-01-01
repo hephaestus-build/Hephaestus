@@ -70,8 +70,8 @@ class OutlineReferencesTest {
     @Test
     void shouldShowNoDocumentThroughAConnectionThatDoesNotImportItOrDoesNotAdmitTheReader() {
         var url = "https://wiki.example.com";
-        var importing = new Outline.Server(new Connection(7, 21, "outline", "team"), true, url, url, null);
-        var other = new Outline.Server(new Connection(7, 22, "outline", "other"), true, url, url, null);
+        var importing = new Outline.Server(new Connection(7, 21, "outline", "team"), true, url, url, null, 31L);
+        var other = new Outline.Server(new Connection(7, 22, "outline", "other"), true, url, url, null, 31L);
         var now = Instant.parse("2026-12-29T05:00:00Z");
         var admitted =
                 new OutlineReaders.Reader(List.of("reader"), List.of(1L), now.minus(OutlineReaders.MAX_AGE), now, 3, 4);
@@ -89,7 +89,7 @@ class OutlineReferencesTest {
     @Test
     void shouldExcludeStaleForeignAndWithheldEventsAndBatchThePeople() {
         var url = "https://wiki.example.com";
-        var source = new Outline.Server(new Connection(7, 21, "outline", "team"), true, url, url, null);
+        var source = new Outline.Server(new Connection(7, 21, "outline", "team"), true, url, url, null, 31L);
         var now = Instant.parse("2026-12-29T05:00:00Z");
         var viewer =
                 new OutlineReaders.Reader(List.of("reader"), List.of(1L), now.minus(OutlineReaders.MAX_AGE), now, 3, 4);

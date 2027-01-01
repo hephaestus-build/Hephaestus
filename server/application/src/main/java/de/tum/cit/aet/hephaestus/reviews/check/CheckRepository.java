@@ -117,8 +117,10 @@ public interface CheckRepository extends JpaRepository<ReviewCheck, UUID>, Check
                   WHERE f.workspace_id=c.workspace_id AND f.check_id=c.id AND a.created_at>:cutoff)))
         """;
 
-    @Query(value = "SELECT r.id FROM review_check r WHERE r.workspace_id=:workspaceId AND " + INACTIVE
-            + " ORDER BY r.id LIMIT :limit", nativeQuery = true)
+    @Query(
+            value = "SELECT r.id FROM review_check r WHERE r.workspace_id=:workspaceId AND " + INACTIVE
+                    + " ORDER BY r.id LIMIT :limit",
+            nativeQuery = true)
     List<UUID> expiredIds(long workspaceId, Instant cutoff, int limit);
 
     /** What the facts of a check leave out and a standing needs. */
@@ -435,13 +437,16 @@ public interface CheckRepository extends JpaRepository<ReviewCheck, UUID>, Check
     List<UUID> shareWithProblemsInIdOrder(
             @Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids, @Param("problemIds") UUID[] problemIds);
 
-    @Query(value = "SELECT r.id FROM review_check r WHERE r.workspace_id=:workspaceId"
-            + " AND r.id=ANY(CAST(:ids AS uuid[])) AND " + INACTIVE + " ORDER BY r.id", nativeQuery = true)
+    @Query(
+            value = "SELECT r.id FROM review_check r WHERE r.workspace_id=:workspaceId"
+                    + " AND r.id=ANY(CAST(:ids AS uuid[])) AND " + INACTIVE + " ORDER BY r.id",
+            nativeQuery = true)
     List<UUID> stillExpired(long workspaceId, UUID[] ids, Instant cutoff);
 
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
-    @Query(value = "DELETE FROM review_check r WHERE r.workspace_id=:workspaceId AND r.id=ANY(CAST(:ids AS uuid[]))",
+    @Query(
+            value = "DELETE FROM review_check r WHERE r.workspace_id=:workspaceId AND r.id=ANY(CAST(:ids AS uuid[]))",
             nativeQuery = true)
     int deleteExpired(long workspaceId, UUID[] ids);
 }

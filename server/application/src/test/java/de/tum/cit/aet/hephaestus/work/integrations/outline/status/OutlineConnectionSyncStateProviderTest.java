@@ -92,7 +92,12 @@ class OutlineConnectionSyncStateProviderTest extends BaseUnitTest {
                 1000, 987, Instant.parse("2026-07-17T12:00:00Z"), Instant.parse("2026-07-17T11:59:00Z"), null);
 
         var connection = new Server(
-                new Connection(REF.workspaceId(), CONNECTION_ID, "outline", null), true, serverUrl, null, snapshot);
+                new Connection(REF.workspaceId(), CONNECTION_ID, "outline", null),
+                true,
+                serverUrl,
+                null,
+                snapshot,
+                31L);
         when(connectionRepository.recorded(REF.workspaceId(), CONNECTION_ID)).thenReturn(Optional.of(connection));
 
         assertThat(provider().describe(REF, CONNECTION_ID).rateLimit()).isSameAs(snapshot);

@@ -1,9 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -21,10 +17,14 @@ import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
@@ -78,10 +78,7 @@ class FeedbackGateTest {
     }
 
     private static @Nullable FeedbackStopReason reasonFor(
-            ServingAnswer answer,
-            FeedbackDestination destination,
-            Set<Long> removed,
-            WorkItems work) {
+            ServingAnswer answer, FeedbackDestination destination, Set<Long> removed, WorkItems work) {
         var review = new FeedbackReviews.SendFacts(
                 UUID.randomUUID(), ReviewStatus.RUNNING, ReviewOrigin.REQUEST, 0, Instant.EPOCH);
         var reviews = mock(FeedbackReviews.class);
@@ -118,8 +115,9 @@ class FeedbackGateTest {
                 members,
                 mock());
         var item = new ItemRef(WORKSPACE, ITEM, new ItemKind(ItemKind.GITHUB_PULL_REQUEST), null);
-        var snapshot = new ReviewSnapshot(review.reviewId(), WORKSPACE, item, ReviewKind.ITEM,
-                null, ReviewOrigin.REQUEST, 0, List.of());
-        return gate.evaluateComposition(snapshot, DEVELOPER, List.of(), destination).reason();
+        var snapshot = new ReviewSnapshot(
+                review.reviewId(), WORKSPACE, item, ReviewKind.ITEM, null, ReviewOrigin.REQUEST, 0, List.of());
+        return gate.evaluateComposition(snapshot, DEVELOPER, List.of(), destination)
+                .reason();
     }
 }

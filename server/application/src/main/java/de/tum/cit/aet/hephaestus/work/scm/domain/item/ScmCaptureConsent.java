@@ -56,7 +56,7 @@ public class ScmCaptureConsent {
             String key = Long.toString(user.getNativeId());
             return new Contributor(
                     new PersonIdentity(provider.id(), key, null),
-                    new PersonCopyIdentity(provider.type().name(), provider.serverUrl(), key, null));
+                    new PersonCopyIdentity(provider.type().name(), provider.id(), key, null));
         }
     }
 

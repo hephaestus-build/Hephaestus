@@ -1532,8 +1532,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @MethodSource("de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport#kinds")
     void shouldRefuseInDatabaseANewRevisionThatNoLookCanMakeSafe(ActionKind kind) {
-        boolean ownRecords =
-                FeedbackSendAdapter.KIND.equals(kind);
+        boolean ownRecords = FeedbackSendAdapter.KIND.equals(kind);
         String again =
                 "UPDATE agent_action SET state = 'ADMITTED', wanted_revision = wanted_revision + %d, attempts = 0,"
                         + " payload = '{}', ended_at = NULL, stop_reason = NULL, write_started_at = NULL WHERE id = ?";

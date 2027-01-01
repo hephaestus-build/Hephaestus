@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.integrations.outline.identity;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
@@ -21,7 +20,6 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true")
 public class OutlineAuthors {
     private final Outline connections;
-    private final GitProviderRegistry providers;
     private final Removals removals;
 
     /** The Outline instance of a connection: its identity provider and its team. */
@@ -70,18 +68,9 @@ public class OutlineAuthors {
     }
 
     private Instance instance(long workspaceId, long connectionId) {
-        Endpoint endpoint = endpoint(workspaceId, connectionId);
-        return new Instance(providers.resolveProviderId("OUTLINE", endpoint.serverUrl()), endpoint.team());
-    }
-
-    /** The server and team of an Outline connection. */
-    private record Endpoint(String serverUrl, @Nullable String team) {}
-
-    private Endpoint endpoint(long workspaceId, long connectionId) {
         var connection = connections.recorded(workspaceId, connectionId).orElseThrow();
-        String serverUrl = connection.serverUrl();
-        if (serverUrl == null || serverUrl.isBlank())
-            throw new IllegalArgumentException("Outline server URL is required");
-        return new Endpoint(serverUrl, connection.teamId());
+        Long server = connection.serverId();
+        if (server == null) throw new IllegalStateException("The Outline connection has no registered server.");
+        return new Instance(server, connection.teamId());
     }
 }

@@ -401,8 +401,8 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         String key = "slack_notice:" + workspace.getId() + ":" + TEAM + ":" + CHANNEL + ":" + source;
         var rows = fixtureRows.queryForList(
                 "SELECT kind,state,payload->>'channelId' AS channel,native_recipient->>'subject' AS"
-                    + " recipient,payload->>'threadTs' AS thread,payload->>'text' AS text,payload->>'linkAccount' AS"
-                    + " link FROM agent_action WHERE workspace_id=? AND idempotency_key=?",
+                        + " recipient,payload->>'threadTs' AS thread,payload->>'text' AS text,payload->>'linkAccount' AS"
+                        + " link FROM agent_action WHERE workspace_id=? AND idempotency_key=?",
                 workspace.getId(),
                 key);
         assertThat(rows).hasSize(1);
@@ -566,12 +566,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                         delivery,
                         verified.onlyRemoves(),
                         new ProviderEvent.Details(
-                                receivingServer,
-                                null,
-                                null,
-                                verified.about(),
-                                Map.of(),
-                                receivingConnection),
+                                receivingServer, null, null, verified.about(), Map.of(), receivingConnection),
                         payload))))
                 .isOne();
         return Objects.requireNonNull(fixtureRows.queryForObject(

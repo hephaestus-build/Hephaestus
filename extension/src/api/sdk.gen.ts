@@ -250,6 +250,9 @@ import type {
 	AllowMyProductFeedbackPublicData,
 	AllowMyProductFeedbackPublicErrors,
 	AllowMyProductFeedbackPublicResponses,
+	AllowSlackDirectMessagesData,
+	AllowSlackDirectMessagesErrors,
+	AllowSlackDirectMessagesResponses,
 	AppointWorkspaceOwnerData,
 	AppointWorkspaceOwnerErrors,
 	AppointWorkspaceOwnerResponses,
@@ -890,9 +893,6 @@ import type {
 	GetWorkspaceSupportResourcesData,
 	GetWorkspaceSupportResourcesErrors,
 	GetWorkspaceSupportResourcesResponses,
-	GrantSlackPersonalContextData,
-	GrantSlackPersonalContextErrors,
-	GrantSlackPersonalContextResponses,
 	IncludeConnectionChannelsData,
 	IncludeConnectionChannelsErrors,
 	IncludeConnectionChannelsResponses,
@@ -1496,9 +1496,6 @@ import type {
 	RevokeSessionData,
 	RevokeSessionErrors,
 	RevokeSessionResponses,
-	RevokeSlackPersonalContextData,
-	RevokeSlackPersonalContextErrors,
-	RevokeSlackPersonalContextResponses,
 	RevokeWorkspaceJoinLinkData,
 	RevokeWorkspaceJoinLinkErrors,
 	RevokeWorkspaceJoinLinkResponses,
@@ -1604,6 +1601,9 @@ import type {
 	StopMyReviewData,
 	StopMyReviewErrors,
 	StopMyReviewResponses,
+	StopSlackDirectMessagesData,
+	StopSlackDirectMessagesErrors,
+	StopSlackDirectMessagesResponses,
 	SubmitConversationTurnData,
 	SubmitConversationTurnErrors,
 	SubmitConversationTurnResponses,
@@ -14189,18 +14189,14 @@ export const getWorkspaceSetup = <ThrowOnError extends boolean = false>(
 	);
 
 /**
- * Stop using your personal context in this workspace's Slack direct messages
+ * Stop Hephaestus from messaging you first in Slack
  */
-export const revokeSlackPersonalContext = <ThrowOnError extends boolean = false>(
-	options: Options<RevokeSlackPersonalContextData, ThrowOnError>,
-): RequestResult<
-	RevokeSlackPersonalContextResponses,
-	RevokeSlackPersonalContextErrors,
-	ThrowOnError
-> =>
+export const stopSlackDirectMessages = <ThrowOnError extends boolean = false>(
+	options: Options<StopSlackDirectMessagesData, ThrowOnError>,
+): RequestResult<StopSlackDirectMessagesResponses, StopSlackDirectMessagesErrors, ThrowOnError> =>
 	(options.client ?? client).delete<
-		RevokeSlackPersonalContextResponses,
-		RevokeSlackPersonalContextErrors,
+		StopSlackDirectMessagesResponses,
+		StopSlackDirectMessagesErrors,
 		ThrowOnError
 	>({
 		security: [
@@ -14210,23 +14206,19 @@ export const revokeSlackPersonalContext = <ThrowOnError extends boolean = false>
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/slack/me/personal-context",
+		url: "/workspaces/{workspaceSlug}/slack/me/direct-messages",
 		...options,
 	});
 
 /**
- * Use your personal context in this workspace's Slack direct messages
+ * Let Hephaestus message you first in Slack
  */
-export const grantSlackPersonalContext = <ThrowOnError extends boolean = false>(
-	options: Options<GrantSlackPersonalContextData, ThrowOnError>,
-): RequestResult<
-	GrantSlackPersonalContextResponses,
-	GrantSlackPersonalContextErrors,
-	ThrowOnError
-> =>
+export const allowSlackDirectMessages = <ThrowOnError extends boolean = false>(
+	options: Options<AllowSlackDirectMessagesData, ThrowOnError>,
+): RequestResult<AllowSlackDirectMessagesResponses, AllowSlackDirectMessagesErrors, ThrowOnError> =>
 	(options.client ?? client).put<
-		GrantSlackPersonalContextResponses,
-		GrantSlackPersonalContextErrors,
+		AllowSlackDirectMessagesResponses,
+		AllowSlackDirectMessagesErrors,
 		ThrowOnError
 	>({
 		security: [
@@ -14236,7 +14228,7 @@ export const grantSlackPersonalContext = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/slack/me/personal-context",
+		url: "/workspaces/{workspaceSlug}/slack/me/direct-messages",
 		...options,
 		headers: {
 			"Content-Type": "application/json",

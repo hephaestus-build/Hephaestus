@@ -8,7 +8,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
@@ -82,13 +81,10 @@ class OutlineManifestContractTest extends ReadOnlyManifestContractTest implement
                         origin(),
                         origin(),
                         connection.getProviderAccountId())));
-        var providers = mock(GitProviderRegistry.class);
-        when(providers.findProviderId("OUTLINE", origin())).thenReturn(Optional.of(19L));
         var removals = mock(Removals.class);
         var permission = new OutlineDocumentPermission(
                 documents,
                 connections,
-                providers,
                 mock(PersonIdentityResolver.class),
                 mock(People.class),
                 removals,
@@ -103,7 +99,6 @@ class OutlineManifestContractTest extends ReadOnlyManifestContractTest implement
                             when(removals.isRemoved(19L, "author", "T1")).thenReturn(true);
                         case FOREIGN_INSTANCE -> {
                             var other = "https://other.example";
-                            when(providers.findProviderId("OUTLINE", other)).thenReturn(Optional.of(20L));
                             when(connections.recorded(anyLong(), eq(connection.getId())))
                                     .thenReturn(Optional.of(OutlineClientFixture.server(
                                             connection.getId(), WORKSPACE, true, other, other, "T1")));

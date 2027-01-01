@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.testconfig;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestriction;
 import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestrictionRepository;
-import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestrictionService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import java.sql.SQLException;
 import java.time.Duration;
@@ -82,18 +81,7 @@ public class DatabaseTestUtils {
         PostgreSQLTestContainer.deployRolesAgain(jdbcUrl);
     }
 
-    /**
-     * Records an erasure restriction as an admitted erasure does: on the named provider row and on every equivalent
-     * one, because the erasure checks match a provider row exactly (#6185). Returns the named row's restriction.
-     */
     public UUID erase(long providerId, String userKey, @Nullable String providerTeamId) {
-        UUID named = restrict(providerId, userKey, providerTeamId);
-        for (long alias : IdentityRestrictionService.equivalentProviders(jdbc, providerId))
-            restrict(alias, userKey, providerTeamId);
-        return named;
-    }
-
-    private UUID restrict(long providerId, String userKey, @Nullable String providerTeamId) {
         var restriction = new IdentityRestriction();
         restriction.setProviderId(providerId);
         restriction.setProviderUserKey(userKey);
