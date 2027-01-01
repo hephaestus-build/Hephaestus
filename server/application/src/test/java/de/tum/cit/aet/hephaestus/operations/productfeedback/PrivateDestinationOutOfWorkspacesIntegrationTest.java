@@ -271,6 +271,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
         reports = fixtureSql.asCaller(reports);
         filings = fixtureSql.asCaller(filings);
         accounts = fixtureSql.asCaller(accounts);
+        providers = fixtureSql.asCaller(providers);
         transactions = fixtureSql.asCaller(transactions);
         actions = fixtureSql.asCaller(actions);
         reportIssues = fixtureSql.asCaller(reportIssues);
