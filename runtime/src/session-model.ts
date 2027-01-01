@@ -1,7 +1,10 @@
 import { z } from "zod";
-import { grant, providerFailure, providerTimeoutMs, resolveModel } from "./models.ts";
+import { withImages, type ImageInput } from "./images.ts";
+import { grant, imageBudget, providerFailure, providerTimeoutMs, resolveModel } from "./models.ts";
+import { readResult } from "./schema.ts";
 import {
 	boundedText,
+	imageInput,
 	javaRequest,
 	sha,
 	within,
@@ -118,6 +121,28 @@ export async function waitForGrant(
 	}
 }
 
+const tool = z.object({ role: z.literal("tool"), content: z.string() });
+const opened = readResult("open");
+// Only tool output supplies a reference. A quote in a user or assistant message is never an instruction to fetch.
+function imageReads(messages: readonly unknown[]) {
+	const reads = [];
+	for (const raw of messages) {
+		const message = tool.safeParse(raw);
+		if (!message.success || !message.data.content.includes('"image":')) {
+			continue;
+		}
+		try {
+			const result = opened.safeParse(JSON.parse(message.data.content));
+			if (result.success && result.data.state === "opened" && result.data.image) {
+				const { item, part, member, version, image } = result.data;
+				reads.push({ image, input: { item, part, member, version } });
+			}
+		} catch {
+			// Other tools can return plain text.
+		}
+	}
+	return reads;
+}
 export function metered(
 	env: Env,
 	storage: DurableObjectStorage,
@@ -125,6 +150,7 @@ export function metered(
 	call: string,
 	// What started the turn of this call. Java stores the tokens of each call with it.
 	cause?: object,
+	turn?: string,
 ) {
 	const key = `payment:${call}`;
 	async function settle(receipt: object) {
@@ -142,16 +168,30 @@ export function metered(
 		}
 		const input = prompt.parse(await request.json());
 		const content = JSON.stringify(input);
-		const maxInput = new TextEncoder().encode(content).length + 256;
-		if (maxInput > wire) {
-			// Pi knows this answer: it sums up the older part of the conversation and asks again.
-			return Response.json({ error: { message: "Prompt is too long" } }, { status: 413 });
-		}
 		const session = binding.owner.startsWith("session:") ? binding.owner.slice(8) : undefined;
 		const owner =
 			session === undefined
 				? { kind: "case", id: binding.owner.slice(12) }
 				: { kind: "session", address: session };
+		const images: ImageInput[] = [];
+		if (session === undefined || turn !== undefined) {
+			for (const { image, input: query } of imageReads(input.messages)) {
+				const id = await sha(JSON.stringify([binding.owner, turn, query, image.sha256]));
+				const body =
+					session === undefined
+						? { owner, key: id, input: query }
+						: { owner, turn, cause, input: query };
+				images.push(imageInput(env, binding, image, id, body));
+			}
+		}
+		const maxInput =
+			new TextEncoder().encode(content).length +
+			256 +
+			imageBudget(env.MODELS, binding.workspace, images);
+		if (maxInput > wire) {
+			// Pi knows this answer: it sums up the older part of the conversation and asks again.
+			return Response.json({ error: { message: "Prompt is too long" } }, { status: 413 });
+		}
 		// A durable session's role is its kind: `personal` or `work`.
 		const role = session?.slice(0, session.indexOf(":")) ?? "calibration";
 		const inputDigest = await sha(content);
@@ -171,6 +211,14 @@ export function metered(
 				await settle({ ...info, end: "refused", reason: "MODEL_UNBOUND" });
 				throw new Error("Model unavailable");
 			}
+			// Keep the fresh facts about this turn last.
+			const messages =
+				images.length === 0
+					? input.messages
+					: [
+							...(await withImages(input.messages.slice(0, -1), images, model.imageTokens)),
+							input.messages.at(-1),
+						];
 			const dispatch = await reached(
 				async () => javaRequest(env, binding, "dispatch", call, info),
 				request.signal,
@@ -178,7 +226,14 @@ export function metered(
 			authorized.parse(granted(dispatch, "Dispatch"));
 			const result = await within(providerTimeoutMs, async (limit) => {
 				const signal = AbortSignal.any([request.signal, limit]);
-				return complete(env, model, input, signal, call, res.maxOutput);
+				return complete(
+					env,
+					model,
+					{ ...input, messages: [...messages] },
+					signal,
+					call,
+					res.maxOutput,
+				);
 			});
 			const receipt = { ...info, ...result.receipt };
 			await storage.put(key, receipt);

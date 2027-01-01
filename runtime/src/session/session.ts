@@ -788,7 +788,14 @@ export class Session extends Erasable<Env> {
 						throw new Error("The turn has ended");
 					}
 					try {
-						return await metered(this.env, storage, java.binding, call, turn?.cause)(request);
+						return await metered(
+							this.env,
+							storage,
+							java.binding,
+							call,
+							turn?.cause,
+							turn?.id,
+						)(request);
 					} catch (error) {
 						if (error instanceof PausedError) {
 							// A request that sums up a conversation names no turn. All of them are stopped.

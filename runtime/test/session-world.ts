@@ -150,6 +150,9 @@ export class World extends AsyncDisposableStack {
 
 	// Changed by a release: the model that Java binds.
 	model = "one";
+	imageTokens?: number;
+	image?: object;
+	readonly reservations: number[] = [];
 	// The operations that Java does not have, and those that it refuses.
 	readonly missing = new Set<string>();
 	readonly refuses = new Set<string>();
@@ -228,6 +231,9 @@ export class World extends AsyncDisposableStack {
 	}
 	private other(op: string, owner: string, body: Record<string, unknown>) {
 		const same = always.get(op);
+		if (op === "open" && this.image) {
+			return { ...same, image: this.image };
+		}
 		if (same) {
 			return same;
 		}
@@ -345,6 +351,7 @@ export class World extends AsyncDisposableStack {
 				return { review: `look-${String([...this.looks.keys()].indexOf(key) + 1)}` };
 			}
 			case "reserve": {
+				this.reservations.push(z.number().parse(body.maxInput));
 				return {
 					state: "granted",
 					lease: "a",
@@ -542,7 +549,11 @@ export class World extends AsyncDisposableStack {
 			{
 				HEPHAESTUS_RUNTIME_TOKEN: this.token,
 				MODEL_BINDINGS: JSON.stringify({
-					"instance:17": { model: "test", url: "https://provider/v1/chat/completions" },
+					"instance:17": {
+						model: "test",
+						imageTokens: this.imageTokens,
+						url: "https://provider/v1/chat/completions",
+					},
 				}),
 			},
 		);

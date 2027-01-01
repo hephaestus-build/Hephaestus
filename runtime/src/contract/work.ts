@@ -84,6 +84,12 @@ const opened = obj({
 	...item,
 	version: str(),
 	evidence: str(),
+	image: opt(
+		obj({
+			mimeType: oneOf(["image/png", "image/jpeg"]),
+			sha256: str({ pattern: "^[0-9a-f]{64}$" }),
+		}),
+	),
 	cursor: opt(str()),
 	content: arr(
 		obj({

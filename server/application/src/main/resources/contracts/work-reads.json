@@ -361,6 +361,26 @@
 					"evidence": {
 						"type": "string"
 					},
+					"image": {
+						"type": "object",
+						"properties": {
+							"mimeType": {
+								"enum": [
+									"image/png",
+									"image/jpeg"
+								]
+							},
+							"sha256": {
+								"type": "string",
+								"pattern": "^[0-9a-f]{64}$"
+							}
+						},
+						"required": [
+							"mimeType",
+							"sha256"
+						],
+						"additionalProperties": false
+					},
 					"cursor": {
 						"type": "string"
 					},

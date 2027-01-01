@@ -3,6 +3,7 @@ import type { Read, Query, Quote, Target, Claim, Span } from "#src/contract/kit.
 import { WorkflowError } from "./channel.ts";
 import { readSchemas, type ReadName } from "./contract/work.ts";
 import { decision } from "./decision.ts";
+import { reference, type ImageInput } from "./images.ts";
 import { readNames, descriptions } from "./reads.ts";
 import {
 	answer,
@@ -12,6 +13,7 @@ import {
 	query,
 	quote,
 	observed,
+	readResult,
 	verifyQuotes,
 	problemSeverity,
 	type Fault,
@@ -86,14 +88,20 @@ interface Turn {
 	read?: Query;
 }
 export type Reply = { answer: string } | { partial: string };
-export function conversation() {
+export function conversation(
+	images = new Map<string, ImageInput>(),
+	budget = (_inputs: readonly ImageInput[]) => 0,
+) {
 	return {
 		messages: new Array<Message>(),
 		reads: new Array<Read>(),
 		observations: new Array<Observation>(),
 		presented: new Map<string, Span>(),
 		// The read results that the conversation still shows, by message index.
-		shown: new Map<number, string>(),
+		shown: new Map<number, { key: string; receipt: string }>(),
+		images,
+		budget,
+		visible: new Map<string, ImageInput>(),
 		asked: new Map<string, number>(),
 		spent: 0,
 		calls: 0,
@@ -136,12 +144,26 @@ export function selectPages(
 				.join("\n");
 		return { ...page, from, to, text: lines(page.text), plain: lines(page.plain) };
 	});
-	return { receipt: full.receipt, pages };
+	const image = imageOf(full);
+	return { receipt: full.receipt, pages, ...(image ? { image } : {}) };
+}
+const opened = readResult("open");
+function imageOf(read: Read) {
+	if ("image" in read) {
+		return reference.parse(read.image);
+	}
+	if (!("result" in read) || read.receipt.query.op !== "open") {
+		return;
+	}
+	const result = opened.safeParse(read.result);
+	return result.success && result.data.state === "opened" ? result.data.image : undefined;
 }
 // A diff can contain file line numbers that differ from the coordinates of the pinned evidence.
 export function numbered(read: Read) {
+	const image = imageOf(read);
 	return {
 		...("result" in read && read.receipt.query.op !== "open" ? { result: read.result } : {}),
+		...(image ? { image } : {}),
 		receipt: read.receipt,
 		pages: read.pages.map(({ text, plain, ...page }) => ({
 			...page,
@@ -186,12 +208,19 @@ const allowance = (options: Options): Limits =>
 	options.tools === false || options.tools === undefined ? {} : options.tools;
 type Ask = (messages: readonly Message[], index: number, tool?: ResponseTool) => Promise<Reply>;
 type Session = ReturnType<typeof conversation>;
+function show(session: Session, read: Read) {
+	const image = session.images.get(read.receipt.id);
+	if (image) {
+		session.visible.set(read.receipt.id, image);
+	}
+}
 function compact(session: Session) {
 	const [oldest] = session.shown;
 	if (!oldest) {
 		return false;
 	}
-	const [index, key] = oldest;
+	const [index, { key, receipt }] = oldest;
+	session.visible.delete(receipt);
 	const message = session.messages[index];
 	if (message) {
 		message.content = JSON.stringify({
@@ -235,9 +264,10 @@ async function askOnce(
 		typeof next === "string" ? next : JSON.stringify({ ...next, remainingCalls: left, final });
 	messages.push({ role: "user", content: instructions });
 	const tool = offered(options, limits, short, last, text);
-	let bound = inputBound(messages, tool);
+	const total = () => inputBound(messages, tool) + session.budget([...session.visible.values()]);
+	let bound = total();
 	while (bound > wire && compact(session)) {
-		bound = inputBound(messages, tool);
+		bound = total();
 	}
 	session.spent += bound;
 	if (
@@ -335,6 +365,9 @@ export async function investigate(
 			throw new WorkflowError("BAD_QUOTE");
 		}
 		reads.push(...initial);
+		for (const r of initial) {
+			show(session, r);
+		}
 	}
 	const short = shortDecision(options, initial, target);
 	let next: object | string = firstRequest(options, initial, target, session, short);
@@ -367,7 +400,8 @@ export async function investigate(
 			const result = await read(step.query, index);
 			refusedRead = false;
 			reads.push(result);
-			session.shown.set(messages.length, key);
+			session.shown.set(messages.length, { key, receipt: result.receipt.id });
+			show(session, result);
 			next = { result: numbered(result) };
 			continue;
 		}
@@ -413,6 +447,7 @@ function shortDecision(options: Options, initial: Read[], target?: Target) {
 		options.format === "answer" &&
 		options.tools === false &&
 		initial.some((r) => r.pages.length > 0) &&
+		!initial.some(imageOf) &&
 		initial.every(
 			({ receipt }) =>
 				(receipt.query.op === "open" ||
