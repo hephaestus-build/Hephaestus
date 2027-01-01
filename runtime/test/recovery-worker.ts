@@ -97,6 +97,9 @@ function answer(raw: string) {
 		.parse(JSON.parse(raw));
 	const latest = messages.findLast((m) => m.role === "user");
 	const content = JSON.stringify(latest);
+	if (content.includes("No answer needed.")) {
+		return { name: "end", arguments: { reason: "They asked for silence." } };
+	}
 	if (messages.at(-1)?.role !== "tool") {
 		return { name: "open", arguments: { item: "item:42", part: "checks" } };
 	}
@@ -172,11 +175,14 @@ async function open(env: Env, key: string, body: z.infer<typeof call>["body"]) {
 			{
 				place: "comment",
 				kind: "text",
-				content: {
-					"review:11": "Did CI pass?",
-					"review:12": "Which check passed?",
-					"review:13": "Did that check fail?",
-				}[input.member],
+				content:
+					input.version === "silent"
+						? "No answer needed."
+						: {
+								"review:11": "Did CI pass?",
+								"review:12": "Which check passed?",
+								"review:13": "Did that check fail?",
+							}[input.member],
 			},
 		],
 	});

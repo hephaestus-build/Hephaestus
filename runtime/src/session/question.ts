@@ -1,6 +1,7 @@
 import {
 	defineDoc,
 	defineTask,
+	defineTool,
 	LiveDoc,
 	SubmissionSettled,
 	type Conversation,
@@ -9,6 +10,7 @@ import {
 	type Tx,
 	type ConversationId,
 } from "@earendil-works/pi-durable";
+import { obj, str } from "@earendil-works/pi-schema";
 import { z } from "zod";
 import type { Envelope } from "#src/contract/session.ts";
 import { readText } from "#src/reads.ts";
@@ -18,10 +20,10 @@ import { cx } from "./index.ts";
 import { offers, parts, type Java } from "./java.ts";
 import { results, readWork, workTools } from "./reads.ts";
 import { RefusedError } from "./refused.ts";
-import { character } from "./tools.ts";
+import { character, report } from "./tools.ts";
 
 export const instructions = `${character}
-Answer the person in the current thread with your final text. Use the supplied item reference directly. Check earlier feedback before you answer. Never report success without a receipt.`;
+Answer the person in the current thread with your final text. Use the supplied item reference directly. Check earlier feedback before you answer. Never report success without a receipt. To leave the question unanswered, call end and give the reason.`;
 
 interface Question {
 	turn: string;
@@ -210,10 +212,19 @@ export function questions(java: Java) {
 	});
 	return {
 		confirm,
-		tools: workTools(async (op, input, api) => {
-			const active = await api.commit(async (tx) => activeQuestion(tx, api.conversationId), cx);
-			return readWork(java, active, op, input, api);
-		}),
+		tools: [
+			...workTools(async (op, input, api) => {
+				const active = await api.commit(async (tx) => activeQuestion(tx, api.conversationId), cx);
+				return readWork(java, active, op, input, api);
+			}),
+			defineTool({
+				name: "end",
+				description: "End this turn without sending an answer. Give the reason.",
+				parameters: obj({ reason: str({ minLength: 1, maxLength: 512, pattern: String.raw`\S` }) }),
+				replay: "safe",
+				execute: async () => report("The turn ended.", true),
+			}),
+		],
 		async admit(room: Conversation, event: Envelope) {
 			const { body, cause, to } = event;
 			if (

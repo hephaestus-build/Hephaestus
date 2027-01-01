@@ -199,7 +199,7 @@ assert.deepEqual(settled.settle, settled.reserve);
 for (const event of [id, ...followUps.map((q) => q.id)]) {
 	assert.equal(settled.reserve.filter((r) => r.details === event).length, 2);
 }
-for (const version of ["withdrawn", "v2", "truncated", "budget", "blocked"]) {
+for (const version of ["silent", "withdrawn", "v2", "truncated", "budget", "blocked"]) {
 	const previous = state.parse(await request());
 	const next = crypto.randomUUID();
 	await request(
@@ -218,8 +218,17 @@ for (const version of ["withdrawn", "v2", "truncated", "budget", "blocked"]) {
 	if (version === "budget") {
 		assert.equal(after.reserve.at(-1)?.details, next);
 	}
-	assert.deepEqual(after.dispatch, previous.dispatch);
-	assert.deepEqual(after.provider, previous.provider);
+	if (version === "silent") {
+		assert.equal(after.provider.length, previous.provider.length + 1);
+		assert.equal(after.settle.at(-1)?.details, next);
+		assert.deepEqual(JSON.parse(after.provider.at(-1)?.details ?? "null"), {
+			name: "end",
+			arguments: { reason: "They asked for silence." },
+		});
+	} else {
+		assert.deepEqual(after.dispatch, previous.dispatch);
+		assert.deepEqual(after.provider, previous.provider);
+	}
 	assert.deepEqual(after.receipt, previous.receipt);
 	assert.deepEqual(after.open, previous.open);
 	assert.deepEqual(after.reply, previous.reply);
