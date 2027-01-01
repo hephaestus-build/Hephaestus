@@ -305,7 +305,7 @@ public class SyncRuns implements SyncSourceRequests {
             if (jobs.runsHere(waiting.getId())) continue;
             try {
                 Claim claim = OrganizationJobs.workspace(waiting.getWorkspaceId())
-                        .call(() -> transactions.execute(status -> claim(waiting)));
+                        .call(() -> Optional.ofNullable(transactions.execute(status -> claim(waiting)))).orElse(null);
                 if (claim != null) return claim;
             } catch (SyncStateConflictException | EntityNotFoundException waits) {
                 // The workspace, the connection or its provider is paused. The job waits for its end.
