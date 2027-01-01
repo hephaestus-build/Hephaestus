@@ -59,18 +59,20 @@ public class ReviewTriggers {
     public void record(Observed source, long item, ItemKind kind) {
         var cause = source.cause();
         var fact = source.event();
-        items.record(new ItemEventInput(
-                cause.receiver().workspaceId(),
-                item,
-                event(source, kind).orElseThrow(),
-                fact.version().orElseThrow(),
-                null,
-                fact.occurredAt().orElse(cause.at()),
-                source.delivery().isPresent() ? FoundBy.WEBHOOK : FoundBy.SYNC,
-                null,
-                null,
-                null,
-                cause.id(),
-                null));
+        items.recordObservation(
+                cause.receiver(),
+                new ItemEventInput(
+                        cause.receiver().workspaceId(),
+                        item,
+                        event(source, kind).orElseThrow(),
+                        fact.version().orElseThrow(),
+                        null,
+                        fact.occurredAt().orElse(cause.at()),
+                        source.delivery().isPresent() ? FoundBy.WEBHOOK : FoundBy.SYNC,
+                        null,
+                        null,
+                        null,
+                        cause.id(),
+                        null));
     }
 }
