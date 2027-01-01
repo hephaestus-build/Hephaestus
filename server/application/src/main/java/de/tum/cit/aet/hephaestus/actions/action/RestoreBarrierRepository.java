@@ -13,6 +13,8 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The statements of the restore barrier: its one row, and the check state of each action that a restore left live. A
@@ -22,6 +24,7 @@ import org.springframework.data.repository.query.Param;
  * ({@link AgentActionRepository#holds}). A confirmed write settles the check ({@link AgentActionRepository#end}).
  * Otherwise the check waits until the attempt releases its lease or the lease runs out.
  */
+@Transactional(readOnly = true)
 interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
 
     /** Whether the barrier holds the instance's sends now. It reads one row. */
@@ -38,6 +41,7 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
     int lockIfLifted(@Param("heldSince") Instant heldSince, @Param("liftedAt") Instant liftedAt);
 
     /** Raises the barrier now, also over a barrier that a backup restored up. Returns the barrier's time. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Writes the instance's one barrier row")
     @Query(value = """
             INSERT INTO restore_barrier (id, held_since, raised_for_restore_point)
@@ -56,6 +60,7 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
      * ({@link ActionKind#restoreScopeRule(Wanted, FeedbackSendAction)}). A withdrawn action can never have written, so
      * it needs no check and ends after the lift.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("A restore affects the live actions of every workspace")
     @Modifying
     @Query(value = """
@@ -90,6 +95,7 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
      * Lifts the barrier when no action waits for its check, and stores the count of each outcome. It holds only the
      * barrier row, which {@link #lockForLift()} took first in the same transaction.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Writes the instance's one barrier row")
     @Modifying
     @Query(value = """
@@ -215,6 +221,7 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
             @Param("limit") int limit);
 
     /** Ends one live action whose effect no provider can prove. It is never sent again. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Ends one action by its id")
     @Query(value = """
             WITH ended AS (
@@ -234,6 +241,7 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
             @Param("token") @Nullable UUID token,
             @Param("reason") @Nullable String reason);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         INSERT INTO restore_target_read (workspace_id, provider_target, barrier_held_since, read_at)
@@ -280,6 +288,7 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
      * migration runs, as no claim does ({@link MaintenanceBarrier}), nor while an attempt holds the action under a live
      * lease: a read could race the attempt's write.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("The barrier checks the actions of every workspace")
     @Query(value = """
             WITH due AS (
@@ -309,6 +318,7 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
             @Param("kinds") Collection<String> kinds);
 
     /** Ends the checked action: its effect exists. A held lease of a normal attempt keeps it. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Settles one check by its action and token")
     @Query(value = """
             WITH ended AS (
@@ -324,6 +334,7 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
             @Param("id") UUID id, @Param("token") UUID token, @Param("ref") @Nullable String readbackRef);
 
     /** Records a check that leaves the action to run after the lift: {@code ABSENT} or {@code LOCATED}. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Settles one check by its action and token")
     @Modifying
     @Query(value = """
@@ -334,6 +345,7 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
     int decided(@Param("id") UUID id, @Param("token") UUID token, @Param("outcome") String outcome);
 
     /** Keeps the action waiting for its check, which runs again after {@code after}. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Settles one check by its action and token")
     @Modifying
     @Query(value = """

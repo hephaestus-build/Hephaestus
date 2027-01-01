@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection.StoredToken;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle;
-import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.AccessToken;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import java.time.Clock;
@@ -101,8 +101,8 @@ class CredentialReader {
     private @Nullable String readableTokenDigest(
             IntegrationKind kind, StoredToken stored, @Nullable String ifUnreadable) {
         try {
-            return Connection.credentialOf(stored, kind, converter) instanceof BearerToken token
-                    ? TokenDigest.of(token.token())
+            return Connection.credentialOf(stored, kind, converter) instanceof AccessToken token
+                    ? TokenDigest.of(token.renewalSecret())
                     : null;
         } catch (RuntimeException unreadable) {
             log.warn(

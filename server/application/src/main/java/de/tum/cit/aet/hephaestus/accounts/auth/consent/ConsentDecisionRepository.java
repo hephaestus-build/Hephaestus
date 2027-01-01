@@ -7,8 +7,10 @@ import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 @WorkspaceAgnostic("Consent decisions belong to an account, not a workspace")
+@Transactional(readOnly = true)
 interface ConsentDecisionRepository extends JpaRepository<ConsentDecision, Long> {
     Optional<ConsentDecision> findFirstByAccountIdAndPurposeOrderByOccurredAtDescIdDesc(
             Long accountId, ConsentDecision.Purpose purpose);

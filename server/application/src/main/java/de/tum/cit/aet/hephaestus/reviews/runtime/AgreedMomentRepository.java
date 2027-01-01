@@ -9,8 +9,11 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 interface AgreedMomentRepository extends Repository<AgreedMoment, UUID> {
+    @Transactional
     AgreedMoment save(AgreedMoment moment);
 
     List<AgreedMoment> findByWorkspaceIdAndWorkflowId(long workspaceId, UUID workflowId);

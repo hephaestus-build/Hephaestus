@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** The rows of GitHub behind the items of the index. */
 @WorkspaceAgnostic("The stored rows of GitHub have no workspace. The caller found their ids through its own items")
+@Transactional(readOnly = true)
 interface GitHubStoredSourceRepository extends StoredSourceRows {
     @WorkspaceAgnostic("The caller found the ids through items of its own workspace")
     @NativeQuery("""

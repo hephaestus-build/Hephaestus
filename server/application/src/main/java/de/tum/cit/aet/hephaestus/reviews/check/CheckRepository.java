@@ -15,10 +15,12 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.modulith.NamedInterface;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @RawCheckAccess
 @NamedInterface(name = "check", propagate = false)
+@Transactional(readOnly = true)
 public interface CheckRepository extends JpaRepository<ReviewCheck, UUID>, CheckQueries {
     @Query(
             value =
@@ -353,6 +355,7 @@ public interface CheckRepository extends JpaRepository<ReviewCheck, UUID>, Check
     String REPLACED_AT = "LEAST(r.replaced_at, (SELECT min(GREATEST(r.recorded_at, n.recorded_at))" + REPLACERS + "))";
 
     /** Writes when the review recorded its first check, once. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         UPDATE review SET sealed_at = :at
@@ -386,6 +389,7 @@ public interface CheckRepository extends JpaRepository<ReviewCheck, UUID>, Check
      * Stores on each check that one of {@code ids} replaced when it was replaced. Every deletion of checks calls it
      * first, after {@link #lockInIdOrder}: without it, a check would hold again once its newer check is gone.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(
             value = "UPDATE review_check r SET replaced_at=" + REPLACED_AT + " WHERE r.workspace_id=:workspaceId"
@@ -446,6 +450,7 @@ public interface CheckRepository extends JpaRepository<ReviewCheck, UUID>, Check
             nativeQuery = true)
     List<UUID> withoutFeedbackBasis(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         DELETE FROM review_check r WHERE r.workspace_id=:workspaceId AND r.id=ANY(CAST(:ids AS uuid[])) AND NOT EXISTS(

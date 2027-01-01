@@ -776,7 +776,7 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
                 new GitHubAppConfig(providerAccountId == null ? null : Long.valueOf(providerAccountId), null);
             case "GITLAB" -> new GitLabConfig("https://gitlab.com", 42L, null);
             case "SLACK" -> new SlackConfig(providerAccountId, null, null);
-            case "FIGMA" -> new TestTool.Settings(providerAccountId);
+            case "FIGMA" -> TestTool.figma(providerAccountId);
             case "OUTLINE" -> new OutlineConfig("https://app.getoutline.com", providerAccountId);
             default -> throw new IllegalArgumentException("No fixture for " + kind);
         };

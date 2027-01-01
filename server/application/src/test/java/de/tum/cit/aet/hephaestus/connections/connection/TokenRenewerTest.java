@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig.TokenMetadata;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.OAuthToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.TokenRenewal;
 import de.tum.cit.aet.hephaestus.connections.integrations.TokenRenewal.Look;
 import de.tum.cit.aet.hephaestus.connections.integrations.TokenRenewal.NoAnswer;
@@ -37,6 +38,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -99,7 +101,7 @@ class TokenRenewerTest extends BaseUnitTest {
 
     @Test
     void shouldAskGitLabNothingWhenTheConnectionHasNoToken() {
-        when(connections.findBearerToken(WORKSPACE, CONNECTION)).thenReturn(Optional.empty());
+        when(connections.findAccessToken(WORKSPACE, CONNECTION)).thenReturn(Optional.empty());
 
         renewer(7).check(WORKSPACE, renewal);
 
@@ -243,6 +245,33 @@ class TokenRenewerTest extends BaseUnitTest {
         assertThat(connection.getCredentialsRenewalSentAt()).isNull();
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldReplaceBothTokensOnlyForTheOriginalAppAndGeneration(boolean sameApp) {
+        UUID app = UUID.randomUUID();
+        var original = new OAuthToken(app, "access", "refresh", NOW.plusSeconds(60));
+        var updated = new OAuthToken(sameApp ? app : UUID.randomUUID(), "next", "rotated", NOW.plusSeconds(86401));
+        ConnectionFixtures.nameToken(connection, original.refreshToken());
+        var fence = connection.fencingToken();
+        when(connections.findAccessToken(WORKSPACE, CONNECTION)).thenReturn(Optional.of(original));
+        when(renewal.look(any())).thenReturn(new Look.Accepted(TODAY, null));
+        when(sharedTokens.compare(IntegrationKind.GITLAB)).thenReturn(Set.of(CONNECTION));
+        when(renewal.renew(any(), any())).thenAnswer(call -> {
+            TokenRenewal.Token input = call.getArgument(0);
+            assertThat(input.credential()).isEqualTo(original);
+            return new Renewal.Renewed(updated);
+        });
+        if (sameApp) {
+            when(replaceToken.replace(eq(WORKSPACE), eq(updated), eq(fence), any()))
+                    .thenReturn(Optional.of(new BearerTokenReplacement(connection, true)));
+        }
+
+        renewer(7).check(WORKSPACE, renewal);
+
+        if (sameApp) verify(replaceToken).replace(eq(WORKSPACE), eq(updated), eq(fence), any());
+        else verifyNoInteractions(replaceToken);
+    }
+
     @Test
     void shouldSendNoRenewalWhenItsTimeCannotBeStored() {
         ConnectionFixtures.nameToken(connection, TOKEN);
@@ -369,7 +398,7 @@ class TokenRenewerTest extends BaseUnitTest {
                 .thenReturn(Optional.of(created));
         lenient().when(connections.findInWorkspace(WORKSPACE, CONNECTION)).thenReturn(Optional.of(created));
         lenient()
-                .when(connections.findBearerToken(WORKSPACE, CONNECTION))
+                .when(connections.findAccessToken(WORKSPACE, CONNECTION))
                 .thenReturn(Optional.of(new BearerToken(TOKEN, null)));
         return created;
     }

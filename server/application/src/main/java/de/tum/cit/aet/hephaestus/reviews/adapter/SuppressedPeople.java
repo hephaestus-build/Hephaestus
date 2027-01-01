@@ -8,8 +8,10 @@ import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Whether a copy names a person whose erasure refuses new records about them. */
+@Transactional(readOnly = true)
 public interface SuppressedPeople extends Repository<ReviewItemCopiedIdentity, Long> {
 
     default boolean isSuppressed(List<PersonCopyIdentity> identities) {

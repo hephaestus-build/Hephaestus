@@ -71,3 +71,25 @@ void test("the results distinguish an unknown name from a verified empty selecti
 	assert.ok(!compile(readResults.open).check(empty));
 	assert.ok(!compile(readResults.open).check({ state: "opened", content: [] }));
 });
+
+void test("follow distinguishes the destination from the places that refer to it", () => {
+	const { check } = compile(readResults.follow);
+	const item = {
+		item: "item:42",
+		kind: "issue",
+		common: "issue",
+		instructions: "",
+		filterHelp: "",
+		parts: {},
+		relations: {},
+		part: "description",
+		place: "title",
+	};
+	const page = (sourcePlaces?: unknown) => ({
+		state: "candidates",
+		items: [sourcePlaces === undefined ? item : { ...item, sourcePlaces }],
+	});
+	assert.ok(check(page()));
+	assert.ok(check(page(["introduction", "summary"])));
+	assert.ok(!check(page(["introduction", 42])));
+});

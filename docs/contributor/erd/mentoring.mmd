@@ -138,6 +138,7 @@ erDiagram
         BOOLEAN elsewhere "NOT NULL"
         TEXT reason
         VARCHAR(16) because
+        UUID finding_id FK
     }
 
     FeedbackPlanEndedSession {
@@ -375,6 +376,8 @@ erDiagram
     }
 
     SlackChannel {
+        BOOLEAN members_complete "NOT NULL"
+        BOOLEAN is_public "NOT NULL"
         BIGINT id PK
         BIGINT workspace_id FK,UK "NOT NULL"
         VARCHAR(32) slack_team_id UK "NOT NULL"
@@ -514,6 +517,7 @@ erDiagram
     Feedback ||--o{ FeedbackDecision : has
     Workspace ||--o{ FeedbackDecision : has
     Account ||--o{ FeedbackPlan : has
+    Finding ||--o{ FeedbackPlan : has
     ItemNewsHead ||--o{ FeedbackPlan : has
     FeedbackPlanProblem ||--o{ FeedbackPlan : references
     ItemNewsHead ||--o{ FeedbackPlanEndedSession : has

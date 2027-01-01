@@ -12,12 +12,14 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Scoped access to allow-listed Slack channels. Every finder carries the {@code workspace_id} predicate the
  * tenancy {@code StatementInspector} requires.
  */
+@Transactional(readOnly = true)
 public interface SlackMonitoredChannelRepository extends JpaRepository<SlackMonitoredChannel, Long> {
     Optional<SlackMonitoredChannel> findByWorkspaceIdAndSlackChannelId(Long workspaceId, String slackChannelId);
 
@@ -83,6 +85,7 @@ public interface SlackMonitoredChannelRepository extends JpaRepository<SlackMoni
     List<SlackMonitoredChannel> findByWorkspaceIdAndConsentStateNot(Long workspaceId, ConsentState consentState);
 
     /** Advance before clearing message details. An earlier history page cannot restore them. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("UPDATE SlackMonitoredChannel c SET c.detailsGeneration=c.detailsGeneration+1 WHERE"
             + " c.workspaceId=:workspaceId AND c.slackTeamId=:teamId AND (:channel IS NULL OR"
@@ -250,6 +253,7 @@ public interface SlackMonitoredChannelRepository extends JpaRepository<SlackMoni
     List<Long> lockByWorkspaceId(@Param("workspaceId") long workspaceId);
 
     /** The caller holds the channel lock. No team can inherit rows of a previous setup. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         DELETE FROM slack.channel
@@ -261,6 +265,7 @@ public interface SlackMonitoredChannelRepository extends JpaRepository<SlackMoni
     int discardUnbound(long workspaceId, String channelId, String teamId);
 
     /** Workspace purge: delete every allow-list row for one workspace. */
+    @Transactional(propagation = Propagation.MANDATORY)
     long deleteByWorkspaceId(Long workspaceId);
 
     /** Scoped row count for a workspace. */

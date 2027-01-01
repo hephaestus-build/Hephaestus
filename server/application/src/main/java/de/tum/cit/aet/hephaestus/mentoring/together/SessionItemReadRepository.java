@@ -5,12 +5,16 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 interface SessionItemReadRepository extends Repository<SessionItemRead, SessionItemRead.Id> {
     /** An item of the session with the number up to which it has read. */
     record Followed(long itemId, long read) {}
 
     /** A second call with a lower number changes nothing. An item of another workspace gets no row. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
             INSERT INTO session_item_read(item_id, workspace_id, session, n)

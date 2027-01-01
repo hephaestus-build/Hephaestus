@@ -5,8 +5,10 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import java.util.List;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 /** The query of {@link RepositoryCounts}. */
+@Transactional(readOnly = true)
 interface RepositoryCountsRepository extends Repository<Issue, Long> {
     interface CountsRow {
         long getId();

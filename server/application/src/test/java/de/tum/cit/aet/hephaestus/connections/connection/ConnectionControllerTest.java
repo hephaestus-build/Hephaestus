@@ -276,7 +276,7 @@ class ConnectionControllerTest extends BaseUnitTest {
 
     @Test
     void shouldDisconnectAStoredConnectionOfAWithdrawnTool() {
-        var c = newConnection(7L, 42L, IntegrationKind.FIGMA, ConnectionState.ACTIVE);
+        var c = newConnection(7L, 42L, TestTool.KIND, ConnectionState.ACTIVE);
         when(admin.findInWorkspaceOrThrow(42L, 7L)).thenReturn(c);
 
         controller.disconnectConnection(
@@ -300,7 +300,7 @@ class ConnectionControllerTest extends BaseUnitTest {
             case "GITHUB" -> new GitHubAppConfig(100L, null);
             case "GITLAB" -> new GitLabConfig("https://gitlab.com", 200L, null);
             case "SLACK" -> new SlackConfig(null, null, null);
-            case "FIGMA" -> new TestTool.Settings(null);
+            case "SIXTH" -> new TestTool.Settings(null);
             case "OUTLINE" -> new OutlineConfig("https://app.getoutline.com", null);
             default -> throw new IllegalArgumentException("No fixture for " + kind);
         };

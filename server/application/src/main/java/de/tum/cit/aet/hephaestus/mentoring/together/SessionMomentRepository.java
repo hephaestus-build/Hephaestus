@@ -11,8 +11,11 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 interface SessionMomentRepository extends Repository<AgreedMoment, UUID> {
+    @Transactional
     AgreedMoment save(AgreedMoment moment);
 
     @Query("""

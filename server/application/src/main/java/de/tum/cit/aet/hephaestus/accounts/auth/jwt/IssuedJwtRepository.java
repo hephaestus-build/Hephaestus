@@ -13,9 +13,12 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 @WorkspaceAgnostic("JWT revocation list is account-scoped, not workspace-scoped")
+@Transactional(readOnly = true)
 public interface IssuedJwtRepository extends JpaRepository<IssuedJwt, UUID> {
     /**
      * Used by {@code RevocationAwareJwtDecoder} on every authenticated request via a Caffeine cache.
@@ -58,6 +61,7 @@ public interface IssuedJwtRepository extends JpaRepository<IssuedJwt, UUID> {
      * and the predecessor link so a racing logout can still follow it. It clears the persistence
      * context, so a later read sees that outcome.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(clearAutomatically = true)
     @Query("""
         UPDATE IssuedJwt j
@@ -71,6 +75,7 @@ public interface IssuedJwtRepository extends JpaRepository<IssuedJwt, UUID> {
     /**
      * Revokes the owned successors of {@code predecessorJti} that were never used.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("""
         UPDATE IssuedJwt j
@@ -88,6 +93,7 @@ public interface IssuedJwtRepository extends JpaRepository<IssuedJwt, UUID> {
             @Param("reason") IssuedJwt.RevokedReason reason);
 
     /** Revokes browser descendants even when first use already retired their predecessor. The account is write-locked. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(clearAutomatically = true)
     @Query(value = """
         WITH RECURSIVE chain AS (
@@ -114,6 +120,7 @@ public interface IssuedJwtRepository extends JpaRepository<IssuedJwt, UUID> {
      * another's session). Returns the rows revoked (0 when the jti is missing, not owned, or already
      * revoked).
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("""
         UPDATE IssuedJwt j
@@ -129,6 +136,7 @@ public interface IssuedJwtRepository extends JpaRepository<IssuedJwt, UUID> {
             @Param("now") Instant now,
             @Param("reason") IssuedJwt.RevokedReason reason);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("""
         UPDATE IssuedJwt j
@@ -161,6 +169,7 @@ public interface IssuedJwtRepository extends JpaRepository<IssuedJwt, UUID> {
      * single bulk UPDATE replaces a {@code findAll()}-then-filter-then-revoke-each loop. Returns the
      * number of rows revoked.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("""
         UPDATE IssuedJwt j
@@ -180,6 +189,7 @@ public interface IssuedJwtRepository extends JpaRepository<IssuedJwt, UUID> {
      * Account-wide revocation that keeps one installed-client session's whole token family (sign out
      * everywhere else from that client). Browser tokens have no session and are always revoked.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("""
         UPDATE IssuedJwt j
@@ -209,6 +219,7 @@ public interface IssuedJwtRepository extends JpaRepository<IssuedJwt, UUID> {
      * Ends one browser session of the account: every token of it, its unused successor included. The account predicate
      * is the access control, as in {@link #revokeOwned}.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(clearAutomatically = true)
     @Query("""
         UPDATE IssuedJwt j
@@ -232,6 +243,7 @@ public interface IssuedJwtRepository extends JpaRepository<IssuedJwt, UUID> {
      * Rotates a session's current token away: 1 when {@code refreshTokenHash} belongs to the session's
      * one unrevoked token, 0 when it was rotated away already (a reuse). Callers hold the session lock.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("""
         UPDATE IssuedJwt j
@@ -250,6 +262,7 @@ public interface IssuedJwtRepository extends JpaRepository<IssuedJwt, UUID> {
      * Revokes the session's tokens that carry no refresh secret: those of the rotation grace. Callers hold the session
      * lock.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("""
         UPDATE IssuedJwt j
@@ -262,6 +275,7 @@ public interface IssuedJwtRepository extends JpaRepository<IssuedJwt, UUID> {
     int revokeAccessOnly(@Param("sessionId") UUID sessionId, @Param("now") Instant now);
 
     /** Revokes every still-active token of one installed-client session. Callers hold the session lock. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("""
         UPDATE IssuedJwt j
@@ -292,6 +306,7 @@ public interface IssuedJwtRepository extends JpaRepository<IssuedJwt, UUID> {
      * installed-client session stays while its session exists: it is how an old refresh secret or JTI
      * still resolves its family. The session cleanup removes those rows with their session.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("""
         DELETE FROM IssuedJwt j
@@ -302,6 +317,7 @@ public interface IssuedJwtRepository extends JpaRepository<IssuedJwt, UUID> {
     int deleteExpiredBefore(@Param("cutoff") Instant cutoff);
 
     /** Removes the token rows of sessions the session cleanup has locked and is about to delete. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("DELETE FROM IssuedJwt j WHERE j.sessionId IN :sessionIds")
     int deleteBySessionIds(@Param("sessionIds") Collection<UUID> sessionIds);

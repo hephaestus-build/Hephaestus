@@ -16,6 +16,8 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Teams are shared mirror rows with no {@code workspace_id} (ADR 0077). A login is never a key: a provider can give it to
@@ -24,6 +26,7 @@ import org.springframework.stereotype.Repository;
  */
 @Repository
 @WorkspaceAgnostic("SCM mirror rows are shared across workspaces; callers validate the provider or monitored scope")
+@Transactional(readOnly = true)
 public interface TeamRepository extends JpaRepository<Team, Long> {
     Optional<Team> findByNativeIdAndProviderId(Long nativeId, Long providerId);
 
@@ -34,6 +37,7 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
     Optional<Team> findByNativeIdAndProviderIdAndSlugIgnoreCase(long nativeId, long providerId, String slug);
 
     /** The writer reads the row back in its own transaction before it fills in the provider's team details. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         INSERT INTO github.team (native_id, provider_id, organization_id)
@@ -126,10 +130,12 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
     List<Long> findWorkspaceIdsWithSettings(@Param("teamId") long teamId);
 
     /** Removes everything that the workspace set for a team. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = "DELETE FROM github.workspace_team WHERE workspace_id = :workspaceId", nativeQuery = true)
     void deleteSettings(long workspaceId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         DELETE FROM github.workspace_team s USING github.team t

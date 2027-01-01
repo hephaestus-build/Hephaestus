@@ -9,7 +9,9 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 public interface OutlineWorkRepository extends Repository<OutlineDocument, Long> {
     String IMPORTED = """
         FROM outline.document d JOIN item i ON i.workspace_id=d.workspace_id

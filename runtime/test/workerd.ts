@@ -7,6 +7,7 @@ const cwd = path.resolve(import.meta.dirname, "..");
 execFileSync(execPath, ["build.ts"], { cwd });
 for (const scenario of [
 	"success",
+	"image",
 	"late-start",
 	"stopped-start",
 	"read-outage",
@@ -58,6 +59,7 @@ await test("calibration session", () => {
 for (const [name, file] of [
 	["Pi recovers an interrupted action and completion on disk", "recovery"],
 	["one pull request, two people and a stop at each step", "session-workerd"],
+	["Pi sends images only to the admitted model", "session-images"],
 	["what a session shows and accepts", "session-door"],
 	["a request without a review", "session-requests"],
 	["a conversation that is too long for the model", "session-context"],

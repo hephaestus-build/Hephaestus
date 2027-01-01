@@ -5,6 +5,7 @@ import type { Reason } from "#src/contract/kit.ts";
 import type { Calibration } from "./calibration/index.ts";
 import { WorkflowError } from "./channel.ts";
 import type { Run } from "./engine.ts";
+import { stripImage, type ImageInput, type ImageRef } from "./images.ts";
 import { id, type Start } from "./schema.ts";
 import type { Session } from "./session/session.ts";
 
@@ -101,6 +102,7 @@ export async function javaRequest(
 	op: keyof Java,
 	key: string,
 	body: object,
+	receive?: Parameters<typeof stripImage>[1],
 ) {
 	const { workspace, principal, generation, audience, owner } = binding;
 	const headers = {
@@ -130,11 +132,32 @@ export async function javaRequest(
 	if (!r.ok) {
 		return { ok: false, reason: "denied" } as const;
 	}
-	const response = envelope.parse(await bounded(r, 4_194_304));
+	const response = envelope.parse(await bounded(r, op === "open" ? 12_582_912 : 4_194_304));
+	if (op === "open" && response.ok) {
+		stripImage(response.value, receive);
+	}
 	if (!response.ok && response.reason === "outOfOrder") {
 		throw new Error("retry");
 	}
 	return response;
+}
+export function imageInput(
+	env: Env,
+	binding: SessionBinding,
+	ref: ImageRef,
+	key: string,
+	body: object,
+): ImageInput {
+	return {
+		ref,
+		load: async () => {
+			let copy: Awaited<ReturnType<ImageInput["load"]>>;
+			const result = await javaRequest(env, binding, "open", key, body, (image) => {
+				copy = image;
+			});
+			return result.ok ? copy : undefined;
+		},
+	};
 }
 export class Host {
 	// Reserves lock the same review. Queue here so waiting branches do not hold

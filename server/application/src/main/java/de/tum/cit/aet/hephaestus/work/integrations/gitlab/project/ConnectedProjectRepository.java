@@ -12,13 +12,14 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** The projects that a workspace takes from GitLab. Every read names the workspace. */
+@Transactional(readOnly = true)
 public interface ConnectedProjectRepository extends JpaRepository<ConnectedProject, Long> {
     List<ConnectedProject> findAllByWorkspaceId(long workspaceId);
 
-    @Transactional(readOnly = true)
     List<ConnectedProject> findAllByWorkspaceIdAndConnectionId(long workspaceId, long connectionId);
 
     Optional<ConnectedProject> findByWorkspaceIdAndId(long workspaceId, long id);
@@ -43,13 +44,13 @@ public interface ConnectedProjectRepository extends JpaRepository<ConnectedProje
                 AND p.pathWithNamespace = c.pathWithNamespace
             WHERE c.workspaceId = :workspaceId AND c.connectionId = :connectionId ORDER BY p.pathWithNamespace
             """)
-    @Transactional(readOnly = true)
     List<Project> findProjects(@Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
 
     /**
      * Puts the stored work of the project that lacks its title, or the words of a note, on the list that the next sync
      * reads by number. A sync by time does not name it, because it did not change at GitLab.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
             INSERT INTO gitlab.item_retry (workspace_id, connected_project_id, kind, iid, last_attempt_at)
@@ -259,6 +260,7 @@ public interface ConnectedProjectRepository extends JpaRepository<ConnectedProje
     List<ReachRow> findReachedBySeveral(@Param("workspaceId") long workspaceId);
 
     /** Also clears the choice of a connection that ended. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @NativeQuery("""
             UPDATE gitlab.connected_project m SET chosen_to_act = false FROM gitlab.project p
@@ -267,6 +269,7 @@ public interface ConnectedProjectRepository extends JpaRepository<ConnectedProje
             """)
     int clearChosenToAct(@Param("workspaceId") long workspaceId, @Param("projectId") long projectId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @NativeQuery("""
             UPDATE gitlab.connected_project m SET chosen_to_act = true FROM gitlab.project p

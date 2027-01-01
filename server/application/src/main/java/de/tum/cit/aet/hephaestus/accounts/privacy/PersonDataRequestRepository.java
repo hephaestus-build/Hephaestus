@@ -13,12 +13,12 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
 @WorkspaceAgnostic("Instance-admin rights requests intentionally span workspaces")
+@Transactional(readOnly = true)
 interface PersonDataRequestRepository extends JpaRepository<PersonDataRequest, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r from PersonDataRequest r where r.id = :id")
     Optional<PersonDataRequest> lock(UUID id);
 
-    @Transactional(readOnly = true)
     @Query(value = """
             SELECT id FROM person_data_request
             WHERE state IN ('ERASING','FAILED') AND scope_json IS NOT NULL

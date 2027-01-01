@@ -12,8 +12,10 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.transaction.annotation.Transactional;
 
 @WorkspaceAgnostic("Unresolved pseudonymous provider identities survive deletion of their former owners")
+@Transactional(readOnly = true)
 public interface ProviderResourceOperationRepository extends JpaRepository<ProviderResourceOperation, UUID> {
 
     /** Takes the maintenance barrier for the transaction; false while a migration runs or waits. Reads no table. */

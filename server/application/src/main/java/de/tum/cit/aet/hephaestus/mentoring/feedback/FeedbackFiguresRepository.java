@@ -8,7 +8,9 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 public interface FeedbackFiguresRepository extends Repository<Feedback, UUID> {
     /** Each piece counts once per practice. The overall count also includes pieces without a staff check. */
     @Query(value = """

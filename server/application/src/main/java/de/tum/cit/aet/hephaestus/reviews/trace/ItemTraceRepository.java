@@ -11,7 +11,9 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 public interface ItemTraceRepository extends Repository<Review, UUID> {
     @Query(value = """
         SELECT q.id,q.item_id AS itemId,q.state,q.reason,q.decided_at AS decidedAt,q.retry_at AS retryAt,

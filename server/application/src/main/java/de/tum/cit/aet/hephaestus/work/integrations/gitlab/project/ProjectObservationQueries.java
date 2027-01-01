@@ -10,7 +10,10 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 interface ProjectObservationQueries extends Repository<Project, Long> {
 
     record Snapshot(long monitorId, long nativeId, long proofGeneration) {}
@@ -50,6 +53,7 @@ interface ProjectObservationQueries extends Repository<Project, Long> {
         """, nativeQuery = true)
     Optional<Long> lockForDeletion(long providerId, long nativeId, Instant receivedAt);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Project sync stores who may open the work of one project")
     @Modifying(flushAutomatically = true)
     @Query(value = """
@@ -69,6 +73,7 @@ interface ProjectObservationQueries extends Repository<Project, Long> {
     Optional<Long> nativeIdOf(@Param("projectId") long projectId);
 
     // The mirror trigger invalidates the matching public proofs in the same transaction.
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("A verified provider-wide loss narrows one project identified by provider and project id")
     @Modifying(flushAutomatically = true)
     @Query(value = """
@@ -83,6 +88,7 @@ interface ProjectObservationQueries extends Repository<Project, Long> {
             @Param("projectId") long projectId,
             @Param("checkedAt") Instant checkedAt);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Member sync stamps the project whose members it has just replaced")
     @Modifying
     @Query(
@@ -92,6 +98,7 @@ interface ProjectObservationQueries extends Repository<Project, Long> {
             @Param("listedFrom") Instant listedFrom,
             @Param("generation") long generation);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("A provider access change invalidates listings of the affected projects")
     @Modifying
     @Query("""
@@ -104,6 +111,7 @@ interface ProjectObservationQueries extends Repository<Project, Long> {
             @Param("nativeIds") List<Long> nativeIds,
             @Param("clearProof") boolean clearProof);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Member sync clears the proof on the project it could not list completely")
     @Modifying
     @Query(

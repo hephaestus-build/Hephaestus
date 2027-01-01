@@ -302,6 +302,9 @@ import type {
 	CancelReviewData,
 	CancelReviewErrors,
 	CancelReviewResponses,
+	CheckFigmaSelectionData,
+	CheckFigmaSelectionErrors,
+	CheckFigmaSelectionResponses,
 	CheckPracticeFilesData,
 	CheckPracticeFilesErrors,
 	CheckPracticeFilesResponses,
@@ -326,6 +329,9 @@ import type {
 	CompleteFirstLoginConsentData,
 	CompleteFirstLoginConsentErrors,
 	CompleteFirstLoginConsentResponses,
+	ConfirmFigmaFileData,
+	ConfirmFigmaFileErrors,
+	ConfirmFigmaFileResponses,
 	ConfirmPersonalAiScopeData,
 	ConfirmPersonalAiScopeErrors,
 	ConfirmPersonalAiScopeResponses,
@@ -362,6 +368,9 @@ import type {
 	CreateMentoringPlanData,
 	CreateMentoringPlanErrors,
 	CreateMentoringPlanResponses,
+	CreateOrganizationData,
+	CreateOrganizationErrors,
+	CreateOrganizationResponses,
 	CreatePasskeyRecoveryCodesData,
 	CreatePasskeyRecoveryCodesErrors,
 	CreatePasskeyRecoveryCodesResponses,
@@ -473,6 +482,9 @@ import type {
 	FileSavedProductFeedbackData,
 	FileSavedProductFeedbackErrors,
 	FileSavedProductFeedbackResponses,
+	FinishFigmaAccessData,
+	FinishFigmaAccessErrors,
+	FinishFigmaAccessResponses,
 	GetAccountAiChoiceData,
 	GetAccountAiChoiceErrors,
 	GetAccountAiChoiceResponses,
@@ -557,6 +569,9 @@ import type {
 	GetFigJamInsightsData,
 	GetFigJamInsightsErrors,
 	GetFigJamInsightsResponses,
+	GetFigmaFileData,
+	GetFigmaFileErrors,
+	GetFigmaFileResponses,
 	GetGitHubInsightsData,
 	GetGitHubInsightsErrors,
 	GetGitHubInsightsResponses,
@@ -950,6 +965,12 @@ import type {
 	ListFigJamBoardsData,
 	ListFigJamBoardsErrors,
 	ListFigJamBoardsResponses,
+	ListFigmaFilesData,
+	ListFigmaFilesErrors,
+	ListFigmaFilesResponses,
+	ListFigmaSelectionsData,
+	ListFigmaSelectionsErrors,
+	ListFigmaSelectionsResponses,
 	ListGitHubInstallationsData,
 	ListGitHubInstallationsErrors,
 	ListGitHubInstallationsResponses,
@@ -1052,6 +1073,9 @@ import type {
 	ListNotesData,
 	ListNotesErrors,
 	ListNotesResponses,
+	ListOrganizationsData,
+	ListOrganizationsErrors,
+	ListOrganizationsResponses,
 	ListOutlineCollectionMembersData,
 	ListOutlineCollectionMembersErrors,
 	ListOutlineCollectionMembersResponses,
@@ -1316,6 +1340,9 @@ import type {
 	RemoveFeedbackPreferenceData,
 	RemoveFeedbackPreferenceErrors,
 	RemoveFeedbackPreferenceResponses,
+	RemoveFigmaSelectionData,
+	RemoveFigmaSelectionErrors,
+	RemoveFigmaSelectionResponses,
 	RemoveLearningGoalData,
 	RemoveLearningGoalErrors,
 	RemoveLearningGoalResponses,
@@ -1406,12 +1433,18 @@ import type {
 	ResolveWorkAcrossWorkspacesData,
 	ResolveWorkAcrossWorkspacesErrors,
 	ResolveWorkAcrossWorkspacesResponses,
+	ResolveWorkLinkData,
+	ResolveWorkLinkErrors,
+	ResolveWorkLinkResponses,
 	RetryFeedbackData,
 	RetryFeedbackErrors,
 	RetryFeedbackResponses,
 	RetryProductFeedbackFilingData,
 	RetryProductFeedbackFilingErrors,
 	RetryProductFeedbackFilingResponses,
+	RevokeFigmaAccessData,
+	RevokeFigmaAccessErrors,
+	RevokeFigmaAccessResponses,
 	RevokeMcpClientGrantData,
 	RevokeMcpClientGrantErrors,
 	RevokeMcpClientGrantResponses,
@@ -1460,6 +1493,9 @@ import type {
 	SearchMessagesData,
 	SearchMessagesErrors,
 	SearchMessagesResponses,
+	SelectFigmaFilesData,
+	SelectFigmaFilesErrors,
+	SelectFigmaFilesResponses,
 	SetCatalogGroupStatusData,
 	SetCatalogGroupStatusErrors,
 	SetCatalogGroupStatusResponses,
@@ -1511,6 +1547,9 @@ import type {
 	SignInWithPasskeyData,
 	SignInWithPasskeyErrors,
 	SignInWithPasskeyResponses,
+	StartFigmaAccessData,
+	StartFigmaAccessErrors,
+	StartFigmaAccessResponses,
 	StartPracticeComparisonData,
 	StartPracticeComparisonErrors,
 	StartPracticeComparisonResponses,
@@ -2880,6 +2919,54 @@ export const adminCountLoginProviderDependentAccounts = <ThrowOnError extends bo
 		],
 		url: "/admin/login-providers/{registrationId}/dependent-accounts",
 		...options,
+	});
+
+/**
+ * List the organizations on this instance
+ */
+export const listOrganizations = <ThrowOnError extends boolean = false>(
+	options?: Options<ListOrganizationsData, ThrowOnError>,
+): RequestResult<ListOrganizationsResponses, ListOrganizationsErrors, ThrowOnError> =>
+	(options?.client ?? client).get<
+		ListOrganizationsResponses,
+		ListOrganizationsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/organizations",
+		...options,
+	});
+
+/**
+ * Create an organization on its own host
+ */
+export const createOrganization = <ThrowOnError extends boolean = false>(
+	options: Options<CreateOrganizationData, ThrowOnError>,
+): RequestResult<CreateOrganizationResponses, CreateOrganizationErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		CreateOrganizationResponses,
+		CreateOrganizationErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/organizations",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**
@@ -8168,6 +8255,182 @@ export const updateConnectionCollection = <ThrowOnError extends boolean = false>
 			"Content-Type": "application/json",
 			...options.headers,
 		},
+	});
+
+/**
+ * Remove your file confirmations and the Figma permission from this workspace
+ */
+export const revokeFigmaAccess = <ThrowOnError extends boolean = false>(
+	options: Options<RevokeFigmaAccessData, ThrowOnError>,
+): RequestResult<RevokeFigmaAccessResponses, RevokeFigmaAccessErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		RevokeFigmaAccessResponses,
+		RevokeFigmaAccessErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/figma/access",
+		...options,
+	});
+
+/**
+ * Request permission to check your access to Figma files
+ */
+export const startFigmaAccess = <ThrowOnError extends boolean = false>(
+	options: Options<StartFigmaAccessData, ThrowOnError>,
+): RequestResult<StartFigmaAccessResponses, StartFigmaAccessErrors, ThrowOnError> =>
+	(options.client ?? client).post<StartFigmaAccessResponses, StartFigmaAccessErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/figma/access",
+		...options,
+	});
+
+/**
+ * Check your access to a selected file in Figma
+ */
+export const confirmFigmaFile = <ThrowOnError extends boolean = false>(
+	options: Options<ConfirmFigmaFileData, ThrowOnError>,
+): RequestResult<ConfirmFigmaFileResponses, ConfirmFigmaFileErrors, ThrowOnError> =>
+	(options.client ?? client).post<ConfirmFigmaFileResponses, ConfirmFigmaFileErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/figma/access/files",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Verify the Figma account that approved the request
+ */
+export const finishFigmaAccess = <ThrowOnError extends boolean = false>(
+	options: Options<FinishFigmaAccessData, ThrowOnError>,
+): RequestResult<FinishFigmaAccessResponses, FinishFigmaAccessErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		FinishFigmaAccessResponses,
+		FinishFigmaAccessErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/figma/access/return",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Check which files Figma lets the connection read
+ */
+export const checkFigmaSelection = <ThrowOnError extends boolean = false>(
+	options: Options<CheckFigmaSelectionData, ThrowOnError>,
+): RequestResult<CheckFigmaSelectionResponses, CheckFigmaSelectionErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		CheckFigmaSelectionResponses,
+		CheckFigmaSelectionErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/figma/check",
+		...options,
+	});
+
+/**
+ * List the files and folders included from Figma
+ */
+export const listFigmaSelections = <ThrowOnError extends boolean = false>(
+	options: Options<ListFigmaSelectionsData, ThrowOnError>,
+): RequestResult<ListFigmaSelectionsResponses, ListFigmaSelectionsErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListFigmaSelectionsResponses,
+		ListFigmaSelectionsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/figma/selections",
+		...options,
+	});
+
+/**
+ * Include a Figma file or the files directly in a folder
+ */
+export const selectFigmaFiles = <ThrowOnError extends boolean = false>(
+	options: Options<SelectFigmaFilesData, ThrowOnError>,
+): RequestResult<SelectFigmaFilesResponses, SelectFigmaFilesErrors, ThrowOnError> =>
+	(options.client ?? client).post<SelectFigmaFilesResponses, SelectFigmaFilesErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/figma/selections",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Stop reading a file or folder and remove its files from Work
+ */
+export const removeFigmaSelection = <ThrowOnError extends boolean = false>(
+	options: Options<RemoveFigmaSelectionData, ThrowOnError>,
+): RequestResult<RemoveFigmaSelectionResponses, RemoveFigmaSelectionErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		RemoveFigmaSelectionResponses,
+		RemoveFigmaSelectionErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/figma/selections/{selection}",
+		...options,
 	});
 
 /**
@@ -13721,6 +13984,42 @@ export const getFigJamBoard = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * Find Figma files and FigJam boards by name
+ */
+export const listFigmaFiles = <ThrowOnError extends boolean = false>(
+	options: Options<ListFigmaFilesData, ThrowOnError>,
+): RequestResult<ListFigmaFilesResponses, ListFigmaFilesErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListFigmaFilesResponses, ListFigmaFilesErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/figma/files",
+		...options,
+	});
+
+/**
+ * Open pages, a frame, comments or versions from Figma
+ */
+export const getFigmaFile = <ThrowOnError extends boolean = false>(
+	options: Options<GetFigmaFileData, ThrowOnError>,
+): RequestResult<GetFigmaFileResponses, GetFigmaFileErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetFigmaFileResponses, GetFigmaFileErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/figma/files/{itemId}",
+		...options,
+	});
+
+/**
  * Count the FigJam boards that you submitted by day, with the same filter as the list
  */
 export const getFigJamInsights = <ThrowOnError extends boolean = false>(
@@ -14327,6 +14626,26 @@ export const getWorkItem = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/work/items/{itemId}",
+		...options,
+	});
+
+/**
+ * Find the item and place that the reader can open in Work
+ *
+ * A link can occur in untrusted text. Only a provider's authorized reader may interpret it.
+ */
+export const resolveWorkLink = <ThrowOnError extends boolean = false>(
+	options: Options<ResolveWorkLinkData, ThrowOnError>,
+): RequestResult<ResolveWorkLinkResponses, ResolveWorkLinkErrors, ThrowOnError> =>
+	(options.client ?? client).get<ResolveWorkLinkResponses, ResolveWorkLinkErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/links/resolve",
 		...options,
 	});
 

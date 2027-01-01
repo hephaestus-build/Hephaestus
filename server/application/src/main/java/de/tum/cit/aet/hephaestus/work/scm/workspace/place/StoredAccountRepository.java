@@ -6,8 +6,10 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 /** The accounts of the source-control tools. They stand in one table for every tool. */
+@Transactional(readOnly = true)
 interface StoredAccountRepository extends Repository<User, Long> {
     /** These stored accounts. An account whose person was erased is left out. */
     @Query(value = "SELECT" + StoredAccount.COLUMNS + """
