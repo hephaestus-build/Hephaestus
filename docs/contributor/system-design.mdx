@@ -439,6 +439,7 @@ The Actions module uses `ProductFeedbackNotificationQuery` to check the report a
 Each provider adapter is the folder `integrations/<tool>` of the module that uses it. Work, Actions and Connections each have one for GitHub and one for GitLab.
 Connections manages the Figma app, grants and webhooks. Work reads Figma files and accepts FigJam submissions.
 Connections has the Slack connection, and the Mentor has the Slack conversation. Outline is mainly in Work.
+
 [ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) requires one adapter for each provider behind neutral contracts.
 
 The architecture tests guard provider isolation. [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) owns the declaration and repository-ownership rules.
