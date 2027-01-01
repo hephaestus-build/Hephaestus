@@ -256,6 +256,29 @@ Visible headers name visual data. Icons and color support those names. They shou
 
 Use the available page width for data and the existing prose measure for explanation. Group controls near what they affect. On a small screen, the primary content should follow the minimum explanation needed to interpret it. Compress spacing before removing meaning.
 
+### Rows and their actions
+
+A row opens its record. Put each other action of the row into one menu at the end of the row.
+`RecordRowActions` is the example: each item has a title and one sentence that says what the action does.
+Do not use a row of icon buttons: an icon alone does not say what changes.
+
+Derive the `id` of the menu button from the record, so that focus can return to it after the list draws the row again.
+Keep an action that the reader cannot use now in the menu, and say the reason.
+Put the reason outside the disabled item and link it with `aria-describedby`: a disabled item fades as a whole, and its reason must stay readable.
+
+An `ItemReference` measures its own width. Give its column a width that grows with the table (`WORK_COLUMN`).
+A fixed width presses the column of the record itself to its longest word.
+
+### An empty list
+
+An empty list says which reason it has and what the reader can do.
+The search, a filter, a team without people, and a workspace without data are different reasons, and each has its own words (`NoPeople` in `PeopleDirectory.tsx`).
+
+Say only what the read proves.
+If the server leaves out a record that the reader cannot see, do not say that the record does not exist or was removed.
+Say that it is not there or that the reader cannot see it.
+A list that could not be read shows its error and never the empty text.
+
 ## Composition owners
 
 | Need | Existing recipe |
@@ -287,6 +310,13 @@ Leave out Back on destinations in the sidebar and the account menu.
 Use `PageBack` on a detail page when the reader can return to a list or to the page that opened the detail.
 Supply a named parent for a direct visit. Keep the saved filters when a link identifies a return page.
 Use `PageBackLink` with a router link when the destination stays the same regardless of history.
+
+A sidebar entry that has two or more pages with a `tab` shows them as tabs under the name of the entry.
+`PageSectionContainer` gives the name and the tabs to `PageHeader` through `PageSectionContext`.
+Show the tabs on each of these pages, so that the reader can go in both directions.
+A page that sets its own `PageSectionContext` passes the tabs on, as `-PeopleScreen.tsx` does, or gives a control that does the same, as `-WorkHead.tsx` does.
+A page that another page opens has Back and no tabs (`my-reviews.tsx`).
+A reader who can open only one page of the entry sees no tabs.
 
 For a long settings page, pass the available sections to `SettingsSections` in reading order.
 Keep each section ID stable so links still work after sign-in. Use `cards` when the sections have their own borders.
@@ -658,6 +688,36 @@ A state that appears and vanishes inside that window reads as a fault.
 [Primer](https://primer.style/product/ui-patterns/loading/) shows nothing under one second.
 [Carbon](https://carbondesignsystem.com/patterns/loading-pattern/#skeleton-states) puts a skeleton only on the first load of a container or data region.
 It never puts one on a toast, a menu, a dialog or a loader.
+
+### A list that reads again
+
+A list keeps its rows while it reads for new filters, and marks them stale.
+Thus, the row that gave a command keeps the focus, and the page does not change height twice.
+Set `aria-busy` and `data-stale` on an element with the class `contents` around the rows (`ReviewListRows`).
+`styles.css` then shows the rows in grey. The text keeps its contrast.
+Leave out the count while the rows are stale: it belongs to the earlier filters.
+
+For a paged list, `useEarlierRows` supplies the earlier rows as `placeholderData`.
+It shows the skeleton instead in three cases:
+
+- The workspace or the order changed. The page arranges rows by the order in the address.
+- The earlier list had no rows. Its empty text would make a claim about filters that nobody has read.
+- A read of these filters failed. Rows must not come back after a refusal.
+
+### A value that arrives later
+
+A value that arrives after the page is on screen keeps its place.
+Reserve the space of the value before it arrives, or hold back the region below it until the read ends.
+`ShowTurnedOffSwitch` reserves the width of its count with digits of one width.
+People holds its list until the strip above it is read, because an empty strip takes no space.
+Do not put a placeholder of a fixed height where the usual result is nothing: the placeholder then moves the page each time.
+
+### A page that writes when it loads
+
+Some pages record something when they load, such as the first read of feedback.
+Give such a page `loadWrites` in its navigation entry. The sentence says what the page records.
+The sidebar entry, the tab and the result in Search take their `data-agent-confirm` mark from it.
+Give each other link to the page the same mark, so that an assistant in the browser asks the person first (ADR 0170).
 
 **Never** use these patterns:
 
