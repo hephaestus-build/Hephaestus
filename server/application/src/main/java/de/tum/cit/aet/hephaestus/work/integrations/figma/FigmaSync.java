@@ -127,7 +127,8 @@ class FigmaSync implements FigmaScopes, IntegrationSync<File, List<File>> {
         long connection = source.connectionId();
         if (!rows.selected(workspace, connection, selection, file)) return Saved.STALE;
         var item = imports.supply(source, version, new ItemKind(KIND), file.key(), null);
-        return rows.store(workspace, connection, item.itemId(), selection, file);
+        return rows.store(workspace, connection, item.itemId(), selection, file)
+                .orElseThrow(() -> new InvalidInputException("This file is already included. Remove the other selection first."));
     }
 
     private void withdraw(WorkspaceConnectionRef source, UUID selection, SyncRun.ConfirmedRemoval removal) {

@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaCatalog.File;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaNotice;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -101,7 +100,7 @@ class FigmaSelectionRepository {
                 .isPresent();
     }
 
-    Saved store(long workspace, long connection, long item, UUID selection, File file) {
+    Optional<Saved> store(long workspace, long connection, long item, UUID selection, File file) {
         int changed = jdbc.sql("""
                 INSERT INTO figma.file AS f(workspace_id,connection_id,item_id,selection_id,name,editor_type,version,last_touched_at,revision,comments_checked_at,reported_version)
                 VALUES (?,?,?,?,?,?,?,?,1,statement_timestamp(),?)
@@ -124,15 +123,14 @@ class FigmaSelectionRepository {
                         Timestamp.from(file.touched()),
                         file.version())
                 .update();
-        if (changed > 0) return Saved.STORED;
+        if (changed > 0) return Optional.of(Saved.STORED);
         var current = jdbc.sql(
                         "SELECT selection_id,version FROM figma.file WHERE workspace_id=? AND connection_id=? AND item_id=?")
                 .params(workspace, connection, item)
                 .query((row, index) -> Map.entry(row.getObject(1, UUID.class), row.getString(2)))
                 .single();
-        if (!current.getKey().equals(selection))
-            throw new InvalidInputException("This file is already included. Remove the other selection first.");
-        return file.version().equals(current.getValue()) ? Saved.UNCHANGED : Saved.STALE;
+        if (!current.getKey().equals(selection)) return Optional.empty();
+        return Optional.of(file.version().equals(current.getValue()) ? Saved.UNCHANGED : Saved.STALE);
     }
 
     Optional<Long> removal(WorkspaceConnectionRef source, UUID selection, SyncRun.ConfirmedRemoval removal) {
