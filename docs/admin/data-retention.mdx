@@ -162,7 +162,9 @@ GitLab can hide some of these, so their absence proves nothing.
 ## Documents deleted in Outline
 
 Outline sends an event when a person deletes a document or a collection.
-Hephaestus then erases the stored text and authors of each document that is gone. It keeps an entry with the title, but without text and authors. A sync deletes the entry after 30 days (`hephaestus.integration.outline.removed-document-retention`).
+Hephaestus then erases the stored title, text and authors of each deleted document.
+It keeps a record of the deletion so that an earlier sync cannot restore the document.
+A sync deletes that record after 30 days (`hephaestus.integration.outline.removed-document-retention`).
 
 It also erases the answers and notes in conversations that can repeat the document. Answers that rest only on other work stay.
 The finished account exports of the members of the workspace end, and they can ask for a new one.

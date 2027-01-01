@@ -12,6 +12,22 @@ If it cannot, it does not show the document to that member or use it in an answe
 
 ## Check the API key permissions
 
+Use a dedicated Outline account for the workspace API key.
+The OAuth application links each member to their own Outline account.
+A public link to a document does not give a member access to it in Hephaestus.
+
+| Permission in Outline | What Hephaestus uses it for |
+| --- | --- |
+| Read the account and team | Check that Outline accepts the API key and that it belongs to the connected team |
+| Read collections and documents | List the collections that you can select and read their documents |
+| Read document users, collection memberships and group members | Check who can read each document and which collection details they can see |
+| Read comments and revisions | Show discussions and the revision history in **Work** |
+| Manage webhook subscriptions | Receive changes between syncs and restore a missing subscription |
+
+A connection check reads the account and team. If Outline lets the key read its own details, the check also reads the expiry date.
+The check does not post a comment or create a subscription.
+An accepted key can still lack permission to read a collection.
+
 Use an Outline version that supports [`documents.users`](https://www.getoutline.com/developers).
 The API key must have permission to list document users, collection memberships and group members.
 An author can share a document directly with a person or group.
@@ -21,7 +37,8 @@ Outline requires permission to update the document for these membership queries.
 A successful sync records access for linked accounts only.
 A sync does not add authors or group members to the workspace.
 Sharing one document does not give a person access to the collection member list.
-If a query fails or returns an incomplete list, Hephaestus does not replace the previous list or extend its expiry time.
+If Outline reports a change to access, Hephaestus stops using the previous permissions and checks them again.
+An incomplete check does not extend access.
 Access expires eight hours after the last successful check.
 
 You approve each Outline instance by its origin. A workspace admin cannot approve one by entering its address.
