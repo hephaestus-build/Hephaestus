@@ -73,7 +73,10 @@ public class OutlineConnectionResolver implements OutlineKeys {
     @Override
     public Optional<BearerToken> keyOf(Access grant) {
         return credentials.requireToken(
-                grant.grant(), IntegrationKind.OUTLINE, ConnectionPurpose.WORK, row -> grant.equals(grantOf(row)));
+                grant.grant(),
+                IntegrationKind.OUTLINE,
+                ConnectionPurpose.WORK,
+                row -> row.serverId() != null && grant.equals(grantOf(row)));
     }
 
     public boolean isUsable(Access grant) {
