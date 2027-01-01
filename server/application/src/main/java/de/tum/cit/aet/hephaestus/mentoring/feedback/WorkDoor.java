@@ -296,6 +296,12 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
     }
 
     @Override
+    public Optional<Intent> receipt(long workspaceId, long itemId, String key) {
+        return sends.hold(workspaceId, itemId, key)
+                .filter(intent -> Sessions.shared(itemId).equals(intent.by()));
+    }
+
+    @Override
     public void refresh(long workspaceId, long itemId) {
         points.refresh(workspaceId, open(plans.picture(workspaceId, itemId)));
     }

@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.ai.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks.Binding;
+import de.tum.cit.aet.hephaestus.mentoring.together.Intent;
 import de.tum.cit.aet.hephaestus.mentoring.together.OnWork;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook.Answer;
@@ -168,5 +169,28 @@ class WorkCallbacksTest {
                         callbacks.invoke(SESSION, "answer", json.readTree("{\"id\":\"asked:GITHUB:44\",\"say\":true}")))
                 .isInstanceOf(IllegalStateException.class);
         verifyNoInteractions(work);
+    }
+
+    @Test
+    void aRestartReadsTheOperationKeyWithoutIssuingAnotherSend() {
+        var request = json.readTree("{\"key\":\"turn-7/action-2\"}");
+        assertThat(callbacks.invoke(SESSION, "receipt", request).path("state").asString())
+                .isEqualTo("missing");
+        for (var state : Intent.State.values()) {
+            var sent = mock(Intent.class);
+            when(sent.state()).thenReturn(state);
+            if (state == Intent.State.CONFIRMED) when(sent.receipt()).thenReturn("issue:123");
+            when(work.receipt(11, 42, "turn-7/action-2")).thenReturn(Optional.of(sent));
+            var answer = callbacks.invoke(SESSION, "receipt", request);
+            assertThat(answer.path("state").asString())
+                    .isEqualTo(
+                            switch (state) {
+                                case CONFIRMED -> "confirmed";
+                                case SAVED, ATTEMPTING -> "pending";
+                                case NOT_ATTEMPTED, FAILED -> "stopped";
+                                case UNCERTAIN -> "unconfirmed";
+                            });
+            assertThat(answer.has("nativeId")).isEqualTo(state == Intent.State.CONFIRMED);
+        }
     }
 }

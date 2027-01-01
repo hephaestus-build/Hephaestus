@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Clock;
+import java.util.Objects;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -85,6 +86,25 @@ class WorkCallbacks implements SessionCallbacks {
     public JsonNode invoke(Binding b, String op, JsonNode body) {
         long workspace = b.workspace();
         String session = session(b);
+        if (op.equals("receipt")) {
+            String key = SessionCalls.text(body, "key");
+            return Objects.requireNonNull(transactions.execute(status -> {
+                hold(workspace, session);
+                var answer = JsonNodeFactory.instance.objectNode();
+                var saved = work.receipt(workspace, item(session), key).orElse(null);
+                if (saved == null) return answer.put("state", "missing");
+                answer.put(
+                        "state",
+                        switch (saved.state()) {
+                            case SAVED, ATTEMPTING -> "pending";
+                            case CONFIRMED -> "confirmed";
+                            case UNCERTAIN -> "unconfirmed";
+                            case NOT_ATTEMPTED, FAILED -> "stopped";
+                        });
+                if (saved.receipt() != null) answer.put("nativeId", saved.receipt());
+                return answer;
+            }));
+        }
         if (op.equals("decided")) {
             var id = java.util.UUID.fromString(body.required("id").asString());
             boolean recorded = Boolean.TRUE.equals(transactions.execute(status -> {

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentoring.together;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -35,6 +36,8 @@ public interface OnWork {
 
     /** An earlier text of Hephaestus that the action can change. */
     record Own(String key, String name, Instant at) {}
+
+    Optional<Intent> receipt(long workspaceId, long itemId, String key);
 
     View view(long workspaceId, long itemId, Picture plan);
 
