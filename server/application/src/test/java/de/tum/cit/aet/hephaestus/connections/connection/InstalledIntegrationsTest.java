@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -14,24 +12,23 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 @Tag("unit")
 class InstalledIntegrationsTest {
     @Test
     void refusesAMissingTransportOrUnregisteredPersonalDataBeforeTheFirstRequest() {
-        var jdbc = mock(JdbcTemplate.class);
-        when(jdbc.queryForList(anyString(), eq(String.class), eq("notebook"))).thenReturn(List.of("notebook.note"));
+        var schema = mock(ProviderTables.class);
+        when(schema.names("notebook")).thenReturn(List.of("notebook.note"));
         var provider = new NotebookProvider(Map.of()).integration();
         var transport = mock(ProviderTransport.class);
         when(transport.provider()).thenReturn("notebook");
         var tables = new NotebookTables(new IntegrationRows(mock(), mock(), mock(), mock()));
-        new InstalledIntegrations(List.of(provider), List.of(transport), List.of(tables), jdbc)
+        new InstalledIntegrations(List.of(provider), List.of(transport), List.of(tables), schema)
                 .afterSingletonsInstantiated();
-        assertThatThrownBy(() -> new InstalledIntegrations(List.of(provider), List.of(), List.of(tables), jdbc)
+        assertThatThrownBy(() -> new InstalledIntegrations(List.of(provider), List.of(), List.of(tables), schema)
                         .afterSingletonsInstantiated())
                 .hasMessage("Declare one transport for notebook");
-        assertThatThrownBy(() -> new InstalledIntegrations(List.of(provider), List.of(transport), List.of(), jdbc)
+        assertThatThrownBy(() -> new InstalledIntegrations(List.of(provider), List.of(transport), List.of(), schema)
                         .afterSingletonsInstantiated())
                 .hasMessage("Declare the personal data tables for notebook");
     }

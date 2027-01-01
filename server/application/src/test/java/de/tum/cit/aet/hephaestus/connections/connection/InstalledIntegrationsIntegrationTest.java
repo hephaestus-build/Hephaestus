@@ -39,7 +39,7 @@ class InstalledIntegrationsIntegrationTest extends BaseIntegrationTest {
     }
 
     private void start(List<ProviderStores> catalogs) {
-        new InstalledIntegrations(installed.providers(), installed.transports(), catalogs, installed.jdbc())
+        new InstalledIntegrations(installed.providers(), installed.transports(), catalogs, installed.schema())
                 .afterSingletonsInstantiated();
     }
 }

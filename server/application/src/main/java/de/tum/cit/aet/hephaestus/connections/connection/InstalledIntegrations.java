@@ -11,7 +11,6 @@ import java.util.TreeSet;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.context.annotation.Profile;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -21,7 +20,7 @@ record InstalledIntegrations(
         List<Integration<?, ?, ?, ?>> providers,
         List<ProviderTransport> transports,
         List<ProviderStores> declarations,
-        JdbcTemplate jdbc)
+        ProviderTables schema)
         implements SmartInitializingSingleton {
     @Override
     public void afterSingletonsInstantiated() {
@@ -38,10 +37,7 @@ record InstalledIntegrations(
                 throw new IllegalStateException("Declare one transport for " + name);
             var declared = tables.get(name);
             if (declared == null) throw new IllegalStateException("Declare the personal data tables for " + name);
-            var expected = new TreeSet<>(jdbc.queryForList("""
-                SELECT n.nspname||'.'||c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-                WHERE c.relkind IN ('r','p') AND NOT c.relispartition AND n.nspname=?
-                """, String.class, name));
+            var expected = new TreeSet<>(schema.names(name));
             for (String table : declared) {
                 if (!expected.remove(table)) throw new IllegalStateException("Duplicate or unknown table " + table);
             }
