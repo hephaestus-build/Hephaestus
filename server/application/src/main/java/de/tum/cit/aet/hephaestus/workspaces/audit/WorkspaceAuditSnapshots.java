@@ -71,7 +71,13 @@ public final class WorkspaceAuditSnapshots {
         }
     }
 
-    public record StatusSnapshot(@Nullable String status) implements ConfigAuditSnapshot {
+    /** @param unsettledComments how many unsettled comments the purge deleted; null for any other change, and for none */
+    public record StatusSnapshot(
+            @Nullable String status, @Nullable Integer unsettledComments) implements ConfigAuditSnapshot {
+        public StatusSnapshot(@Nullable String status) {
+            this(status, null);
+        }
+
         public static StatusSnapshot of(Workspace w) {
             return new StatusSnapshot(
                     w.getStatus() == null ? null : w.getStatus().name());

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -48,13 +47,18 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeBlockedException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -81,7 +85,7 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String SLUG = "door";
     private static final String TEXT = "The upload has no error path.";
     /** The read by which a purge learns of a started write. */
-    private static final String STARTED_WRITES = "AND write_started_at IS NOT NULL AND ended_at IS NULL)";
+    private static final String STARTED_WRITES = "AND write_started_at IS NOT NULL AND ended_at IS NULL";
     /** Each step on a plan reads this row first, and holds it until its end. */
     private static final String PLAN_LOCK = "item_news_head";
 
@@ -137,6 +141,9 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private WorkspaceLifecycleService lifecycle;
+
+    @Autowired
+    private WorkspaceRepository workspaceRepository;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -403,21 +410,44 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldRefuseAPurgeUntilTheOutcomeOfAStartedWriteIsKnown() {
+    void shouldCountACommentWithoutAnAnswerAndDeleteTheWorkspace() {
         tool.losesAnswer = true;
         say("w1");
         assertThat(run()).containsInstanceOf(ActionResult.Reread.class);
 
-        assertThatThrownBy(() -> lifecycle.purgeWorkspace("door"))
-                .isInstanceOf(WorkspacePurgeBlockedException.class)
-                .hasMessageContaining("the tool has not answered yet");
-        assertThat(intent("w1").state()).isEqualTo(Intent.State.ATTEMPTING);
-
-        assertThat(run()).containsInstanceOf(ActionResult.Done.class);
         lifecycle.purgeWorkspace("door");
 
         assertThat(actionsLeft()).isZero();
+        assertThat(unsettledComments()).isEqualTo(1);
+        assertThat(run()).isEmpty();
         assertThat(tool.writes).hasValue(1);
+    }
+
+    /** The look finds the comment, so nothing stays unsettled. What never started is not sent on the way. */
+    @Test
+    void shouldLookForTheCommentBeforeTheWorkspaceIsDeleted() {
+        tool.losesAnswer = true;
+        say("w1");
+        assertThat(run()).containsInstanceOf(ActionResult.Reread.class);
+        say("w2");
+        var workspace = workspaceRepository.findById(ws).orElseThrow();
+
+        assertThat(lifecycle.purgeWorkspace(
+                        WorkspaceContext.fromWorkspace(workspace, Set.of(), null), ownerOf(workspace)))
+                .isTrue();
+
+        assertThat(actionsLeft()).isZero();
+        assertThat(unsettledComments()).isNull();
+        assertThat(tool.writes).hasValue(1);
+    }
+
+    private @Nullable Integer unsettledComments() {
+        return PostgreSQLTestContainer.ownerJdbc()
+                .queryForObject(
+                        "SELECT CAST(CAST(new_value AS jsonb) ->> 'unsettledComments' AS integer) FROM config_audit_event"
+                                + " WHERE workspace_id = ? AND CAST(new_value AS jsonb) ->> 'status' = 'PURGED'",
+                        Integer.class,
+                        ws);
     }
 
     @Test
@@ -436,10 +466,22 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldRefuseThePurgeThatMeetsTheStartOfAWrite() {
         tool.losesAnswer = true;
         say("w1");
+        var asked = new CountDownLatch(1);
+        tool.whenWritten = () -> {
+            try {
+                assertThat(asked.await(30, TimeUnit.SECONDS)).isTrue();
+            } catch (InterruptedException stopped) {
+                throw new IllegalStateException(stopped);
+            }
+        };
 
-        var met = meetings.meet(
-                Tx.stopping(this::run, "UPDATE agent_action SET write_started_at"),
-                Tx.running(() -> catchThrowable(() -> lifecycle.purgeWorkspace("door"))));
+        var met = meetings.meet(Tx.stopping(this::run, "UPDATE agent_action SET write_started_at"), Tx.running(() -> {
+            try {
+                return catchThrowable(() -> lifecycle.purgeWorkspace("door"));
+            } finally {
+                asked.countDown();
+            }
+        }));
 
         assertThat(met.secondWaited()).as("the purge waits for the start").isTrue();
         assertThat(met.second()).isInstanceOf(WorkspacePurgeBlockedException.class);

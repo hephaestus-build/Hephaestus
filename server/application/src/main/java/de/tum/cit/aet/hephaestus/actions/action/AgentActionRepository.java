@@ -294,6 +294,25 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             long delay,
             String wanted) {}
 
+    /** The actions of some owners that wait for an attempt, in the order of their lanes. */
+    @Query(value = """
+            SELECT id FROM agent_action WHERE workspace_id = :workspaceId AND state = 'ADMITTED'
+               AND EXISTS (SELECT 1 FROM unnest(CAST(:prefixes AS text[])) AS owned(prefix)
+                            WHERE starts_with(idempotency_key, owned.prefix))
+             ORDER BY created_at, id
+            """, nativeQuery = true)
+    List<UUID> waitingWithKeyPrefixes(long workspaceId, String[] prefixes);
+
+    /** Ends the wait of an action for its next attempt. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying
+    @Query(value = """
+            UPDATE agent_action SET next_attempt_at = clock_timestamp()
+             WHERE workspace_id = :workspaceId AND id = :id AND state = 'ADMITTED'
+               AND next_attempt_at > clock_timestamp()
+            """, nativeQuery = true)
+    int endWait(long workspaceId, UUID id);
+
     /**
      * Takes one admitted action under a new lease when it is due and heads its lane: the caller that
      * owns the effect carries it out at once ({@link ActionExecutor#runNow(UUID)}).

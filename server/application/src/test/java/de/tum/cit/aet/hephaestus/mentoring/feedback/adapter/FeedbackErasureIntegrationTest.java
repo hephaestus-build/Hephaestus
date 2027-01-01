@@ -228,7 +228,8 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
         UUID mine = feedback(scenario, check(scenario));
         UUID second = feedback(scenario, check(data.onOtherWork(scenario)));
         UUID foreign = feedback(other, check(other));
-        UUID copy = copy(scenario, mine, "PLANNED", null);
+        // Nobody knows whether this comment is on the work, and the purge does not wait for it.
+        UUID copy = copy(scenario, mine, "WRITE_STARTED", Instant.now());
 
         int deleted = Objects.requireNonNull(transactions.execute(status -> {
             erasure.requireWorkspaceAcknowledged(scenario.workspace().getId());
@@ -245,19 +246,6 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(count("SELECT count(*) FROM feedback_copy WHERE id=?", copy)).isZero();
         assertPlacementGone(copy);
         assertThat(count("SELECT count(*) FROM feedback WHERE id=?", foreign)).isOne();
-    }
-
-    @Test
-    void shouldRefuseTheWorkspaceCheckWhenACopyMayBeOutsideHephaestus() {
-        UUID mine = feedback(scenario, check(scenario));
-        copy(scenario, mine, "WRITE_STARTED", Instant.now());
-
-        assertThatThrownBy(() -> transactions.executeWithoutResult(status -> erasure.requireWorkspaceAcknowledged(
-                        scenario.workspace().getId())))
-                .isInstanceOf(PersonDataCopyUnresolved.class)
-                .hasMessageContaining("unresolved provider write");
-
-        assertThat(count("SELECT count(*) FROM feedback WHERE id=?", mine)).isOne();
     }
 
     @Test

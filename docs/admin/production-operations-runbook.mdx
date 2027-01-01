@@ -319,9 +319,8 @@ A successful retry also reads the channel's earlier messages, back to the messag
 | --- | --- |
 | `SyncJobWorkspacePurgeGuard` | Check for pending or active jobs in `sync_job` for this workspace. Wait for the sync to stop. |
 | `ResearchDisclosureWorkspacePurge` | After the researchers delete or anonymize every copy, ask an instance admin to [close the dataset](./research-program#close-a-dataset). |
-| `UnresolvedCopyPurgeGuard` | For an answer in a conversation, wait for its receipt. For a comment, Hephaestus checks the work automatically. This can take more than one hour. While the workspace waits for erasure, it is suspended and **Check delivery** is unavailable. If the write stays unresolved, report the workspace ID to the maintainers. |
-| `DeclaredActionPurge` | Hephaestus started a change in a connected tool, such as a comment, and does not know the outcome yet. Wait: the outbox checks the tool by itself. It cannot check while silent mode is on or the workspace is suspended. Turn silent mode off, or resume the workspace, and wait for the check. |
-| `UnsettledSendPurgeGuard` | Nobody knows whether a comment of Hephaestus is on the work. This needs a person. While the workspace is active, the author of the work or a workspace admin opens the review and says whether the comment is there. A closed workspace does not become active again. If nobody can open the review, report the workspace ID to the maintainers. |
+| `UnresolvedCopyPurgeGuard` | For an answer in a conversation, wait for its receipt. For a comment, wait a few minutes: an attempt writes it or checks it now. A comment that nobody can confirm does not stop the erasure. |
+| `DeclaredActionPurge` | Wait a few minutes. Hephaestus is making a change in a connected tool now, such as a comment. |
 
 ### Privacy jobs
 

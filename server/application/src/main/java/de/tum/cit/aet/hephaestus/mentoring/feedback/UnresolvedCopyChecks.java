@@ -60,7 +60,8 @@ class UnresolvedCopyChecks {
         feedbackIds.forEach(id -> TransactionCallbacks.afterCompletion(() -> check(workspaceId, id)));
     }
 
-    private void check(long workspaceId, UUID feedbackId) {
+    /** Queues the readback of one copy now, in a transaction of its own. */
+    void check(long workspaceId, UUID feedbackId) {
         var transaction = new TransactionTemplate(transactions);
         transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         try {

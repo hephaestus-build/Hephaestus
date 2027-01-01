@@ -858,7 +858,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
 
         @Test
-        void shouldRefuseThePurgeWhileACommentOnTheWorkMayStillBeWritten() {
+        void shouldDeleteTheWorkspaceAlthoughACommentMayBeOnTheWork() {
             Workspace workspace = createGitLabWorkspaceWithData("comment-under-way");
             long ws = workspace.getId();
             var work = modelFixtures.work(workspace, "comment-" + ws, ItemKind.GITLAB_MERGE_REQUEST, 1L);
@@ -870,13 +870,11 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     "Guidance");
             startWritingAComment(ws, feedback.getId());
 
-            assertThatThrownBy(() -> workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug()))
-                    .isInstanceOf(WorkspacePurgeBlockedException.class)
-                    .hasMessageContaining("has an unresolved provider write");
+            workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
 
             assertThat(workspaceRepository.findById(ws).orElseThrow().getStatus())
-                    .isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
-            assertThat(feedbackRepository.findById(feedback.getId())).isPresent();
+                    .isEqualTo(Workspace.WorkspaceStatus.PURGED);
+            assertThat(feedbackRepository.findById(feedback.getId())).isEmpty();
         }
 
         private void startWritingAComment(long ws, UUID feedback) {

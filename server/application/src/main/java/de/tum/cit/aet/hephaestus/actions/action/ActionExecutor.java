@@ -17,6 +17,7 @@ import jakarta.annotation.PreDestroy;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -84,6 +85,9 @@ public class ActionExecutor implements SmartLifecycle {
 
     /** How long an action waits before it asks again whether its workspace was resumed. */
     static final Duration UNTIL_RESUME = Duration.ofMinutes(5);
+
+    /** A person can wait for the answer of a {@link #runWaiting}. */
+    static final Duration WAITING_RUN = Duration.ofSeconds(30);
 
     /** Actions one replica claims and runs at the same time. */
     static final int SLOTS = 16;
@@ -319,6 +323,18 @@ public class ActionExecutor implements SmartLifecycle {
     /** Carries out an admitted lane head now with its registered adapter. */
     public Optional<ActionResult> runNow(UUID id) {
         return store.claim(id, LEASE).map(this::run);
+    }
+
+    /**
+     * Gives each waiting action of these owners one attempt now. In a workspace that is not active, such an attempt reads
+     * a started write back and starts none. It stops after {@link #WAITING_RUN}, and the rest waits as before.
+     */
+    public void runWaiting(long workspaceId, Collection<String> keyPrefixes) {
+        long end = System.nanoTime() + WAITING_RUN.toNanos();
+        for (UUID id : store.waiting(workspaceId, keyPrefixes)) {
+            if (System.nanoTime() - end >= 0) return;
+            store.claimNow(workspaceId, id, LEASE).ifPresent(this::run);
+        }
     }
 
     ActionResult run(ActionStore.Claim claim) {

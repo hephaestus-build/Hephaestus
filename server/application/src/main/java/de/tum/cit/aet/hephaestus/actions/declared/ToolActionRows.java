@@ -57,13 +57,21 @@ interface ToolActionRows extends Repository<ToolAction, ToolAction.Key> {
             """)
     List<Stored> onItem(long workspaceId, long connectionId, String itemKind, String item);
 
-    /** Whether an outbox action whose key starts with the prefix started its write and has not ended. */
+    /** Whether an attempt holds an outbox action whose key starts with the prefix, and started its write. */
     @Query(value = """
             SELECT EXISTS (SELECT 1 FROM agent_action
              WHERE workspace_id = :workspaceId AND starts_with(idempotency_key, :prefix)
-               AND write_started_at IS NOT NULL AND ended_at IS NULL)
+               AND write_started_at IS NOT NULL AND state = 'EXECUTING' AND leased_until > clock_timestamp())
             """, nativeQuery = true)
-    boolean anyWriteUnderWay(long workspaceId, String prefix);
+    boolean anyWriteRuns(long workspaceId, String prefix);
+
+    /** How many outbox actions whose key starts with the prefix started their write and have not ended. */
+    @Query(value = """
+            SELECT COUNT(*) FROM agent_action
+             WHERE workspace_id = :workspaceId AND starts_with(idempotency_key, :prefix)
+               AND write_started_at IS NOT NULL AND ended_at IS NULL
+            """, nativeQuery = true)
+    int countStartedWrites(long workspaceId, String prefix);
 
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(flushAutomatically = true, clearAutomatically = true)

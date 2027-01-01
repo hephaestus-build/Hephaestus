@@ -67,6 +67,8 @@ public class StampIntegration {
         volatile @Nullable String forbids;
         /** Runs while the tool is asked, between the claim of an action and the start of its write. */
         volatile Runnable whenAsked = () -> {};
+        /** Runs when the tool has the text, before it answers. */
+        public volatile Runnable whenWritten = () -> {};
 
         /** The tool allows no action for this reason; null allows them again. */
         public void forbid(@Nullable String reason) {
@@ -83,6 +85,7 @@ public class StampIntegration {
             refuses = null;
             forbids = null;
             whenAsked = () -> {};
+            whenWritten = () -> {};
         }
     }
 
@@ -226,6 +229,7 @@ public class StampIntegration {
             String id = "stamp-" + tool.writes.incrementAndGet();
             tool.stamps.put(call.key(), id);
             tool.records.add(Objects.requireNonNull(call.record("text")));
+            tool.whenWritten.run();
             if (tool.losesAnswer) {
                 tool.losesAnswer = false;
                 return new Performed.Unknown();

@@ -213,6 +213,18 @@ class ActionStore {
     }
 
     @Transactional(readOnly = true)
+    public List<UUID> waiting(long workspaceId, Collection<String> keyPrefixes) {
+        return actions.waitingWithKeyPrefixes(workspaceId, keyPrefixes.toArray(String[]::new));
+    }
+
+    /** {@link #claim(UUID, Duration)} for an action that may still wait for its next attempt. */
+    @Transactional
+    public Optional<Claim> claimNow(long workspaceId, UUID id, Duration lease) {
+        actions.endWait(workspaceId, id);
+        return actions.claimById(id, lease.toSeconds(), registry.names()).map(this::claim);
+    }
+
+    @Transactional(readOnly = true)
     public Optional<Long> subjectAccount(long workspaceId, UUID id) {
         return actions.subjectAccount(workspaceId, id);
     }

@@ -13,7 +13,9 @@ import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.audit.WorkspaceAuditSnapshots;
+import de.tum.cit.aet.hephaestus.workspaces.audit.WorkspaceAuditSnapshots.StatusSnapshot;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.workspaces.contract.UnsettledComments;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceBoundPurge;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceProviderResourceCleanup;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeGuard;
@@ -51,6 +53,7 @@ public class WorkspaceLifecycleService {
     private final WorkspaceSlugService slugs;
 
     private final List<WorkspacePurgeGuard> purgeGuards;
+    private final List<UnsettledComments> unsettledComments;
     private final List<WorkspaceBoundPurge> boundPurges;
     private final WorkspaceTransitions transitions;
 
@@ -68,6 +71,7 @@ public class WorkspaceLifecycleService {
             WorkspaceDataPurge dataPurge,
             WorkspaceSlugService slugs,
             List<WorkspacePurgeGuard> purgeGuards,
+            List<UnsettledComments> unsettledComments,
             List<WorkspaceBoundPurge> boundPurges,
             WorkspaceTransitions transitions,
             List<WorkspaceProviderResourceCleanup> providerResourceCleanups,
@@ -83,6 +87,7 @@ public class WorkspaceLifecycleService {
         this.dataPurge = dataPurge;
         this.slugs = slugs;
         this.purgeGuards = purgeGuards;
+        this.unsettledComments = unsettledComments;
         this.boundPurges = boundPurges;
         this.transitions = transitions;
         this.providerResourceCleanups = providerResourceCleanups;
@@ -208,6 +213,9 @@ public class WorkspaceLifecycleService {
     private Workspace purge(Workspace locked) {
         WorkspaceStatus previousStatus = locked.getStatus();
         Long workspaceId = locked.getId();
+        int unsettled = unsettledComments.stream()
+                .mapToInt(comments -> comments.count(workspaceId))
+                .sum();
         dataPurge.delete(workspaceId);
         // A contributor can clear the persistence context and change this row. Saving the instance from before would
         // then restore what the purge erased, such as the login of a person.
@@ -223,7 +231,10 @@ public class WorkspaceLifecycleService {
 
         transitions.markPurged(workspace);
         Workspace purged = workspaceRepository.save(workspace);
-        recordStatusChange(purged, previousStatus, WorkspaceStatus.PURGED);
+        recordStatusChange(
+                purged,
+                previousStatus,
+                new StatusSnapshot(WorkspaceStatus.PURGED.name(), unsettled == 0 ? null : unsettled));
         journal.record(PrivacyJournalKind.WORKSPACE_PURGED, Map.of("workspaceId", workspaceId));
 
         // An erasure recovery manifest lists the purges after its recovery point (backup-restore.mdx), so only a
@@ -231,6 +242,7 @@ public class WorkspaceLifecycleService {
         TransactionCallbacks.afterCommit(() -> log.atInfo()
                 .addKeyValue("event.name", "workspace.purged")
                 .addKeyValue(StructuredLogKeys.WORKSPACE_ID, workspaceId)
+                .addKeyValue("workspace.unsettled_comments", unsettled)
                 .log("Purged workspace"));
         return purged;
     }
@@ -420,10 +432,23 @@ public class WorkspaceLifecycleService {
     /**
      * The provider half of a workspace removal. Provider calls cannot run inside the purge's transaction, and the purge
      * erases the credentials they need, so a caller runs this first, with no transaction open: the connections
-     * disconnect and send their removals at a provider, each in its own transaction. A purge without it, from inside a
+     * disconnect and send their removals at a provider, each in its own transaction. The workspace is suspended by then,
+     * so the look for its unsettled comments starts no new one. A purge without it, from inside a
      * caller's transaction ({@link #purgeWorkspace(String)}), leaves each removal recorded for authorization instead.
      */
     private void removeAtProviders(long workspaceId, BooleanSupplier stillRemoving) {
+        // First, because a look needs the connection.
+        for (var comments : unsettledComments) {
+            if (!stillRemoving.getAsBoolean()) return;
+            try {
+                comments.lookOnce(workspaceId);
+            } catch (RuntimeException failure) {
+                log.warn(
+                        "Could not look for unsettled comments before the erasure: workspaceId={}, errorType={}",
+                        workspaceId,
+                        failure.getClass().getName());
+            }
+        }
         providerResourceCleanups.forEach(removal -> removal.removeBeforePurge(workspaceId, stillRemoving));
     }
 
@@ -521,11 +546,15 @@ public class WorkspaceLifecycleService {
     }
 
     private void recordStatusChange(Workspace workspace, WorkspaceStatus from, WorkspaceStatus to) {
+        recordStatusChange(workspace, from, new StatusSnapshot(to.name()));
+    }
+
+    private void recordStatusChange(Workspace workspace, WorkspaceStatus from, StatusSnapshot to) {
         configAudit.record(ConfigAuditEntry.updated(
                 ConfigAuditEntityType.WORKSPACE_STATUS,
                 workspace.getId(),
                 workspace.getId(),
-                new WorkspaceAuditSnapshots.StatusSnapshot(from == null ? null : from.name()),
-                new WorkspaceAuditSnapshots.StatusSnapshot(to == null ? null : to.name())));
+                new StatusSnapshot(from == null ? null : from.name()),
+                to));
     }
 }
