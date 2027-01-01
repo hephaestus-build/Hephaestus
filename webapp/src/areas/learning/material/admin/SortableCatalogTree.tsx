@@ -75,6 +75,8 @@ export interface SortableCatalogTreeProps<
 	renderEntryActions: (entry: TEntry, actions: CatalogEntryMoveActions) => ReactNode;
 	getEmptyLabel: (groupSlug: string | null, total: number) => ReactNode;
 	unassignedLabel?: string;
+	/** What a group is called when a move is announced. */
+	groupNoun?: string;
 }
 
 const handleClassName =
@@ -108,6 +110,7 @@ export function SortableCatalogTree<
 	renderEntryActions,
 	getEmptyLabel,
 	unassignedLabel = "Unassigned",
+	groupNoun = "group",
 }: SortableCatalogTreeProps<TGroup, TEntry>) {
 	const [collapsedGroups, setCollapsedGroups] = useState<readonly string[]>([]);
 	// The control that started a move, until the move's save settles. `sawSave` tells a render that
@@ -150,6 +153,10 @@ export function SortableCatalogTree<
 			!blockedMoveDestinationSlugs.has(destination)
 		);
 	};
+
+	const entriesChangeLists = [...groupOrder, UNASSIGNED_CATALOG_BUCKET].some(
+		(slug) => !blockedMoveDestinationSlugs.has(slug),
+	);
 
 	const unassignedMissingRows = (movedSlug: string) =>
 		unassignedSources
@@ -207,7 +214,10 @@ export function SortableCatalogTree<
 				canPickUpEntry,
 				canReorderEntries,
 				acceptsEntry,
-				groupLabel: (slug) => groupBySlug.get(slug)?.name,
+				groupLabel: (slug) => {
+					const name = groupBySlug.get(slug)?.name;
+					return name === undefined ? undefined : `${name} ${groupNoun}`;
+				},
 				entryLabel: (slug) => entryBySlug.get(slug)?.name,
 				listLabel: (slug) =>
 					slug === UNASSIGNED_CATALOG_BUCKET ? unassignedLabel : groupBySlug.get(slug)?.name,
@@ -332,9 +342,9 @@ export function SortableCatalogTree<
 				return (
 					<>
 						<p id={instructionsId} className="sr-only">
-							Press Space to pick up a row. Use Up and Down to change its position. For a practice,
-							use Left and Right to change groups. Press Space to drop or Escape to cancel. You can
-							also move a row from its actions menu.
+							Press Space to pick up a row. Use Up and Down to change its position.
+							{entriesChangeLists && " For a practice, use Left and Right to change groups."} Press
+							Space to drop or Escape to cancel. You can also move a row from its actions menu.
 						</p>
 						{unassignedSources.length > 0 && (
 							<p id={missingGroupInstructionsId} className="sr-only">
