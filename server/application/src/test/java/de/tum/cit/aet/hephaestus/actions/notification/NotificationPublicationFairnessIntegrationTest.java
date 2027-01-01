@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.actions.notification.RegistryProbeConfiguration
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
-import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -36,6 +35,8 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * The redelivery sweep's fair order ({@link NotificationPublicationConfiguration}): a batch of failed publications
  * that keeps failing, or that only expires, never starves a later one. Listeners run inline here.
+ *
+ * <p>The sweep visits each organization ({@code @OrganizationJob}). These tests run it in one.
  */
 class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest {
 
@@ -67,7 +68,6 @@ class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest
         probe.failing(false);
     }
 
-    @UnboundEntryPoint
     @Test
     void shouldDrainAnExpiredBatchBeforeDeliveringTheNextPublication() {
         String key = "backlog-" + UUID.randomUUID();
@@ -103,7 +103,6 @@ class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest
         }
     }
 
-    @UnboundEntryPoint
     @Test
     void shouldAdvancePastAStillFailingBatchOnTheNextRetry() {
         String key = "fair-retry-" + UUID.randomUUID();
@@ -187,7 +186,6 @@ class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest
         }
     }
 
-    @UnboundEntryPoint
     @Test
     void shouldLeaveAnExhaustedBatchOutOfTheSelectionSoTheNextPublicationIsDelivered() {
         String key = "after-exhausted-" + UUID.randomUUID();
@@ -233,7 +231,6 @@ class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest
     }
 
     /** A full batch whose event type an upgrade removed, or whose stored event no longer fits its type (#5227). */
-    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldDeliverTheNextPublicationInOnePassBehindABatchThatThisReleaseCannotRead(boolean typeRemoved) {
@@ -285,7 +282,6 @@ class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest
         }
     }
 
-    @UnboundEntryPoint
     @Test
     void shouldSpendOneAttemptPerBackoffWhenTwoServersRunTheirPassesBackToBack() {
         String key = "two-servers-" + UUID.randomUUID();
