@@ -16,8 +16,8 @@ import static de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequ
 
 import de.tum.cit.aet.hephaestus.connections.contract.Connection;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.Attachment;
-import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.Comment;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.Create;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.Delete;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.Reaction;
@@ -32,18 +32,15 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Read;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Transport;
-import de.tum.cit.aet.hephaestus.connections.integrations.outline.OutlineApiException;
 import java.net.URI;
 import java.time.Instant;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -105,17 +102,7 @@ class OutlineTransport implements ProviderTransport {
                                 .map(GrantedOutlineContent::document)
                                 .filter(d -> id.toString().equals(d.id()));
                     if (operation == COMMENT)
-                        return client.comment(url, key, id)
-                                .map(row -> new Comment(
-                                        required(row.getId()),
-                                        required(row.getDocumentId()),
-                                        row.getParentCommentId(),
-                                        required(row.getCreatedById()),
-                                        GrantedOutlineContent.textOf(row.getData()),
-                                        row.getAnchorText(),
-                                        row.getResolvedAt() != null,
-                                        mentions(row.getData(), owner),
-                                        reactions(row.getReactions())));
+                        return client.comment(url, key, id).map(row -> GrantedOutlineContent.comment(row, owner));
                     if (operation == COMMENTS)
                         return GrantedOutlineContent.comments(
                                 id.toString(),
@@ -173,17 +160,6 @@ class OutlineTransport implements ProviderTransport {
         };
     }
 
-    /** A label or pasted mention URL cannot address a question to this account. */
-    private static boolean mentions(@Nullable Object value, String account) {
-        if (!(value instanceof Map<?, ?> node)) return false;
-        if ("mention".equals(node.get("type")))
-            return node.get("attrs") instanceof Map<?, ?> attrs
-                    && "user".equals(attrs.get("type"))
-                    && account.equals(attrs.get("modelId"));
-        return node.get("content") instanceof List<?> children
-                && children.stream().anyMatch(child -> mentions(child, account));
-    }
-
     /** Text nodes only, so that nothing in the text becomes a link, an image or a mention. */
     private static Map<String, Object> document(List<String> paragraphs) {
         return Map.of(
@@ -194,27 +170,5 @@ class OutlineTransport implements ProviderTransport {
                         .map(text ->
                                 Map.of("type", "paragraph", "content", List.of(Map.of("type", "text", "text", text))))
                         .toList());
-    }
-
-    private static Map<String, Set<String>> reactions(@Nullable List<Object> rows) {
-        var result = new HashMap<String, Set<String>>();
-        if (rows == null) return result;
-        for (Object row : rows) {
-            if (!(row instanceof Map<?, ?> reaction)
-                    || !(reaction.get("emoji") instanceof String emoji)
-                    || !(reaction.get("userIds") instanceof List<?> users)) throw incomplete();
-            var ids = result.computeIfAbsent(emoji, _ -> new HashSet<>());
-            for (Object user : users) if (user instanceof String id) ids.add(id);
-        }
-        return result;
-    }
-
-    private static String required(@Nullable String value) {
-        if (value == null || value.isBlank()) throw incomplete();
-        return value;
-    }
-
-    private static OutlineApiException incomplete() {
-        return new OutlineApiException("Outline returned an incomplete comment");
     }
 }

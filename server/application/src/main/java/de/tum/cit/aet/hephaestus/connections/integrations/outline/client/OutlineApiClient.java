@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.integrations.outline.client;
 
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineApiException;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineApiException.Reason;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Deletion;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Person;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineWebhookEvents;
@@ -7,8 +9,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.ImageRead;
 import de.tum.cit.aet.hephaestus.connections.integrations.calls.ProviderReads;
-import de.tum.cit.aet.hephaestus.connections.integrations.outline.OutlineApiException;
-import de.tum.cit.aet.hephaestus.connections.integrations.outline.OutlineApiException.Reason;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.model.OutlineApiKey;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.model.OutlineAuth;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.model.OutlineCollectionModel;

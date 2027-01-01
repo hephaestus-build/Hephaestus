@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.integrations.outline;
+package de.tum.cit.aet.hephaestus.connections.contract.outline;
 
 import java.io.Serial;
 import org.jspecify.annotations.Nullable;

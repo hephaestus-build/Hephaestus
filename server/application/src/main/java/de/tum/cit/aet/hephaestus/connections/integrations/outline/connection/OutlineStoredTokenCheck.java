@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.connections.integrations.outline.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionTokenStateDTO;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply.Throttled;
 import de.tum.cit.aet.hephaestus.connections.integrations.StoredTokenCheck;
 import de.tum.cit.aet.hephaestus.connections.integrations.TokenCheck;
-import de.tum.cit.aet.hephaestus.connections.integrations.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.OutlineKeys;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.credential.OutlineApiKeyClient;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
