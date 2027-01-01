@@ -5,7 +5,12 @@ import { createServer } from "node:http";
 import { text } from "node:stream/consumers";
 import { startCourseRuntime } from "../runtime/test/course-runtime.ts";
 import { png } from "../runtime/test/png.ts";
-import { checkPrivateReviews, configureCourse, firstReview } from "./lib/application-course.ts";
+import {
+	checkPrivateReviews,
+	configureCourse,
+	courseModelProbe,
+	firstReview,
+} from "./lib/application-course.ts";
 import { asArray, asRecord, asString, parseJson } from "./lib/json.ts";
 import { Person, SERVER_URL, eventually } from "./promises/server.ts";
 
@@ -33,6 +38,9 @@ let failed = false;
 
 function recorded(method: string, url: URL, auth: string | undefined, raw: string) {
 	const path = url.pathname;
+	if (method === "POST" && path === "/model/v1/chat/completions") {
+		return courseModelProbe(raw);
+	}
 	if (path === "/model/v1/models") {
 		return { object: "list", data: [{ id: "stand-in", object: "model" }] };
 	}
