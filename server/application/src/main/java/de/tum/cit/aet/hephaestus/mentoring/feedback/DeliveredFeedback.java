@@ -88,7 +88,7 @@ public class DeliveredFeedback {
         // An answer can discuss several Findings. Never show a fragment of its proof with the full text.
         var blocked = new HashSet<String>();
         for (var point : delivered) {
-            if (!available(open.get(point.item())) || (point.key().place() == Place.PRIVATE && point.finding() == null))
+            if (!available(open.get(point.item())) || point.finding() == null)
                 blocked.add(point.receipt());
         }
         var visible =
@@ -114,7 +114,7 @@ public class DeliveredFeedback {
                             ref.version(),
                             new Message(
                                     comment.text(),
-                                    comment.original().source().cause().at(),
+                                    point.deliveredAt(),
                                     comment)));
             }
         }
@@ -153,7 +153,8 @@ public class DeliveredFeedback {
                 blocked.add(point.receipt());
                 continue;
             }
-            if (!link.problem().equals(point.key().problem())
+            if (!proof.finding().equals(point.finding())
+                    || !link.problem().equals(point.key().problem())
                     || !Objects.equals(check.about().accountId(), account)) {
                 if (point.key().place() == Place.PRIVATE) blocked.add(point.receipt());
                 continue;

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
+import de.tum.cit.aet.hephaestus.mentoring.together.EntryKey;
 import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions;
 import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions.Offered;
 import de.tum.cit.aet.hephaestus.actions.text.FeedbackTextPolicy;
@@ -26,6 +27,7 @@ import de.tum.cit.aet.hephaestus.work.api.ObservedItems;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -223,6 +225,7 @@ class SessionComments {
         if (held.refusal().isPresent() || !held.allowed().keySet().containsAll(send.covers()))
             return refuse(ws, item, send);
         var findings = new HashSet<Finding>();
+        var pins = new HashMap<EntryKey, UUID>();
         var quotes = new ArrayList<String>();
         var now = clock.instant();
         var at = now;
@@ -236,6 +239,7 @@ class SessionComments {
                     || said.findingId() == null
                     || target.itemId() != item
                     || !current.seen().version().equals(target.itemVersion())) return refuse(ws, item, send);
+            pins.put(entry, said.findingId());
             findings.add(new Finding(
                     said.checkId().toString(),
                     said.findingId().toString(),
@@ -318,7 +322,7 @@ class SessionComments {
                 send.key(),
                 false,
                 List.of(findings));
-        var admitted = sends.send(ws, item, send);
+        var admitted = sends.send(ws, item, send, pins);
         if (admitted instanceof Answer.Done<Intent>)
             actions.enqueue(source, input, null, null, now.plus(Duration.ofMinutes(30)));
         return admitted;
