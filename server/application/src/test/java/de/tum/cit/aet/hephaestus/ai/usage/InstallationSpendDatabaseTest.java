@@ -61,12 +61,12 @@ class InstallationSpendDatabaseTest {
             assertCents(people, "account", 6 * batches);
             assertThat(people).containsEntry("unknown", true);
 
-            // Per batch the installation pays three cents for probes and five for drafts.
+            // The installation pays for all instance calls. The workspace's own calls stay out.
             var installation = jdbc.queryForMap(INSTALLATION, PARAMS);
-            assertCents(installation, "confirmed_usd", 2 * batches);
-            assertCents(installation, "upper_bound_usd", 6 * batches);
-            assertCents(installation, "open_usd", 2 * batches);
-            assertThat(installation).containsEntry("unknown", false);
+            assertCents(installation, "confirmed_usd", 92 * batches);
+            assertCents(installation, "upper_bound_usd", 18 * batches);
+            assertCents(installation, "open_usd", 6 * batches);
+            assertThat(installation).containsEntry("unknown", true);
 
             if (timed) {
                 connection.setAutoCommit(false);
