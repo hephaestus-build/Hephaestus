@@ -2747,6 +2747,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 otherOutlineIdentity,
                 999100L);
         var preservedSourceRows = selected.call(otherSourceRows::snapshot);
+        allStores.restrictAuthor(subject);
         authoredVersion(workspaces.findById(firstWorkspace).orElseThrow(), "all-stores-authored", subject.account());
 
         // A pending email to each person: the outbox holds it until it is sent or erased.

@@ -117,16 +117,6 @@ final class PersonErasureAllStoresFixture {
         Timestamp later = Timestamp.from(Instant.now().plusSeconds(86400));
         row("auth_rate_limit_bucket", "id", AuthRateLimitFilter.accountKey(RateLimit.EXPORT, Long.toString(account)));
         row(
-                "identity_restriction",
-                "server_id",
-                person.provider(),
-                "provider_user_key",
-                "42",
-                "provider_team_id",
-                "",
-                "kind",
-                "ERASED");
-        row(
                 "person_data_request",
                 "administrator_account_id",
                 account,
@@ -712,6 +702,20 @@ final class PersonErasureAllStoresFixture {
                 CANARY,
                 "note",
                 CANARY);
+    }
+
+    /** After the import. The database refuses to store a pipeline for an author already marked as erased. */
+    void restrictAuthor(Subject person) {
+        row(
+                "identity_restriction",
+                "server_id",
+                person.provider(),
+                "provider_user_key",
+                "42",
+                "provider_team_id",
+                "",
+                "kind",
+                "ERASED");
     }
 
     private long organizationOf(long workspace) {
