@@ -123,7 +123,12 @@ public class PracticeDraftService {
                     account,
                     base,
                     runtime.orElseThrow()
-                            .compile(ctx.id(), account, folder.key(), source, workflows.declarations(kinds, source)));
+                            .compile(
+                                    ctx.id(),
+                                    account,
+                                    folder.key(),
+                                    source,
+                                    workflows.declarations(ctx.id(), kinds, source)));
         } else if (base != null) throw new InvalidInputException("Send workflowBase with the files of a workflow.");
         var saved = changes.save(ctx, read.drafts(), compiled);
         return IntStream.range(0, saved.size())

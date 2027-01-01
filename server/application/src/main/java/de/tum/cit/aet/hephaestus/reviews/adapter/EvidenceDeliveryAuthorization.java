@@ -7,9 +7,10 @@ import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.CitationVerification;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckEvidenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.evidence.WorkDeclarations;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -31,7 +32,8 @@ import tools.jackson.databind.node.JsonNodeFactory;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class EvidenceDeliveryAuthorization implements EvidenceAuthorization {
-    private final ClasspathSourceCatalogRegistry sourceCatalogs;
+    private final ItemDescriptorRegistry descriptors;
+    private final WorkDeclarations work;
     private final CitedSourceAccess access;
     private final CheckEvidenceQuery evidence;
 
@@ -62,8 +64,21 @@ public class EvidenceDeliveryAuthorization implements EvidenceAuthorization {
                             proven.stream()
                                     .map(id -> Objects.requireNonNull(byId.get(id)))
                                     .toList());
+                    var selected = work.selected(
+                            workspaceId,
+                            proven.stream()
+                                    .map(id ->
+                                            Objects.requireNonNull(byId.get(id)).getItemId())
+                                    .collect(Collectors.toSet()));
                     return proven.stream()
-                            .filter(id -> sendable(citations.getOrDefault(id, List.of()), purpose))
+                            .filter(id -> {
+                                var check = Objects.requireNonNull(byId.get(id)).facts();
+                                var declaration = selected.get(check.itemId());
+                                if (declaration == null) return false;
+                                var own = check.sourceKinds();
+                                var quotes = citations.getOrDefault(id, List.of());
+                                return own != null && sendable(quotes, purpose) && declared(declaration, own, quotes);
+                            })
                             .collect(Collectors.toSet());
                 });
     }
@@ -125,10 +140,23 @@ public class EvidenceDeliveryAuthorization implements EvidenceAuthorization {
         if (kinds.isEmpty()) return false;
         try {
             for (var kind : kinds) {
-                if (!sourceCatalogs.isSourceUsePermitted(new SourceKind(kind), purpose)) return false;
+                if (!descriptors.isSourceUsePermitted(new SourceKind(kind), purpose)) return false;
             }
             return true;
         } catch (IllegalArgumentException unknownSource) {
+            return false;
+        }
+    }
+
+    private static boolean declared(
+            WorkDeclarations.Declaration declaration, List<String> own, List<JsonNode> citations) {
+        try {
+            return own.stream().map(SourceKind::new).allMatch(declaration.sources()::contains)
+                    && citations.stream()
+                            .map(citation ->
+                                    new SourceKind(citation.path("sourceKind").asString()))
+                            .allMatch(declaration.sources()::contains);
+        } catch (IllegalArgumentException unknown) {
             return false;
         }
     }

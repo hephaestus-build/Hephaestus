@@ -63,7 +63,7 @@ Reviews checks for missed publications after a minute of grace, at most once eve
 At the [readiness edge](practice-review-glossary#review-terms), one review runs at the newest event of the window.
 Its practices are the union of what the window's events select, together with every practice whose last membership on the item waits for the checks.
 Selection never takes a practice whose stored version declares an event or About role that the item kind does not offer.
-It also never takes a practice with a read that the current source catalog cannot capture for the item kind (`UncapturableReads`).
+It also skips a practice if the item descriptor does not declare one of its sources (`UncapturableReads`).
 Capture would withhold such a practice on every review and leave each review Partial.
 
 `ReviewPlanner` then removes practices that do not run now, in four steps.
@@ -645,8 +645,8 @@ It logs the record's id at ERROR, never the record's content.
 It counts the stop on `practice_review_refused_total` with the reason `STORED_RECORD_INVALID`.
 The person who asked sees only that Hephaestus could not read the work.
 
-Before capture, the server checks each source that the practice reads against the current source catalog.
-If the catalog does not offer a source for the item kind, the server records `source_contract_unsupported`, even for an optional source.
+Before capture, the server checks each source that the practice reads against the item descriptor.
+If the descriptor does not declare a source, the server records `source_contract_unsupported`, even for an optional source.
 That practice is withheld, and its sources are not captured.
 The other practices are captured and run.
 
