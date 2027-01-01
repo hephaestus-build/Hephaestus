@@ -687,7 +687,9 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 "DELETE FROM github.connected_repository WHERE workspace_id=? AND connection_id=?", space, one);
         assertThat(ids(workspace)).containsExactly(first);
         assertThat(fixtureRows.queryForObject(
-                        "SELECT acting_connection_id FROM item WHERE id=?", Long.class, Long.parseLong(first)))
+                        "SELECT public.acting_connection(workspace_id,id) FROM item WHERE id=?",
+                        Long.class,
+                        Long.parseLong(first)))
                 .as("the connection that still reads the repository acts on the work")
                 .isEqualTo(two);
 

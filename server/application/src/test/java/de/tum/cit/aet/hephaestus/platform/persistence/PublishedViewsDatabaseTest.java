@@ -66,7 +66,7 @@ class PublishedViewsDatabaseTest {
         assertThat(column(first, events)).containsExactly("978006");
         assertThat(column(second, events)).isEmpty();
         assertReadOnly(first, "current_item_event");
-        execute(first, "UPDATE item SET removed_at=now(), acting_connection_id=NULL WHERE id=978006");
+        execute(first, "UPDATE item SET removed_at=now() WHERE id=978006");
         assertThat(column(first, items)).isEmpty();
         assertThat(column(first, events)).isEmpty();
 

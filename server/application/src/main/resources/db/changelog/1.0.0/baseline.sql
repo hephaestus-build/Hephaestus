@@ -2581,8 +2581,8 @@ END $$;
 
 CREATE FUNCTION public.guard_item_identity() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-    IF (to_jsonb(NEW) - 'removed_at' - 'acting_connection_id')
-       IS DISTINCT FROM (to_jsonb(OLD) - 'removed_at' - 'acting_connection_id')
+    IF (to_jsonb(NEW) - 'removed_at')
+       IS DISTINCT FROM (to_jsonb(OLD) - 'removed_at')
     THEN RAISE EXCEPTION 'Item identity is immutable.' USING ERRCODE='55000'; END IF;
     RETURN NEW;
 END $$;
@@ -3283,7 +3283,8 @@ CREATE FUNCTION public.oldest_open_question() RETURNS timestamp with time zone
     JOIN public.workspace w ON w.id=n.workspace_id AND w.organization_id=public.current_organization()
         AND w.status='ACTIVE' AND w.practices_enabled
     JOIN public.item i ON i.workspace_id=n.workspace_id AND i.id=n.item_id AND i.removed_at IS NULL
-        AND i.acting_connection_id=(n.delivery->>'connection')::bigint
+    JOIN public.item_actor a ON a.workspace_id=i.workspace_id AND a.item_id=i.id AND a.acting
+        AND a.connection_id=(n.delivery->>'connection')::bigint
     WHERE n.decided_at IS NULL AND n.delivery->>'message' IS NOT NULL
         AND n.delivery->>'effect' IN ('TURN','CLARIFY','RECHECK')
         AND NOT EXISTS (SELECT FROM public.session s
@@ -4789,7 +4790,6 @@ CREATE TABLE github.connected_repository (
     proof_access_generation bigint,
     connection_id bigint CONSTRAINT repository_to_monitor_connection_id_not_null NOT NULL,
     server_id bigint CONSTRAINT repository_to_monitor_server_id_not_null NOT NULL,
-    chosen_to_act boolean DEFAULT false CONSTRAINT repository_to_monitor_chosen_to_act_not_null NOT NULL,
     CONSTRAINT ck_connected_repository_generated_paths_shape CHECK (((generated_paths IS NULL) OR (jsonb_typeof(generated_paths) = 'array'::text))),
     CONSTRAINT ck_connected_repository_native_id CHECK ((native_id > 0)),
     CONSTRAINT ck_connected_repository_proof_key CHECK ((((proof_connection_id IS NULL) = (proof_access_generation IS NULL)) AND ((proof_connection_id IS NOT NULL) OR (((visibility_class)::text = 'UNPROVEN'::text) AND (public_observation_at IS NULL))))),
@@ -5272,7 +5272,6 @@ CREATE TABLE gitlab.connected_project (
     proof_access_generation bigint,
     connection_id bigint CONSTRAINT repository_to_monitor_connection_id_not_null NOT NULL,
     server_id bigint CONSTRAINT repository_to_monitor_server_id_not_null NOT NULL,
-    chosen_to_act boolean DEFAULT false CONSTRAINT repository_to_monitor_chosen_to_act_not_null NOT NULL,
     CONSTRAINT ck_connected_project_generated_paths_shape CHECK (((generated_paths IS NULL) OR (jsonb_typeof(generated_paths) = 'array'::text))),
     CONSTRAINT ck_connected_project_native_id CHECK ((native_id > 0)),
     CONSTRAINT ck_connected_project_proof_key CHECK ((((proof_connection_id IS NULL) = (proof_access_generation IS NULL)) AND ((proof_connection_id IS NOT NULL) OR (((visibility_class)::text = 'UNPROVEN'::text) AND (public_observation_at IS NULL))))),
@@ -6829,13 +6828,12 @@ CREATE TABLE public.item (
         'github.repository', 'github.issue', 'github.pull_request', 'github.pull_request_review',
         'gitlab.project', 'gitlab.work_item', 'gitlab.merge_request') THEN native_id::bigint END) STORED,
     submission_id bigint,
-    acting_connection_id bigint,
     created_at timestamptz NOT NULL DEFAULT now(),
     removed_at timestamptz,
     CONSTRAINT ck_item_kind CHECK (kind ~ '^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$'),
     CONSTRAINT ck_item_identity CHECK (
         (submission_id > 0 AND submission_id IS NOT NULL AND kind = 'design.board'
-            AND server_id IS NULL AND source_tool IS NULL AND native_id IS NULL AND acting_connection_id IS NULL)
+            AND server_id IS NULL AND source_tool IS NULL AND native_id IS NULL)
         OR (submission_id IS NULL AND kind <> 'design.board' AND server_id IS NOT NULL
             AND source_tool IS NOT NULL AND native_id IS NOT NULL AND btrim(native_id) <> '')),
     CONSTRAINT uk_item_server UNIQUE (workspace_id, id, source_tool, server_id),
@@ -6854,6 +6852,70 @@ CREATE TABLE public.item_connection (
     words tsvector,
     CONSTRAINT ck_item_connection_parent CHECK (parent_item_id <> item_id)
 );
+
+CREATE TABLE public.repository_connection (
+    workspace_id bigint NOT NULL,
+    server_id bigint NOT NULL,
+    native_id bigint NOT NULL CHECK (native_id > 0),
+    connection_id bigint NOT NULL,
+    chosen boolean NOT NULL DEFAULT false,
+    paused_at timestamp with time zone,
+    CONSTRAINT repository_connection_pkey PRIMARY KEY (workspace_id, server_id, native_id, connection_id),
+    CONSTRAINT ck_repository_connection_setting CHECK (chosen OR paused_at IS NOT NULL),
+    CONSTRAINT fk_repository_connection_owner FOREIGN KEY (workspace_id, connection_id, server_id)
+        REFERENCES public.connection(workspace_id, id, server_id) ON DELETE CASCADE
+);
+
+CREATE UNIQUE INDEX uk_repository_connection_chosen ON public.repository_connection (workspace_id, server_id, native_id) WHERE chosen;
+CREATE INDEX idx_repository_connection_owner ON public.repository_connection (workspace_id, connection_id, server_id);
+ALTER TABLE public.repository_connection ENABLE ROW LEVEL SECURITY;
+CREATE POLICY repository_connection_owner ON public.repository_connection TO hephaestus_app
+    USING (workspace_id = COALESCE(public.current_owner_workspace(), workspace_id))
+    WITH CHECK (workspace_id = COALESCE(public.current_owner_workspace(), workspace_id));
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.repository_connection TO hephaestus_app;
+
+CREATE INDEX idx_item_connection_root ON public.item_connection (workspace_id, item_id, connection_id) WHERE parent_item_id IS NULL;
+
+-- An explicit pause stops the repository. A disconnected choice, or one waiting for its
+-- first import, lets another connection act until the chosen copy becomes available.
+CREATE VIEW public.root_actor WITH (security_invoker=true) AS
+    SELECT c.workspace_id, c.item_id, c.connection_id,
+           row_number() OVER (PARTITION BY c.workspace_id, c.item_id
+               ORDER BY (choice.connection_id=c.connection_id) DESC NULLS LAST, c.connection_id)=1 AS acting
+    FROM public.item_connection c
+    JOIN public.active_connection active USING (workspace_id, connection_id, server_id)
+    JOIN public.item root ON root.workspace_id=c.workspace_id AND root.id=c.item_id
+    LEFT JOIN public.repository_connection choice
+        ON root.kind IN ('github.repository', 'gitlab.project') AND choice.workspace_id=root.workspace_id
+        AND choice.server_id=root.server_id AND choice.native_id=root.native_number AND choice.chosen
+    LEFT JOIN public.repository_connection own
+        ON root.kind IN ('github.repository', 'gitlab.project') AND own.workspace_id=root.workspace_id
+        AND own.server_id=root.server_id AND own.native_id=root.native_number AND own.connection_id=c.connection_id
+    WHERE c.parent_item_id IS NULL AND root.removed_at IS NULL
+      AND choice.paused_at IS NULL AND own.paused_at IS NULL;
+
+-- A review is under its pull request. Other work is a root or a direct child.
+-- A copy must exist on the elected connection before it can act on that item.
+CREATE VIEW public.item_actor WITH (security_invoker=true) AS
+    SELECT c.workspace_id, c.item_id, c.connection_id,
+           root.acting AND row_number() OVER (PARTITION BY c.workspace_id,c.item_id
+               ORDER BY root.acting DESC,root.item_id,c.connection_id)=1 AS acting
+    FROM public.item_connection c
+    JOIN public.item i ON i.workspace_id=c.workspace_id AND i.id=c.item_id AND i.removed_at IS NULL
+    LEFT JOIN public.item_connection parent ON parent.workspace_id=c.workspace_id
+      AND parent.connection_id=c.connection_id AND parent.item_id=c.parent_item_id
+    JOIN public.root_actor root ON root.workspace_id=c.workspace_id AND root.connection_id=c.connection_id
+      AND root.item_id=COALESCE(parent.parent_item_id, c.parent_item_id, c.item_id);
+
+GRANT SELECT ON public.root_actor, public.item_actor TO hephaestus_app;
+
+-- A single-item lookup. Lists join root_actor or item_actor once for the whole result.
+CREATE FUNCTION public.acting_connection(p_workspace bigint, p_item bigint) RETURNS bigint
+    LANGUAGE sql STABLE STRICT AS $$
+    SELECT a.connection_id FROM public.item_actor a WHERE a.acting AND a.workspace_id=p_workspace AND a.item_id=p_item
+$$;
+REVOKE ALL ON FUNCTION public.acting_connection(bigint,bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.acting_connection(bigint,bigint) TO hephaestus_app;
 
 CREATE TABLE public.item_event (
     id uuid NOT NULL,
@@ -6881,18 +6943,19 @@ CREATE TABLE public.item_event (
 );
 
 CREATE VIEW public.current_item WITH (security_invoker = true) AS
- SELECT workspace_id, id, acting_connection_id, kind FROM public.item
- WHERE removed_at IS NULL;
+ SELECT i.workspace_id, i.id, a.connection_id, a.acting, i.kind FROM public.item i
+ LEFT JOIN public.item_actor a ON a.workspace_id=i.workspace_id AND a.item_id=i.id
+ WHERE i.removed_at IS NULL;
 
 REVOKE ALL ON public.current_item FROM hephaestus_app;
 GRANT SELECT ON public.current_item TO hephaestus_app;
 
 CREATE VIEW public.current_item_event WITH (security_invoker = true) AS
- SELECT e.workspace_id, c.connection_id, i.kind, e.id, e.item_id, e.item_version, e.name, e.found_by,
+ SELECT e.workspace_id, i.connection_id, i.kind, e.id, e.item_id, e.item_version, e.name, e.found_by,
         e.recorded_at, e.occurred_at
- FROM public.item_connection c
- JOIN public.current_item i ON i.workspace_id=c.workspace_id AND i.id=c.item_id AND i.acting_connection_id=c.connection_id
- JOIN public.item_event e ON e.workspace_id=i.workspace_id AND e.item_id=i.id;
+ FROM public.current_item i
+ JOIN public.item_event e ON e.workspace_id=i.workspace_id AND e.item_id=i.id
+ WHERE i.acting;
 
 REVOKE ALL ON public.current_item_event FROM hephaestus_app;
 GRANT SELECT ON public.current_item_event TO hephaestus_app;
@@ -10126,7 +10189,6 @@ CREATE INDEX idx_team_repository_team ON github.team_repository USING btree (tea
 
 CREATE INDEX idx_workspace_team_workspace ON github.workspace_team USING btree (workspace_id);
 
-CREATE UNIQUE INDEX uk_connected_repository_chosen ON github.connected_repository USING btree (workspace_id, server_id, native_id) WHERE chosen_to_act;
 
 CREATE UNIQUE INDEX uk_connected_repository_path ON github.connected_repository USING btree (workspace_id, connection_id, lower((name_with_owner)::text));
 
@@ -10210,7 +10272,6 @@ CREATE INDEX idx_stopped_project_provider ON gitlab.stopped_project USING btree 
 
 CREATE INDEX idx_workspace_group_settings_group ON gitlab.workspace_group_settings USING btree (group_id);
 
-CREATE UNIQUE INDEX uk_connected_project_chosen ON gitlab.connected_project USING btree (workspace_id, server_id, native_id) WHERE chosen_to_act;
 
 CREATE UNIQUE INDEX uk_connected_project_path ON gitlab.connected_project USING btree (workspace_id, connection_id, lower((path_with_namespace)::text));
 
@@ -13295,7 +13356,7 @@ GRANT UPDATE(runtime_case) ON TABLE public.evaluation_case TO hephaestus_app;
 
 
 REVOKE UPDATE ON public.item FROM hephaestus_app;
-GRANT UPDATE(removed_at, acting_connection_id) ON public.item TO hephaestus_app;
+GRANT UPDATE(removed_at) ON public.item TO hephaestus_app;
 
 REVOKE ALL ON TABLE public.privacy_journal_backup_horizon FROM hephaestus_app;
 GRANT SELECT,INSERT ON TABLE public.privacy_journal_backup_horizon TO hephaestus_backup_reporter;
@@ -14196,9 +14257,6 @@ ALTER TABLE public.item_connection
 CREATE INDEX idx_item_connection_item ON public.item_connection (workspace_id, item_id, connection_id);
 CREATE INDEX idx_item_connection_parent ON public.item_connection (workspace_id, connection_id, parent_item_id);
 
-ALTER TABLE public.item ADD CONSTRAINT fk_item_actor FOREIGN KEY (workspace_id, acting_connection_id, id)
-    REFERENCES public.item_connection(workspace_id, connection_id, item_id) ON DELETE SET NULL (acting_connection_id)
-    DEFERRABLE INITIALLY DEFERRED;
 
 CREATE TABLE public.item_relation (
     id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
@@ -15912,7 +15970,6 @@ CREATE INDEX idx_identity_organization_id_account_id ON public.identity (organiz
 CREATE INDEX idx_integration_app_organization_id_server_id ON public.integration_app (organization_id, server_id);
 CREATE INDEX idx_integration_app_organization_id_workspace_id ON public.integration_app (organization_id, workspace_id);
 CREATE INDEX idx_item_server_kind_native ON public.item (server_id, kind, native_number, workspace_id);
-CREATE INDEX idx_item_workspace_id_acting_connection_id_id ON public.item (workspace_id, acting_connection_id, id);
 CREATE INDEX idx_item_connection_workspace_id_connection_id_source_tool_serv ON public.item_connection (workspace_id, connection_id, source_tool, server_id);
 CREATE INDEX idx_item_connection_workspace_id_item_id_source_tool_server_id ON public.item_connection (workspace_id, item_id, source_tool, server_id);
 CREATE INDEX idx_login_provider_app_id ON public.login_provider (app_id);

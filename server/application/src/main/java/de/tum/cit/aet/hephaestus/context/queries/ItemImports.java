@@ -98,22 +98,8 @@ public class ItemImports {
                     .single();
             if (!sameParent) throw new IllegalStateException("Withdraw the old copy before moving the item");
         } else {
-            // The first selection chooses the root. A second copy can never take over a pin.
-            jdbc.sql("""
-                    UPDATE item i SET removed_at=NULL,
-                        acting_connection_id=CASE
-                            WHEN CAST(? AS bigint) IS NULL AND NOT EXISTS (
-                                SELECT FROM item_connection other WHERE other.workspace_id=i.workspace_id
-                                   AND other.item_id=i.id AND other.connection_id<>?)
-                            OR EXISTS (SELECT FROM item parent WHERE parent.workspace_id=i.workspace_id
-                                   AND parent.id=? AND parent.acting_connection_id=?)
-                            THEN ? ELSE i.acting_connection_id END
-                    WHERE i.workspace_id=? AND i.id=?
-                    """)
-                    .param(parentItemId)
-                    .param(connection)
-                    .param(parentItemId)
-                    .params(connection, connection, workspace, item)
+            jdbc.sql("UPDATE item SET removed_at=NULL WHERE workspace_id=? AND id=? AND removed_at IS NOT NULL")
+                    .params(workspace, item)
                     .update();
         }
         return new ItemRef(workspace, item, kind, connection);
@@ -166,8 +152,7 @@ public class ItemImports {
                 .update();
         var removed = jdbc.sql("""
                 WITH withdrawn AS (
-                    UPDATE item i SET acting_connection_id=NULLIF(i.acting_connection_id,?),
-                        removed_at=CASE WHEN NOT EXISTS (
+                    UPDATE item i SET removed_at=CASE WHEN NOT EXISTS (
                             SELECT FROM item_connection c WHERE c.workspace_id=i.workspace_id AND c.item_id=i.id)
                             THEN statement_timestamp() END
                     WHERE i.workspace_id=? AND i.id=ANY(CAST(? AS bigint[]))
@@ -175,7 +160,7 @@ public class ItemImports {
                 )
                 SELECT id FROM withdrawn WHERE removed_at IS NOT NULL ORDER BY id
                 """)
-                .params(connection, workspace, ids.toArray(Long[]::new))
+                .params(workspace, ids.toArray(Long[]::new))
                 .query((row, index) -> row.getLong("id"))
                 .list();
         for (long id : removed) events.forgetEvidence(workspace, id);

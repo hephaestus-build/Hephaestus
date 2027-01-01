@@ -45,7 +45,7 @@ interface ItemNewsRepository extends Repository<ItemNews, ItemNews.Id> {
             SELECT CAST(n.delivery AS text), n.n FROM item_news n
             JOIN public.current_item i ON i.workspace_id=n.workspace_id AND i.id=n.item_id
             WHERE n.workspace_id=:workspace AND n.item_id=:item AND n.news_id=:cause AND n.delivery_id=:id
-            AND i.acting_connection_id=CAST(n.delivery->>'connection' AS bigint)
+            AND i.acting AND i.connection_id=CAST(n.delivery->>'connection' AS bigint)
             AND n.decided_at IS NULL
             """)
     Optional<Delivery> pending(
@@ -138,7 +138,7 @@ interface ItemNewsRepository extends Repository<ItemNews, ItemNews.Id> {
             SELECT EXISTS (SELECT FROM item_news n JOIN public.current_item i ON i.workspace_id=n.workspace_id AND i.id=n.item_id
             WHERE n.workspace_id=:workspace AND n.item_id=:item AND n.delivery_id=:id AND n.news_id=:cause
             AND n.decided_at IS NULL AND CAST(n.delivery->>'connection' AS bigint)=:connection
-            AND i.acting_connection_id=:connection)
+            AND i.connection_id=:connection)
             """)
     boolean answering(
             @Param("workspace") long workspace,

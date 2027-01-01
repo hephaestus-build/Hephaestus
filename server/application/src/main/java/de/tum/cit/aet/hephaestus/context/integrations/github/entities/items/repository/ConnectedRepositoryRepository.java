@@ -60,41 +60,35 @@ public interface ConnectedRepositoryRepository extends JpaRepository<ConnectedRe
 
         long getConnectionId();
 
-        boolean getChosen();
+        long getServerId();
+
+        long getNativeId();
+
+        @Nullable
+        Long getChosenConnectionId();
+
+        @Nullable
+        Long getActingConnectionId();
     }
 
-    /** The first row of each repository is the connection that reviews and writes there. */
     @NativeQuery("""
             SELECT * FROM (
-                SELECT r.id AS repository_id, r.name_with_owner, m.connection_id, m.chosen_to_act AS chosen,
-                    count(*) OVER (PARTITION BY r.id) AS connections
+                SELECT p.id AS "repositoryId", p.name_with_owner AS "nameWithOwner", m.connection_id AS "connectionId",
+                    m.server_id AS "serverId", m.native_id AS "nativeId", choice.connection_id AS "chosenConnectionId",
+                    actor.connection_id AS "actingConnectionId", count(*) OVER (PARTITION BY p.id) AS connections
                 FROM github.connected_repository m
-                JOIN active_connection s USING (workspace_id,connection_id,server_id)
-                JOIN github.repository r ON r.server_id=m.server_id AND r.native_id=m.native_id
+                JOIN active_connection s USING (workspace_id, connection_id, server_id)
+                JOIN github.repository p ON p.server_id=m.server_id AND p.native_id=m.native_id
+                LEFT JOIN repository_connection choice ON choice.workspace_id=m.workspace_id
+                    AND choice.server_id=m.server_id AND choice.native_id=m.native_id AND choice.chosen
+                LEFT JOIN item root ON root.workspace_id=m.workspace_id AND root.server_id=m.server_id
+                    AND root.kind='github.repository' AND root.native_number=m.native_id
+                LEFT JOIN root_actor actor ON actor.acting AND actor.workspace_id=root.workspace_id AND actor.item_id=root.id
                 WHERE m.workspace_id=:workspaceId
-            ) reached WHERE connections > 1
-            ORDER BY name_with_owner, repository_id, chosen DESC, connection_id
+            ) reached WHERE connections > 1 OR ("chosenConnectionId" IS NOT NULL AND "actingConnectionId" IS NULL)
+            ORDER BY "nameWithOwner", "repositoryId", "connectionId"
             """)
     List<SharedRow> findShared(long workspaceId);
-
-    /** Also clears the choice of a connection that ended. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    @Modifying
-    @NativeQuery("""
-            UPDATE github.connected_repository m SET chosen_to_act=false FROM github.repository r
-            WHERE m.workspace_id=:workspaceId AND r.id=:repositoryId
-                AND m.server_id=r.server_id AND m.native_id=r.native_id AND m.chosen_to_act
-            """)
-    int clearChosenToAct(long workspaceId, long repositoryId);
-
-    @Transactional(propagation = Propagation.MANDATORY)
-    @Modifying
-    @NativeQuery("""
-            UPDATE github.connected_repository m SET chosen_to_act=true FROM github.repository r
-            WHERE m.workspace_id=:workspaceId AND m.connection_id=:connectionId AND r.id=:repositoryId
-                AND m.server_id=r.server_id AND m.native_id=r.native_id
-            """)
-    int chooseToAct(long workspaceId, long repositoryId, long connectionId);
 
     Optional<ConnectedRepository> findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
             Long workspaceId, Long connectionId, String nameWithOwner);

@@ -96,7 +96,10 @@ public final class StoredWorkFixtures {
     private static ItemRef selectChild(long workspace, long parent, long rowId, String table, ItemKind kind) {
         var jdbc = WorkspaceTestFixtures.monitorJdbc();
         long connection = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT acting_connection_id FROM item WHERE workspace_id=? AND id=?", Long.class, workspace, parent));
+                "SELECT public.acting_connection(workspace_id,id) FROM item WHERE workspace_id=? AND id=?",
+                Long.class,
+                workspace,
+                parent));
         String nativeId = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT m.native_id FROM " + table + " m WHERE m.id=?", String.class, rowId));
         return WorkFixtures.supply(workspace, connection, kind, nativeId, parent);

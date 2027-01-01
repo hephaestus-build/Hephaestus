@@ -159,16 +159,15 @@ public class ConnectedProjects implements ToolRepositories {
     @Override
     public List<Reach> reachedBySeveral(long workspaceId) {
         return connected.findReachedBySeveral(workspaceId).stream()
-                .map(row -> new Reach(row.getProjectId(), row.getPath(), row.getConnectionId(), row.getChosen()))
+                .map(row -> new Reach(
+                        row.getProjectId(),
+                        row.getPath(),
+                        row.getConnectionId(),
+                        row.getServerId(),
+                        row.getNativeId(),
+                        row.getChosenConnectionId(),
+                        row.getActingConnectionId()))
                 .toList();
-    }
-
-    /** The old choice goes first: one project has at most one chosen connection in a workspace. */
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void chooseToAct(long workspaceId, long repositoryId, @Nullable Long connectionId) {
-        connected.clearChosenToAct(workspaceId, repositoryId);
-        if (connectionId != null) connected.chooseToAct(workspaceId, repositoryId, connectionId);
     }
 
     @Override

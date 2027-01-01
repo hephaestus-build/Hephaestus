@@ -19,7 +19,11 @@ public interface ObservedItems {
 
     Optional<Selected> selected(long workspaceId, long itemId);
 
+    /** A provider item must have an actor. A local submission returns empty. */
     Optional<Long> acting(long workspaceId, long itemId);
+
+    /** Hold a provider item while the caller decides an objection. A missing actor refuses it. */
+    Optional<Long> holdActingConnection(long workspaceId, long itemId);
 
     boolean holdForAction(Principal owner, long itemId);
 

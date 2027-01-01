@@ -178,21 +178,24 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
             AND pr.repository_id=place.id
         LEFT JOIN\s""" + WORK_ROW;
 
-    String SELECTED = " AND i.acting_connection_id=c.connection_id AND (w.id IS NOT NULL OR i.id=root.id)";
+    String SELECTED = """
+        JOIN root_actor actor ON actor.acting AND actor.workspace_id=root.workspace_id AND actor.item_id=root.id
+          AND actor.connection_id=c.connection_id AND (w.id IS NOT NULL OR i.id=root.id)
+        """;
 
-    @NativeQuery(NODES + " WHERE i.workspace_id=:workspaceId AND i.id IN (:ids)" + SELECTED)
+    @NativeQuery(NODES + SELECTED + " WHERE i.workspace_id=:workspaceId AND i.id IN (:ids)")
     List<Node> nodes(long workspaceId, List<Long> ids);
 
     // Bound the parent walk to candidates. A native ID can also name a stale copy after a repository rename,
     // so WORK_ROW must still match the requested row in the repository reached through this connection.
-    @NativeQuery(NODES + """
+    @NativeQuery(NODES + SELECTED + """
             WHERE i.workspace_id=:workspaceId AND i.id=ANY(ARRAY(
                 SELECT candidate.id FROM\s""" + WORK + """
                  wanted JOIN item candidate ON candidate.kind=wanted.kind AND candidate.server_id=wanted.server_id
                     AND candidate.native_number=wanted.native_id
                 WHERE candidate.workspace_id=:workspaceId AND wanted.id=ANY(CAST(:ids AS bigint[]))))
               AND w.id=ANY(CAST(:ids AS bigint[]))
-            """ + SELECTED)
+            """)
     List<Node> ofWork(long workspaceId, Long[] ids);
 
     String WORK_ITEMS = IMPORTS + " JOIN " + WORK_ROW;
@@ -270,15 +273,18 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
     record ClosingLink(long itemId, long sourceId, @Nullable Long peerId) {}
 
     @NativeQuery("SELECT DISTINCT i.id,w.id,linked.peer " + WORK_ITEMS + """
+            JOIN item_actor actor ON actor.workspace_id=i.workspace_id AND actor.item_id=i.id
+                AND actor.connection_id=c.connection_id AND actor.acting
             LEFT JOIN LATERAL (
                 SELECT peer.id AS peer FROM item_relation r
                 JOIN item peer ON peer.workspace_id=r.workspace_id AND peer.removed_at IS NULL
                     AND peer.id=CASE WHEN r.from_item_id=i.id THEN r.to_item_id ELSE r.from_item_id END
-                    AND peer.acting_connection_id=r.connection_id
+                JOIN item_actor other_actor ON other_actor.workspace_id=peer.workspace_id AND other_actor.item_id=peer.id
+                    AND other_actor.connection_id=r.connection_id AND other_actor.acting
                 WHERE r.workspace_id=i.workspace_id AND r.connection_id=c.connection_id AND r.kind='closes'
                     AND (r.from_item_id=i.id OR r.to_item_id=i.id)
             ) linked ON true
-            WHERE i.workspace_id=:workspaceId AND i.acting_connection_id=c.connection_id
+            WHERE i.workspace_id=:workspaceId
                 AND i.removed_at IS NULL AND w.id IN (:ids)
             ORDER BY i.id, w.id, linked.peer DESC
             """)
@@ -355,6 +361,6 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
         """)
     List<Reader> readers(long workspaceId, List<Long> ids);
 
-    @NativeQuery(NODES + " WHERE i.workspace_id=:workspaceId AND root.id=i.id" + SELECTED + " ORDER BY i.id")
+    @NativeQuery(NODES + SELECTED + " WHERE i.workspace_id=:workspaceId AND root.id=i.id ORDER BY i.id")
     List<Node> repositories(long workspaceId);
 }

@@ -81,7 +81,7 @@ public final class ReadableItems {
      */
     public static final String REPOSITORIES = """
             (SELECT repository.id,repository.path,repository.server_id,root.id AS item_id,root.kind,root.source_tool,
-                readable.connection_id,readable.issues,readable.changes,count(*) OVER (PARTITION BY root.id)=1 AS sole
+                readable.connection_id,readable.issues,readable.changes,actor.connection_id AS actor_id,count(*) OVER (PARTITION BY root.id)=1 AS sole
              FROM\s""" + READABLE + """
              JOIN connection active ON active.workspace_id=:workspaceId AND active.id=readable.connection_id AND active.state='ACTIVE'
              JOIN\s""" + ScmItemQueryRepository.PLACES + """
@@ -90,6 +90,7 @@ public final class ReadableItems {
                 AND root.kind=repository.kind AND root.native_number=repository.native_id AND root.removed_at IS NULL
              JOIN item_connection held ON held.workspace_id=root.workspace_id AND held.item_id=root.id
                 AND held.connection_id=active.id
+             LEFT JOIN root_actor actor ON actor.acting AND actor.workspace_id=root.workspace_id AND actor.item_id=root.id
             ) place
             """;
 
@@ -114,7 +115,7 @@ public final class ReadableItems {
                  ON readable.connection_id=c.connection_id AND readable.repository_id=place.id
                 WHERE c.workspace_id=i.workspace_id AND c.item_id=i.id AND c.parent_item_id=place.item_id
                   AND CASE WHEN i.kind IN ('github.issue','gitlab.work_item') THEN readable.issues ELSE readable.changes END>0
-                ORDER BY (c.connection_id=i.acting_connection_id) DESC NULLS LAST,active.created_at,c.connection_id LIMIT 1
+                ORDER BY (c.connection_id=place.actor_id) DESC NULLS LAST,c.connection_id LIMIT 1
                ))
             """;
 

@@ -909,7 +909,7 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
                         WHERE i.workspace_id = ? AND i.kind = 'design.board'
                           AND i.submission_id IN (?, ?)
                           AND i.server_id IS NULL AND i.source_tool IS NULL AND i.native_id IS NULL
-                          AND i.acting_connection_id IS NULL
+                          AND public.acting_connection(i.workspace_id,i.id) IS NULL
                           AND NOT EXISTS (SELECT FROM item_connection c
                                           WHERE c.workspace_id = i.workspace_id AND c.item_id = i.id)
                         """, Long.class, workspace(), sharedBoard, ownBoard))

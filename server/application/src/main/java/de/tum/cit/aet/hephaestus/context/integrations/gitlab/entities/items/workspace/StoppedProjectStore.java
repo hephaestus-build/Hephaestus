@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.wor
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.context.connections.RepositoryConnections;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.ActiveGitLabStops.Stop;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceBoundPurge;
 import java.util.List;
@@ -25,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(propagation = Propagation.MANDATORY)
 class StoppedProjectStore implements WorkspaceBoundPurge {
     private final StoppedProjectRepository projects;
+    private final RepositoryConnections settings;
     private final IdentityProviderLookup providers;
 
     /** Empty when nothing is stopped on the server. The text of {@code serverUrl} must be the registered one. */
@@ -37,7 +39,11 @@ class StoppedProjectStore implements WorkspaceBoundPurge {
 
     /** Stops the project under a new receipt, which replaces an earlier one. */
     public void stop(long workspaceId, long connectionId, String serverUrl, long nativeId, @Nullable UUID receipt) {
-        projects.stop(workspaceId, provider(serverUrl), connectionId, nativeId, receipt);
+        long serverId = provider(serverUrl);
+        projects.stop(workspaceId, serverId, connectionId, nativeId, receipt);
+        // Only a pause keeps a receipt. Ending the project still excludes it from group discovery.
+        if (receipt == null) settings.remove(workspaceId, serverId, nativeId, connectionId);
+        else settings.pause(workspaceId, serverId, nativeId, connectionId);
     }
 
     /** Ends the stop and its receipt. */
@@ -45,6 +51,7 @@ class StoppedProjectStore implements WorkspaceBoundPurge {
         long serverId = provider(serverUrl);
         projects.include(workspaceId, serverId, connectionId, nativeId);
         projects.overrideUnassigned(workspaceId, serverId, connectionId, nativeId);
+        settings.resume(workspaceId, serverId, nativeId, connectionId);
     }
 
     /** The purge keeps the row of the workspace, so no foreign key removes its stops. */

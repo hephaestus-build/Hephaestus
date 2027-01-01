@@ -179,6 +179,7 @@ enum TableScope {
                         "emergency_access",
                         "gitlab.group",
                         "item_connection",
+                        "repository_connection",
                         "item_relation",
                         "llm_model_workspace_grant",
                         "mcp_client_grant",

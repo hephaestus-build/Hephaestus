@@ -5,6 +5,7 @@ import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -27,7 +28,19 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
     @Query("DELETE FROM Item i WHERE i.workspaceId = :workspaceId")
     void deleteAllByWorkspaceId(@Param("workspaceId") long workspaceId);
 
-    List<Item> findByWorkspaceIdAndIdIn(long workspaceId, List<Long> ids);
+    record Selection(
+            long id,
+            String kind,
+            @Nullable Long connection,
+            boolean removed,
+            @Nullable Long submission) {}
+
+    @NativeQuery("""
+            SELECT i.id,i.kind,a.connection_id,i.removed_at IS NOT NULL,i.submission_id
+            FROM item i LEFT JOIN item_actor a ON a.workspace_id=i.workspace_id AND a.item_id=i.id AND a.acting
+            WHERE i.workspace_id=:workspaceId AND i.id=ANY(CAST(:ids AS bigint[]))
+            """)
+    List<Selection> selected(long workspaceId, Long[] ids);
 
     Optional<Item> findByWorkspaceIdAndKindAndSubmissionId(long workspaceId, ItemKind kind, long submissionId);
 

@@ -471,7 +471,7 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             JOIN item t ON t.workspace_id=r.workspace_id AND t.id=r.to_item_id AND t.kind='github.issue'
             JOIN item_connection c ON c.workspace_id=t.workspace_id AND c.item_id=t.id AND c.connection_id=r.connection_id
             JOIN github.issue i ON i.server_id=t.server_id AND i.native_id=t.native_number
-            WHERE r.workspace_id=:workspaceId AND r.connection_id=coalesce(:connectionId,s.acting_connection_id)
+            WHERE r.workspace_id=:workspaceId AND r.connection_id=coalesce(:connectionId,public.acting_connection(s.workspace_id,s.id))
                 AND r.from_item_id=:itemId AND r.kind='closes' AND i.deleted_at IS NULL
             ORDER BY i.repository_id,i.number
             """, nativeQuery = true)

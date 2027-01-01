@@ -72,14 +72,13 @@ class WorkListCostIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     SELECT ?,?+n,?,n,'Issue '||n,'OPEN',?||n,?,now()-make_interval(mins=>n),now()-make_interval(mins=>n)
                     FROM generate_series(1,?) n
                     """, place.serverId(), first, place.id(), place.url() + "/issues/", reader.getId(), ISSUES);
-            jdbc.update(
-                    """
+            jdbc.update("""
                     WITH stored AS (
-                        INSERT INTO item(workspace_id,kind,server_id,source_tool,native_id,acting_connection_id)
-                        SELECT ?,'github.issue',?,'GITHUB',CAST(?+n AS text),? FROM generate_series(1,?) n RETURNING id
+                        INSERT INTO item(workspace_id,kind,server_id,source_tool,native_id)
+                        SELECT ?,'github.issue',?,'GITHUB',CAST(?+n AS text) FROM generate_series(1,?) n RETURNING id
                     ) INSERT INTO item_connection(workspace_id,connection_id,item_id,source_tool,server_id,parent_item_id)
                     SELECT ?,?,id,'GITHUB',?,? FROM stored
-                    """, space, place.serverId(), first, connection, ISSUES, space, connection, place.serverId(), root);
+                    """, space, place.serverId(), first, ISSUES, space, connection, place.serverId(), root);
         }
         // The planner must know the size of the tables, as in a running system. Only their owner can tell it.
         PostgreSQLTestContainer.ownerJdbc()

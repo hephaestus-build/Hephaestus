@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.context.entities.items;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.item.Item;
 import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRepository.Selection;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.StoredWorkReads;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
@@ -68,10 +69,9 @@ public class ItemIndexService {
     }
 
     public Map<Long, Long> submissionIds(long workspaceId, Collection<Long> ids) {
-        return repository.findByWorkspaceIdAndIdIn(workspaceId, List.copyOf(ids)).stream()
-                .filter(row -> row.getKind().isCapturedWork())
-                .collect(Collectors.toUnmodifiableMap(
-                        Item::getId, row -> Objects.requireNonNull(row.getSubmissionId())));
+        return repository.selected(workspaceId, ids.toArray(Long[]::new)).stream()
+                .filter(row -> row.submission() != null)
+                .collect(Collectors.toUnmodifiableMap(Selection::id, row -> Objects.requireNonNull(row.submission())));
     }
 
     /** Work that loses its last copy when this connection is removed. */
@@ -81,13 +81,18 @@ public class ItemIndexService {
     }
 
     public Map<Long, ItemRef> findAll(long workspaceId, Collection<Long> itemIds) {
-        return repository.findByWorkspaceIdAndIdIn(workspaceId, List.copyOf(itemIds)).stream()
-                .collect(Collectors.toUnmodifiableMap(Item::getId, ItemIndexService::ref));
+        return repository.selected(workspaceId, itemIds.toArray(Long[]::new)).stream()
+                .collect(Collectors.toUnmodifiableMap(Selection::id, row -> ref(workspaceId, row)));
     }
 
     public Map<Long, IndexedItem> findAllIndexed(long workspaceId, Collection<Long> itemIds) {
-        return repository.findByWorkspaceIdAndIdIn(workspaceId, List.copyOf(itemIds)).stream()
-                .collect(Collectors.toUnmodifiableMap(Item::getId, ItemIndexService::indexed));
+        return repository.selected(workspaceId, itemIds.toArray(Long[]::new)).stream()
+                .collect(Collectors.toUnmodifiableMap(
+                        Selection::id, row -> new IndexedItem(ref(workspaceId, row), row.removed())));
+    }
+
+    private static ItemRef ref(long workspace, Selection row) {
+        return new ItemRef(workspace, row.id(), new ItemKind(row.kind()), row.connection());
     }
 
     public Optional<IndexedItem> find(long workspaceId, long itemId) {

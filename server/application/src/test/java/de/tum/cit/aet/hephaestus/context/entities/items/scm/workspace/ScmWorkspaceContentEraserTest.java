@@ -15,6 +15,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.connections.RepositoryConnections;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.ScmMirrorErasedEvent;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitors;
@@ -66,6 +67,9 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
     @Mock
     private WorkspaceMirrorSources sources;
 
+    @Mock
+    private RepositoryConnections settings;
+
     private ScmWorkspaceContentEraser eraser;
 
     @BeforeEach
@@ -73,7 +77,15 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
         var roots = new WorkspaceRootsAdapter(workspaceRepository, links, mock());
         var monitors = new RepositoryMonitors(List.of(repositories));
         eraser = new ScmWorkspaceContentEraser(
-                links, roots, sources, monitors, unusedRepositories, List.of(rootErasure), eventPublisher, context);
+                links,
+                roots,
+                sources,
+                monitors,
+                settings,
+                unusedRepositories,
+                List.of(rootErasure),
+                eventPublisher,
+                context);
         lenient()
                 .when(rootErasure.begin(anyLong(), any(), anyCollection(), anyCollection()))
                 .thenReturn(rootStep);
@@ -155,6 +167,7 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
         eraser.erase(ref);
 
         verify(links).release(WORKSPACE_ID, 7L);
+        verify(settings).erase(WORKSPACE_ID, 7L);
         verify(eventPublisher).publishEvent(new ScmMirrorErasedEvent(WORKSPACE_ID, 7L, List.of(101L)));
         verify(repositories).clear(WORKSPACE_ID, 7L);
         verify(unusedRepositories).deleteIfUnused(101L);

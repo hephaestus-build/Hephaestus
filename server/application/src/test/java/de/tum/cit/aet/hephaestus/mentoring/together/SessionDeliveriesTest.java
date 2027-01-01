@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter.Ef
 import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter.Finding;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.MessageId;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
-import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
+import de.tum.cit.aet.hephaestus.context.queries.ObservedItems;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -23,7 +23,7 @@ import org.junit.jupiter.api.Test;
 class SessionDeliveriesTest {
     @Test
     void anObjectionNeedsTheConnectionThatCurrentlyActsForTheItem() {
-        var items = mock(WorkItems.class);
+        var items = mock(ObservedItems.class);
         var news = mock(ItemNewsRepository.class);
         var deliveries = new SessionDeliveries(news, items, mock());
         var wake = SessionWoken.from(1, "shared:11", "inbox:1", Instant.EPOCH, 11L);

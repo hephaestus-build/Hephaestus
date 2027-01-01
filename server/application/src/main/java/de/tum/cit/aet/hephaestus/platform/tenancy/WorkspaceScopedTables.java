@@ -278,6 +278,9 @@ public class WorkspaceScopedTables {
         }
         // The membership view has the same boundary as membership, but no entity maps it.
         tables.add("member_view");
+        tables.add("repository_connection");
+        tables.add("root_actor");
+        tables.add("item_actor");
         tables.add("current_item");
         tables.add("current_item_event");
         tables.add("run_usage");

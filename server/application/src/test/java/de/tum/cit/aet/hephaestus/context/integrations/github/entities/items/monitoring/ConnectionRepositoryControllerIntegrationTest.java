@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
@@ -27,6 +28,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -246,6 +248,10 @@ class ConnectionRepositoryControllerIntegrationTest extends AbstractWorkspaceInt
         importRepository();
         expectActing(connectionId, true, List.of("end"));
         seed(second);
+        long repository = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT id FROM github.repository WHERE name_with_owner=?", Long.class, NAME));
+        StoredWorkFixtures.selectPlace(workspace.getId(), connectionId, repository);
+        StoredWorkFixtures.selectPlace(workspace.getId(), second, repository);
 
         request(HttpMethod.GET, workspace, connectionId, "")
                 .expectStatus()

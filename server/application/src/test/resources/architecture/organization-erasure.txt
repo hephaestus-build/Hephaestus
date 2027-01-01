@@ -11,6 +11,7 @@ artifact_trace
 board_feedback
 board_feedback_source
 evaluation_case
+repository_connection
 workflow_conversation
 captured_version
 captured_work

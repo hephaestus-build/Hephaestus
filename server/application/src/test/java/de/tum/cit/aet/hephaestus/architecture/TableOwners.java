@@ -30,6 +30,7 @@ final class TableOwners {
             Map.entry("event_publication", "platform"),
             Map.entry("shedlock", "platform"),
             Map.entry("artifact_trace", "context"),
+            Map.entry("repository_connection", "context"),
             Map.entry("first_admin", "accounts"),
             Map.entry("organization_erasure", "accounts"),
             Map.entry("auth_rate_limit_bucket", "accounts"),

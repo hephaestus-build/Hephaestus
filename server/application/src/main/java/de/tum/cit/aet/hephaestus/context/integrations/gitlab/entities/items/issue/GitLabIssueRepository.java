@@ -205,7 +205,7 @@ public interface GitLabIssueRepository extends JpaRepository<GitLabIssue, Long> 
             JOIN item t ON t.workspace_id=r.workspace_id AND t.id=r.to_item_id AND t.kind='gitlab.work_item'
             JOIN item_connection c ON c.workspace_id=t.workspace_id AND c.item_id=t.id AND c.connection_id=r.connection_id
             JOIN gitlab.issue i ON i.server_id=t.server_id AND i.native_id=t.native_number
-            WHERE r.workspace_id=:workspaceId AND r.connection_id=coalesce(:connectionId,s.acting_connection_id)
+            WHERE r.workspace_id=:workspaceId AND r.connection_id=coalesce(:connectionId,public.acting_connection(s.workspace_id,s.id))
                 AND r.from_item_id=:itemId AND r.kind='closes' AND i.deleted_at IS NULL AND NOT i.confidential
             ORDER BY i.project_id,i.iid
             """, nativeQuery = true)
@@ -231,7 +231,9 @@ public interface GitLabIssueRepository extends JpaRepository<GitLabIssue, Long> 
             JOIN item parent ON parent.server_id=p.server_id AND parent.native_number=p.native_id
                 AND parent.kind='gitlab.work_item' AND parent.removed_at IS NULL
             JOIN item_relation r ON r.workspace_id=parent.workspace_id AND r.to_item_id=parent.id
-                AND r.connection_id=parent.acting_connection_id AND r.kind='parent'
+                AND r.kind='parent'
+            JOIN item_actor actor ON actor.workspace_id=parent.workspace_id AND actor.item_id=parent.id
+                AND actor.connection_id=r.connection_id AND actor.acting
             JOIN item s ON s.workspace_id=r.workspace_id AND s.id=r.from_item_id AND s.kind=parent.kind
                 AND s.server_id=parent.server_id AND s.removed_at IS NULL
             JOIN gitlab.issue child ON child.server_id=s.server_id AND child.native_id=s.native_number

@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Addr
 import de.tum.cit.aet.hephaestus.context.connections.integrations.MessageId;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
-import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
+import de.tum.cit.aet.hephaestus.context.queries.ObservedItems;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.time.Instant;
@@ -28,7 +28,7 @@ import tools.jackson.databind.node.ObjectNode;
 @RequiredArgsConstructor
 public class SessionDeliveries {
     private final ItemNewsRepository news;
-    private final WorkItems items;
+    private final ObservedItems items;
     private final JsonMapper json;
 
     record Input(

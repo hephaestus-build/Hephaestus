@@ -20,12 +20,13 @@ public class GitHubSubjects {
             SELECT i.id,w.node_id,r.name_with_owner,w.number,i.kind,i.workspace_id,
                    w.id AS row_id, r.id AS repository_id, i.server_id, w.head_sha, w.updated_at, w.title, w.body,
                    w.state, w.created_at, w.closed_at, w.merged_at, w.merged_by_author,w.base_sha,
-                   a.native_number AS author, c.connection_id, i.acting_connection_id=c.connection_id AS acting
+                   a.native_number AS author, c.connection_id, actor.connection_id=c.connection_id AS acting
             FROM item i JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
             JOIN active_connection active ON active.workspace_id=c.workspace_id
                 AND active.connection_id=c.connection_id AND active.server_id=i.server_id AND active.kind='GITHUB'
             JOIN item root ON root.workspace_id=c.workspace_id AND root.id=c.parent_item_id
                 AND root.kind='github.repository' AND root.removed_at IS NULL
+            LEFT JOIN root_actor actor ON actor.acting AND actor.workspace_id=root.workspace_id AND actor.item_id=root.id
             JOIN github.repository r ON r.server_id=root.server_id AND r.native_id=root.native_number
             JOIN github.connected_repository selected ON selected.workspace_id=c.workspace_id
                 AND selected.connection_id=c.connection_id AND selected.server_id=r.server_id

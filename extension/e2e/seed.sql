@@ -172,8 +172,8 @@ WITH selected AS (
 ) AS i(id, workspace_id, kind, parent_item_id, native_id)
   JOIN connection c ON c.workspace_id = i.workspace_id AND c.kind = 'GITLAB' AND c.gitlab_group_id = 920000
 ), inserted AS (
-  INSERT INTO item (id, workspace_id, kind, native_id, server_id, source_tool, acting_connection_id)
-  SELECT id, workspace_id, kind, native_id::text, server_id, 'GITLAB', connection_id FROM selected
+  INSERT INTO item (id, workspace_id, kind, native_id, server_id, source_tool)
+  SELECT id, workspace_id, kind, native_id::text, server_id, 'GITLAB' FROM selected
   ON CONFLICT DO NOTHING
 )
 INSERT INTO item_connection (item_id, workspace_id, connection_id, server_id, source_tool, parent_item_id)

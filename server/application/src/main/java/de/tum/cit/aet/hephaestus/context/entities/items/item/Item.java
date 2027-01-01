@@ -13,6 +13,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 import lombok.Getter;
+import org.hibernate.annotations.Formula;
 import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
 import org.jspecify.annotations.Nullable;
@@ -21,8 +22,7 @@ import org.jspecify.annotations.Nullable;
 @Table(
         check = @CheckConstraint(name = "ck_item_identity", constraint = """
                         (submission_id IS NOT NULL AND submission_id > 0 AND kind='design.board'
-                            AND server_id IS NULL AND source_tool IS NULL AND native_id IS NULL
-                            AND acting_connection_id IS NULL)
+                            AND server_id IS NULL AND source_tool IS NULL AND native_id IS NULL)
                         OR (submission_id IS NULL AND kind<>'design.board' AND server_id IS NOT NULL
                             AND source_tool IS NOT NULL AND native_id IS NOT NULL AND btrim(native_id)<>'')
                         """),
@@ -74,7 +74,7 @@ public class Item {
     @Column(name = "submission_id", updatable = false)
     private @Nullable Long submissionId;
 
-    @Column(name = "acting_connection_id")
+    @Formula("public.acting_connection(workspace_id, id)")
     private @Nullable Long actingConnectionId;
 
     @Column(name = "created_at", nullable = false, updatable = false)

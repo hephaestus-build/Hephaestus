@@ -168,12 +168,12 @@ async function selectItem(
 ) {
 	const [selected] = await query(
 		`WITH selected AS (
-            INSERT INTO item (workspace_id, kind, server_id, source_tool, native_id, acting_connection_id)
-            VALUES ($1, $2, $3, 'GITLAB', $4, $5)
-            RETURNING workspace_id, id, acting_connection_id, source_tool, server_id
+            INSERT INTO item (workspace_id, kind, server_id, source_tool, native_id)
+            VALUES ($1, $2, $3, 'GITLAB', $4)
+            RETURNING workspace_id, id, source_tool, server_id
         )
         INSERT INTO item_connection (workspace_id, item_id, connection_id, source_tool, server_id, parent_item_id)
-        SELECT workspace_id, id, acting_connection_id, source_tool, server_id, $6 FROM selected
+        SELECT workspace_id, id, $5, source_tool, server_id, $6 FROM selected
         RETURNING item_id`,
 		[workspace.id, kind, workspace.serverId, nativeId, workspace.connectionId, parent],
 	);
