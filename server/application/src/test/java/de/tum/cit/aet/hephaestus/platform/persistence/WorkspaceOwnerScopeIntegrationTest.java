@@ -31,7 +31,8 @@ class WorkspaceOwnerScopeIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     private long account() {
-        return fixtureSql.read(rows -> Objects.requireNonNull(rows.queryForObject("SELECT min(id) FROM account", Long.class)));
+        return fixtureSql.read(
+                rows -> Objects.requireNonNull(rows.queryForObject("SELECT min(id) FROM account", Long.class)));
     }
 
     @Test
@@ -47,7 +48,7 @@ class WorkspaceOwnerScopeIntegrationTest extends BaseIntegrationTest {
             assertThatThrownBy(() -> owners.ofWorkspaceJob(12)).isInstanceOf(IllegalStateException.class);
             long account = account();
             owners.ofJob(account);
-            assertThatThrownBy(() -> owners.ofJob(account+1)).isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> owners.ofJob(account + 1)).isInstanceOf(IllegalStateException.class);
             assertThatThrownBy(() -> owners.ofWorkspaceJob(12)).isInstanceOf(IllegalStateException.class);
             assertThatThrownBy(() -> owners.ofBoardJob(11, 15)).isInstanceOf(IllegalStateException.class);
         });
@@ -70,7 +71,8 @@ class WorkspaceOwnerScopeIntegrationTest extends BaseIntegrationTest {
             long account = account();
             owners.ofJob(account);
             owners.inWorkspaceJob(11, () -> owners.ofJob(account));
-            assertThat(jdbc.queryForObject("SELECT current_owner_account()", Long.class)).isEqualTo(account);
+            assertThat(jdbc.queryForObject("SELECT current_owner_account()", Long.class))
+                    .isEqualTo(account);
         });
         transaction.executeWithoutResult(status -> {
             owners.ofBoardJob(11, 15);
@@ -85,8 +87,9 @@ class WorkspaceOwnerScopeIntegrationTest extends BaseIntegrationTest {
             long account = account();
             owners.ofJob(account);
             owners.ofWorkspaceJob(11);
-            assertThat(jdbc.queryForObject("SELECT current_owner_account()", Long.class)).isEqualTo(account);
-            assertThatThrownBy(() -> owners.ofJob(account+1)).isInstanceOf(IllegalStateException.class);
+            assertThat(jdbc.queryForObject("SELECT current_owner_account()", Long.class))
+                    .isEqualTo(account);
+            assertThatThrownBy(() -> owners.ofJob(account + 1)).isInstanceOf(IllegalStateException.class);
             assertThatThrownBy(() -> owners.ofWorkspaceJob(12)).isInstanceOf(IllegalStateException.class);
         });
         transaction.executeWithoutResult(status -> {
@@ -147,7 +150,8 @@ class WorkspaceOwnerScopeIntegrationTest extends BaseIntegrationTest {
                     """);
             var dataSource = new SingleConnectionDataSource(connection, true);
             var jdbc = new JdbcTemplate(dataSource);
-            jdbc.queryForObject("SELECT set_config('hephaestus.organization_id', ?::text, false)", String.class, organization);
+            jdbc.queryForObject(
+                    "SELECT set_config('hephaestus.organization_id', ?::text, false)", String.class, organization);
             var scope = new OwnerScope(jdbc);
             var transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
             String read = "SELECT detail FROM workspace_policy_fixture.notes";
