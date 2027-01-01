@@ -39,7 +39,7 @@ public class PracticeDefinitionOptionsService {
                 .map(source -> new ReadSourceOptionDTO(
                         source.kind().value(),
                         source.displayName(),
-                        source.completenessPolicy().supportsComplete()
+                        source.supportsComplete()
                                 ? List.of(ReadNeed.REQUIRED, ReadNeed.COMPLETE, ReadNeed.OPTIONAL)
                                 : List.of(ReadNeed.REQUIRED, ReadNeed.OPTIONAL),
                         source.citation()))

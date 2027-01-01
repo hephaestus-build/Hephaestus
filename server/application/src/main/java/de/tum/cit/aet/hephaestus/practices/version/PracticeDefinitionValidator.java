@@ -99,9 +99,7 @@ public class PracticeDefinitionValidator {
                 throw new InvalidInputException("Choose read sources offered for this item kind.");
             }
             if (source.need() == ReadNeed.COMPLETE
-                    && !sources.requireSource(source.source())
-                            .completenessPolicy()
-                            .supportsComplete()) {
+                    && !sources.requireSource(source.source()).supportsComplete()) {
                 throw new InvalidInputException("This source cannot provide a complete capture.");
             }
         }

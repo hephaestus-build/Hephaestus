@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.evidence.pin;
 
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -8,11 +9,13 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import tools.jackson.databind.JsonNode;
 
 /** Replay the bounded reads before trusting a receipt. A directory listing cannot substantiate a quote. */
 final class EvidenceCoverage {
     private final PinnedRead work;
+    private final Function<JsonNode, JsonNode> replayRead;
     private final Map<String, SourceOperations.Entry> entries = new HashMap<>();
     private final Map<String, String> located = new HashMap<>();
     private final Set<JsonNode> searches = new HashSet<>();
@@ -25,6 +28,11 @@ final class EvidenceCoverage {
     }
 
     EvidenceCoverage(PinnedRead work) {
+        this(work, work::read);
+    }
+
+    EvidenceCoverage(PinnedRead work, Function<JsonNode, JsonNode> replayRead) {
+        this.replayRead = replayRead;
         this.work = work;
         for (var section : work.snapshot().sections()) {
             for (var entry : section.entries()) {
@@ -72,13 +80,29 @@ final class EvidenceCoverage {
             var query = receipt.path("query");
             if (query.has("cursor") && !continuations.contains(EvidenceQuery.text(query, "cursor")))
                 throw EvidenceQuery.invalid();
-            var replay = work.read(query);
+            var replay = replayRead.apply(query);
             if (!receipt.equals(replay.path("receipt"))) throw EvidenceQuery.invalid();
             if (receipt.has("cursor")) continuations.add(EvidenceQuery.text(receipt, "cursor"));
             for (var gap : receipt.path("omitted")) if (!omitted.contains(gap)) throw EvidenceQuery.invalid();
             boolean list = query.path("op").asString().equals("list");
             for (var page : replay.path("pages")) {
                 Span span = Span.of(page);
+                if (PartReceipt.accepts(query)) {
+                    var original = new SourceOperations.Entry(
+                            span.source(),
+                            span.revision(),
+                            EvidenceQuery.text(page, "path"),
+                            page.required("text").asString(),
+                            null,
+                            null,
+                            null,
+                            List.of(),
+                            new SourceKind("work.part"),
+                            null,
+                            List.of());
+                    var priorEntry = entries.putIfAbsent(span.source(), original);
+                    if (priorEntry != null && !original.equals(priorEntry)) throw EvidenceQuery.invalid();
+                }
                 if (!entries.containsKey(span.source())
                         && receipt.path("scope").asString("").equals("repository"))
                     located.put(span.source(), EvidenceQuery.text(page, "path"));
@@ -86,7 +110,10 @@ final class EvidenceCoverage {
                 if (!list) citable.add(span);
             }
             if (query.path("op").asString().equals("search")
-                    && (query.path("mode").asString().equals("literal") || EvidenceQuery.referenceSearch(query))
+                    && (query.path("mode").asString().equals("literal")
+                            || EvidenceQuery.referenceSearch(query)
+                            || (PartReceipt.accepts(query)
+                                    && replay.path("result").hasNonNull("completeAt")))
                     && !query.has("glob")
                     && !query.has("cursor")
                     && receipt.path("status").asString().equals("complete")
@@ -126,7 +153,10 @@ final class EvidenceCoverage {
                     var search = claim.path("search");
                     if (!searches.contains(search)
                             || !claim.path("scope").equals(search.path("scope"))
-                            || !claim.path("expected").equals(search.at("/query/pattern"))) return false;
+                            || !claim.path("expected")
+                                    .equals(search.path("query")
+                                            .path(PartReceipt.accepts(search.path("query")) ? "text" : "pattern")))
+                        return false;
                 }
                 case "observed" -> {}
                 default -> {
