@@ -52,7 +52,6 @@ import {
 import { COMMAND_GROUPS, type Command } from "@/lib/commands/command-list";
 import { shortcutAria, shortcutLabel } from "@/lib/keyboard-shortcuts";
 import { andList } from "@/lib/text";
-import { installations } from "@/runtime/tool-navigation";
 
 import {
 	DATA_PAGE_GROUPS,
@@ -75,7 +74,6 @@ const ICONS: Record<string, LucideIcon | Glyph> = {
 	"workspace-ai-usage": CircleDollarSign,
 	"member-onboarding": Handshake,
 	"workspace-audit-log": ScrollText,
-	[installations.id]: installations.mark,
 	"person-data": PrivacyIcon,
 	"instance-ai-usage": CircleDollarSign,
 	"login-providers": KeyRound,

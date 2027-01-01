@@ -379,15 +379,12 @@ const instanceAndWorkspaceCommands = commandList({
 	showConversation: true,
 });
 
-/** A tool name finds its own administration page as well as connection and account settings. */
+/** A tool name finds the page of its connections and the account settings. */
 export const ToolSearch = meta.story({
 	args: { commands: instanceAndWorkspaceCommands },
 	play: async () => {
 		await userEvent.type(await search(), "GitHub");
-		await expect(
-			await screen.findByRole("option", { name: "Workspaces: GitHub installations" }),
-		).toBeVisible();
-		await expect(screen.getByRole("option", { name: "Integrations" })).toBeVisible();
+		await expect(await screen.findByRole("option", { name: "Integrations" })).toBeVisible();
 		await expect(
 			within(screen.getByRole("group", { name: "Your account" })).getByRole("option", {
 				name: /^Settings/u,

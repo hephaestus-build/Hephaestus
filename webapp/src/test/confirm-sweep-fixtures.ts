@@ -21,7 +21,6 @@ import type {
 	ConnectionSyncStatus,
 	ConnectionCollection,
 	FeedbackModeRollup,
-	GitHubInstallation,
 	IntegrationCatalogEntry,
 	ModelAssignment,
 	Workspace,
@@ -206,16 +205,6 @@ const destinations = {
 	needsAction: 0,
 } satisfies Wire<ProductFeedbackDestinations>;
 
-const installation = {
-	installationId: 11,
-	accountType: "ORGANIZATION",
-	accountLogin: "acme",
-	receivedAt: CREATED,
-	status: "PENDING",
-	waitsFor: "APPROVAL",
-	joinsWorkspace: false,
-} satisfies Wire<GitHubInstallation>;
-
 /** Instance administration: every page under `/admin`. */
 export const instanceHandlers = [
 	http.get("*/admin/installation-apps", () =>
@@ -276,7 +265,6 @@ export const instanceHandlers = [
 	http.get("*/admin/product-feedback/needs-action", () =>
 		HttpResponse.json({ items: [], cleanups: [] }),
 	),
-	http.get("*/admin/github-installations", () => HttpResponse.json([installation])),
 	http.get("*/admin/login-providers/:registrationId/dependent-accounts", () =>
 		HttpResponse.json({ count: 12 }),
 	),

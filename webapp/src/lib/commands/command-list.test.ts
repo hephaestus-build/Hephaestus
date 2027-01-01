@@ -136,7 +136,6 @@ describe("commandList", () => {
 		expect(idsIn(commands, "Admin")).toStrictEqual([]);
 		expect(idsIn(commands, "Instance administration")).toStrictEqual([
 			"instance-administration",
-			"github-installations",
 			"practice-catalog",
 			"instance-ai-models",
 			"instance-ai-usage",
@@ -145,8 +144,8 @@ describe("commandList", () => {
 			"instance-settings",
 			"provider-resource-cleanup",
 		]);
-		expect(linkOf(commands, "github-installations")).toStrictEqual({
-			to: "/admin/github-installations",
+		expect(linkOf(commands, "practice-catalog")).toStrictEqual({
+			to: "/admin/catalog",
 			search: { chromeWorkspace: "acme" },
 		});
 		expect(idsIn(commands, "Organization administration")).toStrictEqual([]);

@@ -1,6 +1,6 @@
 import { linkOptions } from "@tanstack/react-router";
 
-import { installations, connectionKeywords } from "@/runtime/tool-navigation";
+import { connectionKeywords } from "@/runtime/tool-navigation";
 
 import type { NavigationEntry } from "./navigation-entry";
 
@@ -147,17 +147,6 @@ export function instanceEntries(chromeWorkspace?: string): NavigationEntry[] {
 			id: "instance-overview",
 			link: overview,
 			pages: [{ id: "instance-administration", link: overview, keywords: ["overview", "server"] }],
-		},
-		{
-			id: "instance-workspaces",
-			link: installations.link(chromeWorkspace),
-			pages: [
-				{
-					id: installations.id,
-					tab: installations.tab,
-					link: installations.link(chromeWorkspace),
-				},
-			],
 		},
 		{
 			id: "practice-catalog",

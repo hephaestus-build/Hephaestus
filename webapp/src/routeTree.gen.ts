@@ -35,7 +35,6 @@ import { Route as AuthenticatedAdminIndexRouteImport } from './routes/_authentic
 import { Route as AuthenticatedAdminAuditRouteImport } from './routes/_authenticated/admin.audit'
 import { Route as AuthenticatedAdminCatalogRouteImport } from './routes/_authenticated/admin.catalog'
 import { Route as AuthenticatedAdminFeedbackRouteImport } from './routes/_authenticated/admin.feedback'
-import { Route as AuthenticatedAdminGithubInstallationsRouteImport } from './routes/_authenticated/admin.github-installations'
 import { Route as AuthenticatedAdminIntegrationAppsRouteImport } from './routes/_authenticated/admin.integration-apps'
 import { Route as AuthenticatedAdminLoginProvidersRouteImport } from './routes/_authenticated/admin.login-providers'
 import { Route as AuthenticatedAdminModelsRouteImport } from './routes/_authenticated/admin.models'
@@ -236,12 +235,6 @@ const AuthenticatedAdminFeedbackRoute =
   AuthenticatedAdminFeedbackRouteImport.update({
     id: '/feedback',
     path: '/feedback',
-    getParentRoute: () => AuthenticatedAdminRoute,
-  } as any)
-const AuthenticatedAdminGithubInstallationsRoute =
-  AuthenticatedAdminGithubInstallationsRouteImport.update({
-    id: '/github-installations',
-    path: '/github-installations',
     getParentRoute: () => AuthenticatedAdminRoute,
   } as any)
 const AuthenticatedAdminIntegrationAppsRoute =
@@ -670,7 +663,6 @@ export interface FileRoutesByFullPath {
   '/admin/audit': typeof AuthenticatedAdminAuditRoute
   '/admin/catalog': typeof AuthenticatedAdminCatalogRouteWithChildren
   '/admin/feedback': typeof AuthenticatedAdminFeedbackRoute
-  '/admin/github-installations': typeof AuthenticatedAdminGithubInstallationsRoute
   '/admin/integration-apps': typeof AuthenticatedAdminIntegrationAppsRoute
   '/admin/login-providers': typeof AuthenticatedAdminLoginProvidersRoute
   '/admin/models': typeof AuthenticatedAdminModelsRoute
@@ -761,7 +753,6 @@ export interface FileRoutesByTo {
   '/join/$workspaceSlug': typeof JoinWorkspaceSlugRoute
   '/admin/audit': typeof AuthenticatedAdminAuditRoute
   '/admin/feedback': typeof AuthenticatedAdminFeedbackRoute
-  '/admin/github-installations': typeof AuthenticatedAdminGithubInstallationsRoute
   '/admin/integration-apps': typeof AuthenticatedAdminIntegrationAppsRoute
   '/admin/login-providers': typeof AuthenticatedAdminLoginProvidersRoute
   '/admin/models': typeof AuthenticatedAdminModelsRoute
@@ -854,7 +845,6 @@ export interface FileRoutesById {
   '/_authenticated/admin/audit': typeof AuthenticatedAdminAuditRoute
   '/_authenticated/admin/catalog': typeof AuthenticatedAdminCatalogRouteWithChildren
   '/_authenticated/admin/feedback': typeof AuthenticatedAdminFeedbackRoute
-  '/_authenticated/admin/github-installations': typeof AuthenticatedAdminGithubInstallationsRoute
   '/_authenticated/admin/integration-apps': typeof AuthenticatedAdminIntegrationAppsRoute
   '/_authenticated/admin/login-providers': typeof AuthenticatedAdminLoginProvidersRoute
   '/_authenticated/admin/models': typeof AuthenticatedAdminModelsRoute
@@ -951,7 +941,6 @@ export interface FileRouteTypes {
     | '/admin/audit'
     | '/admin/catalog'
     | '/admin/feedback'
-    | '/admin/github-installations'
     | '/admin/integration-apps'
     | '/admin/login-providers'
     | '/admin/models'
@@ -1042,7 +1031,6 @@ export interface FileRouteTypes {
     | '/join/$workspaceSlug'
     | '/admin/audit'
     | '/admin/feedback'
-    | '/admin/github-installations'
     | '/admin/integration-apps'
     | '/admin/login-providers'
     | '/admin/models'
@@ -1134,7 +1122,6 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/audit'
     | '/_authenticated/admin/catalog'
     | '/_authenticated/admin/feedback'
-    | '/_authenticated/admin/github-installations'
     | '/_authenticated/admin/integration-apps'
     | '/_authenticated/admin/login-providers'
     | '/_authenticated/admin/models'
@@ -1406,13 +1393,6 @@ declare module '@tanstack/react-router' {
       path: '/feedback'
       fullPath: '/admin/feedback'
       preLoaderRoute: typeof AuthenticatedAdminFeedbackRouteImport
-      parentRoute: typeof AuthenticatedAdminRoute
-    }
-    '/_authenticated/admin/github-installations': {
-      id: '/_authenticated/admin/github-installations'
-      path: '/github-installations'
-      fullPath: '/admin/github-installations'
-      preLoaderRoute: typeof AuthenticatedAdminGithubInstallationsRouteImport
       parentRoute: typeof AuthenticatedAdminRoute
     }
     '/_authenticated/admin/integration-apps': {
@@ -1905,7 +1885,6 @@ interface AuthenticatedAdminRouteChildren {
   AuthenticatedAdminAuditRoute: typeof AuthenticatedAdminAuditRoute
   AuthenticatedAdminCatalogRoute: typeof AuthenticatedAdminCatalogRouteWithChildren
   AuthenticatedAdminFeedbackRoute: typeof AuthenticatedAdminFeedbackRoute
-  AuthenticatedAdminGithubInstallationsRoute: typeof AuthenticatedAdminGithubInstallationsRoute
   AuthenticatedAdminIntegrationAppsRoute: typeof AuthenticatedAdminIntegrationAppsRoute
   AuthenticatedAdminLoginProvidersRoute: typeof AuthenticatedAdminLoginProvidersRoute
   AuthenticatedAdminModelsRoute: typeof AuthenticatedAdminModelsRoute
@@ -1924,8 +1903,6 @@ const AuthenticatedAdminRouteChildren: AuthenticatedAdminRouteChildren = {
   AuthenticatedAdminAuditRoute: AuthenticatedAdminAuditRoute,
   AuthenticatedAdminCatalogRoute: AuthenticatedAdminCatalogRouteWithChildren,
   AuthenticatedAdminFeedbackRoute: AuthenticatedAdminFeedbackRoute,
-  AuthenticatedAdminGithubInstallationsRoute:
-    AuthenticatedAdminGithubInstallationsRoute,
   AuthenticatedAdminIntegrationAppsRoute:
     AuthenticatedAdminIntegrationAppsRoute,
   AuthenticatedAdminLoginProvidersRoute: AuthenticatedAdminLoginProvidersRoute,

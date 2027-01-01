@@ -1,5 +1,3 @@
-import { installations } from "@/runtime/tool-navigation";
-
 const work = "Work";
 const practices = "Practices";
 const people = "People";
@@ -50,7 +48,6 @@ export const PAGE_LABELS = {
 	"instance-administration": "Instance administration",
 	"instance-overview": "Overview",
 	"instance-workspaces": workspaces,
-	[installations.id]: `${workspaces}: ${installations.tab}`,
 	users: people,
 	"person-data": `${people}: Data requests`,
 	"practice-catalog": "Practice catalog",

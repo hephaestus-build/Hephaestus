@@ -3,7 +3,6 @@ import { messagePrivacy } from "@/integrations/slack/navigation";
 import { tools } from "@/integrations/tools";
 
 /** These destinations have their own routes or settings fragments in this app. */
-export { installations } from "@/integrations/github/navigation";
 export { tool as projectHost } from "@/integrations/github/tool";
 export const privacySettings = { ...messagePrivacy, ...reportPrivacy };
 
