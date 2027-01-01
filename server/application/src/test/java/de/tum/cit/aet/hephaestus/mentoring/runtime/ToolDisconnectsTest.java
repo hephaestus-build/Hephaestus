@@ -349,9 +349,12 @@ class ToolDisconnectsTest {
         disconnects.forgetTool(11, "T", recorded);
         disconnects.forget((ForgetMessage) events.getFirst());
         disconnects.forget((ForgetTool) events.getLast());
-        String message = " 2026-01-01T00:00:00Z {\"kind\":\"unsaid\",\"nativeId\":\"1767225600.000001\",\"surface\":"
-                + "{\"kind\":\"tool\",\"connection\":\"T\",\"channel\":\"D7\"}}";
-        String tool = " 2026-01-01T00:00:00Z {\"kind\":\"forget\",\"connection\":\"T\"}";
+        var conversation = PersonalMessagePlaces.conversation(11, "T");
+        var place = PersonalMessagePlaces.address(11, "T", "D7", "1767225600.000001");
+        String message = (" 2026-01-01T00:00:00Z {\"kind\":\"unsaid\",\"nativeId\":\"%s\",\"surface\":"
+                        + "{\"kind\":\"tool\",\"conversation\":\"%s\",\"place\":\"%s\"}}")
+                .formatted(place, conversation, place);
+        String tool = " 2026-01-01T00:00:00Z {\"kind\":\"forget\",\"connection\":\"%s\"}".formatted(conversation);
         assertThat(told)
                 .containsExactly(
                         "session:personal:11/7" + message,

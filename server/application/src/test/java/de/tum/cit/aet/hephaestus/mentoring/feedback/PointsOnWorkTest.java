@@ -63,6 +63,7 @@ class PointsOnWorkTest extends BaseUnitTest {
         lenient().when(practice.practiceId()).thenReturn(5L);
         lenient().when(practice.definition()).thenReturn(DefinitionTestFixtures.definition());
         lenient().when(practice.name()).thenReturn("Handles errors");
+        lenient().when(practice.commentAtPlace()).thenReturn(true);
         lenient().when(snapshot.practices()).thenReturn(List.of(practice));
         lenient().when(findings.newest(eq(WS), any())).thenReturn(Map.of(entry.problem(), said("AUTHOR")));
         lenient().when(reviews.find(WS, review)).thenReturn(Optional.of(snapshot));
