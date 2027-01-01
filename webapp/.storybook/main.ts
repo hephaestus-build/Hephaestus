@@ -8,7 +8,7 @@ import { groups } from "../src/stories/primitive-groups.ts";
 // oxlint-disable-next-line import/no-relative-parent-imports -- Storybook loads this configuration outside the app resolver.
 import { productAreas, patternGroups } from "../src/stories/story-groups.ts";
 import { storybookChunkBudgets } from "./chunk-budgets.ts";
-import { sharedStories, componentIndex, reviewIndex } from "./shared-stories.ts";
+import { sharedStories, componentIndex, indexedImports, reviewIndex } from "./shared-stories.ts";
 
 const require = createRequire(import.meta.url);
 
@@ -182,7 +182,7 @@ export default defineMain({
 		const { graph, parts, modules } = componentIndex(shared.titles);
 		return mergeConfig(viteConfig, {
 			define: {
-				__STORY_IMPORTS__: JSON.stringify(graph),
+				__STORY_IMPORTS__: JSON.stringify(indexedImports(graph)),
 				__COMPONENT_MODULES__: JSON.stringify(modules),
 				__INTEGRATION_PAGES__: JSON.stringify(
 					Object.fromEntries(

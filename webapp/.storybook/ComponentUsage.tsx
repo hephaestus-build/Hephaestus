@@ -6,7 +6,9 @@ import { SearchInput } from "@/components/ui/input-group";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { startCase } from "./component-name";
 
-declare const __STORY_IMPORTS__: Record<string, string[]>;
+import type { IndexedImports } from "./shared-stories";
+
+declare const __STORY_IMPORTS__: IndexedImports;
 
 function References({ label, titles }: { label: string; titles: string[] }) {
 	const [query, setQuery] = useState("");
@@ -65,9 +67,10 @@ function References({ label, titles }: { label: string; titles: string[] }) {
 
 /** Both directions refer to documented components with a direct import at Storybook startup. */
 export default function ComponentUsage({ title }: { title: string }) {
-	const graph = __STORY_IMPORTS__;
-	const dependencies = graph[title] ?? [];
-	const consumers = Object.keys(graph).filter((key) => graph[key]?.includes(title) === true);
+	const { titles, imports } = __STORY_IMPORTS__;
+	const self = titles.indexOf(title);
+	const dependencies = (imports[self] ?? []).flatMap((index) => titles[index] ?? []);
+	const consumers = titles.filter((_, index) => imports[index]?.includes(self) === true);
 	if (dependencies.length === 0 && consumers.length === 0) {
 		return null;
 	}

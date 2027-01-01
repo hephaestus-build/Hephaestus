@@ -260,3 +260,21 @@ export function componentIndex(shared: ReadonlyMap<string, string>) {
 	}
 	return { graph, parts, modules };
 }
+
+/** The import graph of the preview. A title is long and is in many lists, so each list gives positions. */
+export interface IndexedImports {
+	titles: string[];
+	/** For each title, the positions in `titles` of the components that it imports. */
+	imports: number[][];
+}
+
+export function indexedImports(graph: Readonly<Record<string, string[]>>): IndexedImports {
+	const titles = [...new Set([...Object.keys(graph), ...Object.values(graph).flat()])];
+	const position = new Map(titles.map((title, index) => [title, index]));
+	return {
+		titles,
+		imports: titles.map((title) =>
+			(graph[title] ?? []).flatMap((dependency) => position.get(dependency) ?? []),
+		),
+	};
+}

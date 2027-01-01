@@ -9,7 +9,7 @@ import { reviewIds } from "@/stories/review-ids";
 import { reviewPages } from "@/stories/review-pages";
 import { productAreas } from "@/stories/story-groups";
 
-import { componentIndex, reviewIndex, sharedStories } from "./shared-stories";
+import { componentIndex, indexedImports, reviewIndex, sharedStories } from "./shared-stories";
 
 const areas = path.resolve(import.meta.dirname, "../src/areas");
 const products = readdirSync(areas, { recursive: true, encoding: "utf8" })
@@ -65,6 +65,18 @@ it("connects a page to a shared pattern and the pattern to its primitive", () =>
 	expect(graph["product/workspaces/admin/settings/WorkspaceSettingsPage"]).not.toContain(
 		"ui/Navigation/section-index",
 	);
+});
+
+it("writes each title of the import graph once and loses no import", () => {
+	const { graph } = componentIndex(sharedStories().titles);
+	const { titles, imports } = indexedImports(graph);
+	expect(new Set(titles).size).toBe(titles.length);
+	const read = Object.fromEntries(
+		titles.map((title, index) => [title, imports[index]?.map((position) => titles[position])]),
+	);
+	expect(read).toStrictEqual(graph);
+	// The preview holds this text, so its size is the cost of the graph in the chunk of the usage panel.
+	expect(JSON.stringify({ titles, imports }).length).toBeLessThan(JSON.stringify(graph).length / 2);
 });
 
 it("files the item pages under Work and keeps the tool components in Integrations", () => {
