@@ -427,17 +427,43 @@ console.log("ok the web app");
 			.object({ turn: z.object({ id: z.uuid(), status: z.string() }) })
 			.parse(await timeline("submission", { id })).turn;
 	await world.until("the model has the slow question", async () => world.asked > before);
+	const discarded = randomUUID();
+	await ask(discarded, "I changed my mind");
+	await ask(next, "The next question");
+	const queued = await turnOf(discarded);
+	assert.equal(queued.status, "QUEUED");
+	await accepted(input("withdraw", { kind: "stop", conversation: "stopped", turn: queued.id }));
 	world.thinks = Promise.resolve();
 	const { id: turn } = await turnOf(slow);
 	await accepted(input("stop", { kind: "stop", conversation: "stopped", turn }));
-	await ask(next, "The next question");
 	await world.until("the next answer", async () => {
 		const answered = await turnOf(next);
 		return answered.status === "DONE";
 	});
 	const stopped = await turnOf(slow);
 	assert.equal(stopped.status, "STOPPED");
+	const withdrawn = await turnOf(discarded);
+	assert.equal(withdrawn.status, "STOPPED");
+	assert.ok(!world.prompts.some(({ raw }) => raw.includes("I changed my mind")));
+	assert.match(world.prompts.at(-1)?.raw ?? "", /The next question/u);
 	never.resolve(undefined);
+	const { script } = world;
+	let attempts = 0;
+	world.script = (model, owner) => {
+		if (model.asked !== "What can I do?") {return script(model, owner);}
+		attempts += 1;
+		return { words: attempts === 1 ? "The session did it." : "You can try again." };
+	};
+	const repair = randomUUID();
+	await ask(repair, "What can I do?");
+	await world.until("the final answer", async () => {
+		const result = await turnOf(repair);
+		return result.status === "DONE";
+	});
+	const repaired = await list("stopped");
+	assert.equal(repaired.content.at(-1)?.text, "You can try again.");
+	assert.equal(attempts, 2);
+	world.script = script;
 }
 console.log("ok a stopped answer holds up nothing");
 

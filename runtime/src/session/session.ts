@@ -47,15 +47,14 @@ import { Java, offers, parts, profile, recorded, refusals } from "./java.ts";
 import { Journal, rejected, self, toolOf, transcriptOf, type Turn } from "./journal.ts";
 import { activeQuestion, questions } from "./question.ts";
 import { RefusedError } from "./refused.ts";
-import type { Posted } from "./timeline.ts";
-import { character, final, placed, refusable, repeat, shared } from "./tools.ts";
+import { retries, type Posted } from "./timeline.ts";
+import { character, final, placed, refusable, repeat, returned, shared } from "./tools.ts";
 import { activeTurn, submitted, turnsOf, withdraw } from "./turn.ts";
 import { absorption, control, envelope, inspect, stream, type Inspection } from "./wire.ts";
 
 // Raised when the stored shape or the texts below change. A session then opens its
 // conversations again from its memory.
 const form = 3;
-const refusal = z.object({ refused: z.string() });
 const model = z.strictObject({
 	id,
 	digest: id,
@@ -69,6 +68,7 @@ type Model = z.infer<typeof model> & {
 	actions: work.Offer[];
 };
 const requested = z.object({
+	tools: z.unknown().optional(),
 	messages: z.array(z.custom<object>((one) => typeof one === "object")),
 });
 const unreadFile =
@@ -163,7 +163,7 @@ async function rowsOf(turn: Turn, java: Java) {
 		return { text: profileText(await java.call("profile", {}, profile)), items: [] };
 	}
 	const { kind, subject } = parts(java.address);
-	const picture = await java.together("look", `now:${turn.id}:${String(turn.epoch)}`, {
+	const picture = await java.together("look", `now:${turn.id}:${String(turn.transcript)}`, {
 		session: java.address,
 		matter: { kind: "item", id: subject },
 	});
@@ -332,7 +332,7 @@ export class Session extends Erasable<Env> {
 	}
 	private get working() {
 		const { journal } = this;
-		return journal.pending().length > 0 || journal.owed().length > 0 || journal.unread;
+		return journal.pending().length > 0 || journal.callbacks().length > 0 || journal.unread;
 	}
 	private bind(at: Identity) {
 		if (!this.identity && !this.revoked()) {
@@ -533,7 +533,15 @@ export class Session extends Erasable<Env> {
 					journal.eraseReplies();
 					journal.reset();
 				});
-				await this.pay(new Java(this.env, at.workspace, at.address), true);
+				// Erasure closes the harness. Withdraw external messages before losing the owner.
+				await this.reset();
+				const java = new Java(this.env, at.workspace, at.address);
+				for (const row of journal.callbacks()) {
+					if (row.op === "reply") {
+						await java.again(row.op, row.key, row.body);
+						journal.confirmed(row);
+					}
+				}
 			}
 			await this.clear("revoked");
 			return success({ state: "canceled" });
@@ -785,7 +793,7 @@ export class Session extends Erasable<Env> {
 		const session = (config?: Model) =>
 			defineExtension({
 				name: "session",
-				tasks: [turns.finish],
+				tasks: [turns.finish, turns.confirm],
 				tools: this.tools(java, config ?? { actions: [] }),
 				hooks: [
 					hook(GenerationTask, {
@@ -795,9 +803,7 @@ export class Session extends Erasable<Env> {
 						// before it stays the same from call to call, so the provider can cache it.
 						beforeRequest: async ({ messages }, api, ctx) => {
 							const live = await api.snapshot(LiveDoc, api.conversationId, ctx);
-							const first = live?.run?.first;
-							const position =
-								first === undefined ? undefined : activeTurn(await api.entry(first, ctx));
+							const position = await activeTurn(api, live?.run?.inputs ?? []);
 							const turn = position === undefined ? undefined : desk.journal.turn(position);
 							if (!turn || !desk.journal.current(turn)) {
 								const last = messages.at(-1);
@@ -808,7 +814,14 @@ export class Session extends Erasable<Env> {
 							}
 							storage.kv.put(`pi:turn:${api.conversationId}`, turn.position);
 							storage.transactionSync(() =>
-								desk.journal.timeline.progress(turn, desk.journal.next(), "THINKING"),
+								desk.journal.timeline.progress(
+									turn,
+									desk.journal.next(),
+									"THINKING",
+									undefined,
+									undefined,
+									live?.generation?.attempt,
+								),
 							);
 							const now = { role: "user" as const, content: "", timestamp: api.now() };
 							this.behind.set(now, turn);
@@ -842,7 +855,13 @@ export class Session extends Erasable<Env> {
 								.map((p) => p.text)
 								.join("")
 								.trim();
-							if ((turn.asked && text) || (!turn.asked && desk.journal.acted(turn) === true)) {
+							if (turn.asked && text) {
+								const repair = returned(desk, turn, text)?.output?.[0];
+								return repair?.type === "text"
+									? { kind: "continue", continue: repair.text }
+									: undefined;
+							}
+							if (!turn.asked && desk.journal.acted(turn) === true) {
 								return;
 							}
 							const page = await api.entries({ minEntryId: first }, 128, undefined, ctx);
@@ -869,7 +888,8 @@ export class Session extends Erasable<Env> {
 			sessionModels(
 				["session", "question"],
 				async (request, call, modelId, context) => {
-					const last = requested.parse(context).messages.at(-1) ?? {};
+					const { messages, tools } = requested.parse(context);
+					const last = messages.at(-1) ?? {};
 					if (modelId === "question") {
 						if (this.inactive() || storage.kv.get<boolean>("closed") === true || !this.session) {
 							throw new Error("Session closed");
@@ -891,10 +911,12 @@ export class Session extends Erasable<Env> {
 					const turn = this.behind.get(last);
 					// A request that sums up a conversation names no turn, so each open one counts it.
 					const allowed =
-						turn !== undefined ||
-						storage.transactionSync(() =>
-							desk.journal.pending().every(({ position }) => desk.journal.step(position)),
-						);
+						turn === undefined
+							? tools === undefined &&
+								storage.transactionSync(() =>
+									desk.journal.pending().every(({ position }) => desk.journal.step(position)),
+								)
+							: desk.journal.current(turn);
 					if (!allowed) {
 						throw new Error("The turn has ended");
 					}
@@ -926,7 +948,7 @@ export class Session extends Erasable<Env> {
 				registry,
 				settings: {
 					...question.settings,
-					retry: { enabled: true, maxRetries: 4, baseDelayMs: 250 },
+					retry: { enabled: true, maxRetries: retries, baseDelayMs: 250 },
 					toolExecution: "sequential",
 					extensions: [initial],
 				},
@@ -1056,16 +1078,11 @@ export class Session extends Erasable<Env> {
 	private async input(turn: Turn, java: Java, sizes: Model) {
 		const { storage } = this.ctx;
 		const { journal } = this;
-		const key = `pi:input:${String(turn.position)}`;
-		const stored = storage.kv.get<string>(key);
-		if (stored !== undefined) {
-			return stored;
-		}
 		const place = toolOf(turn.asked?.surface);
 		// Everything that arrived is read together, in one input.
 		const inbox =
 			turn.room === journal.standing.id && place === undefined
-				? await java.together("inbox", `inbox:${turn.id}:${String(turn.epoch)}`, {
+				? await java.together("inbox", `inbox:${turn.id}:${String(turn.transcript)}`, {
 						session: java.address,
 					})
 				: undefined;
@@ -1073,7 +1090,7 @@ export class Session extends Erasable<Env> {
 		const now =
 			asked?.about === undefined
 				? undefined
-				: await java.about(asked.about, `about:${turn.id}:${String(turn.epoch)}`);
+				: await java.about(asked.about, `about:${turn.id}:${String(turn.transcript)}`);
 		if (!journal.current(turn)) {
 			return;
 		}
@@ -1126,7 +1143,6 @@ export class Session extends Erasable<Env> {
 				// The transcript is new, and this turn has looked before.
 				journal.took(turn.position, turn.copied);
 			}
-			storage.kv.put(key, content);
 			return content;
 		});
 	}
@@ -1141,24 +1157,15 @@ export class Session extends Erasable<Env> {
 			await withdraw(current.harness, { journal: this.journal });
 		}
 	}
-	// What the session owes Java: the end of a plan entry that a personal session held, what a turn has
-	// read, and a message that is gone. Each call has its key from the step that made it owed.
-	private async pay(java: Java, erasing = false) {
-		const { journal } = this;
-		// A message that is gone can have an answer on its way. That call ends before Java learns it.
-		await this.reset();
-		for (const owed of journal.owed()) {
-			if (erasing && owed.op !== "reply") {
-				continue;
-			}
-			// A refusal is an answer: the same call gets it again. Only a call without an answer waits,
-			// because every turn of the session waits with it.
-			const answer = refusal.safeParse(await java.again(owed.op, owed.key, owed.body));
-			if (answer.success) {
-				console.error(`The server refused "${owed.op}" of a session: ${answer.data.refused}`);
-			}
-			journal.paid(owed);
+	private async acknowledge(java: Java) {
+		if (this.journal.callbacks().length === 0) {
+			return false;
 		}
+		const { harness, question, turns } = await (this.session ??= this.open(java));
+		const room = java.person === undefined ? await question.root(harness) : await harness.root(cx);
+		await turns.acknowledge(room);
+		harness.resume();
+		return true;
 	}
 	// A comment asked for a review, and none started. This decision has a fixed rule and needs no model, so it also works
 	// without one: the person gets the reason, once, if Hephaestus may comment there. Java keeps the decision under the
@@ -1249,7 +1256,9 @@ export class Session extends Erasable<Env> {
 		let { sizes } = this;
 		try {
 			await this.decideRequests(java);
-			await this.pay(java);
+			if (await this.acknowledge(java)) {
+				return;
+			}
 			if (kv.get<boolean>("closed") === true || (!this.session && !this.working)) {
 				await this.reset();
 				await this.rest();

@@ -3,17 +3,12 @@ import type { Turn } from "./journal.ts";
 import type { Inspection } from "./wire.ts";
 
 const self = "hephaestus";
-// How often one turn runs. A release can stop the process during one try, and a model can
-// fail in another.
 // The words for the person when an admin, and not the person, stopped the turn.
 export const paused = "paused";
 const stops = new Map<string | undefined, string>([
 	[paused, "Hephaestus is paused on this instance. An instance admin stopped it. Ask again later."],
 ]);
-export const tries = 3;
-// So many stops of the process may interrupt one turn. A stop is no answer of the model, so it takes no try. A turn
-// that itself brings the process down still ends.
-export const interruptions = 10;
+export const retries = 4;
 export type Posted = Said & {
 	id: string;
 	position: number;
@@ -126,13 +121,20 @@ export class Timeline {
 			status: "QUEUED",
 			surface: surface(turn.asked?.surface),
 			attempt: 0,
-			maxAttempts: tries,
+			maxAttempts: retries + 1,
 			change: turn.position,
 			read: [],
 			missing: [],
 		} satisfies State);
 	}
-	progress(turn: Turn, change: number, activity: State["activity"], tool?: string, text?: string) {
+	progress(
+		turn: Turn,
+		change: number,
+		activity: State["activity"],
+		tool?: string,
+		text?: string,
+		attempt = 1,
+	) {
 		const state = this.state(turn.id);
 		if (!state || state.finishedAt !== undefined) {
 			return;
@@ -140,7 +142,7 @@ export class Timeline {
 		this.kv.put(`status:${turn.id}`, {
 			...state,
 			change,
-			attempt: turn.try,
+			attempt: Math.max(state.attempt, attempt),
 			status: "RUNNING",
 			activity,
 			tool,

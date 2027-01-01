@@ -385,7 +385,17 @@ export function questions(java: Java, journal: Journal) {
 			}),
 		],
 	});
+	const root = async (session: Harness) =>
+		session.root(cx, {
+			agent: {
+				model: { provider: "gw", modelId: "question" },
+				instructions,
+				extensions: [extension],
+				maxTurns: rounds,
+			},
+		});
 	return {
+		root,
 		extension,
 		checked,
 		settings: { followUpMode: "one-at-a-time", afterFailedRun: "continue" } as const,
@@ -445,14 +455,7 @@ export function questions(java: Java, journal: Journal) {
 				version,
 				seen,
 			};
-			const room = await session.root(cx, {
-				agent: {
-					model: { provider: "gw", modelId: "question" },
-					instructions,
-					extensions: [extension],
-					maxTurns: rounds,
-				},
-			});
+			const room = await root(session);
 			return room.commit(async (tx) => {
 				const state = await tx.doc(admissions);
 				const previous = state.requests[index];

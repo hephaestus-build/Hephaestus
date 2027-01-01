@@ -20,7 +20,7 @@ import type { Address, Ref } from "#src/together/forms.ts";
 
 import { Memory, refused } from "./memory.ts";
 import { opens } from "./readers.ts";
-import { Timeline, interruptions, paused, tries, type Link, type Posted } from "./timeline.ts";
+import { Timeline, paused, type Link, type Posted } from "./timeline.ts";
 import type { Inspection } from "./wire.ts";
 
 export const self = "hephaestus";
@@ -66,11 +66,8 @@ export interface Turn {
 	// Ids of problems, plan entries and threads that the turn read. A text for a person names none.
 	known: string[];
 	calls: Call[];
-	// Raised when the transcript is built again, and for each new try.
-	epoch: number;
-	try: number;
-	// How often the process stopped while the model had this turn.
-	stops?: number;
+	// A reply in flight belongs to the transcript whose readers were checked.
+	transcript: number;
 	// The requests to the model that this turn made, and when it made the first one.
 	used?: { steps: number; since: number };
 	// What earlier turns that read the same news spent. See `Cost`.
@@ -90,16 +87,16 @@ interface Cost {
 	failures: number;
 }
 // A call that the session owes Java, written in the same step as its reason.
-type Debt =
+type Callback =
 	| { op: "reply"; key: string; body: Omit<Java["reply"]["request"], "owner" | "text"> }
 	| { op: "read"; key: string; body: Together["read"]["request"] }
 	| { op: "removed"; key: string; body: Together["removed"]["request"] }
 	| { op: "spoken"; key: string; body: Together["spoken"]["request"] }
 	| { op: "ended"; key: string; body: { turn: string; end: TurnEnd; unfinished?: Unfinished } };
-export type Owed = Debt & { n: number };
+type PendingCallback = Callback & { n: number };
 export type End = Delivery | { state: "quiet" | "stopped" | "superseded"; reason: string };
 // The limits of one cause: of one question, or of the news that a session read together. They hold
-// over all tries, all turns, and every stop of the process. A model that is asked this often does
+// over all turns, and every stop of the process. A model that is asked this often does
 // not come to an end. One answer of a slow model can take 25 minutes.
 export const steps = 40;
 export const longest = 3_600_000;
@@ -140,8 +137,6 @@ export const transcriptOf = ({ room, asked }: Turn) => {
 	const place = toolOf(asked?.surface);
 	return place === undefined ? room : `${room}/${place}`;
 };
-// The epoch in which the model got a turn. A later process that finds it again knows that the one before stopped.
-const asking = (position: number) => `pi:asking:${String(position)}`;
 // The calls of a turn that look at other work and have no answer yet, each with the time of its start.
 const looking = (position: number) => `pi:looking:${String(position)}:`;
 const both = (one: Copied | undefined, other: Copied): Copied => ({
@@ -217,15 +212,15 @@ export class Journal {
 	entry(n: number) {
 		return this.kv.get<Entry>(key("entry:", n));
 	}
-	owe(debt: Debt) {
+	private callback(change: Callback) {
 		const n = this.next();
-		this.kv.put(key("owed:", n), { ...debt, n } satisfies Owed);
+		this.kv.put(key("callback:", n), { ...change, n } satisfies PendingCallback);
 	}
-	owed() {
-		return this.rows<Owed>("owed:");
+	callbacks() {
+		return this.rows<PendingCallback>("callback:");
 	}
-	paid(owed: Owed) {
-		this.kv.delete(key("owed:", owed.n));
+	confirmed(change: PendingCallback) {
+		this.kv.delete(key("callback:", change.n));
 	}
 	// When a turn failed, the next one waits: one minute, then five times as long.
 	get retryAt() {
@@ -384,8 +379,7 @@ export class Journal {
 			numbers: {},
 			known: [],
 			calls: [],
-			epoch: 0,
-			try: 1,
+			transcript: 0,
 		};
 		this.timeline.start(turn, at);
 		this.kv.put(key("pending:", position), turn);
@@ -415,10 +409,7 @@ export class Journal {
 		}
 	}
 	private stands(turn: Turn) {
-		return this.turn(turn.position)?.epoch === turn.epoch;
-	}
-	private restart(turn: Turn) {
-		this.kv.put(key("pending:", turn.position), { ...turn, epoch: turn.epoch + 1 });
+		return this.turn(turn.position)?.transcript === turn.transcript;
 	}
 	// A call is written with its key before it leaves. The key names the turn and what is
 	// asked: the same call again, after a stop of the process or in a new transcript, has
@@ -552,7 +543,7 @@ export class Journal {
 			this.room(turn.room)?.state === "open"
 		);
 	}
-	// A personal session holds a plan entry only while it speaks. Java learns the end from a call that is owed.
+	// A personal session holds a plan entry only while it speaks. Java learns the end from the callback.
 	// Without a text the answer never came.
 	private settle(turn: Turn, text?: string, receipt?: string) {
 		const outcome =
@@ -561,37 +552,13 @@ export class Journal {
 				: { outcome: "said" as const, text, ...(receipt === undefined ? {} : { receipt }) };
 		for (const call of turn.calls) {
 			if (call.op === "take" && call.item !== undefined) {
-				this.owe({
+				this.callback({
 					op: "spoken",
 					key: `${call.key}/${outcome.outcome}`,
 					body: { item: call.item, personal: this.address, token: call.key, ...outcome },
 				});
 			}
 		}
-	}
-	// The model gets the turn now. Returns whether an earlier process gave it the same try and stopped.
-	asks({ position, epoch }: Turn) {
-		const stopped = this.kv.get<number>(asking(position)) === epoch;
-		this.kv.put(asking(position), epoch);
-		return stopped;
-	}
-	// The turn ended without a decision: the process stopped during a model call, the model
-	// could not answer, or it called no tool. What the turn did has keys, so it can run again.
-	again(tried: Turn, reason: string, stopped = false) {
-		const turn = this.turn(tried.position);
-		// A turn whose transcript was built again meanwhile runs again anyway.
-		if (!turn || turn.epoch !== tried.epoch) {
-			return;
-		}
-		const next = stopped
-			? { ...turn, stops: (turn.stops ?? 0) + 1 }
-			: { ...turn, try: turn.try + 1 };
-		if (next.try > tries || next.stops === interruptions) {
-			this.finish(turn, { state: "failed", reason });
-			return;
-		}
-		this.kv.delete(`pi:input:${turn.position}`);
-		this.restart(next);
 	}
 	finish({ position }: Turn, end: End, text?: string, links?: Link[]) {
 		// The stored turn knows every call that it made. The caller's copy can be older.
@@ -601,7 +568,6 @@ export class Journal {
 		}
 		this.kv.delete(key("pending:", position));
 		this.kv.delete(`pi:said:${position}`);
-		this.kv.delete(asking(position));
 		for (const [name] of this.kv.list({ prefix: looking(position) })) {
 			this.kv.delete(name);
 		}
@@ -614,7 +580,7 @@ export class Journal {
 		this.report(turn, end, !decided && this.release(turn, end));
 		if (decided) {
 			if (turn.seen.items.length > 0) {
-				this.owe({
+				this.callback({
 					op: "read",
 					key: JSON.stringify([this.address, turn.id, "read"]),
 					body: { session: this.address, ...turn.seen },
@@ -645,7 +611,7 @@ export class Journal {
 		const missed = reason === limits.steps || reason === limits.time ? "limited" : "failed";
 		const stands = end.state === "confirmed" || end.state === "pending" || end.state === "quiet";
 		const outcome = stands ? "decided" : missed;
-		this.owe({
+		this.callback({
 			op: "ended",
 			key: JSON.stringify([this.address, id, "ended"]),
 			body: {
@@ -1139,10 +1105,10 @@ export class Journal {
 			return;
 		}
 		const id = `delete:${message}`;
-		if (this.owed().some((row) => row.key === id)) {
+		if (this.callbacks().some((row) => row.key === id)) {
 			return;
 		}
-		this.owe({
+		this.callback({
 			op: "reply",
 			key: id,
 			body: { key: id, to: { kind: "tool", place: to.place }, message },
@@ -1174,7 +1140,7 @@ export class Journal {
 		if (tool) {
 			this.withdraw(message, surface);
 		}
-		this.owe({
+		this.callback({
 			op: "removed",
 			key: JSON.stringify([this.address, "removed", conversation, message]),
 			body: {
@@ -1336,7 +1302,7 @@ export class Journal {
 			}
 		}
 		for (const turn of this.pending()) {
-			this.restart(turn);
+			this.kv.put(key("pending:", turn.position), { ...turn, transcript: turn.transcript + 1 });
 		}
 		this.kv.put("reset", true);
 	}
