@@ -113,7 +113,8 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         grantEmergencyAccess(workspace, adminId);
 
-        patchPracticeReviewAs(emergencyAddress(workspace), token(adminId), scope("SELECTED"));
+        patchPracticeReviewAs(
+                emergencyAddress(workspace), "mock-jwt-verified-admin-" + adminId, scope("SELECTED"));
 
         ConfigAuditEvent row = reviewSettingsRowFor(workspace);
         assertThat(row.getActorAccountId()).isEqualTo(adminId);

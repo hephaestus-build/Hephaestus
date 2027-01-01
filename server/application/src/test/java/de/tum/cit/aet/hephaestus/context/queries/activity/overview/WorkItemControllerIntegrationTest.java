@@ -1417,7 +1417,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .satisfies(group -> assertThat(asMap(group)).doesNotContainKey("oldest"));
 
         // A request that names only a team waits for a review too.
-        fixtureRows.update(
+        OrganizationJobs.workspace(workspace.getId()).run(() -> fixtureRows.update(
                 """
                 WITH owner AS (INSERT INTO github.organization(server_id,native_id,login) VALUES (?,?,'asked') RETURNING id),
                 asked AS (INSERT INTO github.team(server_id,native_id,organization_id,name,slug)
@@ -1429,7 +1429,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 nativeIds.incrementAndGet(),
                 provider.getId(),
                 nativeIds.incrementAndGet(),
-                Long.parseLong(second));
+                Long.parseLong(second)));
         assertThat(asList(body(workspace, "/items?type=github.pull_request&status=review")
                         .get("content")))
                 .singleElement()

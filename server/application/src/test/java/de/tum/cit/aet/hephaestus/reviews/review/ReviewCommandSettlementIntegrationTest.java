@@ -144,7 +144,10 @@ class ReviewCommandSettlementIntegrationTest extends AbstractCheckAdmissionInteg
         var event = target.event();
         var item = productItems.require(event.workspaceId(), event.itemId());
         var author = new PersonIdentity(event.serverId(), Long.toString(event.authorNativeId()), null);
+        var version = (ProductItemQuery.CurrentWorkVersion.Known)
+                productItems.currentWorkVersion(event.workspaceId(), event.itemId());
         var pinned = ItemFixtures.snapshot(item, Map.of("state", "OPEN", "draft", "false"))
+                .version(new ItemVersion(version.value(), null))
                 .integration(new WorkspaceConnectionRef(
                         kind, event.workspaceId(), null, Objects.requireNonNull(item.connectionId())))
                 .roles(List.of(new RoleHolder(AboutRole.AUTHOR, author, true, false)))

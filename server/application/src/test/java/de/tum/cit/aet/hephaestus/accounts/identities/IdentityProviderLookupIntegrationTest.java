@@ -112,15 +112,14 @@ class IdentityProviderLookupIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepTheExactOriginSeparateFromARetainedAlias() {
+    void shouldPreferTheExactOriginAndStillReadARetainedAlias() {
         var session = Objects.requireNonNull(entityManager).unwrap(Session.class);
         String origin = "https://namespace-" + UUID.randomUUID() + ".example.test";
         var alias = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, origin + "/"));
         long aliasId = Objects.requireNonNull(alias.getId());
         session.clear();
 
-        assertThat(lookup.findByOrigin(IdentityProviderType.GITLAB, origin)).isEmpty();
-        assertThat(lookup.findByOrigin(IdentityProviderType.GITLAB, origin + "/"))
+        assertThat(lookup.findByOrigin(IdentityProviderType.GITLAB, origin))
                 .contains(new IdentityProviderLookup.Provider(aliasId, IdentityProviderType.GITLAB, origin + "/"));
         assertThat(lookup.findByOrigin(IdentityProviderType.GITHUB, origin)).isEmpty();
 

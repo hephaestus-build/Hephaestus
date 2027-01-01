@@ -645,7 +645,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         assertNotes(read(notes, appToken(workspaceAdmin)), "The workspace admin's note");
         assertNotes(read(notes, "mock-jwt-admin-" + instanceAdminAsMember), "The instance admin's note");
 
-        String bearer = "mock-jwt-admin-" + elevated;
+        String bearer = "mock-jwt-verified-admin-" + elevated;
         // Emergency access has an address of its own. Under the name of the workspace each route answers 404.
         String emergency = "/workspaces/~" + ws;
         assertThat(read(emergency + "/context-echo", bearer).status())
@@ -1607,6 +1607,12 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
              "scopeEpoch":1,"position":1,"room":"main","nativeId":"n","seq":1,"kind":"ANSWER","surface":"APP",
              "text":"WORDS","createdAt":"2026-01-01T00:00:00Z","deleted":false,"links":[]}
             """;
+
+    private long instanceAdmin() {
+        var admin = new Account("Instance admin");
+        admin.setAppRole(Account.AppRole.APP_ADMIN);
+        return Objects.requireNonNull(accounts.save(admin).getId());
+    }
 
     /** The account's records, previewed and delivered by an organization admin, so each reader probes their own. */
     private UUID delivery(long admin, long account) {

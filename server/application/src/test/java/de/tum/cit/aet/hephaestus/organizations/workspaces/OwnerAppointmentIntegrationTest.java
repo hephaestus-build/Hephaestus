@@ -71,7 +71,7 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
         eraseOwnerMembership();
         assertThat(hasOwner()).isFalse();
 
-        appoint("mock-jwt-admin-" + instanceAdminId, memberId)
+        appoint("mock-jwt-verified-admin-" + instanceAdminId, memberId)
                 .expectStatus()
                 .isNoContent()
                 .expectBody(Void.class);
@@ -103,7 +103,7 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
         join(instanceAdminId, WorkspaceRole.ADMIN);
 
         // The emergency address elevates a member too.
-        appoint("mock-jwt-admin-" + instanceAdminId, instanceAdminId)
+        appoint("mock-jwt-verified-admin-" + instanceAdminId, instanceAdminId)
                 .expectStatus()
                 .isNoContent()
                 .expectBody(Void.class);
@@ -138,7 +138,7 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
         List<String> listed = Objects.requireNonNull(webTestClient
                         .get()
                         .uri("/workspaces/{slug}/members?active=true&size=50", emergencyAddress(workspace))
-                        .headers(h -> h.setBearerAuth("mock-jwt-admin-" + instanceAdminId))
+                        .headers(h -> h.setBearerAuth("mock-jwt-verified-admin-" + instanceAdminId))
                         .exchange()
                         .expectStatus()
                         .isOk()
@@ -157,7 +157,7 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldRefuseWhenTheWorkspaceHasAnOwner() {
-        appoint("mock-jwt-admin-" + instanceAdminId, memberId)
+        appoint("mock-jwt-verified-admin-" + instanceAdminId, memberId)
                 .expectStatus()
                 .isEqualTo(409)
                 .expectBody(Void.class);
@@ -174,7 +174,7 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 workspace.getId(),
                 memberId);
 
-        appoint("mock-jwt-admin-" + instanceAdminId, memberId)
+        appoint("mock-jwt-verified-admin-" + instanceAdminId, memberId)
                 .expectStatus()
                 .isBadRequest()
                 .expectBody(Void.class);
@@ -193,7 +193,7 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         : "UPDATE account SET status = 'BLOCKED' WHERE id = ?",
                 memberId);
 
-        appoint("mock-jwt-admin-" + instanceAdminId, memberId)
+        appoint("mock-jwt-verified-admin-" + instanceAdminId, memberId)
                 .expectStatus()
                 .isBadRequest()
                 .expectBody(Void.class);
@@ -212,7 +212,7 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 Objects.requireNonNull(persistAccount("Stranger " + suffix).getId());
         workspaceMembershipService.createMembership(other, stranger, WorkspaceRole.MEMBER);
 
-        appoint("mock-jwt-admin-" + instanceAdminId, stranger)
+        appoint("mock-jwt-verified-admin-" + instanceAdminId, stranger)
                 .expectStatus()
                 .isBadRequest()
                 .expectBody(Void.class);
@@ -237,7 +237,7 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
         jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", ownerId);
         assertThat(hasOwner()).isFalse();
 
-        appoint("mock-jwt-admin-" + instanceAdminId, memberId)
+        appoint("mock-jwt-verified-admin-" + instanceAdminId, memberId)
                 .expectStatus()
                 .isNoContent()
                 .expectBody(Void.class);
@@ -253,8 +253,8 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
         closeWorkspace();
 
         assertThat(adminView().closingAt()).isNotNull();
-        assertThat(memberListStatus("mock-jwt-admin-" + instanceAdminId)).isEqualTo(200);
-        appoint("mock-jwt-admin-" + instanceAdminId, memberId)
+        assertThat(memberListStatus("mock-jwt-verified-admin-" + instanceAdminId)).isEqualTo(200);
+        appoint("mock-jwt-verified-admin-" + instanceAdminId, memberId)
                 .expectStatus()
                 .isNoContent()
                 .expectBody(Void.class);
@@ -265,15 +265,15 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .extractingByKey("closing_at")
                 .isNotNull();
         // With an owner, the closed workspace hides its members from an instance admin again.
-        assertThat(memberListStatus("mock-jwt-admin-" + instanceAdminId)).isEqualTo(404);
+        assertThat(memberListStatus("mock-jwt-verified-admin-" + instanceAdminId)).isEqualTo(404);
     }
 
     @Test
     void shouldRefuseTheAppointmentInAClosedWorkspaceThatHasAnOwner() {
         closeWorkspace();
 
-        assertThat(memberListStatus("mock-jwt-admin-" + instanceAdminId)).isEqualTo(404);
-        appoint("mock-jwt-admin-" + instanceAdminId, memberId)
+        assertThat(memberListStatus("mock-jwt-verified-admin-" + instanceAdminId)).isEqualTo(404);
+        appoint("mock-jwt-verified-admin-" + instanceAdminId, memberId)
                 .expectStatus()
                 .isEqualTo(409)
                 .expectBody(Void.class);
@@ -340,12 +340,12 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
         eraseOwnerMembership();
         jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspace.getId());
 
-        appoint("mock-jwt-admin-" + instanceAdminId, memberId)
+        appoint("mock-jwt-verified-admin-" + instanceAdminId, memberId)
                 .expectStatus()
                 .isNotFound()
                 .expectBody(Void.class);
 
-        assertThat(memberListStatus("mock-jwt-admin-" + instanceAdminId)).isEqualTo(404);
+        assertThat(memberListStatus("mock-jwt-verified-admin-" + instanceAdminId)).isEqualTo(404);
         assertThat(role(memberId)).isEqualTo("MEMBER");
     }
 
@@ -401,7 +401,7 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private String addressFor(String token) {
-        return token.startsWith("mock-jwt-admin-") ? emergencyAddress(workspace) : workspace.getWorkspaceSlug();
+        return token.startsWith("mock-jwt-verified-admin-") ? emergencyAddress(workspace) : workspace.getWorkspaceSlug();
     }
 
     private int memberListStatus(String token) {
