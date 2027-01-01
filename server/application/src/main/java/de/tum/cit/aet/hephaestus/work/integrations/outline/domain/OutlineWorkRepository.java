@@ -222,6 +222,7 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
             String id,
             @Nullable String parent,
             String author,
+            @Nullable String authorName,
             Instant created,
             Instant updated,
             String body,
@@ -230,8 +231,10 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
             @Nullable String resolver) {}
 
     @NativeQuery("""
-        SELECT e.comment_id,e.parent_comment_id,e.author_subject,e.created_at,
-               e.updated_at,e.body,e.anchor_text,
+        SELECT e.comment_id,e.parent_comment_id,e.author_subject,
+               CASE WHEN e.author_subject=d.created_by_subject THEN d.created_by_name
+                    WHEN e.author_subject=d.updated_by_subject THEN d.updated_by_name END AS author_name,
+               e.created_at,e.updated_at,e.body,e.anchor_text,
                e.resolved_at,e.resolver_subject
         """ + IMPORTED + """
         JOIN outline.comment e ON e.workspace_id=d.workspace_id AND e.connection_id=d.connection_id AND e.document_id=d.id

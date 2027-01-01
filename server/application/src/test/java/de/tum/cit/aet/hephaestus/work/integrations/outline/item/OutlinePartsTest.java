@@ -44,6 +44,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRep
 import java.net.URI;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -119,7 +120,7 @@ class OutlinePartsTest {
         when(documents.content(7, server, selected, 41, first))
                 .thenReturn(Optional.of(new OutlineWorkRepository.Content(19, "Review", null, null)));
         when(documents.comments(7, server, selected, 41, first))
-                .thenReturn(List.of(new Comment(COMMENT, null, "writer", NOW, NOW, "Why?", null, null, null)));
+                .thenReturn(List.of(new Comment(COMMENT, null, "writer", null, NOW, NOW, "Why?", null, null, null)));
         var integration = reader.outline(new OutlineActions(mock()));
         var origin = new PartReads<>(integration, grants, "SHARED");
         var destination = origin.destination(KIND, "41");
@@ -183,7 +184,7 @@ class OutlinePartsTest {
 
     @Test
     void changingOrRemovingACommentInvalidatesItsAddressWithoutChangingTheDocumentRevision() {
-        var row = new Comment(COMMENT, null, "reader", NOW, NOW, "Why?", "Plan", null, null);
+        var row = new Comment(COMMENT, null, "reader", "Anita", NOW, NOW, "Why?", "Plan", null, null);
         when(viewers.permittedSubjects(eq(server), any())).thenReturn(Set.of("reader", "writer"));
         when(documents.comments(7, server, viewer, 41, first)).thenReturn(List.of(row));
         var url = URI.create(ORIGIN + "/doc/plan?commentId=" + COMMENT);
@@ -192,13 +193,20 @@ class OutlinePartsTest {
         assertThat(result.value().parts()).singleElement().satisfies(p -> {
             assertThat(p.place()).isEqualTo(COMMENT);
             assertThat(p.content()).contains("Plan", "Why?");
+            var byline = Objects.requireNonNull(p.byline());
+            assertThat(byline.writer()).isEqualTo(PersonIdentity.of(11, "reader", "team"));
+            assertThat(byline.name()).isEqualTo("Anita");
+            assertThat(byline.time()).isEqualTo(NOW);
+            assertThat(byline.version()).isNotBlank();
         });
+        assertThat(result.gap()).isEmpty();
         assertThat(result.writers())
                 .containsExactlyInAnyOrder(
                         PersonIdentity.of(11, "writer", "team"), PersonIdentity.of(11, "reader", "team"));
         assertThat(reads.link(target)).contains(url);
         when(documents.comments(7, server, viewer, 41, first))
-                .thenReturn(List.of(new Comment(COMMENT, null, "reader", NOW, NOW, "Changed", "Plan", null, null)));
+                .thenReturn(List.of(
+                        new Comment(COMMENT, null, "reader", "Anita", NOW, NOW, "Changed", "Plan", null, null)));
         assertThat(reads.open(target.address())).isEqualTo(Gap.REFUSED);
         when(documents.comments(7, server, viewer, 41, first)).thenReturn(List.of());
         assertThat(reads.resolve(url)).isEmpty();
@@ -210,8 +218,8 @@ class OutlinePartsTest {
         when(viewers.permittedSubjects(eq(server), any())).thenReturn(Set.of("reader"));
         when(documents.comments(7, server, viewer, 41, first))
                 .thenReturn(List.of(
-                        new Comment(COMMENT, null, "other", NOW, NOW, "Why?", "Plan", null, null),
-                        new Comment("child", COMMENT, "reader", NOW, NOW, "Reply", null, null, null)));
+                        new Comment(COMMENT, null, "other", null, NOW, NOW, "Why?", "Plan", null, null),
+                        new Comment("child", COMMENT, "reader", null, NOW, NOW, "Reply", null, null, null)));
         assertThat(((Content) reads.open(COMMENTS)).value().parts()).isEmpty();
     }
 

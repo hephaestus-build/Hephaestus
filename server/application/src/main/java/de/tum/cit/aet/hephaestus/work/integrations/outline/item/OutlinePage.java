@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.outline.item;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Byline;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Part;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Answer;
@@ -52,16 +53,21 @@ record OutlinePage(String item, String revision, Set<PersonIdentity> writers, lo
         var authors = new HashSet<>(writers);
         var digest = new CanonicalDigest().add(revision);
         for (var row : rows) {
-            digest.add(row.id())
+            var version = new CanonicalDigest()
+                    .add(row.id())
                     .add(row.author())
+                    .addNullable(row.authorName())
+                    .add(row.created().toString())
                     .add(row.updated().toString())
                     .addNullable(row.parent())
                     .add(row.body())
                     .addNullable(row.anchor())
                     .addNullable(row.resolver())
-                    .addNullable(row.resolved() == null ? null : row.resolved().toString());
+                    .addNullable(row.resolved() == null ? null : row.resolved().toString())
+                    .hex();
+            digest.add(version);
             if (address.member().isPresent() && !address.member().get().equals(row.id())) continue;
-            authors.add(PersonIdentity.of(provider, row.author(), team));
+            var author = PersonIdentity.of(provider, row.author(), team);
             if (row.resolver() != null) authors.add(PersonIdentity.of(provider, row.resolver(), team));
             var body = new StringBuilder();
             if (row.parent() != null)
@@ -71,10 +77,15 @@ record OutlinePage(String item, String revision, Set<PersonIdentity> writers, lo
             if (row.resolved() != null)
                 body.append("resolvedAt: ").append(row.resolved()).append('\n');
             body.append(row.body());
-            parts.add(text(row.id(), body.toString()));
+            parts.add(new Part(
+                    row.id(),
+                    ItemContent.Kind.TEXT,
+                    body.toString(),
+                    List.of(),
+                    new Byline(author, displayed(row.authorName()), row.created(), version)));
         }
-        // A missing author or a partial refresh can hide a thread.
-        return select(address, digest.hex(), parts, authors, Optional.of(Gap.INCOMPLETE));
+        // A partial refresh can hide a thread. It cannot change a selected comment's words.
+        return select(address, digest.hex(), parts, authors, listGap(address));
     }
 
     Answer revisions(Address address, List<Occurrence> rows) {
@@ -85,12 +96,28 @@ record OutlinePage(String item, String revision, Set<PersonIdentity> writers, lo
             if (!"REVISED".equals(row.kind())
                     || row.actor() == null
                     || row.eventId().isBlank()) continue;
-            digest.add(row.eventId()).add(row.actor()).add(row.occurred().toString());
+            digest.add(row.eventId())
+                    .add(row.actor())
+                    .addNullable(row.actorName())
+                    .add(row.occurred().toString());
             if (address.member().isPresent() && !address.member().get().equals(row.eventId())) continue;
-            authors.add(PersonIdentity.of(provider, row.actor(), team));
-            parts.add(text(row.eventId(), row.occurred().toString()));
+            var author = PersonIdentity.of(provider, row.actor(), team);
+            parts.add(new Part(
+                    row.eventId(),
+                    ItemContent.Kind.TEXT,
+                    row.occurred().toString(),
+                    List.of(),
+                    new Byline(author, displayed(row.actorName()), row.occurred(), row.eventId())));
         }
-        return select(address, digest.hex(), parts, authors, Optional.of(Gap.INCOMPLETE));
+        return select(address, digest.hex(), parts, authors, listGap(address));
+    }
+
+    private static Optional<Gap> listGap(Address address) {
+        return address.member().isPresent() ? Optional.empty() : Optional.of(Gap.INCOMPLETE);
+    }
+
+    private static @Nullable String displayed(@Nullable String name) {
+        return name == null || name.isBlank() ? null : name;
     }
 
     private Answer select(
