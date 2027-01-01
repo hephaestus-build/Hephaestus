@@ -23,7 +23,10 @@ import {
 	searchFor,
 	type StructureSearch,
 } from "@/areas/organizations/membership/people/people-address";
-import { EXCEPTION_TEXT, STRIP_EXCEPTIONS } from "@/areas/organizations/membership/people/people-exceptions";
+import {
+	EXCEPTION_TEXT,
+	STRIP_EXCEPTIONS,
+} from "@/areas/organizations/membership/people/people-exceptions";
 import {
 	PeopleDirectory,
 	PeopleTable,
