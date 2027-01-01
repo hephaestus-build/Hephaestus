@@ -100,7 +100,7 @@ class LockedConnectionLookupTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @MethodSource("IntegrationKind#linked")
+    @MethodSource("de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind#linked")
     void shouldGiveTheLockedActiveConnectionWithItsServer(IntegrationKind kind) {
         var connection = connected(kind, config(kind), ConnectionState.ACTIVE);
 
@@ -131,7 +131,7 @@ class LockedConnectionLookupTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @MethodSource("IntegrationKind#linked")
+    @MethodSource("de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind#linked")
     void shouldLeaveOutAConnectionThatChangedItsProviderBeforeTheLock(IntegrationKind kind) {
         var connection = connected(kind, config(kind), ConnectionState.ACTIVE);
         var other = IntegrationKind.SLACK.equals(kind) ? IntegrationKind.OUTLINE : IntegrationKind.SLACK;
@@ -286,7 +286,7 @@ class LockedConnectionLookupTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @MethodSource("IntegrationKind#linked")
+    @MethodSource("de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind#linked")
     void shouldReachNoWorkspaceThatTheScopeDoesNotAdmit(IntegrationKind kind) {
         connected(kind, config(kind), ConnectionState.ACTIVE);
         when(workspaces.admitted(WORKSPACE)).thenReturn(Optional.empty());
@@ -343,7 +343,7 @@ class LockedConnectionLookupTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @MethodSource("IntegrationKind#linked")
+    @MethodSource("de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind#linked")
     void shouldReachNobodyWhileTheToolIsTurnedOff(IntegrationKind kind) {
         connected(kind, config(kind), ConnectionState.ACTIVE);
         lookup = lookup(other -> !kind.equals(other));
