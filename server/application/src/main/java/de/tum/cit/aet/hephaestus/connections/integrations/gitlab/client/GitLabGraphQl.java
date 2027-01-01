@@ -61,7 +61,8 @@ final class GitLabGraphQl {
             Counter limitsInBody,
             TokenObserver observer) {
         this.base = HttpGraphQlClient.builder(
-                        http.mutate().filter(GitLabGraphQl::authorize).build())
+                        // Supply the absolute URI before the shared request filters inspect the destination.
+                        http.mutate().filters(filters -> filters.addFirst(GitLabGraphQl::authorize)).build())
                 .url(PATH)
                 .documentSource(model.documents())
                 .build();

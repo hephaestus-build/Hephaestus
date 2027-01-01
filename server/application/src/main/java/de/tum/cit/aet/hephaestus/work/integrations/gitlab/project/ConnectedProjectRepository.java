@@ -12,11 +12,13 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 /** The projects that a workspace takes from GitLab. Every read names the workspace. */
 public interface ConnectedProjectRepository extends JpaRepository<ConnectedProject, Long> {
     List<ConnectedProject> findAllByWorkspaceId(long workspaceId);
 
+    @Transactional(readOnly = true)
     List<ConnectedProject> findAllByWorkspaceIdAndConnectionId(long workspaceId, long connectionId);
 
     Optional<ConnectedProject> findByWorkspaceIdAndId(long workspaceId, long id);
@@ -41,6 +43,7 @@ public interface ConnectedProjectRepository extends JpaRepository<ConnectedProje
                 AND p.pathWithNamespace = c.pathWithNamespace
             WHERE c.workspaceId = :workspaceId AND c.connectionId = :connectionId ORDER BY p.pathWithNamespace
             """)
+    @Transactional(readOnly = true)
     List<Project> findProjects(@Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
 
     /**
