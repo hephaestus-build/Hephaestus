@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.workspace;
 
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -25,7 +26,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRe
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -181,9 +181,7 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
         repository = repositories.saveAndFlush(repository);
         var monitor = monitors.saveAndFlush(
                 connectedRepository(workspace, repository.getNameWithOwner(), repository.getNativeId()));
-        long repositoryItemId = items.importRoot(
-                        new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, repository.getId(), null),
-                        monitor.getConnectionId())
+        long repositoryItemId = StoredWorkFixtures.selectPlace(workspace.getId(), monitor.getConnectionId(), repository.getId())
                 .itemId();
 
         readSetup(workspace)

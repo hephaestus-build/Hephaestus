@@ -24,7 +24,6 @@ import de.tum.cit.aet.hephaestus.work.activity.PersonSettings;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReaderListing;
 import de.tum.cit.aet.hephaestus.work.spi.WorkActivityReader;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
@@ -108,11 +107,9 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         var issue = StoredWorkFixtures.work(
                 jdbc, place, false, 8, "One issue", null, reader.getId(), Instant.parse("2026-03-05T12:00:00Z"));
         long space = Objects.requireNonNull(workspace.getId());
-        var root = index.importRoot(
-                new ItemRegistration(space, ScmItemEvents.REPOSITORY, place.id(), null),
-                WorkspaceTestFixtures.sourceId(space));
+        var root = StoredWorkFixtures.selectPlace(space, WorkspaceTestFixtures.sourceId(space), place.id());
         var item =
-                Long.toString(index.upsert(new ItemRegistration(space, ScmItemEvents.ISSUE, issue.id(), root.itemId()))
+                Long.toString(StoredWorkFixtures.selectWork(space, root.itemId(), issue.id())
                         .itemId());
         var base = lab ? "/gitlab/" : "/github/";
         var changes = base + (lab ? "merge-requests" : "pull-requests");
@@ -636,11 +633,11 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         long two = Objects.requireNonNull(connections.saveAndFlush(connection).getId());
         StoredWorkFixtures.connect(jdbc, space, two, shared);
-        var root = index.importRoot(new ItemRegistration(space, ScmItemEvents.REPOSITORY, shared.id(), null), two);
+        var root = StoredWorkFixtures.selectPlace(space, two, shared.id());
         long work = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT source_id FROM item WHERE workspace_id=? AND id=?", Long.class, space, Long.parseLong(first)));
         String second =
-                Long.toString(index.upsert(new ItemRegistration(space, ScmItemEvents.PULL_REQUEST, work, root.itemId()))
+                Long.toString(StoredWorkFixtures.selectWork(space, root.itemId(), work)
                         .itemId());
         assertThat(second).isEqualTo(first);
 
@@ -682,7 +679,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         jdbc.update("DELETE FROM github.connected_repository WHERE connection_id=?", one);
         assertThat(ids(workspace)).containsExactly(first);
         assertThat(jdbc.queryForObject(
-                        "SELECT connection_id FROM item_source WHERE item_id=?", Long.class, Long.parseLong(first)))
+                        "SELECT acting_connection_id FROM item WHERE id=?", Long.class, Long.parseLong(first)))
                 .as("the connection that still reads the repository acts on the work")
                 .isEqualTo(two);
 
@@ -773,7 +770,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         Place second = repository();
         Place closed = repository();
         for (Place place : List.of(shared, second, closed)) StoredWorkFixtures.connect(jdbc, space, two, place);
-        index.importRoot(new ItemRegistration(space, ScmItemEvents.REPOSITORY, shared.id(), null), two);
+        StoredWorkFixtures.selectPlace(space, two, shared.id());
         String inSecond = pull(workspace, second, reader, 3, "Second", opened, Map.of());
         String unreadable = pull(workspace, closed, reader, 4, "Unreadable", opened, Map.of());
         for (Place place : List.of(first, shared)) listed(workspace, one, place, reader);
@@ -1037,11 +1034,9 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                         "updated_at", at,
                         "closed_at", at));
         long space = Objects.requireNonNull(workspace.getId());
-        var root = index.importRoot(
-                new ItemRegistration(space, ScmItemEvents.REPOSITORY, repository.id(), null),
-                WorkspaceTestFixtures.sourceId(space));
+        var root = StoredWorkFixtures.selectPlace(space, WorkspaceTestFixtures.sourceId(space), repository.id());
         String id =
-                Long.toString(index.upsert(new ItemRegistration(space, ScmItemEvents.ISSUE, issue.id(), root.itemId()))
+                Long.toString(StoredWorkFixtures.selectWork(space, root.itemId(), issue.id())
                         .itemId());
 
         assertThat(as(workspace, account, "/items/" + id))
@@ -1414,7 +1409,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 asked AS (INSERT INTO github.team(provider_id,native_id,organization_id,name,slug)
                     SELECT ?,?,id,'App','app' FROM owner RETURNING id)
                 INSERT INTO github.requested_team(pull_request_id,team_id)
-                SELECT i.source_id,asked.id FROM asked,item i WHERE i.id=?
+                SELECT w.id,asked.id FROM asked,item i JOIN github.pull_request w ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id WHERE i.id=?
                 """,
                 provider.getId(),
                 nativeIds.incrementAndGet(),
@@ -1674,7 +1669,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         long space = Objects.requireNonNull(workspace.getId());
         long parent = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT parent_id FROM item WHERE workspace_id=? AND id=?", Long.class, space, Long.parseLong(change)));
-        index.upsert(new ItemRegistration(space, ScmItemEvents.ISSUE, stored, parent));
+        StoredWorkFixtures.selectWork(space, parent, stored);
         jdbc.update("""
                 INSERT INTO github.comment(provider_id,native_id,issue_id,author_id,body,created_at,updated_at)
                 VALUES (?,?,?,?,'Which release?',CAST(? AS timestamptz),CAST(? AS timestamptz))
@@ -1804,7 +1799,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 INSERT INTO github.review(provider_id,native_id,pull_request_id,author_id,state,body,html_url,
                     is_dismissed,submitted_at,created_at,updated_at)
                 SELECT w.provider_id,?,w.id,?,?,?,'https://example.com/review',false,?,?,?
-                FROM item i JOIN github.pull_request w ON w.id=i.source_id WHERE i.id=? RETURNING id
+                FROM item i JOIN github.pull_request w ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id WHERE i.id=? RETURNING id
                 """,
                 Long.class,
                 nativeIds.incrementAndGet(),
@@ -1822,7 +1817,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         long thread = Objects.requireNonNull(
                 jdbc.queryForObject("""
                 INSERT INTO github.review_thread(provider_id,native_id,pull_request_id,state)
-                SELECT w.provider_id,?,w.id,'UNRESOLVED' FROM item i JOIN github.pull_request w ON w.id=i.source_id
+                SELECT w.provider_id,?,w.id,'UNRESOLVED' FROM item i JOIN github.pull_request w ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
                 WHERE i.id=? RETURNING id
                 """, Long.class, nativeIds.incrementAndGet(), Long.parseLong(item)));
         return Objects.requireNonNull(jdbc.queryForObject(
@@ -1846,7 +1841,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     private void note(String item, User author, String at) {
         jdbc.update("""
                 WITH thread AS (INSERT INTO gitlab.discussion(provider_id,merge_request_id)
-                    SELECT w.provider_id,w.id FROM item i JOIN gitlab.merge_request w ON w.id=i.source_id WHERE i.id=? RETURNING *)
+                    SELECT w.provider_id,w.id FROM item i JOIN gitlab.merge_request w ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id WHERE i.id=? RETURNING *)
                 INSERT INTO gitlab.note(provider_id,native_id,merge_request_id,discussion_id,author_id,body,new_path,new_line,
                     created_at,updated_at)
                 SELECT provider_id,?,merge_request_id,id,?,'Name this value.','src/App.java',1,?,? FROM thread
@@ -1938,9 +1933,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             String opened,
             Map<String, Object> facts) {
         long space = Objects.requireNonNull(workspace.getId());
-        var root = index.importRoot(
-                new ItemRegistration(space, ScmItemEvents.REPOSITORY, repository.id(), null),
-                WorkspaceTestFixtures.sourceId(space));
+        var root = StoredWorkFixtures.selectPlace(space, WorkspaceTestFixtures.sourceId(space), repository.id());
         var work = StoredWorkFixtures.work(jdbc, repository, true, number, title, null);
         var values = new HashMap<String, @Nullable Object>();
         values.put("author_id", author.getId());
@@ -1949,7 +1942,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         values.put("head_sha", null);
         values.putAll(facts);
         StoredWorkFixtures.change(jdbc, work, values);
-        var item = index.upsert(new ItemRegistration(space, ScmItemEvents.PULL_REQUEST, work.id(), root.itemId()));
+        var item = StoredWorkFixtures.selectWork(space, root.itemId(), work.id());
         return Long.toString(item.itemId());
     }
 

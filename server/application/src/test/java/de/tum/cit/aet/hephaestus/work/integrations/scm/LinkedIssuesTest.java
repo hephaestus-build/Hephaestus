@@ -53,7 +53,7 @@ class LinkedIssuesTest extends BaseUnitTest {
     private final ChangeDiscussion discussions = mock(ChangeDiscussion.class);
     private final ScmItemService items = mock(ScmItemService.class);
     private final ScmCaptureConsent consent = mock(ScmCaptureConsent.class);
-    private final LinkedIssues linked = new LinkedIssues(stored, discussions, items, consent);
+    private final LinkedIssues linked = new LinkedIssues(stored, discussions, items, mock(), consent);
     private final User ada = user(55);
     private @Nullable Integer listed;
     private final User declined = user(56);
