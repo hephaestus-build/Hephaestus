@@ -243,7 +243,6 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(checkIsKept()).isTrue();
     }
 
-
     @Test
     void shouldKeepFeedbackWhoseOwnRecordDoesNotNameThePersonWhenItsJobReadThem() {
         recorded("{\"complete\":true,\"repositoryIds\":[],\"sourceJobIds\":[\"" + job + "\"]}");
@@ -816,7 +815,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     private PersonScope sourcesOf(PersonScope person, boolean tookPart) {
         var work = tookPart ? scenario : data.onOtherWork(scenario);
         return person.withSources(
-                List.of(), List.of(), List.of(Objects.requireNonNull(work.item().getSourceId())));
+                List.of(), List.of(), List.of(Objects.requireNonNull(work.item().getId())));
     }
 
     @Test

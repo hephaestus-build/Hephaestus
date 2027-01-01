@@ -18,7 +18,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import tools.jackson.databind.node.JsonNodeFactory;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
@@ -27,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 class SessionLooksIntegrationTest extends BaseIntegrationTest {
     private static final Instant FIRST = Instant.parse("2026-11-02T08:00:00Z");
@@ -48,10 +48,11 @@ class SessionLooksIntegrationTest extends BaseIntegrationTest {
     private SharedEventRecorder events;
 
     private final long account = positiveId();
+
     @Autowired
     private ArtifactRecords records;
-    private final PersonScope person =
-            new PersonScope(account, List.of(), List.of());
+
+    private final PersonScope person = new PersonScope(account, List.of(), List.of());
     private long worked;
     private long other;
 
@@ -144,12 +145,16 @@ class SessionLooksIntegrationTest extends BaseIntegrationTest {
 
     private void copy(long workspace, long reader, Instant created) {
         var id = UUID.randomUUID();
-        var metadata = new ArtifactIndex.Metadata("input", "part", JsonNodeFactory.instance.objectNode(),
-                1, List.of(reader), List.of("origin"), null);
+        var metadata = new ArtifactIndex.Metadata(
+                "input", "part", JsonNodeFactory.instance.objectNode(), 1, List.of(reader), List.of("origin"), null);
         assertThat(records.begin(workspace, id.toString(), id, null, metadata)).isTrue();
-        records.inWorkspace(workspace, () -> jdbc.update(
-                "UPDATE artifact SET created_at=? WHERE workspace_id=? AND id=?",
-                created.atOffset(ZoneOffset.UTC), workspace, id));
+        records.inWorkspace(
+                workspace,
+                () -> jdbc.update(
+                        "UPDATE artifact SET created_at=? WHERE workspace_id=? AND id=?",
+                        created.atOffset(ZoneOffset.UTC),
+                        workspace,
+                        id));
     }
 
     private static long positiveId() {

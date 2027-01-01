@@ -59,9 +59,7 @@ public class BoardReviewAvailability {
         Map<UUID, SubmittedVersions.Ref> refs = new HashMap<>();
         for (var review : submitted) {
             var item = boards.get(review.getItemId());
-            var ref = item == null
-                    ? null
-                    : SubmittedVersions.Ref.of(item, review.getItemVersion());
+            var ref = item == null ? null : SubmittedVersions.Ref.of(item, review.getItemVersion());
             if (ref != null) refs.put(review.getId(), ref);
         }
         return refs;

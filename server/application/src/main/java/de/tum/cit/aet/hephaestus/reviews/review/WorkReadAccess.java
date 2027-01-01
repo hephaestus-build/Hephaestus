@@ -74,8 +74,8 @@ public class WorkReadAccess implements ReadableWork {
     private Set<Reviewed> readable(
             long workspaceId, Set<Reviewed> requested, long accountId, boolean includesEvidence) {
         var itemIds = requested.stream().map(Reviewed::itemId).collect(Collectors.toSet());
-        var parentIds = new HashMap<Long,Long>();
-        var found = new HashMap<>(items.findAll(workspaceId, itemIds,parentIds));
+        var parentIds = new HashMap<Long, Long>();
+        var found = new HashMap<>(items.findAll(workspaceId, itemIds, parentIds));
         var level = found.values().stream().toList();
         while (!level.isEmpty()) {
             var parents = level.stream()
@@ -99,7 +99,7 @@ public class WorkReadAccess implements ReadableWork {
                 allowed.add(request);
                 continue;
             }
-            var owner = repository(item, found::get,parentIds);
+            var owner = repository(item, found::get, parentIds);
             if (owner == null) continue;
             if (grants == null) grants = repositories.features(workspaceId, accountId);
             switch (decide(item, owner, grants, includesEvidence)) {
@@ -135,8 +135,10 @@ public class WorkReadAccess implements ReadableWork {
     public boolean permits(long workspaceId, Reviewed request, long accountId) {
         var item = items.findAlsoRemoved(workspaceId, request.itemId()).orElse(null);
         if (item == null) return false;
-        var repositoryId = rows.repositoryItemId(workspaceId,item.itemId());
-        var owner = repositoryId == null ? null : items.find(workspaceId,repositoryId).orElse(null);
+        var repositoryId = rows.repositoryItemId(workspaceId, item.itemId());
+        var owner = repositoryId == null
+                ? null
+                : items.find(workspaceId, repositoryId).orElse(null);
         if (owner == null) return false;
         return switch (decide(item, owner, repositories.features(workspaceId, accountId), true)) {
             case ALLOWED -> true;
@@ -146,12 +148,14 @@ public class WorkReadAccess implements ReadableWork {
         };
     }
 
-    private static @Nullable ItemRef repository(ItemRef first, LongFunction<@Nullable ItemRef> lookup, Map<Long,Long> parentIds) {
+    private static @Nullable ItemRef repository(
+            ItemRef first, LongFunction<@Nullable ItemRef> lookup, Map<Long, Long> parentIds) {
         var seen = new HashSet<Long>();
         var item = first;
         while (item != null && item.kind().isRepositoryWork() && seen.add(item.itemId())) {
-            if (item.workspaceId() != first.workspaceId() || !Objects.equals(item.sourceTool(), first.sourceTool()) || !Objects.equals(item.connectionId(),first.connectionId()))
-                return null;
+            if (item.workspaceId() != first.workspaceId()
+                    || !Objects.equals(item.sourceTool(), first.sourceTool())
+                    || !Objects.equals(item.connectionId(), first.connectionId())) return null;
             if (item.kind().isRepository()) return item;
             var parent = parentIds.get(item.itemId());
             if (parent == null) return null;
@@ -170,7 +174,9 @@ public class WorkReadAccess implements ReadableWork {
     private Decision decide(ItemRef work, ItemRef owner, Map<Source, Set<Feature>> grants, boolean includesEvidence) {
         var repository = owner.itemId();
         var descriptor = descriptors.descriptorFor(work.kind()).orElse(null);
-        if (work.connectionId()==null || !work.connectionId().equals(owner.connectionId()) || !(descriptor instanceof ItemDescriptor.RepositoryWork repositoryWork)) {
+        if (work.connectionId() == null
+                || !work.connectionId().equals(owner.connectionId())
+                || !(descriptor instanceof ItemDescriptor.RepositoryWork repositoryWork)) {
             return Decision.REFUSED;
         }
         var required = repositoryWork.repositoryFeatures();

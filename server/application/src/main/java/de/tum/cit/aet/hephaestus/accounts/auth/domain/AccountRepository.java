@@ -339,7 +339,7 @@ public interface AccountRepository extends JpaRepository<Account, Long>, AuditAc
     @Query("""
         UPDATE Account a
            SET a.appRole = de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.AppRole.APP_ADMIN,
-               a.organizationAdmin = CASE WHEN :first THEN true ELSE a.organizationAdmin END
+               a.organizationAdmin = CASE WHEN :first = true THEN true ELSE a.organizationAdmin END
          WHERE a.id = :id AND a.status = de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.ACTIVE
            AND a.appRole <> de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.AppRole.APP_ADMIN
            AND NOT EXISTS (

@@ -27,7 +27,8 @@ class ItemFactsDatabaseTest {
     void shouldProtectTheNativeIdentityFromBothRoles() throws Exception {
         var database = withHistory("prod");
         var application = PostgreSQLTestContainer.asApplication(database);
-        for (String change : List.of("native_id='another'", "kind='github.discussion'", "created_at=created_at+interval '1 second'")) {
+        for (String change : List.of(
+                "native_id='another'", "kind='github.discussion'", "created_at=created_at+interval '1 second'")) {
             String write = "UPDATE item SET " + change + " WHERE id=4";
             assertThatThrownBy(() -> execute(database, write)).hasMessageContaining("Item identity is immutable");
             assertThatThrownBy(() -> execute(application, write))
@@ -58,6 +59,7 @@ class ItemFactsDatabaseTest {
         var before = column(database, "SELECT xmin::text FROM item WHERE id IN (1,4) ORDER BY id");
         execute(database, "UPDATE github.pull_request SET title='Revised' WHERE id=992109");
         assertThat(column(database, SHOWN)).containsExactly("Revised:992103");
-        assertThat(column(database, "SELECT xmin::text FROM item WHERE id IN (1,4) ORDER BY id")).isEqualTo(before);
+        assertThat(column(database, "SELECT xmin::text FROM item WHERE id IN (1,4) ORDER BY id"))
+                .isEqualTo(before);
     }
 }

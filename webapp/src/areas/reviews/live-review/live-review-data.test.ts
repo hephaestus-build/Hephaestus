@@ -140,17 +140,18 @@ const problem: Problem = {
 		},
 	],
 };
-const checks = new Map([
+const checksById = new Map([
 	["check", { summary: "No arrival time is handled.", problems: [problem] }],
 ]);
 const whole: RunFeed = { summary, events, graph, version: 7 };
-const build = (costs = true, feed = whole) => liveReview({ review, feeds: [feed], checks, costs });
+const build = (costs = true, feed = whole) =>
+	liveReview({ review, feeds: [feed], checks: checksById, costs });
 const stepOf = (run: WorkflowRun | undefined, id: string) => findStep(run?.steps ?? [], id);
 const stateOf = (status: string, stopping: boolean) =>
 	liveReview({
 		review: { ...review, live: { status, stopping, practices: [] } },
 		feeds: [{ summary, events, graph }],
-		checks,
+		checks: checksById,
 		costs: false,
 	}).data.state;
 const recordsOf = ({ data, histories }: ReturnType<typeof build>, selected: Selection) =>
@@ -389,7 +390,7 @@ it.each([
 	const [run] = liveReview({
 		review: { ...review, outcomes: open },
 		feeds: [{ summary: { ...summary, state }, events: events.slice(0, 2), graph }],
-		checks,
+		checks: checksById,
 		costs: true,
 	}).data.runs;
 	expect(run?.steps.map((step) => [step.id, step.state])).toStrictEqual([

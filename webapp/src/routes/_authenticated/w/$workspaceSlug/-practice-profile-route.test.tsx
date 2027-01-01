@@ -301,7 +301,6 @@ const reviewTable = async () =>
 
 /** One piece of feedback on the page, about the practice the levels open. */
 const feedback: PracticePageFeedback = {
-	unverifiedHistory: false,
 	kind: "FEEDBACK",
 	// The address takes a card's id as a UUID, as the server writes them.
 	id: "00000000-0000-4000-8000-000000000201",

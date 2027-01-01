@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.Dependencies;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.time.Clock;
@@ -66,6 +67,7 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest {
     private Clock clock;
 
     private ItemRef item;
+    private long pullRequest;
     private Capture capture;
 
     @BeforeEach
@@ -74,19 +76,20 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest {
         long account = Objects.requireNonNull(scenario.account().getId());
         long ws = scenario.workspace().getId();
         item = items.require(ws, Objects.requireNonNull(scenario.item().getId()));
+        pullRequest = StoredWorkFixtures.mirrorId(jdbc, ws, item.itemId());
         jdbc.update("""
             INSERT INTO github.comment(native_id,provider_id,pull_request_id,body,html_url,created_at,author_id)
             SELECT native_id,provider_id,id,'A private comment',html_url||'#377',now(),author_id FROM github.pull_request WHERE id=?
-            """, item.sourceId());
+            """, pullRequest);
         var pinned = items.pin(item, null);
         jdbc.update(
                 "UPDATE github.connected_repository SET repository_visibility_confirmed_at=now(), public_check_at=now(), "
                         + WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
                 ws);
-        var nativeId = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT native_id FROM github.pull_request WHERE id=?", Long.class, item.sourceId()));
+        var nativeId = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT native_id FROM github.pull_request WHERE id=?", Long.class, pullRequest));
         var repository = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT repository_id FROM github.pull_request WHERE id=?", Long.class, item.sourceId()));
+                "SELECT repository_id FROM github.pull_request WHERE id=?", Long.class, pullRequest));
         var dependencies = new Dependencies(
                 1L,
                 item.kind().value(),
@@ -170,17 +173,17 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepACaseThroughACommentEditAndANewComment() {
-        jdbc.update("UPDATE github.comment SET body='Edited words' WHERE pull_request_id=?", item.sourceId());
+        jdbc.update("UPDATE github.comment SET body='Edited words' WHERE pull_request_id=?", pullRequest);
         jdbc.update("""
             INSERT INTO github.comment(native_id,provider_id,pull_request_id,body,html_url,created_at,author_id)
             SELECT native_id+1,provider_id,id,'New comment',html_url||'#378',now(),author_id FROM github.pull_request WHERE id=?
-            """, item.sourceId());
+            """, pullRequest);
         assertThat(decision()).isEqualTo(Access.AVAILABLE);
     }
 
     @Test
     void shouldTreatACommentWithNoWordsLeftAsRemoved() {
-        jdbc.update("UPDATE github.comment SET body='  ' WHERE pull_request_id=?", item.sourceId());
+        jdbc.update("UPDATE github.comment SET body='  ' WHERE pull_request_id=?", pullRequest);
         assertThat(decision()).isEqualTo(Access.DISCUSSION_CHANGED);
         ScheduledLocks.free(jdbc, CaseRetention.class, "purge");
         retention.purge();
@@ -219,7 +222,7 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest {
                     false);
             assertThat(decision()).isEqualTo(Access.PAUSED);
         }
-        assertThat(jdbc.update("DELETE FROM github.comment WHERE pull_request_id=?", item.sourceId()))
+        assertThat(jdbc.update("DELETE FROM github.comment WHERE pull_request_id=?", pullRequest))
                 .isOne();
         assertThat(items.find(item.workspaceId(), item.itemId())).isPresent();
         assertThat(decision()).isEqualTo(Access.DISCUSSION_CHANGED);

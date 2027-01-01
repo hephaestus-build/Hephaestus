@@ -58,7 +58,8 @@ class SlackChannelActivationTest extends BaseUnitTest {
 
     private SlackChannelActivation activation() {
         lenient().when(history.retentionDays(WS)).thenReturn(OptionalInt.of(30));
-        return new SlackChannelActivation(channels, events, eventPublisher, new SlackHistory(history, new Retention(24, 90)));
+        return new SlackChannelActivation(
+                channels, events, eventPublisher, new SlackHistory(history, new Retention(24, 90)));
     }
 
     private SlackMonitoredChannel channel(ConsentState state) {

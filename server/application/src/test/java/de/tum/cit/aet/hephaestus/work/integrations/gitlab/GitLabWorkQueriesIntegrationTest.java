@@ -1,12 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 
-import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.Discussion;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.DiscussionRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.Note;
@@ -19,7 +18,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProje
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Source;
@@ -64,9 +62,6 @@ class GitLabWorkQueriesIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     @Autowired
     private NoteRepository notes;
-
-    @Autowired
-    private ItemIndexService index;
 
     private long space;
     private long connection;
@@ -151,8 +146,7 @@ class GitLabWorkQueriesIntegrationTest extends AbstractWorkspaceIntegrationTest 
         long root = StoredWorkFixtures.selectPlace(space, connection, project.getId())
                 .itemId();
         long change = request.getId();
-        long item = StoredWorkFixtures.selectWork(space, root, change)
-                .itemId();
+        long item = StoredWorkFixtures.selectWork(space, root, change).itemId();
         assertThat(evidence.work(space, connection, item, "GITLAB", false)).isPresent();
         assertThat(evidence.work(space, connection + 1, item, "GITLAB", false)).isEmpty();
         assertThat(evidence.boundedComments(space, connection, change)).isTrue();
@@ -162,8 +156,7 @@ class GitLabWorkQueriesIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(evidence.thread(space + 1, connection, change, discussion.getId()))
                 .isEmpty();
         long secret = issue(project, 2, true);
-        long hidden = StoredWorkFixtures.selectWork(space, root, secret)
-                .itemId();
+        long hidden = StoredWorkFixtures.selectWork(space, root, secret).itemId();
         assertThat(evidence.work(space, connection, hidden, "GITLAB", true)).isEmpty();
     }
 

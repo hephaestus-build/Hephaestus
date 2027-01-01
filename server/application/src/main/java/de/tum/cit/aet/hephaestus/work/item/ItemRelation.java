@@ -12,13 +12,12 @@ import org.jspecify.annotations.Nullable;
 
 @Entity
 @Table(
-        check = @CheckConstraint(
-                name = "ck_item_relation_endpoints",
-                constraint = "from_item_id <> to_item_id"),
+        check = @CheckConstraint(name = "ck_item_relation_endpoints", constraint = "from_item_id <> to_item_id"),
         name = "item_relation",
-        indexes = @Index(
-                name = "idx_item_relation_target",
-                columnList = "workspace_id,connection_id,to_item_id,kind,from_item_id"))
+        indexes =
+                @Index(
+                        name = "idx_item_relation_target",
+                        columnList = "workspace_id,connection_id,to_item_id,kind,from_item_id"))
 public class ItemRelation {
     @Embeddable
     public record Key(

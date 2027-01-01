@@ -1,16 +1,16 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.work.item.Item;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
@@ -39,22 +39,25 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
             JOIN item_connection c ON c.workspace_id=root.workspace_id AND c.item_id=root.id
             """;
 
-    @NativeQuery("SELECT EXISTS (SELECT 1 " + ROOTS + " WHERE root.workspace_id=:workspaceId AND place.id=:repositoryId)")
-    boolean holdsRepository(long workspaceId,long repositoryId);
+    @NativeQuery(
+            "SELECT EXISTS (SELECT 1 " + ROOTS + " WHERE root.workspace_id=:workspaceId AND place.id=:repositoryId)")
+    boolean holdsRepository(long workspaceId, long repositoryId);
 
     @WorkspaceAgnostic("An orphan can only be deleted after all workspace selections end")
     @NativeQuery("SELECT DISTINCT root.workspace_id " + ROOTS + " WHERE place.id=ANY(CAST(:ids AS bigint[]))")
     List<Long> workspaces(Long[] ids);
 
-    record Selection(long workspaceId,long connectionId,long itemId,String kind) {
+    record Selection(long workspaceId, long connectionId, long itemId, String kind) {
         public ItemRef item() {
-            return new ItemRef(workspaceId,itemId,new ItemKind(kind),connectionId);
+            return new ItemRef(workspaceId, itemId, new ItemKind(kind), connectionId);
         }
 
         public WorkspaceConnectionRef source() {
             return new WorkspaceConnectionRef(
                     IntegrationKind.fromName(Objects.requireNonNull(item().sourceTool())),
-                    workspaceId,null,connectionId);
+                    workspaceId,
+                    null,
+                    connectionId);
         }
     }
 
@@ -63,7 +66,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
               AND (CAST(:connectionId AS bigint) IS NULL OR c.connection_id=:connectionId)
             ORDER BY c.connection_id,root.id
             """)
-    List<Selection> roots(long workspaceId,@Nullable Long connectionId, Long[] ids);
+    List<Selection> roots(long workspaceId, @Nullable Long connectionId, Long[] ids);
 
     @NativeQuery("""
             SELECT i.workspace_id,c.connection_id,i.id,i.kind FROM item i
@@ -73,7 +76,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
               AND (CAST(:connectionId AS bigint) IS NULL OR c.connection_id=:connectionId)
             ORDER BY c.connection_id,i.id
             """)
-    List<Selection> rootsOnServer(long workspaceId,@Nullable Long connectionId,long server,long nativeId);
+    List<Selection> rootsOnServer(long workspaceId, @Nullable Long connectionId, long server, long nativeId);
 
     @Override
     @Nullable
@@ -144,13 +147,13 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
             AND w.repository_id=place.id
         """;
 
-    String SELECTED=" AND i.acting_connection_id=c.connection_id AND (w.id IS NOT NULL OR i.id=root.id)";
+    String SELECTED = " AND i.acting_connection_id=c.connection_id AND (w.id IS NOT NULL OR i.id=root.id)";
 
     @NativeQuery(NODES + " WHERE i.workspace_id=:workspaceId AND i.id IN (:ids)" + SELECTED)
-    List<Node> nodes(long workspaceId,List<Long> ids);
+    List<Node> nodes(long workspaceId, List<Long> ids);
 
     @NativeQuery(NODES + " WHERE i.workspace_id=:workspaceId AND w.id=ANY(CAST(:ids AS bigint[]))" + SELECTED)
-    List<Node> ofWork(long workspaceId,Long[] ids);
+    List<Node> ofWork(long workspaceId, Long[] ids);
 
     @WorkspaceAgnostic("A provider comment identifies the workspaces that selected its work")
     @NativeQuery(NODES + " WHERE w.id=:id" + SELECTED + " ORDER BY i.workspace_id,i.id")
@@ -167,36 +170,36 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
             WHERE w.id=ANY(CAST(:ids AS bigint[])) AND i.kind IN (:kinds)
             ORDER BY i.workspace_id,c.connection_id,i.id
             """)
-    List<Selection> selected(List<String> kinds,Long[] ids);
+    List<Selection> selected(List<String> kinds, Long[] ids);
 
     @NativeQuery("SELECT i.workspace_id,c.connection_id,i.id,i.kind " + WORK_ITEMS + """
             WHERE i.workspace_id=:workspaceId AND c.connection_id=:connectionId AND w.id=:id
             AND i.kind IN (:kinds)
             """)
-    Optional<Selection> work(long workspaceId,long connectionId,List<String> kinds,long id);
+    Optional<Selection> work(long workspaceId, long connectionId, List<String> kinds, long id);
 
     @NativeQuery("SELECT w.id " + WORK_ITEMS + """
             WHERE i.workspace_id=:workspaceId AND c.connection_id=:connectionId AND i.id=:itemId AND i.kind=:kind
             """)
-    Optional<Long> workRow(long workspaceId,long connectionId,long itemId,String kind);
+    Optional<Long> workRow(long workspaceId, long connectionId, long itemId, String kind);
 
     @NativeQuery("SELECT place.id " + ROOTS + """
             WHERE root.workspace_id=:workspaceId AND c.connection_id=:connectionId AND root.id=:itemId
             """)
-    Optional<Long> repositoryRow(long workspaceId,long connectionId,long itemId);
+    Optional<Long> repositoryRow(long workspaceId, long connectionId, long itemId);
 
     @NativeQuery("SELECT DISTINCT w.id " + WORK_ITEMS + """
             WHERE i.workspace_id=:workspaceId AND i.kind=:kind AND w.id=ANY(CAST(:ids AS bigint[]))
             """)
-    Set<Long> held(long workspaceId,String kind,Long[] ids);
+    Set<Long> held(long workspaceId, String kind, Long[] ids);
 
-    record NativeWork(long id,String kind,String nativeId) {}
+    record NativeWork(long id, String kind, String nativeId) {}
 
     @NativeQuery("SELECT w.id,w.kind,CAST(w.native_id AS text) FROM " + WORK + """
              w WHERE w.repository_id=:repositoryId AND w.provider_id=:providerId AND w.id=:id
               AND w.native_id IS NOT NULL AND w.kind IN (:kinds)
             """)
-    Optional<NativeWork> nativeWork(long repositoryId,long providerId,long id,List<String> kinds);
+    Optional<NativeWork> nativeWork(long repositoryId, long providerId, long id, List<String> kinds);
 
     @NativeQuery("""
             SELECT id,kind,CAST(native_id AS text) FROM (
@@ -206,23 +209,23 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
                 UNION ALL SELECT id,project_id,provider_id,native_id,'gitlab.merge_request' FROM gitlab.merge_request WHERE deleted_at IS NULL
             ) w WHERE repository_id=:repositoryId AND provider_id=:providerId AND native_id IS NOT NULL ORDER BY kind,native_id
             """)
-    List<NativeWork> live(long repositoryId,long providerId);
+    List<NativeWork> live(long repositoryId, long providerId);
 
-    record Child(long itemId,long rowId) {}
+    record Child(long itemId, long rowId) {}
 
     @NativeQuery("SELECT i.id,w.id " + WORK_ITEMS + """
             WHERE i.workspace_id=:workspaceId AND c.connection_id=:connectionId AND c.parent_item_id=:parentId
               AND i.kind=:kind AND w.id=ANY(CAST(:ids AS bigint[]))
             """)
-    List<Child> children(long workspaceId,long connectionId,long parentId,String kind,Long[] ids);
+    List<Child> children(long workspaceId, long connectionId, long parentId, String kind, Long[] ids);
 
-    record Reader(long itemId,long connectionId) {}
+    record Reader(long itemId, long connectionId) {}
 
     @NativeQuery("""
         SELECT r.item_id,r.connection_id FROM item_connection r
         WHERE r.workspace_id=:workspaceId AND r.item_id IN (:ids) ORDER BY r.item_id,r.connection_id
         """)
-    List<Reader> readers(long workspaceId,List<Long> ids);
+    List<Reader> readers(long workspaceId, List<Long> ids);
 
     @NativeQuery(NODES + " WHERE i.workspace_id=:workspaceId AND root.id=i.id" + SELECTED + " ORDER BY i.id")
     List<Node> repositories(long workspaceId);

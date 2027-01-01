@@ -31,16 +31,21 @@ public class ScmItemAccess {
     private final ScmItemQueryRepository selections;
 
     public Optional<Long> selectedRow(ItemRef item) {
-        var connection=item.connectionId();
-        if(connection==null) return Optional.empty();
+        var connection = item.connectionId();
+        if (connection == null) return Optional.empty();
         return item.kind().isRepository()
-                ? selections.repositoryRow(item.workspaceId(),connection,item.itemId())
-                : selections.workRow(item.workspaceId(),connection,item.itemId(),item.kind().value());
+                ? selections.repositoryRow(item.workspaceId(), connection, item.itemId())
+                : selections.workRow(
+                        item.workspaceId(),
+                        connection,
+                        item.itemId(),
+                        item.kind().value());
     }
 
     public long rowId(ItemRef item) {
         return selectedRow(item).orElseThrow(ScmItemAccess::invisible);
     }
+
     private final StoredWorkReader stored;
     private final IntegrationManifestRegistry manifests;
     private final ItemDescriptorRegistry descriptors;
@@ -81,7 +86,7 @@ public class ScmItemAccess {
         if (!indexed.ref().equals(item))
             throw new ItemCaptureException(
                     ItemCaptureCode.ITEM_NOT_VISIBLE, "Item reference does not match its workspace identity");
-        if (item.connectionId()==null || selectedRow(item).isEmpty())
+        if (item.connectionId() == null || selectedRow(item).isEmpty())
             throw new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "SCM connection is unavailable");
         return indexed.ref();
     }
@@ -92,7 +97,8 @@ public class ScmItemAccess {
 
     /** The item of one stored work that came through this connection; empty when it is removed. */
     Optional<ItemRef> findOnConnection(long workspaceId, long connectionId, ItemKind kind, long sourceId) {
-        return selections.work(workspaceId,connectionId,List.of(kind.value()),sourceId)
+        return selections
+                .work(workspaceId, connectionId, List.of(kind.value()), sourceId)
                 .map(ScmItemQueryRepository.Selection::item);
     }
 

@@ -397,6 +397,10 @@ export {
 	getConnectionRepositoryQueryKey,
 } from "./react-query/getConnectionRepository.gen.js";
 export {
+	getConnectionReviewsOptions,
+	getConnectionReviewsQueryKey,
+} from "./react-query/getConnectionReviews.gen.js";
+export {
 	getConnectionSyncStatusOptions,
 	getConnectionSyncStatusQueryKey,
 } from "./react-query/getConnectionSyncStatus.gen.js";
@@ -465,6 +469,12 @@ export {
 	getGitLabMergeRequestQueryKey,
 } from "./react-query/getGitLabMergeRequest.gen.js";
 export {
+	getHephaestusActivityInfiniteOptions,
+	getHephaestusActivityInfiniteQueryKey,
+	getHephaestusActivityOptions,
+	getHephaestusActivityQueryKey,
+} from "./react-query/getHephaestusActivity.gen.js";
+export {
 	getHostBoardReviewOptions,
 	getHostBoardReviewQueryKey,
 } from "./react-query/getHostBoardReview.gen.js";
@@ -516,12 +526,6 @@ export {
 	getMemberOnboardingSettingsOptions,
 	getMemberOnboardingSettingsQueryKey,
 } from "./react-query/getMemberOnboardingSettings.gen.js";
-export {
-	getMentorActivityInfiniteOptions,
-	getMentorActivityInfiniteQueryKey,
-	getMentorActivityOptions,
-	getMentorActivityQueryKey,
-} from "./react-query/getMentorActivity.gen.js";
 export {
 	getMentoringPlanOptions,
 	getMentoringPlanQueryKey,
@@ -1016,11 +1020,31 @@ export {
 } from "./react-query/listMyRunEvents.gen.js";
 export { listNotesOptions, listNotesQueryKey } from "./react-query/listNotes.gen.js";
 export {
+	listOutlineCollectionMembersInfiniteOptions,
+	listOutlineCollectionMembersInfiniteQueryKey,
+	listOutlineCollectionMembersOptions,
+	listOutlineCollectionMembersQueryKey,
+} from "./react-query/listOutlineCollectionMembers.gen.js";
+export {
 	listOutlineDocumentsInfiniteOptions,
 	listOutlineDocumentsInfiniteQueryKey,
 	listOutlineDocumentsOptions,
 	listOutlineDocumentsQueryKey,
 } from "./react-query/listOutlineDocuments.gen.js";
+export {
+	listOutlineGroupMembersInfiniteOptions,
+	listOutlineGroupMembersInfiniteQueryKey,
+	listOutlineGroupMembersOptions,
+	listOutlineGroupMembersQueryKey,
+} from "./react-query/listOutlineGroupMembers.gen.js";
+export {
+	listOutlineGroupsOptions,
+	listOutlineGroupsQueryKey,
+} from "./react-query/listOutlineGroups.gen.js";
+export {
+	listOutlineMembershipsOptions,
+	listOutlineMembershipsQueryKey,
+} from "./react-query/listOutlineMemberships.gen.js";
 export {
 	listOutlineReadableCollectionsOptions,
 	listOutlineReadableCollectionsQueryKey,
@@ -1329,11 +1353,13 @@ export {
 } from "./react-query/searchMessages.gen.js";
 export { setCatalogGroupStatusMutation } from "./react-query/setCatalogGroupStatus.gen.js";
 export { setCatalogPracticeStatusMutation } from "./react-query/setCatalogPracticeStatus.gen.js";
+export { setConnectionReviewsMutation } from "./react-query/setConnectionReviews.gen.js";
 export { setConversationVoteMutation } from "./react-query/setConversationVote.gen.js";
 export { setGroupFeedbackModeMutation } from "./react-query/setGroupFeedbackMode.gen.js";
 export { setMentoringPlanAudienceMutation } from "./react-query/setMentoringPlanAudience.gen.js";
 export { setMentoringPlanContactMutation } from "./react-query/setMentoringPlanContact.gen.js";
 export { setMentoringPlanStatusMutation } from "./react-query/setMentoringPlanStatus.gen.js";
+export { setOrganizationAdminMutation } from "./react-query/setOrganizationAdmin.gen.js";
 export { setOwnMilestoneMutation } from "./react-query/setOwnMilestone.gen.js";
 export { setPersonMembershipMutation } from "./react-query/setPersonMembership.gen.js";
 export { setPracticeFeedbackModeMutation } from "./react-query/setPracticeFeedbackMode.gen.js";

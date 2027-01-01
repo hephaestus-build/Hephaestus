@@ -196,7 +196,9 @@ import type {
 	ListMyProductFeedbackResponse,
 	ListMyReviewsResponse,
 	ListMyRunEventsResponse,
+	ListOutlineCollectionMembersResponse,
 	ListOutlineDocumentsResponse,
+	ListOutlineGroupMembersResponse,
 	ListOutlineReadableCollectionsResponse,
 	ListOwnChecksResponse,
 	ListOwnGroupReviewsResponse,
@@ -6862,6 +6864,25 @@ export const listOutlineReadableCollectionsResponseTransformer = async (
 	return data;
 };
 
+const outlineCollectionMemberSchemaResponseTransformer = (data: any) => {
+	data.person = personSchemaResponseTransformer(data.person);
+	return data;
+};
+
+const cursorPageDtoOutlineCollectionMemberSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) =>
+		outlineCollectionMemberSchemaResponseTransformer(item),
+	);
+	return data;
+};
+
+export const listOutlineCollectionMembersResponseTransformer = async (
+	data: any,
+): Promise<ListOutlineCollectionMembersResponse> => {
+	data = cursorPageDtoOutlineCollectionMemberSchemaResponseTransformer(data);
+	return data;
+};
+
 const outlineDocumentRowSchemaResponseTransformer = (data: any) => {
 	if (data.author) {
 		data.author = visibleReferenceSchemaResponseTransformer(data.author);
@@ -6934,6 +6955,23 @@ export const getOutlineDocumentResponseTransformer = async (
 	data: any,
 ): Promise<GetOutlineDocumentResponse> => {
 	data = outlineDocumentPageSchemaResponseTransformer(data);
+	return data;
+};
+
+const outlineGroupMemberSchemaResponseTransformer = (data: any) => {
+	data.person = personSchemaResponseTransformer(data.person);
+	return data;
+};
+
+const cursorPageDtoOutlineGroupMemberSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => outlineGroupMemberSchemaResponseTransformer(item));
+	return data;
+};
+
+export const listOutlineGroupMembersResponseTransformer = async (
+	data: any,
+): Promise<ListOutlineGroupMembersResponse> => {
+	data = cursorPageDtoOutlineGroupMemberSchemaResponseTransformer(data);
 	return data;
 };
 

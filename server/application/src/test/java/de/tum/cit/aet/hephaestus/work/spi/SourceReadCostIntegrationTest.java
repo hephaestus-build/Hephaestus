@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.work.spi;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item.ThreadItemSource;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -70,10 +69,8 @@ class SourceReadCostIntegrationTest extends BaseIntegrationTest {
     }
 
     private static ItemRef missingItem(long workspaceId, ItemKind kind) {
-        if (kind.equals(ThreadEvents.THREAD))
-            return new ItemRef(workspaceId, 1, kind, 4L);
-        if (kind.equals(DocumentEvents.DOCUMENT))
-            return new ItemRef(workspaceId, 1, kind, 4L);
+        if (kind.equals(ThreadEvents.THREAD)) return new ItemRef(workspaceId, 1, kind, 4L);
+        if (kind.equals(DocumentEvents.DOCUMENT)) return new ItemRef(workspaceId, 1, kind, 4L);
         return new ItemRef(workspaceId, 1, kind, null);
     }
 

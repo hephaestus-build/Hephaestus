@@ -16,6 +16,6 @@ export const removeNote = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/mentor/notes/{id}",
+		url: "/workspaces/{workspaceSlug}/notes/{id}",
 		...options,
 	});

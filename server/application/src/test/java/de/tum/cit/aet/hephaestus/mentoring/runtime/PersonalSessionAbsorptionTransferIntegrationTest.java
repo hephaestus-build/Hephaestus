@@ -10,7 +10,8 @@ import org.junit.jupiter.api.Tag;
 
 /** One Mentor takes in the conversations of two others. */
 @Tag("integration")
-class PersonalSessionAbsorptionTransferIntegrationTest implements IdempotentListenerIntegrationTest<PersonalSessionAbsorption, Transfer> {
+class PersonalSessionAbsorptionTransferIntegrationTest
+        implements IdempotentListenerIntegrationTest<PersonalSessionAbsorption, Transfer> {
     private final RuntimeRequests requests = new RuntimeRequests("{\"ok\":true,\"value\":{\"state\":\"finished\"}}");
     private final PersonalSessionAbsorption listener =
             new PersonalSessionAbsorption(requests.runtime(), mock(EventPublicationStore.class));

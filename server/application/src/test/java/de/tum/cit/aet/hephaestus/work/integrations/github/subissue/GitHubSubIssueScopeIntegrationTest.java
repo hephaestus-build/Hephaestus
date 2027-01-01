@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.subissue;
 
-import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
@@ -20,9 +19,9 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubRepositoryPagesFixture;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor;
@@ -83,9 +82,6 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private SharedEventRecorder publications;
-
-    @Autowired
-    private ItemIndexService itemIndex;
 
     @Autowired
     private ItemEventRepository occasionRows;
@@ -243,7 +239,8 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
         var monitor = connectedRepository(workspace, path, repository.getNativeId());
         monitors.saveAndFlush(monitor);
         var parent = issue(repository, nativeId + 2, 7);
-        var holder = StoredWorkFixtures.selectPlace(workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), repository.getId());
+        var holder = StoredWorkFixtures.selectPlace(
+                workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), repository.getId());
         var item = StoredWorkFixtures.selectWork(workspace.getId(), holder.itemId(), parent.getId());
         var original = itemSource.pin(item, null).version();
         Map<String, String> pages = new HashMap<>();

@@ -10,6 +10,7 @@ const admin: AdminAccountView = {
 	id: 1,
 	displayName: "Ada Admin",
 	primaryEmail: "ada@example.com",
+	organizationAdmin: false,
 	appRole: "APP_ADMIN",
 	status: "ACTIVE",
 };
@@ -17,6 +18,7 @@ const user: AdminAccountView = {
 	id: 2,
 	displayName: "Bob User",
 	primaryEmail: "bob@example.com",
+	organizationAdmin: false,
 	appRole: "USER",
 	status: "ACTIVE",
 };
@@ -24,12 +26,14 @@ const blocked: AdminAccountView = {
 	id: 3,
 	displayName: "Carol Blocked",
 	primaryEmail: "carol@example.com",
+	organizationAdmin: false,
 	appRole: "USER",
 	status: "BLOCKED",
 };
 const unclaimed: AdminAccountView = {
 	id: 4,
 	displayName: "Dana Unclaimed",
+	organizationAdmin: false,
 	appRole: "USER",
 	status: "UNCLAIMED",
 };

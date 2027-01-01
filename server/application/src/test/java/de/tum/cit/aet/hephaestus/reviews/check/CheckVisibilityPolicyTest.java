@@ -82,7 +82,6 @@ class CheckVisibilityPolicyTest {
                 .containsExactly(current.getId());
     }
 
-
     @Test
     void shouldKeepWhyTheSourcesAreUnverifiableAndWhenTheyWereLastVerified() {
         var r = check();
@@ -271,7 +270,6 @@ class CheckVisibilityPolicyTest {
         assertThat(policy.permitsAt(1L, rows, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, changedAt))
                 .isEmpty();
     }
-
 
     /**
      * A freshness read that knows the currentness of each check's sources. A check's sources are current unless the

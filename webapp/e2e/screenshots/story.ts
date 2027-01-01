@@ -605,9 +605,7 @@ function pullRequestFeedback(checks: readonly CourseCheck[]) {
 				destination,
 				state,
 				stopReason,
-				body:
-					check.problem?.summary ??
-					"The evidence shows how this change follows the practice.",
+				body: check.problem?.summary ?? "The evidence shows how this change follows the practice.",
 			} as const,
 		];
 	});
@@ -635,8 +633,7 @@ function otherFeedback(checks: readonly CourseCheck[], first: number) {
 				destination: position % 3 === 0 ? "CONVERSATION" : "PRACTICE_PAGE",
 				state: withheld ? "WITHHELD" : "DELIVERED",
 				stopReason: withheld ? "WORK_CHANGED" : null,
-				body:
-					check.problem?.summary ?? "The evidence shows how this work follows the practice.",
+				body: check.problem?.summary ?? "The evidence shows how this work follows the practice.",
 			} as const;
 		});
 }

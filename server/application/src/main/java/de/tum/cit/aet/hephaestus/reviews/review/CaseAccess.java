@@ -79,9 +79,8 @@ class CaseAccess {
         long owner = capture.account();
         var now = clock.instant();
         var deps = capture.dependencies();
-        if (!capture.expiresAt().isAfter(now)
-                || !admins.mayAdminister(ws, owner)
-                || people.anyRefuses(deps)) return Access.ENDED;
+        if (!capture.expiresAt().isAfter(now) || !admins.mayAdminister(ws, owner) || people.anyRefuses(deps))
+            return Access.ENDED;
         var item = items.find(ws, capture.item()).orElse(null);
         if (item == null || !deps.kind().equals(item.kind().value())) return Access.ENDED;
         if ((item.kind().isDocument() || item.kind().isRepositoryWork())
@@ -97,7 +96,8 @@ class CaseAccess {
         }
         ItemVersion version = null;
         if (item.kind().isCapturedWork()) {
-            var ref = SubmittedVersions.Ref.of(items.submissionId(ws,item.itemId()).orElse(null), capture.version());
+            var ref = SubmittedVersions.Ref.of(
+                    items.submissionId(ws, item.itemId()).orElse(null), capture.version());
             if (ref == null) return Access.ENDED;
             var held = hold
                     ? versions.hold(ws, ref)

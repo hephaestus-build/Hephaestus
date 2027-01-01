@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.workspace;
 
-import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -21,11 +20,10 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeRepositoryRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -56,9 +54,6 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Autowired
     private RepositoryRepository repositories;
-
-    @Autowired
-    private ItemIndexService items;
 
     @Autowired
     private ConnectionRepository sourceConnections;
@@ -181,7 +176,8 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
         repository = repositories.saveAndFlush(repository);
         var monitor = monitors.saveAndFlush(
                 connectedRepository(workspace, repository.getNameWithOwner(), repository.getNativeId()));
-        long repositoryItemId = StoredWorkFixtures.selectPlace(workspace.getId(), monitor.getConnectionId(), repository.getId())
+        long repositoryItemId = StoredWorkFixtures.selectPlace(
+                        workspace.getId(), monitor.getConnectionId(), repository.getId())
                 .itemId();
 
         readSetup(workspace)

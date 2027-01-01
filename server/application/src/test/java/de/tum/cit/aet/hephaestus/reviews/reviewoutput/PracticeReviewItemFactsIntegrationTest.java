@@ -17,12 +17,9 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -48,9 +45,6 @@ class PracticeReviewItemFactsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     ConnectionRepository connections;
-
-    @Autowired
-    ItemIndexService index;
 
     @Autowired
     ScmItemService sources;
@@ -143,10 +137,7 @@ class PracticeReviewItemFactsIntegrationTest extends BaseIntegrationTest {
         StoredWorkFixtures.connect(jdbc, workspaceId, connection.getId(), place);
         var pull = StoredWorkFixtures.work(jdbc, place, true, 7, "Retained pilot work", null);
         jdbc.update("UPDATE " + pull.table() + " SET base_sha = NULL WHERE id = ?", pull.id());
-        var parent = index.importRoot(
-                new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, place.id(), null), connection.getId());
-        var item =
-                index.upsert(new ItemRegistration(workspaceId, ScmItemEvents.PULL_REQUEST, pull.id(), parent.itemId()));
+        var item = pull.select(workspaceId, connection.getId());
         String path = "/practices/items/" + item.itemId() + "/facts";
         get(path)
                 .expectStatus()

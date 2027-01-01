@@ -117,9 +117,8 @@ public class CheckVisibilityPolicy {
                 .filter(check -> check.workspaceId() == workspaceId)
                 .toList();
         Map<Long, PracticeVersionFacts> pinned = pinnedVersions(workspaceId, owned);
-        List<CheckFacts> verifiable = owned.stream()
-                .filter(check -> pin(check, pinned) != null)
-                .toList();
+        List<CheckFacts> verifiable =
+                owned.stream().filter(check -> pin(check, pinned) != null).toList();
         return evidenceAuthorization.permitsAll(workspaceId, withoutIncorrect(workspaceId, verifiable), purpose);
     }
 

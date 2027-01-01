@@ -1,14 +1,14 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.MirroredThreadStateQuery;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -105,10 +105,12 @@ class ScmMirroredThreadStateQueryIntegrationTest extends BaseIntegrationTest {
         long workspaceId =
                 Objects.requireNonNull(workspaces.saveAndFlush(workspace).getId());
         var server = type == IdentityProviderType.GITHUB ? "https://github.com" : "https://" + unique + ".example.com";
-        var provider = providers.findByTypeAndServerUrl(type, server)
+        var provider = providers
+                .findByTypeAndServerUrl(type, server)
                 .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(type, server)));
         if (type == IdentityProviderType.GITHUB)
-            WorkspaceTestFixtures.connectGitHubApp(connections, workspace, ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
+            WorkspaceTestFixtures.connectGitHubApp(
+                    connections, workspace, ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         else WorkspaceTestFixtures.connectGitLab(connections, workspace, server);
         var place = StoredWorkFixtures.place(jdbc, provider, "threads/" + unique, 1, "PUBLIC");
         var stored = StoredWorkFixtures.work(jdbc, place, true, 1, "Work", null);

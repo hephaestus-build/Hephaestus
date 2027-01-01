@@ -401,7 +401,6 @@ class CheckSourceAuthorizationTest extends BaseUnitTest {
                 .isFalse();
     }
 
-
     /** A copied identity that the resolver attributes to the account. */
     private PersonCopyIdentity quotedPerson(long accountId) {
         var subject = "native-" + accountId;
@@ -507,7 +506,6 @@ class CheckSourceAuthorizationTest extends BaseUnitTest {
                     .isEqualTo(permitted);
         }
     }
-
 
     /**
      * The developer is checked by name, not only as a copied identity or an item contributor: a current check whose
@@ -637,14 +635,14 @@ class CheckSourceAuthorizationTest extends BaseUnitTest {
         var purpose = SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY;
         var audience = SourceReadAudience.HUMAN_RECORDED_STANDING;
         var other = new ItemRef(1, 3, item.kind(), null);
-        var open =
-                resultBuilder(check).reviewId(job).build();
+        var open = resultBuilder(check).reviewId(job).build();
         // It names no practice version, so it counts as a check that could read every part.
         var closed =
                 resultBuilder(open).id(UUID.randomUUID()).itemId(other.itemId()).build();
         when(items.findAll(eq(1L), any())).thenReturn(Map.of(item.itemId(), item, other.itemId(), other));
         when(source.permits(any(), eq(purpose), eq(audience))).thenReturn(true);
-        when(assignments.findByWorkspaceIdAndReviewIdIn(1, List.of(job))).thenReturn(List.of(judged(open), judged(closed)));
+        when(assignments.findByWorkspaceIdAndReviewIdIn(1, List.of(job)))
+                .thenReturn(List.of(judged(open), judged(closed)));
         when(source.partlyWithheld(any(), eq(audience))).thenReturn(Set.of(other));
 
         assertThat(authorization.permitsHumanStanding(1, List.of(open.facts(), closed.facts())))

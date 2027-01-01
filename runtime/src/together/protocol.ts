@@ -283,7 +283,13 @@ function plan(item: Item, problem: Problem) {
 			const key = entryKey(problem.id, person, place);
 			item.entries[key] ??=
 				place === "private" && item.gone[mentorOf(item, person)] === true
-					? { problem: problem.id, person, place, state: "closed", reason: "the personal session ended" }
+					? {
+							problem: problem.id,
+							person,
+							place,
+							state: "closed",
+							reason: "the personal session ended",
+						}
 					: { problem: problem.id, person, place, state: "planned" };
 		}
 	}

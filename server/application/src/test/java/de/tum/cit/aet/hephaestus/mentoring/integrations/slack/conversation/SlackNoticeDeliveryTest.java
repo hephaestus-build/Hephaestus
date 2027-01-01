@@ -226,7 +226,13 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
         connected();
         when(connections.findUse(WORKSPACE)).thenReturn(new MessageUse(null, true));
         var answer = new SlackNotice(
-                CHANNEL, null, "100.1", "Answer", false, null, new SlackNotice.ConversationSource("T1", "U1", 17, "key"));
+                CHANNEL,
+                null,
+                "100.1",
+                "Answer",
+                false,
+                null,
+                new SlackNotice.ConversationSource("T1", "U1", 17, "key"));
 
         assertThat(adapter.execute(attempt(false, false, true, answer)))
                 .isEqualTo(new ActionResult.Defer(Duration.ofMinutes(5)));
@@ -249,7 +255,13 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
         when(connections.findUse(WORKSPACE)).thenReturn(new MessageUse(messageTeam("T1", null), false));
         when(linkHosts.of(WORKSPACE)).thenReturn(Set.of());
         var answer = new SlackNotice(
-                CHANNEL, null, "100.1", "Answer", false, null, new SlackNotice.ConversationSource("T1", "U1", 17, "key"));
+                CHANNEL,
+                null,
+                "100.1",
+                "Answer",
+                false,
+                null,
+                new SlackNotice.ConversationSource("T1", "U1", 17, "key"));
         var marked = new AtomicBoolean();
         when(personal.stands(WORKSPACE, "slack_notice:42:T1:D9:100.1", answer)).thenAnswer(call -> {
             assertThat(marked).isTrue();
@@ -290,7 +302,8 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
         when(personal.stands(eq(WORKSPACE), any(), any())).thenReturn(SlackConversation.Stands.YES);
         when(connections.findUse(WORKSPACE)).thenReturn(new MessageUse(messageTeam("T1", null), false));
         when(linkHosts.of(WORKSPACE)).thenReturn(Set.of("github.com"));
-        when(actions.existsDoneInLane(WORKSPACE, "slack_dm:42:D9", ":personal:")).thenReturn(false, true);
+        when(actions.existsDoneInLane(WORKSPACE, "slack_dm:42:D9", ":personal:"))
+                .thenReturn(false, true);
         when(client.postAdmitted(eq(WORKSPACE), any(), any()))
                 .thenAnswer(admittedPost(invocation -> new SlackMessageService.Posted(CHANNEL, "101.0")));
         var answer = new SlackNotice(

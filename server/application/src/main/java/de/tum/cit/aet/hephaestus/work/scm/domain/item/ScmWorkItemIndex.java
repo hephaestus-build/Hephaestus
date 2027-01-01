@@ -22,32 +22,37 @@ class ScmWorkItemIndex {
     private final ScmItemQueryRepository queries;
     private final ScmRepositoryAccess access;
 
-    record Selection(WorkspaceConnectionRef source,ConnectionVersion version,StoredRepository repository,ItemRef root) {}
+    record Selection(
+            WorkspaceConnectionRef source, ConnectionVersion version, StoredRepository repository, ItemRef root) {}
 
-    Selection select(long workspace,long connectionId,StoredRepository repository,IdentityProviderLookup.Provider provider) {
-        var connection=access.connection(workspace, connectionId, repository,provider);
-        var source=new WorkspaceConnectionRef(connection.kind(),workspace,connection.providerAccountId(),connectionId);
-        var fence=connection.fencingToken();
-        var version=new ConnectionVersion(fence.lifecycleGeneration(),fence.credentialGeneration());
-        var kind = new ItemKind(source.kind().equals(IntegrationKind.GITHUB) ? ItemKind.GITHUB_REPOSITORY : ItemKind.GITLAB_PROJECT);
-        var root=imports.supply(source,version,kind,Long.toString(repository.nativeId()),null);
-        return new Selection(source,version,repository,root);
+    Selection select(
+            long workspace, long connectionId, StoredRepository repository, IdentityProviderLookup.Provider provider) {
+        var connection = access.connection(workspace, connectionId, repository, provider);
+        var source =
+                new WorkspaceConnectionRef(connection.kind(), workspace, connection.providerAccountId(), connectionId);
+        var fence = connection.fencingToken();
+        var version = new ConnectionVersion(fence.lifecycleGeneration(), fence.credentialGeneration());
+        var kind = new ItemKind(
+                source.kind().equals(IntegrationKind.GITHUB) ? ItemKind.GITHUB_REPOSITORY : ItemKind.GITLAB_PROJECT);
+        var root = imports.supply(source, version, kind, Long.toString(repository.nativeId()), null);
+        return new Selection(source, version, repository, root);
     }
 
     void reconcile(Selection selection) {
-        var repository=selection.repository();
-        for(var row:queries.live(repository.id(),repository.providerId())) {
-            supply(selection,row,selection.root().itemId());
+        var repository = selection.repository();
+        for (var row : queries.live(repository.id(), repository.providerId())) {
+            supply(selection, row, selection.root().itemId());
         }
     }
 
-    Optional<ItemRef> select(Selection selection,long id,List<String> kinds,long parentItemId) {
-        var repository=selection.repository();
-        return queries.nativeWork(repository.id(),repository.providerId(),id,kinds)
-                .map(row -> supply(selection,row,parentItemId));
+    Optional<ItemRef> select(Selection selection, long id, List<String> kinds, long parentItemId) {
+        var repository = selection.repository();
+        return queries.nativeWork(repository.id(), repository.providerId(), id, kinds)
+                .map(row -> supply(selection, row, parentItemId));
     }
 
-    private ItemRef supply(Selection selection,ScmItemQueryRepository.NativeWork row,long parentItemId) {
-        return imports.supply(selection.source(),selection.version(),new ItemKind(row.kind()),row.nativeId(),parentItemId);
+    private ItemRef supply(Selection selection, ScmItemQueryRepository.NativeWork row, long parentItemId) {
+        return imports.supply(
+                selection.source(), selection.version(), new ItemKind(row.kind()), row.nativeId(), parentItemId);
     }
 }
