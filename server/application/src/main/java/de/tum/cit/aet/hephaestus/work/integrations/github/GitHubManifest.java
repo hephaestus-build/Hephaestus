@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.work.integrations.github;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmManifest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls.Page;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls.WorkAddress;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls;
 import de.tum.cit.aet.hephaestus.work.spi.ActivityWord;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
@@ -150,6 +150,8 @@ public class GitHubManifest implements ScmManifest, SourceOperationManifest {
                         List.of(
                                 new PlaceKind.Role("READ", "Read"),
                                 new PlaceKind.Role("TRIAGE", "Triage"),
+                                new PlaceKind.Role("TRIAGE_PLUS", "Triage plus"),
+                                new PlaceKind.Role("MODERATE", "Moderate"),
                                 new PlaceKind.Role("WRITE", "Write"),
                                 new PlaceKind.Role("MAINTAIN", "Maintain"),
                                 new PlaceKind.Role("ADMIN", "Admin"))));

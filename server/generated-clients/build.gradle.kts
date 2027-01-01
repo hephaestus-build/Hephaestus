@@ -20,6 +20,8 @@ tasks.withType<GraphQLCodegenGradleTask>().configureEach {
     generateClient = true
     generateApis = false
     generateDataFetchingEnvironmentArgumentInApis = false
+    // The root types exceed the JVM parameter limit for an all-arguments constructor.
+    setGenerateNoArgsConstructorOnly(true)
     generateBuilder = true
     generateEqualsAndHashCode = true
     generateToString = true
@@ -82,7 +84,6 @@ val generateGitlab =
         apiPackageName = "de.tum.cit.aet.hephaestus.work.integrations.gitlab.graphql.api"
         modelPackageName = "de.tum.cit.aet.hephaestus.work.integrations.gitlab.graphql.model"
         modelNamePrefix = "GL"
-        setGenerateNoArgsConstructorOnly(true)
         customTypesMapping =
             hashMapOf(
                 "Time" to "java.time.OffsetDateTime",

@@ -14,12 +14,12 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ScmWorkDetail;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.TeamRefDTO;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHRepositoryPermission;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.GitHubReaderRemovals;
-import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.RepositoryCollaborator.Permission;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -93,6 +93,8 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private Workspace workspace = new Workspace();
     private User reader = new User();
 
+    private enum UnrecognizedRole { UNKNOWN }
+
     @Test
     void shouldFollowTheLastCompleteListingOfAPrivateRepository() {
         Repository repository = repository(Repository.Visibility.PRIVATE);
@@ -125,7 +127,7 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         monitor(workspace, repository);
 
         WorkspaceTestFixtures.completeListing(
-                jdbc, id(repository), Duration.ZERO, Map.of(id(reader), Permission.WRITE));
+                jdbc, id(repository), Duration.ZERO, Map.of(id(reader), GHRepositoryPermission.WRITE));
         listed(workspace, repository);
 
         assertThat(confirmed()).isEmpty();
@@ -209,9 +211,9 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         record(monitor(workspace, named), new ReaderListing.NotListable());
         record(monitor(workspace, other), new ReaderListing.NotListable());
         record(monitor(workspace, unread), new ReaderListing.NotListable());
-        WorkspaceTestFixtures.completeListing(jdbc, id(named), Duration.ZERO, Map.of(id(reader), Permission.WRITE));
+        WorkspaceTestFixtures.completeListing(jdbc, id(named), Duration.ZERO, Map.of(id(reader), GHRepositoryPermission.WRITE));
         WorkspaceTestFixtures.completeListing(jdbc, id(other), Duration.ZERO, Map.of());
-        WorkspaceTestFixtures.completeListing(jdbc, id(unread), Duration.ZERO, Map.of(id(reader), Permission.UNKNOWN));
+        WorkspaceTestFixtures.completeListing(jdbc, id(unread), Duration.ZERO, Map.of(id(reader), UnrecognizedRole.UNKNOWN));
 
         assertThat(confirmed()).containsExactly(named.getId());
 

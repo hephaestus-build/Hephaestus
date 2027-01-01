@@ -15,8 +15,8 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborato
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.RepositoryCollaboratorRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.dto.GitHubMemberEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
-import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import java.util.Objects;
@@ -186,7 +186,7 @@ public class GitHubMemberEventHandler extends WorkEventHandling<GitHubMemberEven
     }
 
     private void handleCollaboratorAdded(Repository repository, User user, String role) {
-        RepositoryCollaborator.Permission permission = RepositoryCollaborator.Permission.fromGitHubValue(role);
+        var permission = GitHubAccessReader.permissionName(role);
         Long repositoryId = repository.getId();
         // A single grant is no complete listing, so the stored collaborators stop proving who may read the repository
         // until the next one. Clearing first takes the repository row lock before any collaborator row, in the order
