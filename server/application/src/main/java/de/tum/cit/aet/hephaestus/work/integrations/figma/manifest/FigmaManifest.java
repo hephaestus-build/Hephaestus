@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.figma.manifest;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaFileDescriptor;
 import de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaReviewReader;
 import de.tum.cit.aet.hephaestus.work.spi.ActivityWord;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
@@ -36,7 +37,7 @@ public class FigmaManifest implements SourceOperationManifest {
 
     @Override
     public List<WorkType> workTypes() {
-        return List.of(new WorkType("board", new ItemKind(ItemKind.CAPTURED_BOARD)), new WorkType("file",new ItemKind("figma.file")));
+        return List.of(new WorkType("board", new ItemKind(ItemKind.CAPTURED_BOARD)), new WorkType("file", FigmaFileDescriptor.FILE));
     }
 
     @Override
