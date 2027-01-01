@@ -30,6 +30,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class GitLabDeliveries {
     private static final Pattern MENTION = Pattern.compile("(?i)(?<![\\w-])@hephaestus(?![\\w-])");
     private final GitLabSelection selection;
+    private final GitLabDiscussionReads discussions;
     private final Integration<?, ?, Change, ?> integration;
     private final IntegrationEvents.Routing routing;
     private final TransactionTemplate transactions;
@@ -70,6 +71,8 @@ public class GitLabDeliveries {
             var live = discussion.notes().stream().filter(n -> n.id() == note.id() && n.author().id() == note.authorId()
                     && note.note().equals(n.body())).findFirst().orElse(null);
             if (live == null || live.by(account)) continue;
+            var pin = discussions.pin(work, client.principal().server(), discussion, live);
+            if (pin.isEmpty()) return;
             var root = discussion.notes().getFirst();
             var parent = root.id() == live.id() ? Optional.<String>empty()
                     : Optional.of(root.location(discussion.id()).object());
@@ -80,7 +83,7 @@ public class GitLabDeliveries {
             var message = new GitLabObservations.Message(Long.parseLong(work.id()), kind, state.threadState(),
                     state.version(), discussion.id(), live.location(discussion.id()).object(), parent,
                     Boolean.TRUE.equals(live.author().bot()) ? Actor.BOT : Actor.PERSON, live.author().id(),
-                    Optional.ofNullable(BaseGitLabProcessor.parseGitLabTimestamp(note.updatedAt())), address);
+                    Optional.ofNullable(BaseGitLabProcessor.parseGitLabTimestamp(note.updatedAt())), address, pin.orElseThrow());
             IntegrationEvents.deliver(integration, message, event, steps, transactions, routing);
             return;
         }

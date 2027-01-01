@@ -100,7 +100,8 @@ class GitLabReadTest extends BaseUnitTest {
     void opensTheSelectedReplyButNeitherAnInternalNoteNorAnErasedAuthor() {
         var clients = mock(ConnectionClients.class);
         var removals = mock(Removals.class);
-        var provider = new GitLabRead(mock(), mock(), selection, mock(), mock(), new GitLabDiscussionReads(clients, removals, selection), mock());
+        var discussions = new GitLabDiscussionReads(clients, removals, selection);
+        var provider = new GitLabRead(mock(), mock(), selection, mock(), mock(), discussions, mock());
         assertThat(provider.sharedPart(WORK.kind())).contains("change");
         ItemReads.ItemAccess<GitLabSelection.Scope> access = mock();
         var client = new Requests.ConnectionClient(OWNER, transport, new GitLabIntegration().reads());
@@ -128,6 +129,14 @@ class GitLabReadTest extends BaseUnitTest {
         assertThat(matches.items()).hasSize(1);
         var member = matches.items().getFirst();
         assertThat(member.member()).contains("note:6");
+        var thread = new Discussion("thread", List.of(reply));
+        assertThat(discussions.pin(WORK, 3, thread, reply)).contains(member);
+        assertThat(discussions.pin(WORK, 3, new Discussion("thread", List.of(reply, hidden)), reply))
+                .isEmpty();
+        var changed = new Note(6, author, "Edited.", false, false, 44);
+        assertThat(discussions.pin(WORK, 3, new Discussion("thread", List.of(changed)), changed)
+                        .orElseThrow().version())
+                .isNotEqualTo(member.version());
         var content = (ItemParts.Content) provider.open(access, member);
         assertThat(content.writers()).containsExactly(new PersonIdentity(3, "8", null));
         assertThat(content.value().parts()).extracting(part -> part.place()).containsExactly("thread", "author", "createdAt", "body");
@@ -138,6 +147,7 @@ class GitLabReadTest extends BaseUnitTest {
         assertThat(partial.gap()).contains(ItemParts.Gap.INCOMPLETE);
         assertThat(partial.value().parts()).isEqualTo(whole.value().parts());
         when(removals.isRemoved(3, "8", null)).thenReturn(true);
+        assertThat(discussions.pin(WORK, 3, thread, reply)).isEmpty();
         assertThat(provider.open(access, member)).isEqualTo(ItemParts.Gap.UNAVAILABLE);
     }
 
