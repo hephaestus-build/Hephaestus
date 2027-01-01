@@ -123,20 +123,25 @@ describe("workspace route gate", () => {
 		expect(location.search).toMatchObject({ chromeWorkspace: "acme" });
 	});
 
+	const erased = { conversationRefusal: "PERSON_ERASED" } as const;
+	const noAi = { aiChoice: "NO_AI", conversationRefusal: "NO_AI" } as const;
+	// The server names one reason only, and the stop comes before the choice.
+	const noAiWhilePaused = { aiChoice: "NO_AI", conversationRefusal: "PAUSED" } as const;
 	it.each([
-		["PERSON_ERASED", true, "/w/acme/feedback"],
-		["PERSON_ERASED", false, WORK],
-		["NO_AI", true, "/w/acme/feedback"],
-		["NO_AI", false, WORK],
+		["erased", true, erased, "/w/acme/feedback"],
+		["erased", false, erased, WORK],
+		["No AI", true, noAi, "/w/acme/feedback"],
+		["No AI", false, noAi, WORK],
+		["No AI while Hephaestus is paused", true, noAiWhilePaused, "/w/acme/feedback"],
 	] as const)(
 		"opens elsewhere for a person who cannot have a conversation or chose No AI (%s, practices reviewed: %s)",
-		async (conversationRefusal, practicesEnabled, home) => {
+		async (_name, practicesEnabled, setup, home) => {
 			server.use(
 				http.get("*/workspaces", () =>
 					HttpResponse.json([workspaceListItem("acme", { practicesEnabled })]),
 				),
 				http.get("*/workspaces/acme/onboarding/me", () =>
-					HttpResponse.json({ ...workspaceOnboarding(), conversationRefusal }),
+					HttpResponse.json({ ...workspaceOnboarding(), ...setup }),
 				),
 			);
 			const location = await land("/w/acme?chromeWorkspace=acme");

@@ -32,7 +32,9 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/")({
 				replace: true,
 			});
 		}
-		if (isConversationOutOfReach(setup) || setup.conversationRefusal === "NO_AI") {
+		// The saved choice, not the refusal: the server names one reason only, and a stop or a missing
+		// runtime comes before the choice.
+		if (isConversationOutOfReach(setup) || setup.aiChoice === "NO_AI") {
 			throw redirect(
 				workspace?.practicesEnabled === true
 					? { to: "/w/$workspaceSlug/feedback", params, search: location.search, replace: true }

@@ -211,31 +211,35 @@ it("keeps Hephaestus out of the navigation for a reader who is not a member", as
 	expect(mentoringAddress()).toBe("/our-work?chromeWorkspace=acme");
 });
 
-it("opens Mentoring on Feedback for a member who chose No AI", async () => {
-	server.use(
-		http.get("*/workspaces", () =>
-			HttpResponse.json([workspaceListItem("acme", { practicesEnabled: true })]),
-		),
-		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership("MEMBER"))),
-		http.get("*/workspaces/acme/onboarding/me", () =>
-			HttpResponse.json({
-				...workspaceOnboarding(),
-				aiChoice: "NO_AI",
-				conversationRefusal: "NO_AI",
-				aiOptions: [
-					{
-						choice: "IN_HOUSE_ONLY",
-						conversationReady: true,
-						practiceReviewsReady: false,
-						models: [],
-					},
-				],
-			}),
-		),
-	);
-	renderRouteAtWithRouter("/w/acme/people");
-	await waitFor(() => expect(mentoringAddress()).toBe("/w/acme/feedback"), ROUTE_RENDER_WAIT);
-});
+// The server names one reason only, and the stop comes before the choice.
+it.each(["NO_AI", "PAUSED"] as const)(
+	"opens Mentoring on Feedback for a member who chose No AI (refusal: %s)",
+	async (conversationRefusal) => {
+		server.use(
+			http.get("*/workspaces", () =>
+				HttpResponse.json([workspaceListItem("acme", { practicesEnabled: true })]),
+			),
+			http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership("MEMBER"))),
+			http.get("*/workspaces/acme/onboarding/me", () =>
+				HttpResponse.json({
+					...workspaceOnboarding(),
+					aiChoice: "NO_AI",
+					conversationRefusal,
+					aiOptions: [
+						{
+							choice: "IN_HOUSE_ONLY",
+							conversationReady: true,
+							practiceReviewsReady: false,
+							models: [],
+						},
+					],
+				}),
+			),
+		);
+		renderRouteAtWithRouter("/w/acme/people");
+		await waitFor(() => expect(mentoringAddress()).toBe("/w/acme/feedback"), ROUTE_RENDER_WAIT);
+	},
+);
 
 it("keeps Hephaestus out of the navigation of a workspace where only practice reviews have a model", async () => {
 	const ready: WorkspaceOnboarding = {

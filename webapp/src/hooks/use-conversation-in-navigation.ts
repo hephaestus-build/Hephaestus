@@ -33,7 +33,7 @@ export function useConversationInNavigation(): boolean {
 
 /** Whether this member chose No AI. Mentoring then opens on Feedback, and the conversation stays a tab. */
 export function useChoseNoAi(): boolean {
-	return useMemberSetup()?.conversationRefusal === "NO_AI";
+	return useMemberSetup()?.aiChoice === "NO_AI";
 }
 
 /**
