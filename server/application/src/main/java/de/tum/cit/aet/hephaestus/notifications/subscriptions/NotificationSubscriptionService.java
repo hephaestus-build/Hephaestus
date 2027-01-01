@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.notifications.subscriptions;
 
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountContactQuery;
-import de.tum.cit.aet.hephaestus.notifications.delivery.email.Emails;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
@@ -27,7 +26,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class NotificationSubscriptionService {
     private final NotificationSubscriptionRepository subscriptions;
     private final AccountContactQuery contacts;
-    private final Emails emails;
+    private final EmailAvailability emailAvailability;
     private final Clock clock;
 
     public boolean isEnabled(long accountId, NotificationSubscriptionKind kind) {
@@ -123,7 +122,7 @@ public class NotificationSubscriptionService {
         return new NotificationPreferencesDTO(
                 enabled(rows, NotificationSubscriptionKind.PRODUCT_FEEDBACK),
                 contacts.activeVerifiedPrimaryEmail(accountId).isPresent(),
-                emails.configured(),
+                emailAvailability.configured(),
                 enabled(rows, NotificationSubscriptionKind.WORKSPACE_ALERTS),
                 EntityTagPrecondition.format(version(rows)),
                 enabled(rows, NotificationSubscriptionKind.PRODUCT_FEEDBACK_UPDATES));

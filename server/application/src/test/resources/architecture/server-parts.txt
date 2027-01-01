@@ -1173,7 +1173,6 @@ mentoring.sessions.WorkCallbacks -> mentoring.together.PlaceNews | Mentoring
 mentoring.sessions.WorkCallbacks -> mentoring.together.SessionDeliveries | Mentoring
 mentoring.sessions.WorkCallbacks -> mentoring.together.Sessions | Mentoring
 mentoring.together.IntegrationRouting -> mentoring.sessions.PersonalMessageIntake | Mentoring
-notifications.subscriptions.NotificationSubscriptionService -> notifications.delivery.email.Emails | Notifications
 reviews.adapter.AccountCurrentDeveloperAdapter -> reviews.spi.CurrentDeveloperLookup | Reviews
 reviews.adapter.AgreedMomentPersonDataCatalog -> reviews.spi.PlanRows | Reviews
 reviews.adapter.BoardReviewExportAdapter -> reviews.review.BoardReviewAvailability | Reviews

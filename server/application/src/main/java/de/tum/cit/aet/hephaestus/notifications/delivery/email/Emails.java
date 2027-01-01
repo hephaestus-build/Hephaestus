@@ -5,9 +5,11 @@ import de.tum.cit.aet.hephaestus.context.commands.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.context.commands.action.AgentActions;
 import de.tum.cit.aet.hephaestus.context.commands.action.LastAttempt;
 import de.tum.cit.aet.hephaestus.context.commands.action.RestoreScope;
+import de.tum.cit.aet.hephaestus.notifications.subscriptions.EmailAvailability;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.annotation.Bean;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.ObjectMapper;
@@ -23,16 +25,20 @@ public class Emails {
     /** Attempts that the relay refused before accepting; with the backoff they span about 17 hours. */
     static final int MAX_ATTEMPTS = 24;
 
-    private final Optional<JavaMailSender> mailSender;
-    private final EmailProperties properties;
+    private final EmailAvailability availability;
     private final AgentActions actions;
     private final ActionAttempts attempts;
     private final EmailDeliveryMetrics metrics;
     private final ObjectMapper mapper;
 
+    @Bean
+    static EmailAvailability emailAvailability(Optional<JavaMailSender> mailSender, EmailProperties properties) {
+        return new EmailAvailability(mailSender.isPresent() && properties.hasFrom());
+    }
+
     /** Whether this instance can send email at all: a relay host and a sender address are both set. */
     public boolean configured() {
-        return mailSender.isPresent() && properties.hasFrom();
+        return availability.configured();
     }
 
     /** The newest email that this instance tried to send. */
