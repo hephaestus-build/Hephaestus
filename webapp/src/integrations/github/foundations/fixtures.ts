@@ -1,15 +1,14 @@
 import type { GitHubCommentData } from "@/integrations/github/components/Comment";
 import type { GitHubDiffData, GitHubThread } from "@/integrations/github/components/Diff";
 import type { GitHubActor } from "@/integrations/github/components/Identity";
-
-import type { GitHubJobData } from "@/integrations/github/items/pull-request/Job";
+import type { GitHubColumn } from "@/integrations/github/examples/Planning";
 import type {
 	GitHubRun,
+	GitHubMergeData,
 	GitHubReviewer,
 	GitHubWorkflowData,
 } from "@/integrations/github/items/pull-request/MergeBox";
-import type { GitHubFile } from "@/integrations/github/items/repository/Repository";
-
+import type { GitHubEventData } from "@/integrations/github/items/pull-request/Timeline";
 import type { GitHubIssue, GitHubPull } from "@/integrations/github/items/pull-request/Work";
 import type { NativeProps } from "@/integrations/native";
 
@@ -152,6 +151,35 @@ export const draft = {
 	participants: [author],
 } satisfies GitHubPull;
 export const merged = { ...pull, state: "MERGED", mergedBy: maintainer.login } satisfies GitHubPull;
+export const docFix = {
+	...pull,
+	state: "MERGED",
+	mergedBy: reviewer.login,
+	number: 305,
+	title: "Explain overnight departures",
+	head: "docs/overnight",
+	labels: [docs],
+	when: "last week",
+	comments: 2,
+	author: maintainer.login,
+} satisfies GitHubPull;
+export const project = [
+	{
+		status: "TODO",
+		items: [
+			{ kind: "draft", title: "Check the harbor display at low tide", assignees: [reviewer] },
+			draft,
+		],
+	},
+	{
+		status: "STARTED",
+		items: [
+			{ ...issue, assignees: [author] },
+			{ ...pull, assignees: [author] },
+		],
+	},
+	{ status: "DONE", items: [{ ...docFix, assignees: [maintainer] }] },
+] satisfies GitHubColumn[];
 
 export const comment = {
 	author: { ...reviewer, role: "Member" },
@@ -223,6 +251,20 @@ export const passed = [
 	{ name: "CI / timetable", state: "SUCCESS", duration: "39s", required: true },
 	{ name: "CI / preview", state: "SUCCESS", duration: "1m 12s" },
 ] as const satisfies readonly GitHubRun[];
+export const blocked = {
+	decision: "CHANGES_REQUESTED",
+	reviewSummary: "dune-lark requested changes.",
+	checks: { state: "FAILURE", runs: failing },
+	mergeState: "BLOCKED",
+	details: "The required timetable check failed.",
+} satisfies GitHubMergeData;
+export const approved = {
+	decision: "APPROVED",
+	reviewSummary: "2 approving reviews by reviewers with write access.",
+	checks: { state: "SUCCESS", runs: passed },
+	mergeState: "CLEAN",
+	details: "Merging can be performed automatically.",
+} satisfies GitHubMergeData;
 function pipeline([build, test, preview]: typeof failing | typeof passed) {
 	return [
 		{ name: "Build", jobs: [build] },
@@ -240,6 +282,108 @@ export const workflow = {
 	state: "FAILURE",
 	stages: pipeline(failing),
 } satisfies GitHubWorkflowData;
+export const rerun = {
+	...workflow,
+	number: 692,
+	sha: "8e9176a",
+	state: "SUCCESS",
+	stages: pipeline(passed),
+} satisfies GitHubWorkflowData;
+
+export const events = [
+	{ id: 150, action: "draft", actor: author, when: "yesterday" },
+	{ id: 151, action: "labeled", actor: maintainer, label: bug, when: "yesterday" },
+	{
+		id: 152,
+		action: "commits",
+		actor: author,
+		when: "yesterday",
+		commits: [
+			{ sha: "eb6e2fc", subject: "Add the midnight sailing to the fixture" },
+			{ sha: "a53d2b1", subject: "Keep the night service until 03:00" },
+		],
+	},
+	{ id: 153, action: "ready", actor: author, when: "8 hours ago" },
+	{ id: 154, action: "review", actor: author, person: reviewer, when: "8 hours ago" },
+	{
+		id: 155,
+		action: "changes",
+		actor: reviewer,
+		when: "6 hours ago",
+		body: "There is still a boundary case in the new comparison.",
+	},
+	{
+		id: 156,
+		action: "commits",
+		actor: author,
+		when: "5 hours ago",
+		commits: [{ sha: "8e9176a", subject: "Start the new day at exactly 03:00" }],
+	},
+	{ id: 157, action: "again", actor: author, person: reviewer, when: "5 hours ago" },
+	{
+		id: 158,
+		action: "approved",
+		actor: reviewer,
+		when: "4 hours ago",
+		body: "The 00:20 and 03:00 cases both pass.",
+	},
+	{ id: 159, action: "approved", actor: maintainer, when: "3 hours ago" },
+	{ id: 160, action: "queued", actor: maintainer, when: "2 hours ago" },
+	{
+		id: 161,
+		action: "merged",
+		actor: maintainer,
+		when: "an hour ago",
+		sha: "f138f4a",
+		base: pull.base,
+	},
+	{ id: 162, action: "deleted", actor: author, when: "an hour ago", branch: pull.head },
+	{ id: 163, action: "deployed", actor: bot, when: "38 minutes ago", name: "production" },
+] as const satisfies readonly GitHubEventData[];
+export const issueEvents = [
+	{ id: 164, action: "opened", actor: reviewer, when: "3 days ago" },
+	{ id: 165, action: "assigned", actor: maintainer, person: author, when: "3 days ago" },
+	{ id: 166, action: "project", actor: maintainer, name: "Night service", when: "3 days ago" },
+	{ id: 167, action: "milestone", actor: maintainer, name: "Winter timetable", when: "3 days ago" },
+	{ id: 168, action: "subissue", actor: author, reference: "#318", when: "2 days ago" },
+	{ id: 169, action: "linked", actor: author, reference: `${pull.title} #324`, when: "yesterday" },
+	{ id: 170, action: "complete", actor: maintainer, when: "an hour ago" },
+] as const satisfies readonly GitHubEventData[];
+export const otherEvents = [
+	{
+		id: 171,
+		action: "renamed",
+		actor: author,
+		from: "Night sailings",
+		to: pull.title,
+		when: "yesterday",
+	},
+	{
+		id: 172,
+		action: "forced",
+		actor: author,
+		branch: pull.head,
+		before: "494a2b9",
+		after: "a53d2b1",
+		when: "yesterday",
+	},
+	{ id: 173, action: "commented", actor: reviewer, body: comment.body, when: "yesterday" },
+	{ id: 174, action: "reviewed", actor: maintainer, when: "yesterday" },
+	{ id: 175, action: "dismissed", actor: maintainer, person: reviewer, when: "2 hours ago" },
+	{ id: 176, action: "converted", actor: author, when: "yesterday" },
+	{ id: 177, action: "remove", actor: maintainer, person: reviewer, when: "yesterday" },
+	{ id: 178, action: "enabled", actor: maintainer, when: "3 hours ago" },
+	{ id: 179, action: "disabled", actor: author, when: "2 hours ago" },
+	{ id: 180, action: "dequeued", actor: bot, when: "2 hours ago" },
+	{ id: 181, action: "closed", actor: author, when: "2 hours ago" },
+	{ id: 182, action: "restored", actor: author, branch: pull.head, when: "an hour ago" },
+	{ id: 183, action: "unlabeled", actor: maintainer, label: help, when: "2 days ago" },
+	{ id: 184, action: "declined", actor: maintainer, when: "2 days ago" },
+	{ id: 185, action: "duplicate", actor: maintainer, reference: "#317", when: "yesterday" },
+	{ id: 186, action: "reopened", actor: reviewer, when: "yesterday" },
+	{ id: 187, action: "locked", actor: maintainer, when: "yesterday" },
+	{ id: 188, action: "unlocked", actor: maintainer, when: "an hour ago" },
+] as const satisfies readonly GitHubEventData[];
 
 const origin = { sourceKey: "harbor", provider: "GITHUB", name: "GitHub", host: "github.com" };
 export const previewData = {
@@ -299,30 +443,8 @@ export const previewData = {
 	},
 } satisfies NativeProps;
 
-export const tree = [
-	{ kind: "directory", depth: 0, name: "src" },
-	{ kind: "file", depth: 1, name: "service-day.ts", change: "Modified", viewed: true },
-	{ kind: "directory", depth: 0, name: "test" },
-	{ kind: "file", depth: 1, name: "overnight.ts", change: "Added" },
-	{ kind: "file", depth: 1, name: "schedule.csv", change: "Modified" },
-] satisfies GitHubFile[];
-export const job = {
-	workflow: workflow.name,
-	name: "timetable",
-	state: "FAILURE",
-	duration: "42s",
-	steps: [
-		{ name: "Set up job", state: "SUCCESS", duration: "2s" },
-		{ name: "Check out the repository", state: "SUCCESS", duration: "1s" },
-		{ name: "Run service day tests", state: "FAILURE", duration: "39s", log },
-		{ name: "Upload timetable", state: "SKIPPED" },
-		{ name: "Complete job", state: "SUCCESS" },
-	],
-} satisfies GitHubJobData;
-export const annotation = {
-	level: "FAILURE",
-	check: failing[1].name,
-	path: diff.location,
-	line: 42,
-	message: "The 03:00 sailing belongs to Tuesday. Received Monday instead.",
-} as const;
+export const inbox = [
+	{ work: pull, reason: "Review requested", when: "8h", unread: true },
+	{ work: issue, reason: "Mentioned", when: "1d", unread: true },
+	{ work: docFix, reason: "Subscribed", when: "1w", unread: false },
+] as const;

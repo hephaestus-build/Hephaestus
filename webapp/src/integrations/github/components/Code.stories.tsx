@@ -1,17 +1,13 @@
-import { cn } from "cn";
 import preview from "#.storybook/preview";
-import { GitHubHeading } from "@/integrations/github/items/pull-request/Work";
-import s from "@/integrations/github/foundations/Primer.module.css";
+import { Sample } from "@/integrations/github/foundations/Samples";
 
 const meta = preview.meta({ parameters: { layout: "padded" } });
 
-export const Typography = meta.story({
-	render: () => (
-		<div className={cn(s.base, s.stack)}>
-			<GitHubHeading work={{ title: "Night service", reference: "#324" }} />
-			<span>Keep late ferries on the board</span>
-			<small className={s.muted}>Updated 38 minutes ago</small>
-			<code>src/service-day.ts</code>
-		</div>
-	),
+/** Distinguish code from the surrounding text. */
+export const Default = meta.story({ render: () => <Sample ids={[278]} /> });
+export const Phone = meta.story({
+	globals: { viewport: { value: "reflow" } },
+	render: () => <Sample ids={[278]} register="compact" />,
 });
+
+export const Typography = meta.story({ render: () => <Sample ids={[5]} /> });

@@ -1,14 +1,11 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
-import type { Register } from "@/integrations/define-integration";
-import * as f from "@/integrations/github/foundations/fixtures";
+import { previewData } from "@/integrations/github/foundations/fixtures";
+import { Sample } from "@/integrations/github/foundations/Samples";
 import { ItemReference } from "@/integrations/items/ItemReference";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { NativePreview } from "./Preview";
 import { referenceExample } from "./reference-fixtures";
-
-const pullRequestExample = (r: Register) => <NativePreview register={r} {...f.previewData} />;
-
 /** Check the pull request and its latest results before you open it. */
 const meta = preview.meta({
 	component: ItemReference,
@@ -35,42 +32,16 @@ export const Phone = meta.story({
 		await expectNoPageOverflow();
 	},
 });
-export const PullRequest = meta.story({ render: () => pullRequestExample("native") });
-export const UnknownState = meta.story({
-	render: () => (
-		<NativePreview
-			to={{ ...f.previewData.to, state: { code: "NEW_STATE", name: "State unknown" } }}
-		/>
-	),
-});
-export const LongTitle = meta.story({
-	render: () => (
-		<NativePreview
-			{...f.previewData}
-			to={{
-				...f.previewData.to,
-				title:
-					"Show the overnight sailing at the correct pier when HarborNorthInterchangeDepartureBoardConfiguration changes just before midnight",
-			}}
-		/>
-	),
-});
-export const RightToLeft = meta.story({
-	render: () => (
-		<div dir="rtl">
-			<NativePreview
-				{...f.previewData}
-				to={{ ...f.previewData.to, title: "لا تظهر رحلة العبّارة بعد منتصف الليل" }}
-			/>
-		</div>
-	),
-});
+export const PullRequest = meta.story({ render: () => <Sample ids={[269]} /> });
+export const UnknownState = meta.story({ render: () => <Sample ids={[270]} /> });
+export const LongTitle = meta.story({ render: () => <Sample ids={[267]} /> });
+export const RightToLeft = meta.story({ render: () => <Sample ids={[268]} /> });
 export const Compact = meta.story({
 	globals: { viewport: { value: "reflow" } },
-	render: () => pullRequestExample("compact"),
+	render: () => <Sample ids={[269]} register="compact" />,
 });
 export const PullRequestPreview = meta.story({
-	render: () => <NativePreview {...f.previewData} />,
+	render: () => <NativePreview {...previewData} />,
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Open")).toBeVisible();
 		await expect(canvas.getByText("Failure")).toBeVisible();
@@ -82,7 +53,7 @@ export const PullRequestPreview = meta.story({
 export const StateFromServer = meta.story({
 	render: () => (
 		<NativePreview
-			to={{ ...f.previewData.to, state: { code: "NEW_STATE", name: "State unknown" } }}
+			to={{ ...previewData.to, state: { code: "NEW_STATE", name: "State unknown" } }}
 		/>
 	),
 	play: async ({ canvas }) => {
@@ -95,7 +66,7 @@ export const HiddenPlace = meta.story({
 	render: () => (
 		<NativePreview
 			to={{
-				...f.previewData.to,
+				...previewData.to,
 				place: { availability: "UNAVAILABLE" },
 				path: "harbor-notes/private",
 			}}

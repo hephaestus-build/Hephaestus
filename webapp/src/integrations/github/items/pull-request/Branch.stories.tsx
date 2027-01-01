@@ -1,26 +1,20 @@
 import preview from "#.storybook/preview";
-import { GitHubBranch } from "@/integrations/github/components/Reference";
-import { State } from "@/integrations/github/components/State";
-import { branch } from "@/integrations/github/components/states";
-import * as f from "@/integrations/github/foundations/fixtures";
-
-const inlineNameExample = () => <GitHubBranch name={f.pull.head} />;
+import { Sample } from "@/integrations/github/foundations/Samples";
 
 const meta = preview.meta({ parameters: { layout: "padded" } });
-export const States = meta.story({
-	render: () => (
-		<div className="grid gap-6">
-			<State state={branch.DEFAULT} />
-			<State state={branch.PROTECTED} />
-			<State state={branch.DELETED} />
-			<State state={branch.RESTORED} />
-		</div>
-	),
+
+/** Compare a branch with the default branch. */
+export const Default = meta.story({ render: () => <Sample ids={[23]} /> });
+export const History = meta.story({ render: () => <Sample ids={[246]} /> });
+export const States = meta.story({ render: () => <Sample ids={[115, 116, 117, 118]} /> });
+export const Phone = meta.story({
+	globals: { viewport: { value: "reflow" } },
+	render: () => <Sample ids={[23]} register="compact" />,
 });
 
 /** Show a branch name inline in prose. */
-export const InlineName = meta.story({ render: () => inlineNameExample() });
+export const InlineName = meta.story({ render: () => <Sample ids={[286]} /> });
 export const InlineNameOnPhone = meta.story({
 	globals: { viewport: { value: "reflow" } },
-	render: () => inlineNameExample(),
+	render: () => <Sample ids={[286]} register="compact" />,
 });

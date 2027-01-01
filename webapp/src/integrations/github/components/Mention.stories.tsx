@@ -1,8 +1,7 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
-import { GitHubReference } from "@/integrations/github/components/Reference";
-import * as f from "@/integrations/github/foundations/fixtures";
 import { author, reviewer, team } from "@/integrations/github/foundations/fixtures";
+import { Sample } from "@/integrations/github/foundations/Samples";
 import { GitHubComment } from "./Comment";
 import { Mention } from "./Mention";
 
@@ -27,14 +26,7 @@ export const Default = meta.story({
 });
 export const Team = meta.story({ args: { login: team.login } });
 export const MentionedYou = meta.story({ args: { viewer: true } });
-export const Mentions = meta.story({
-	render: () => (
-		<div className="grid gap-6">
-			<GitHubReference place={{ kind: "mention", login: f.author.login }} />
-			<GitHubReference place={{ kind: "mention", login: f.team.login }} />
-		</div>
-	),
-});
+export const Mentions = meta.story({ render: () => <Sample ids={[219, 220]} /> });
 export const Phone = meta.story({
 	args: { login: team.login },
 	globals: { viewport: { value: "reflow" } },

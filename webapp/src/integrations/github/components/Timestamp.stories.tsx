@@ -1,25 +1,13 @@
-import { cn } from "cn";
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
-import type { Register } from "@/integrations/define-integration";
+import { Sample } from "@/integrations/github/foundations/Samples";
 import { hoursBefore, daysBefore, minutesBefore } from "@/stories/story-clock";
 import { Timestamp } from "./Timestamp";
-import s from "@/integrations/github/foundations/Primer.module.css";
-
-const timestampExample = (r: Register) => (
-	<div className={cn(s.base, s.group)}>
-		{[minutesBefore(0), minutesBefore(13), hoursBefore(2), daysBefore(1), daysBefore(76)].map(
-			(at) => (
-				<Timestamp key={at.getTime()} at={at} asOf={minutesBefore(0)} register={r} />
-			),
-		)}
-	</div>
-);
 
 const meta = preview.meta({ parameters: { layout: "padded" } });
 
 /** Display when an event happened. */
-export const Default = meta.story({ render: () => timestampExample("native") });
+export const Default = meta.story({ render: () => <Sample ids={[279]} /> });
 export const Rounding = meta.story({
 	render: () => (
 		<ul>
@@ -52,5 +40,5 @@ export const Rounding = meta.story({
 });
 export const Phone = meta.story({
 	globals: { viewport: { value: "reflow" } },
-	render: () => timestampExample("compact"),
+	render: () => <Sample ids={[279]} register="compact" />,
 });
