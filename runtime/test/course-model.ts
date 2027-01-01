@@ -78,21 +78,17 @@ const opened = z.object({
 });
 
 /** The question supplies no address. Only a search hit can lead to the text used in the reply. */
-export function questionModel(question: CourseQuestion) {
+function questionModel(question: CourseQuestion) {
 	let item: string | undefined;
 	let stage: "question" | "find" | "open" | "done" = "question";
 	return {
 		get stage() {
 			return stage;
 		},
-		answer(raw: unknown) {
-			const { messages, tools, stream } = request.parse(raw);
-			assert.ok(stream);
-			const { text, kind, filter, part, title, answer, link } = question;
+		text: question.text,
+		answer({ messages, tools, stream }: z.infer<typeof request>) {
+			const { kind, filter, part, title, answer, link } = question;
 			if (stage === "question") {
-				assert.ok(
-					messages.some((m) => m.role === "user" && JSON.stringify(m.content).includes(text)),
-				);
 				stage = "find";
 				return completion(stream, tools, { name: "find", args: { kind, filter } });
 			}
@@ -295,10 +291,8 @@ export class CourseModel {
 	}
 
 	answer(raw: unknown) {
-		if (this.question && this.question.stage !== "done") {
-			return this.question.answer(raw);
-		}
-		const { messages, tools, stream } = request.parse(raw);
+		const parsed = request.parse(raw);
+		const { messages, tools, stream } = parsed;
 		const inputs = messages
 			.filter((m) => m.role === "user")
 			.map(({ content }) =>
@@ -306,16 +300,22 @@ export class CourseModel {
 					? content
 					: (content?.map((part) => part.text).join("\n") ?? ""),
 			);
+		const prompt = inputs.join("\n");
+		if (stream && this.question && this.question.stage !== "done") {
+			const current = prompt
+				.split("Input of this turn.")
+				.at(-1)
+				?.split("Earlier in this conversation:")[0];
+			if (current?.includes(this.question.text) === true) {
+				return this.question.answer(parsed);
+			}
+		}
 		const pixels = messages.flatMap(({ content }) =>
 			Array.isArray(content)
 				? content.flatMap((part) => (part.image_url ? [part.image_url.url] : []))
 				: [],
 		);
-		return completion(
-			stream,
-			tools,
-			stream ? this.session(inputs.join("\n")) : this.judge(inputs, pixels),
-		);
+		return completion(stream, tools, stream ? this.session(prompt) : this.judge(inputs, pixels));
 	}
 }
 

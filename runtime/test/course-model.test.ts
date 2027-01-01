@@ -164,6 +164,20 @@ void test("a question must open the exact search hit and see the answer before r
 		/item:42/u,
 	);
 	assert.equal(model.stage, "open");
+	// The shared session can finish its correction while the personal session waits for open.
+	const shared = model.answer({
+		model: "stand-in",
+		stream: true,
+		messages: [
+			{
+				role: "user",
+				content: "Input of this turn.\nNobody wrote here. Something arrived for you.",
+			},
+		],
+		tools: [{ function: { name: "end" } }],
+	});
+	assert.match(shared.body, /No further action is due/u);
+	assert.equal(model.stage, "open");
 	const read = { state: "opened", item, part, content: [{ content: question.answer }] };
 	assert.throws(() => call("reply", { ...read, item: "item:43" }));
 	assert.throws(() => call("reply", { ...read, content: [{ content: title }] }));
