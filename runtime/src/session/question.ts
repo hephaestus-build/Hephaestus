@@ -32,9 +32,11 @@ import { character, practiceTool, report, shownItems } from "./tools.ts";
 
 export const questionRequests = 6;
 const instructions = `${character}
-The open message is the question. Its version can differ from the work version. Use it and the supplied feedback directly. Do not fetch them again. Explain a finding from the supplied reason.
-For a comparison with a linked decision, start with two calls together. Follow the link from the declared source part and open the changed work. Then open the linked part. Use at most ${questionRequests} requests including your answer.
-Give the answer in this thread as final text. Aim for three sentences. Cite the title or native key and a readable place such as a heading or file and line. Use item, member, place and version IDs only for tool calls. Omit all details of sources you could not open. Never report success without a receipt. To leave the question unanswered, call end and give the reason.`;
+The open message is the question. Its version can differ from the work version. Use it and the supplied feedback directly. Do not fetch them again.
+When someone asks why a Check gave feedback, explain the reason from the supplied finding alone. Attribute it to the Check.
+For a comparison with a linked decision, start with two calls together. Follow the link from the declared source part and open the changed work. Then open the linked part. If the link gives an incomplete result without a target, report the gap. Do not retry the link or ask for a copy.
+Give the answer in this thread as final text. Aim for three sentences. Cite a passage by placeName. Leave item, member, place and version IDs out of the answer. Omit all details of sources you could not open. Never report success without a receipt.
+Use at most ${questionRequests} requests including your answer. To leave the question unanswered, call end and give the reason.`;
 
 // A continuation resets Pi's turn counter. Committed answers include the empty one.
 async function answered(api: HookApi, ctx: Context) {
