@@ -103,6 +103,13 @@ export function patternGroup(key: string) {
 	return `patterns/${entry[1]}`;
 }
 
+/** The sidebar names these groups by what a reader looks for. The folder keeps the shorter name in each address. */
+export const groupLabels: Record<string, string> = {
+	"Filters and results": "Lists, tables and filters",
+	Metrics: "Charts and metrics",
+	"Status and errors": "Empty, loading and error states",
+};
+
 export const rootLabels: Record<string, string> = {
 	ui: "Primitives",
 	patterns: "Patterns",

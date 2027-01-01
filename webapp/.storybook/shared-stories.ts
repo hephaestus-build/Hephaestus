@@ -41,9 +41,10 @@ function storyFiles(prefix: string, stems: string[]) {
 
 function integrationGroup(relative: string, stem: string) {
 	const parts = relative.split("/").slice(0, -1);
-	const provider = providerNames.get(parts[0] ?? "");
-	if (provider !== undefined && itemPages.includes(stem)) {
-		return `product/work/${provider}`;
+	const [tool = ""] = parts;
+	if (providerNames.has(tool) && itemPages.includes(stem)) {
+		// The folder of the tool, so the item page stands with the tool's parts of the Work page.
+		return `product/work/${tool}`;
 	}
 	const labels = new Map([
 		...providerNames,
@@ -188,7 +189,13 @@ export function reviewIndex(shared: ReadonlyMap<string, string>) {
 		const entryFor = (opened: { name: string }): ReviewEntry => ({
 			file,
 			title,
-			name: startCase(path.posix.basename(title)),
+			name: [
+				// A tool page has the name of each other tool page, so the tool comes first.
+				...(file.startsWith("integrations/")
+					? [`${startCase(title.split("/").at(-2) ?? "")}:`]
+					: []),
+				startCase(path.posix.basename(title)),
+			].join(" "),
 			docs: toId(title, "docs"),
 			open: toId(title, storyNameFromExport(opened.name)),
 			stories: exports.length,

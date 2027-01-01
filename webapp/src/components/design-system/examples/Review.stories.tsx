@@ -5,7 +5,7 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { GuideHeader } from "@/stories/GuideHeader";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { type ReviewEntry, reviewPages } from "@/stories/review-pages";
-import { patternGroups, productAreas, rootLabels } from "@/stories/story-groups";
+import { groupLabels, patternGroups, productAreas, rootLabels } from "@/stories/story-groups";
 
 interface ReviewIndex {
 	pages: readonly ReviewEntry[];
@@ -18,18 +18,13 @@ declare const __REVIEW_INDEX__: ReviewIndex;
 const story = (id: string) => `./?path=/story/${id}`;
 const docs = (id: string) => `./?path=/docs/${id}`;
 
-/** A tool page has the name of each other tool page, so the tool comes first. */
-function pageName({ file, title, name }: ReviewEntry) {
-	return file.startsWith("integrations/") ? `${title.split("/").at(-2) ?? ""}: ${name}` : name;
-}
-
 function Examples({ entry }: { entry: ReviewEntry }) {
 	return (
 		<InlineLink
 			target="_top"
 			tone="count"
 			href={docs(entry.docs)}
-			aria-label={`${entry.stories} examples of ${pageName(entry)}`}
+			aria-label={`${entry.stories} examples of ${entry.name}`}
 		>
 			{entry.stories} examples
 		</InlineLink>
@@ -53,7 +48,7 @@ function Rows({ label, rows, start }: { label: string; rows: readonly Row[]; sta
 						{start + index}
 					</span>
 					<InlineLink target="_top" tone="prose" href={story(entry.open)}>
-						{pageName(entry)}
+						{entry.name}
 					</InlineLink>
 					<span className="col-start-2 text-pretty text-muted-foreground sm:col-start-3">
 						{what}
@@ -95,7 +90,8 @@ function Parts({ entries, root }: { entries: readonly ReviewEntry[]; root: strin
 			{sorted.map(([group, members]) => (
 				<div key={group} className="grid gap-1 py-3 sm:grid-cols-[11rem_minmax(0,1fr)] sm:gap-6">
 					<dt className="font-semibold">
-						{group} <span className="font-normal text-muted-foreground">({members.length})</span>
+						{groupLabels[group] ?? group}{" "}
+						<span className="font-normal text-muted-foreground">({members.length})</span>
 					</dt>
 					<dd className="flex flex-wrap gap-x-4 gap-y-1.5">
 						{members.map((entry) => (

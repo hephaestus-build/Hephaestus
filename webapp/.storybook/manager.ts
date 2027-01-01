@@ -4,7 +4,7 @@ import { create } from "storybook/theming";
 import { startCase, storyName } from "./component-name";
 
 // oxlint-disable-next-line import/no-relative-parent-imports -- Storybook loads this configuration outside the app resolver.
-import { productAreas, rootLabels } from "../src/stories/story-groups";
+import { groupLabels, productAreas, rootLabels } from "../src/stories/story-groups";
 
 function label({ name, type, id }: { name: string; type: string; id: string }) {
 	if (id === "design-system-start--docs") {
@@ -17,19 +17,11 @@ function label({ name, type, id }: { name: string; type: string; id: string }) {
 		return storyName(name);
 	}
 	if (type === "root") {
-		return rootLabels[name] ?? startCase(name);
+		return name === "design-system" ? "Design system" : (rootLabels[name] ?? startCase(name));
 	}
 	if (type === "group") {
-		if (name === "Filters and results") {
-			return "Lists, tables and filters";
-		}
-		if (name === "Metrics") {
-			return "Charts and metrics";
-		}
-		if (name === "Status and errors") {
-			return "Empty, loading and error states";
-		}
 		return (
+			groupLabels[name] ??
 			productAreas.find((area) => area.id === name)?.name ??
 			(name.includes(" ") ? name : startCase(name))
 		);
@@ -72,4 +64,9 @@ addons.setConfig({
 		renderAriaLabel: label,
 		collapsedRoots: Object.keys(rootLabels),
 	},
+});
+
+// Each guide shows its own examples, so the sidebar does not list them a second time.
+addons.register("hephaestus/guide-examples", (api) => {
+	void api.setFilter("guide-examples", ({ title }) => !title.startsWith("design-system/examples/"));
 });
