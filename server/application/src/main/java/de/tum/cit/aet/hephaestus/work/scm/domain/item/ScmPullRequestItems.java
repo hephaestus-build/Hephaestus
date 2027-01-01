@@ -1,10 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
-import java.util.List;
-
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.PullRequestItems;
+import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -17,7 +15,11 @@ public class ScmPullRequestItems implements PullRequestItems {
 
     @Override
     public Optional<ItemRef> find(long workspaceId, long connectionId, long pullRequestId) {
-        return items.work(workspaceId,connectionId,List.of("github.pull_request","gitlab.merge_request"),pullRequestId)
+        return items.work(
+                        workspaceId,
+                        connectionId,
+                        List.of("github.pull_request", "gitlab.merge_request"),
+                        pullRequestId)
                 .map(ScmItemQueryRepository.Selection::item);
     }
 }

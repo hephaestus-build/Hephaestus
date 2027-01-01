@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineReaders;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineReaders.Reader;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository.Comment;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository.Occurrence;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository.Window;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -151,5 +152,28 @@ class OutlineAccess {
     Map<Long, List<Occurrence>> occurrences(Access access) {
         return rows(access, 0, EVERYTHING).stream()
                 .collect(Collectors.groupingBy(Occurrence::itemId, LinkedHashMap::new, Collectors.toList()));
+    }
+
+    List<Comment> comments(Access access, Occurrence first) {
+        var server = access.server();
+        var rows = documents.comments(server.workspaceId(), server, access.reader(), first.itemId(), first);
+        if (rows.isEmpty()) return List.of();
+        var subjects = rows.stream()
+                .flatMap(c -> Stream.of(c.author(), c.resolver()))
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        var permitted = viewers.permittedSubjects(server, subjects);
+        var visible = rows.stream()
+                .filter(c ->
+                        permitted.contains(c.author()) && (c.resolver() == null || permitted.contains(c.resolver())))
+                .toList();
+        var roots = visible.stream()
+                .filter(c -> c.parent() == null)
+                .map(Comment::id)
+                .collect(Collectors.toSet());
+        return visible.stream()
+                .filter(c -> c.parent() == null || roots.contains(c.parent()))
+                .toList();
     }
 }

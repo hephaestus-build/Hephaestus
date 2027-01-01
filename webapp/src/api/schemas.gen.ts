@@ -339,6 +339,9 @@ export const AdminAccountViewSchema = {
 			type: "integer",
 			format: "int64",
 		},
+		organizationAdmin: {
+			type: "boolean",
+		},
 		primaryEmail: {
 			type: "string",
 		},
@@ -346,7 +349,7 @@ export const AdminAccountViewSchema = {
 			$ref: "#/components/schemas/AccountStatus",
 		},
 	},
-	required: ["appRole", "status"],
+	required: ["appRole", "organizationAdmin", "status"],
 } as const;
 
 export const AdminLlmUsageReportSchema = {
@@ -938,7 +941,6 @@ export const AuthAuditAccountSchema = {
 export const AuthEventEventTypeSchema = {
 	type: "string",
 	enum: [
-		"USER_VIEW",
 		"LOGIN",
 		"PASSKEY_CHANGED",
 		"PASSKEY_VERIFIED",
@@ -956,17 +958,16 @@ export const AuthEventEventTypeSchema = {
 		"PERSON_DATA_EXPORTED",
 		"PERSON_DATA_ERASURE_REQUESTED",
 		"APP_ROLE_CHANGED",
+		"ORGANIZATION_ROLE_CHANGED",
 		"ACCOUNT_STATUS_CHANGED",
 		"RESEARCH_CONSENT_REVOKED",
 		"WORKSPACE_ELEVATION",
 		"INSTANCE_EVENT_REPLAYED",
-		"INSTALLATION_EVENT_REPLAYED",
 		"GITHUB_INSTALLATION_ADOPTED",
 		"GITHUB_INSTALLATION_DECLINED",
 		"WORKSPACE_OWNER_CHANGE",
 		"WORKSPACE_DELETION",
 		"PROVIDER_RESOURCE_RELEASE",
-		"PRACTICE_REPOSITORY_CHANGE",
 		"WORKSPACE_LLM_CONNECTION_CHANGE",
 		"WORKSPACE_TOKEN_REPLACEMENT",
 		"WORKSPACE_TOKEN_CONNECTION",
@@ -991,9 +992,7 @@ export const AuthEventEventTypeSchema = {
 		"PROVIDER_CHANGES_HELD",
 		"OPERATOR_STATEMENT_CHANGED",
 		"PERSON_DATA_NAMESPACE_REMEDIED",
-		"PUBLIC_ACTIVITY_CHANGED",
 		"PUBLIC_USAGE_CHANGED",
-		"PUBLIC_USAGE_WITHDRAWN",
 		"PRODUCT_FEEDBACK_DESTINATIONS_CHANGED",
 		"PRODUCT_FEEDBACK_CLEANUP_CONFIRMED",
 		"PRODUCT_FEEDBACK_FILED_BY_ADMIN",
@@ -1057,14 +1056,6 @@ export const AuthEventViewSchema = {
 		},
 		userAgent: {
 			type: "string",
-		},
-		viewedAccountId: {
-			type: "integer",
-			format: "int64",
-		},
-		viewedActorId: {
-			type: "integer",
-			format: "int64",
 		},
 		workspaceId: {
 			type: "integer",
@@ -2972,16 +2963,10 @@ export const ConfigAuditEntityTypeSchema = {
 		"PROVIDER_RESOURCE_RELEASE",
 		"PRACTICE_REVIEW_SETTINGS",
 		"MODEL_ASSIGNMENT",
-		"AGENT_BINDING",
-		"AGENT_CONFIG",
-		"AI_CONFIG_BINDING",
 		"WORKSPACE_ROLE",
 		"ACTIVITY_AUTOMATION",
 		"WORKSPACE_FEATURES",
 		"MENTORING_PLAN",
-		"TEAM_PROJECT",
-		"TEAM_WORK_RETENTION",
-		"TEAM_PROJECT_WORK_END",
 		"PROJECT_SELECTION",
 		"MEMBER_CONNECTION",
 		"REPOSITORY_CONNECTION",
@@ -2990,17 +2975,13 @@ export const ConfigAuditEntityTypeSchema = {
 		"WORKSPACE_TOKEN",
 		"WORKSPACE_VISIBILITY",
 		"WORKSPACE_SUPPORT_RESOURCES",
-		"PRACTICE_ACTIVE",
 		"PRACTICE_USAGE",
 		"PRACTICE_DEFINITION",
 		"PRACTICE_GROUP",
-		"PRACTICE_REPOSITORY",
 		"CATALOG_PRACTICE",
 		"CATALOG_GROUP",
 		"WORKSPACE_INSTANCE_LLM_BUDGET",
 		"WORKSPACE_OWN_PROVIDER_LLM_BUDGET",
-		"WORKSPACE_LLM_BUDGET",
-		"WORKSPACE_BYO_LLM_BUDGET",
 		"REVIEW_BATCH",
 		"REVIEW_SCHEDULE",
 		"FEEDBACK_DELIVERY_RECHECK",
@@ -3848,6 +3829,18 @@ export const ConnectionRepositoryListSchema = {
 	required: ["chosenInGitHub", "repositories"],
 } as const;
 
+export const ConnectionReviewsSchema = {
+	type: "object",
+	properties: {
+		enabled: {
+			type: "boolean",
+			description:
+				"Allow Hephaestus to comment, reply, react and edit its own comments on this connection.",
+		},
+	},
+	required: ["enabled"],
+} as const;
+
 export const ConnectionStateSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
@@ -4205,6 +4198,16 @@ export const ConversationAnswerUseSchema = {
 	required: ["cited", "couldNotCheck", "read", "recorded", "refs"],
 } as const;
 
+export const ConversationChangeSchema = {
+	type: "object",
+	properties: {
+		archived: {
+			type: "boolean",
+		},
+	},
+	required: ["archived"],
+} as const;
+
 export const ConversationEntrySchema = {
 	type: "object",
 	description: "One message of a Hephaestus conversation",
@@ -4398,6 +4401,17 @@ export const ConversationLinkKindSchema = {
 	examples: ["CHECK", "PROBLEM", "FEEDBACK"],
 } as const;
 
+export const ConversationPositionSchema = {
+	type: "object",
+	properties: {
+		position: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["position"],
+} as const;
+
 export const ConversationReadSchema = {
 	type: "object",
 	description: "How far the developer read their Hephaestus conversation",
@@ -4493,6 +4507,19 @@ export const ConversationSubmissionSchema = {
 		},
 	},
 	required: ["question", "turn"],
+} as const;
+
+export const ConversationSummarySchema = {
+	type: "object",
+	properties: {
+		archived: {
+			type: "boolean",
+		},
+		id: {
+			type: "string",
+		},
+	},
+	required: ["archived", "id"],
 } as const;
 
 export const ConversationThreadSchema = {
@@ -5688,14 +5715,14 @@ export const CursorPageDTOGitLabProjectSchema = {
 	required: ["content"],
 } as const;
 
-export const CursorPageDTOMentorActivitySchema = {
+export const CursorPageDTOHephaestusActivitySchema = {
 	type: "object",
 	description: "One page of a list that a client reads forward with a cursor",
 	properties: {
 		content: {
 			type: "array",
 			items: {
-				$ref: "#/components/schemas/MentorActivity",
+				$ref: "#/components/schemas/HephaestusActivity",
 			},
 		},
 		nextCursor: {
@@ -5706,14 +5733,14 @@ export const CursorPageDTOMentorActivitySchema = {
 	required: ["content"],
 } as const;
 
-export const CursorPageDTOMentorMatchSchema = {
+export const CursorPageDTOMessageMatchSchema = {
 	type: "object",
 	description: "One page of a list that a client reads forward with a cursor",
 	properties: {
 		content: {
 			type: "array",
 			items: {
-				$ref: "#/components/schemas/MentorMatch",
+				$ref: "#/components/schemas/MessageMatch",
 			},
 		},
 		nextCursor: {
@@ -5742,6 +5769,24 @@ export const CursorPageDTOMyReviewSchema = {
 	required: ["content"],
 } as const;
 
+export const CursorPageDTOOutlineCollectionMemberSchema = {
+	type: "object",
+	description: "One page of a list that a client reads forward with a cursor",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/OutlineCollectionMember",
+			},
+		},
+		nextCursor: {
+			type: "string",
+			description: "Pass as cursor to read the next page; absent on the last page",
+		},
+	},
+	required: ["content"],
+} as const;
+
 export const CursorPageDTOOutlineDocumentRowSchema = {
 	type: "object",
 	description: "One page of a list that a client reads forward with a cursor",
@@ -5750,6 +5795,24 @@ export const CursorPageDTOOutlineDocumentRowSchema = {
 			type: "array",
 			items: {
 				$ref: "#/components/schemas/OutlineDocumentRow",
+			},
+		},
+		nextCursor: {
+			type: "string",
+			description: "Pass as cursor to read the next page; absent on the last page",
+		},
+	},
+	required: ["content"],
+} as const;
+
+export const CursorPageDTOOutlineGroupMemberSchema = {
+	type: "object",
+	description: "One page of a list that a client reads forward with a cursor",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/OutlineGroupMember",
 			},
 		},
 		nextCursor: {
@@ -10080,6 +10143,38 @@ export const GuidanceSourceSchema = {
 	enum: ["RULE_BASED"],
 } as const;
 
+export const HephaestusActivitySchema = {
+	type: "object",
+	description: "An action by Hephaestus or a change that you made",
+	properties: {
+		action: {
+			type: "string",
+			description: "What Hephaestus did, or what you changed",
+		},
+		at: {
+			type: "string",
+		},
+		conversation: {
+			type: "string",
+		},
+		kind: {
+			type: "string",
+		},
+		position: {
+			type: "integer",
+			format: "int64",
+		},
+		reason: {
+			type: "string",
+		},
+		source: {
+			type: "string",
+			description: "What started it, such as you, an event or a message",
+		},
+	},
+	required: ["at", "kind", "position", "source"],
+} as const;
+
 export const HiddenQuoteSchema = {
 	type: "object",
 	description:
@@ -10285,12 +10380,12 @@ export const HostBoardReviewStartedSchema = {
 
 export const HostBoardReviewSummarySchema = {
 	type: "object",
-	description: "One review of a board, with the feedback that the Mentor wrote from it.",
+	description: "One review of a board, with the feedback that Hephaestus wrote from it.",
 	properties: {
 		closed: {
 			type: "boolean",
 			description:
-				"True once nothing more comes: the review has closed and the Mentor writes no feedback from it any more. A host then stops reading it again.",
+				"True once nothing more comes: the review has closed and Hephaestus writes no feedback from it any more. A host then stops reading it again.",
 		},
 		createdAt: {
 			type: "string",
@@ -10707,7 +10802,7 @@ export const IdentityProviderUseSchema = {
 export const IdentityProviderViewSchema = {
 	type: "object",
 	description:
-		"One row per provider. <code>use</code> distinguishes sign-in from account linking. <code>providerType</code> drives the SPA's icon choice. <code>baseUrl</code> is the OAuth\n instance origin (scheme + host[:port]) of the authorization endpoint, so the workspace-creation wizard can match a\n target instance to its login. For an OpenID Connect provider it is the exact issuer, path included, so Connected\n accounts can match it to a linked identity's provider.\n\n <p><b>baseUrl is the OAuth origin, not the SCM API origin.</b> For GitLab rows the OAuth origin and the API origin\n coincide (e.g. <code>https://gitlab.example.com</code>). For a GitHub row it is <code>https://github.com</code> (the OAuth\n host), NOT <code>https://api.github.com</code>; the workspace wizard matches GitLab self-hosted origins only and never\n relies on the GitHub value. Do not treat this as an SCM API base URL.",
+		"The server ID identifies a registration's server. The URL is the OAuth origin, or the exact OIDC issuer.",
 	properties: {
 		baseUrl: {
 			type: "string",
@@ -10720,6 +10815,10 @@ export const IdentityProviderViewSchema = {
 		},
 		registrationId: {
 			type: "string",
+		},
+		serverId: {
+			type: "integer",
+			format: "int64",
 		},
 		use: {
 			$ref: "#/components/schemas/IdentityProviderUse",
@@ -10762,6 +10861,10 @@ export const IdentityViewSchema = {
 		},
 		reference: {
 			$ref: "#/components/schemas/ProviderReference",
+		},
+		serverId: {
+			type: "integer",
+			format: "int64",
 		},
 		subject: {
 			type: "string",
@@ -11638,6 +11741,10 @@ export const LinkedProviderSchema = {
 	description:
 		"A provider instance the current user is linked to: its type and server-url origin, or an OIDC provider's issuer.",
 	properties: {
+		serverId: {
+			type: "integer",
+			format: "int64",
+		},
 		serverUrl: {
 			type: "string",
 		},
@@ -12666,133 +12773,6 @@ export const MembershipWorkspaceRoleSchema = {
 	enum: ["OWNER", "ADMIN", "MEMBER"],
 } as const;
 
-export const MentorActivitySchema = {
-	type: "object",
-	description: "One thing that happened with your Mentor, or that it did",
-	properties: {
-		action: {
-			type: "string",
-			description: "What the Mentor did, or what you changed",
-		},
-		at: {
-			type: "string",
-		},
-		conversation: {
-			type: "string",
-		},
-		kind: {
-			type: "string",
-		},
-		position: {
-			type: "integer",
-			format: "int64",
-		},
-		reason: {
-			type: "string",
-		},
-		source: {
-			type: "string",
-			description: "What started it, such as you, an event or a message",
-		},
-	},
-	required: ["at", "kind", "position", "source"],
-} as const;
-
-export const MentorConversationSchema = {
-	type: "object",
-	properties: {
-		archived: {
-			type: "boolean",
-		},
-		id: {
-			type: "string",
-		},
-	},
-	required: ["archived", "id"],
-} as const;
-
-export const MentorConversationChangeSchema = {
-	type: "object",
-	properties: {
-		archived: {
-			type: "boolean",
-		},
-	},
-	required: ["archived"],
-} as const;
-
-export const MentorMatchSchema = {
-	type: "object",
-	properties: {
-		at: {
-			type: "string",
-		},
-		conversation: {
-			type: "string",
-		},
-		entryId: {
-			type: "string",
-			format: "uuid",
-		},
-		parentEntryId: {
-			type: "string",
-			format: "uuid",
-		},
-		roomId: {
-			type: "string",
-		},
-	},
-	required: ["at", "conversation", "entryId"],
-} as const;
-
-export const MentorNoteSchema = {
-	type: "object",
-	properties: {
-		id: {
-			type: "string",
-		},
-		own: {
-			type: "boolean",
-			description: "Whether you wrote the note",
-		},
-		revision: {
-			type: "integer",
-			format: "int64",
-		},
-		text: {
-			type: "string",
-		},
-	},
-	required: ["id", "own", "revision", "text"],
-} as const;
-
-export const MentorNoteChangeSchema = {
-	type: "object",
-	properties: {
-		expectedRevision: {
-			type: "integer",
-			format: "int64",
-			description: "The revision that you change. Absent for a new note",
-		},
-		text: {
-			type: "string",
-			minLength: 1,
-		},
-	},
-	required: ["text"],
-} as const;
-
-export const MentorPositionSchema = {
-	type: "object",
-	properties: {
-		position: {
-			type: "integer",
-			format: "int64",
-		},
-	},
-	required: ["position"],
-} as const;
-
 export const MentoringPlanSchema = {
 	type: "object",
 	description: "A Mentoring Plan as the admins of its workspace see it.",
@@ -13067,6 +13047,30 @@ export const MessageSchema = {
 		},
 	},
 	required: ["position", "role", "state", "text"],
+} as const;
+
+export const MessageMatchSchema = {
+	type: "object",
+	properties: {
+		at: {
+			type: "string",
+		},
+		conversation: {
+			type: "string",
+		},
+		entryId: {
+			type: "string",
+			format: "uuid",
+		},
+		parentEntryId: {
+			type: "string",
+			format: "uuid",
+		},
+		roomId: {
+			type: "string",
+		},
+	},
+	required: ["at", "conversation", "entryId"],
 } as const;
 
 export const ModelAssignmentSchema = {
@@ -14006,6 +14010,16 @@ export const OperatorStatementSettingsSchema = {
 	required: ["etag"],
 } as const;
 
+export const OrganizationAdminRequestSchema = {
+	type: "object",
+	properties: {
+		granted: {
+			type: "boolean",
+		},
+	},
+	required: ["granted"],
+} as const;
+
 export const OutcomeVectorSchema = {
 	type: "object",
 	properties: {
@@ -14029,9 +14043,67 @@ export const OutcomeVectorSchema = {
 	required: ["couldNotDetermine", "doesNotApply", "met", "notMet"],
 } as const;
 
+export const OutlineAccessSourceSchema = {
+	type: "object",
+	description:
+		"One way in which an account can open a collection. It explains access and gives none",
+	properties: {
+		accountKey: {
+			type: "string",
+		},
+		groupId: {
+			type: "string",
+			description:
+				"The group that gives the permission. Absent for a permission of the person's own",
+		},
+		permission: {
+			$ref: "#/components/schemas/ToolRole",
+			description: "Absent if it is not known",
+		},
+	},
+	required: ["accountKey"],
+} as const;
+
+export const OutlineCollectionAccessSchema = {
+	type: "object",
+	properties: {
+		groupId: {
+			type: "string",
+			description:
+				"The group that gives the permission. Absent for a permission of the person's own",
+		},
+		id: {
+			type: "string",
+			description: "The collection",
+		},
+		permission: {
+			$ref: "#/components/schemas/ToolRole",
+			description: "Absent if it is not known",
+		},
+	},
+	required: ["id"],
+} as const;
+
 export const OutlineCollectionActionSchema = {
 	type: "string",
 	enum: ["pause", "resume", "end"],
+} as const;
+
+export const OutlineCollectionMemberSchema = {
+	type: "object",
+	properties: {
+		accessSources: {
+			type: "array",
+			description: "One for each way in which an account of the person can open the collection",
+			items: {
+				$ref: "#/components/schemas/OutlineAccessSource",
+			},
+		},
+		person: {
+			$ref: "#/components/schemas/Person",
+		},
+	},
+	required: ["accessSources", "person"],
 } as const;
 
 export const OutlineCollectionReadingSchema = {
@@ -14224,6 +14296,7 @@ export const OutlineDocumentRowSchema = {
 		},
 		collectionId: {
 			type: "string",
+			description: "Absent if you can open the document but not its collection",
 		},
 		id: {
 			type: "string",
@@ -14264,15 +14337,41 @@ export const OutlineDocumentRowSchema = {
 			description: "When the oldest unresolved comment was written",
 		},
 	},
-	required: [
-		"collectionId",
-		"id",
-		"lastEditedAt",
-		"publishedAt",
-		"reference",
-		"revisions",
-		"unresolvedComments",
-	],
+	required: ["id", "lastEditedAt", "publishedAt", "reference", "revisions", "unresolvedComments"],
+} as const;
+
+export const OutlineGroupSchema = {
+	type: "object",
+	properties: {
+		id: {
+			type: "string",
+		},
+		name: {
+			type: "string",
+		},
+		server: {
+			type: "string",
+			description: "The host of the Outline server",
+		},
+	},
+	required: ["id", "name", "server"],
+} as const;
+
+export const OutlineGroupMemberSchema = {
+	type: "object",
+	properties: {
+		accountKeys: {
+			type: "array",
+			description: "The accounts of the person that are in the group",
+			items: {
+				type: "string",
+			},
+		},
+		person: {
+			$ref: "#/components/schemas/Person",
+		},
+	},
+	required: ["accountKeys", "person"],
 } as const;
 
 export const OutlineInsightsSchema = {
@@ -14317,6 +14416,33 @@ export const OutlineInsightsSchema = {
 		},
 	},
 	required: ["asOf", "collections", "days", "documents", "quiet", "quietSince"],
+} as const;
+
+export const OutlineMembershipsSchema = {
+	type: "object",
+	description: "Where one account of a person is on Outline, as far as you can see",
+	properties: {
+		accountKey: {
+			type: "string",
+		},
+		collections: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/OutlineCollectionAccess",
+			},
+		},
+		groupIds: {
+			type: "array",
+			description: "The groups that the account is in",
+			items: {
+				type: "string",
+			},
+		},
+		personKey: {
+			type: "string",
+		},
+	},
+	required: ["accountKey", "collections", "groupIds", "personKey"],
 } as const;
 
 export const OutlineRevisionSchema = {
@@ -15111,6 +15237,43 @@ export const PersonalAiStateSchema = {
 export const PersonalModelProblemSchema = {
 	type: "string",
 	enum: ["DISABLED", "PRICE_INCOMPLETE", "LIMITS_UNKNOWN"],
+} as const;
+
+export const PersonalNoteSchema = {
+	type: "object",
+	properties: {
+		id: {
+			type: "string",
+		},
+		own: {
+			type: "boolean",
+			description: "Whether you wrote the note",
+		},
+		revision: {
+			type: "integer",
+			format: "int64",
+		},
+		text: {
+			type: "string",
+		},
+	},
+	required: ["id", "own", "revision", "text"],
+} as const;
+
+export const PersonalNoteChangeSchema = {
+	type: "object",
+	properties: {
+		expectedRevision: {
+			type: "integer",
+			format: "int64",
+			description: "The revision that you change. Absent for a new note",
+		},
+		text: {
+			type: "string",
+			minLength: 1,
+		},
+	},
+	required: ["text"],
 } as const;
 
 export const PhaseSchema = {
@@ -16406,9 +16569,6 @@ export const PracticePageFeedbackSchema = {
 				},
 			],
 		},
-		unverifiedHistory: {
-			type: "boolean",
-		},
 		whatGoodLooksLike: {
 			type: ["string", "null"],
 		},
@@ -16438,7 +16598,6 @@ export const PracticePageFeedbackSchema = {
 		"preparedAt",
 		"readAt",
 		"response",
-		"unverifiedHistory",
 		"whatGoodLooksLike",
 		"whyItMatters",
 		"withdrawn",
@@ -17848,7 +18007,6 @@ export const ProblemTypeSchema = {
 		"https://docs.hephaestus.build/contributor/api-error-handling#account-not-active",
 		"https://docs.hephaestus.build/contributor/api-error-handling#attempt-limit",
 		"https://docs.hephaestus.build/contributor/api-error-handling#budget-choice-required",
-		"https://docs.hephaestus.build/contributor/api-error-handling#capture-storage-full",
 		"https://docs.hephaestus.build/contributor/api-error-handling#model-assignment-slot-mismatch",
 		"https://docs.hephaestus.build/contributor/api-error-handling#agent-job-state-conflict",
 		"https://docs.hephaestus.build/contributor/api-error-handling#concurrent-modification",
@@ -20770,10 +20928,6 @@ export const ReviewCheckDetailSchema = {
 		evidenceHidden: {
 			type: "boolean",
 		},
-		evidenceVersion: {
-			type: "integer",
-			format: "int32",
-		},
 		example: {
 			anyOf: [
 				{
@@ -20896,7 +21050,6 @@ export const ReviewCheckDetailSchema = {
 		"currentness",
 		"evidence",
 		"evidenceHidden",
-		"evidenceVersion",
 		"example",
 		"explanation",
 		"facts",
@@ -21278,9 +21431,6 @@ export const ReviewFeedbackSchema = {
 		textHidden: {
 			type: "boolean",
 		},
-		unverifiedHistory: {
-			type: "boolean",
-		},
 		withdrawn: {
 			type: "boolean",
 		},
@@ -21302,7 +21452,6 @@ export const ReviewFeedbackSchema = {
 		"state",
 		"stopReason",
 		"textHidden",
-		"unverifiedHistory",
 		"withdrawn",
 	],
 } as const;
@@ -21310,7 +21459,7 @@ export const ReviewFeedbackSchema = {
 export const ReviewFeedbackCountsSchema = {
 	type: "object",
 	description:
-		"The feedback of one review or check, per state. The mentor counts it (<code>ReviewFeedbackCounts</code>).",
+		"The feedback of one review or check, per state. The personal counts it (<code>ReviewFeedbackCounts</code>).",
 	properties: {
 		delivered: {
 			type: "integer",
@@ -21487,9 +21636,6 @@ export const ReviewFeedbackDetailSchema = {
 		textHidden: {
 			type: "boolean",
 		},
-		unverifiedHistory: {
-			type: "boolean",
-		},
 		withdrawn: {
 			type: "boolean",
 		},
@@ -21519,7 +21665,6 @@ export const ReviewFeedbackDetailSchema = {
 		"state",
 		"stopReason",
 		"textHidden",
-		"unverifiedHistory",
 		"withdrawn",
 	],
 } as const;
@@ -22864,7 +23009,6 @@ export const ReviewStopReasonSchema = {
 		"STALE_ROLLOUT_REVISION",
 		"CANCELLED_BY_ADMIN",
 		"REPLACED",
-		"LEGACY_FAILURE",
 		"EXECUTION_INCOMPLETE",
 		"CHECK_WITHHELD",
 		"READINESS_REFUSED",
@@ -22874,7 +23018,6 @@ export const ReviewStopReasonSchema = {
 		"EMERGENCY_STOP",
 		"ENGINE_CHANGED",
 		"MODEL_UNAVAILABLE",
-		"LEGACY_SCOPE_UNKNOWN",
 		"CONTRACT_CHANGED",
 		"NO_SANDBOX_ROOM",
 		"COMPOSITION_UNCONFIRMED",
@@ -31272,10 +31415,6 @@ export const ReviewCheckDetailWritableSchema = {
 		evidenceHidden: {
 			type: "boolean",
 		},
-		evidenceVersion: {
-			type: "integer",
-			format: "int32",
-		},
 		example: {
 			anyOf: [
 				{
@@ -31398,7 +31537,6 @@ export const ReviewCheckDetailWritableSchema = {
 		"currentness",
 		"evidence",
 		"evidenceHidden",
-		"evidenceVersion",
 		"example",
 		"explanation",
 		"facts",

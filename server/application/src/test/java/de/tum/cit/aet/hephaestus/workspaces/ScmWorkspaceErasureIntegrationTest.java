@@ -456,7 +456,10 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
                     assertThat(ended.getState()).isEqualTo(ConnectionState.DISCONNECTED);
                     assertThat(ended.getEraseAfter()).isNull();
                 });
-        assertThat(repositoryRepository.findIndexedRepositoryIds(tenantA.getId()))
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT id FROM item WHERE workspace_id=? AND kind='github.repository' AND removed_at IS NULL",
+                        Long.class,
+                        tenantA.getId()))
                 .isEmpty();
 
         workspaceLifecycleService.purgeWorkspace(tenantA.getWorkspaceSlug());

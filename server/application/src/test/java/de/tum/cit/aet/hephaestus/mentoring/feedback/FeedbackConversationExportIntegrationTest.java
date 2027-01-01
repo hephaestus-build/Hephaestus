@@ -21,7 +21,8 @@ import tools.jackson.databind.JsonNode;
  * The account export shows the words of a conversation receipt only where the receipt itself stores them. A receipt of
  * this release stores none.
  */
-class FeedbackConversationExportIntegrationTest extends AbstractFeedbackIntegrationTest implements EmptyConversationHistory {
+class FeedbackConversationExportIntegrationTest extends AbstractFeedbackIntegrationTest
+        implements EmptyConversationHistory {
     @Autowired
     AccountExportService exports;
 
@@ -37,7 +38,6 @@ class FeedbackConversationExportIntegrationTest extends AbstractFeedbackIntegrat
                 .as("no copy of the redacted words leaves in the export")
                 .doesNotContain("Try a focused test.");
     }
-
 
     @Test
     void shouldExportNoWordsOfAReceiptOfThisReleaseWhoseAnswerWasDeleted() {

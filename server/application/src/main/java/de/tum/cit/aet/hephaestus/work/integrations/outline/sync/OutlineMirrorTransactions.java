@@ -2,10 +2,6 @@ package de.tum.cit.aet.hephaestus.work.integrations.outline.sync;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
-import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
-import de.tum.cit.aet.hephaestus.work.api.ItemImports;
-import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
@@ -14,7 +10,11 @@ import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Delivery;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Removal;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Resource;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
+import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.api.ItemImports;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection.MirrorState;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection.SyncStatus;
@@ -139,10 +139,12 @@ public class OutlineMirrorTransactions {
             TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
             return null;
         }
-        if (doc.getItemId()==null && !doc.isDeleted()) {
-            var source = new WorkspaceConnectionRef(IntegrationKind.OUTLINE,workspaceId,grant.teamId(),connectionId);
-            var version = new ConnectionVersion(grant.grant().lifecycleGeneration(),grant.grant().credentialGeneration());
-            doc.setItemId(imports.supply(source,version,DocumentEvents.DOCUMENT,documentId,null).itemId());
+        if (doc.getItemId() == null && !doc.isDeleted()) {
+            var source = new WorkspaceConnectionRef(IntegrationKind.OUTLINE, workspaceId, grant.teamId(), connectionId);
+            var version = new ConnectionVersion(
+                    grant.grant().lifecycleGeneration(), grant.grant().credentialGeneration());
+            doc.setItemId(imports.supply(source, version, DocumentEvents.DOCUMENT, documentId, null)
+                    .itemId());
         }
         return OutlineDocumentSnapshot.of(documentRepository.saveAndFlush(doc));
     }

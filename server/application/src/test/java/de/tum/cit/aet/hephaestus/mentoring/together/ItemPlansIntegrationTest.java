@@ -38,7 +38,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** The feedback plan of an item and the check before a send, against the reference cases of the session runtime. */
@@ -64,9 +63,6 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private OwnerScope owners;
-
-    @Autowired
-    private JdbcTemplate jdbc;
 
     @Autowired
     private TransactionTemplate transactions;

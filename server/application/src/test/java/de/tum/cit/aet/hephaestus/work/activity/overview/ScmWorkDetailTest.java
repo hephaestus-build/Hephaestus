@@ -37,8 +37,8 @@ class ScmWorkDetailTest extends BaseUnitTest {
         when(rows.work(ScmItemEvents.PULL_REQUEST, 61)).thenReturn(Optional.of(row));
         when(diffs.isEnabled()).thenReturn(true);
         when(transactions.snapshot(any())).thenReturn(Optional.empty());
-        var details =
-                new ScmWorkDetail(mock(), mock(), List.of(rows), mock(), mock(), diffs, transactions, mock(), mock());
+        var details = new ScmWorkDetail(
+                mock(), mock(), mock(), List.of(rows), mock(), mock(), diffs, transactions, mock(), mock());
 
         assertThat(details.read(item, 1, reference, head)).isEmpty();
 

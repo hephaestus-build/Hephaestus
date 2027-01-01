@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Work;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -23,7 +22,6 @@ import de.tum.cit.aet.hephaestus.work.spi.DeliveredIssueCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup.CommentIds;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -40,9 +38,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /** The comments on one pull request that a workspace's own delivery records name, matched against the mirror. */
 class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspaceIntegrationTest {
-    @Autowired
-    private ItemIndexService itemWriter;
-
     @Autowired
     private JdbcTemplate jdbc;
 
@@ -89,11 +84,8 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
         long issueId = StoredWorkFixtures.work(jdbc, project, false, 7, "An issue", null)
                 .id();
         for (var scope : Set.of(workspace, elsewhere)) {
-            var parent = itemWriter.importRoot(
-                    new ItemRegistration(scope.getId(), ScmItemEvents.REPOSITORY, project.id(), null),
-                    source(scope, project));
-            var item = itemWriter.upsert(
-                    new ItemRegistration(scope.getId(), ScmItemEvents.ISSUE, issueId, parent.itemId()));
+            var parent = project.select(scope.getId(), source(scope, project));
+            var item = StoredWorkFixtures.selectWork(scope.getId(), parent.itemId(), issueId);
             var summary =
                     RetainedFeedbackTestData.onWork(jdbc, feedback, item, recipientAccountId, FeedbackState.DELIVERED);
             copy(summary, FeedbackCopyKind.SUMMARY, "gid://gitlab/Note/" + scope.getId(), null);
@@ -365,11 +357,7 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
 
     private ItemRef imported(Workspace scope, Work work) {
         var project = work.place();
-        var parent = itemWriter.importRoot(
-                new ItemRegistration(scope.getId(), ScmItemEvents.REPOSITORY, project.id(), null),
-                source(scope, project));
-        return itemWriter.upsert(
-                new ItemRegistration(scope.getId(), ScmItemEvents.PULL_REQUEST, work.id(), parent.itemId()));
+        return work.select(scope.getId(), source(scope, project));
     }
 
     private Feedback save(Workspace scope, Work work, FeedbackState state) {

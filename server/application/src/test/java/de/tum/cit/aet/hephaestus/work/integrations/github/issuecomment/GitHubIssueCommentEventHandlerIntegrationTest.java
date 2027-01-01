@@ -12,9 +12,9 @@ import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.RefusedPublication;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
@@ -25,9 +25,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullReques
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -78,9 +76,6 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
 
     @Autowired
     private PullRequestRepository pullRequestRepository;
-
-    @Autowired
-    private ItemIndexService items;
 
     @Autowired
     private SharedEventRecorder events;
@@ -348,9 +343,8 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
 
     private long importPullRequest(PullRequest pull) {
         long source = WorkspaceTestFixtures.sourceId(workspaceId);
-        var repository = items.importRoot(
-                new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, testRepository.getId(), null), source);
-        items.upsert(new ItemRegistration(workspaceId, ScmItemEvents.PULL_REQUEST, pull.getId(), repository.itemId()));
+        var repository = StoredWorkFixtures.selectPlace(workspaceId, source, testRepository.getId());
+        StoredWorkFixtures.selectWork(workspaceId, repository.itemId(), pull.getId());
         return source;
     }
 

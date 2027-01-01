@@ -14,14 +14,12 @@ import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.AppIn
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects.Erased;
 import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects.Kept;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -64,9 +62,6 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
     private ConnectedProjectRepository connectedProjects;
 
     @Autowired
-    private ItemIndexService index;
-
-    @Autowired
     private JdbcTemplate jdbc;
 
     private long nextId = 880_301L;
@@ -105,8 +100,7 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                         : "SELECT project_id FROM gitlab.merge_request WHERE id = ?",
                 Long.class,
                 own));
-        var chosen = index.importRoot(
-                new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, repository, null), connection.getId());
+        var chosen = StoredWorkFixtures.selectPlace(workspaceId, connection.getId(), repository);
         insert("review_scope_repository", Map.of("workspace_id", workspaceId, "item_id", chosen.itemId()));
         insert(
                 "item_event",

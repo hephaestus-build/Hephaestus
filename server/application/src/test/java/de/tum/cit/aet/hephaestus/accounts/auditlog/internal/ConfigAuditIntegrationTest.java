@@ -576,22 +576,6 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isEqualTo(expected);
     }
 
-    private void assertFilterReturns(Workspace workspace, UnaryOperator<UriBuilder> query, Long... ids) {
-        webTestClient
-                .get()
-                .uri(uri ->
-                        query.apply(uri.path("/workspaces/{slug}/config-audit")).build(workspace.getWorkspaceSlug()))
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.content[*].id")
-                .<List<Number>>value(found -> assertThat(
-                                found.stream().map(Number::longValue).toList())
-                        .containsExactlyInAnyOrder(ids));
-    }
-
     private void assertFilterYields(Workspace workspace, UnaryOperator<UriBuilder> query, int expected) {
         webTestClient
                 .get()

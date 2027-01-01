@@ -129,7 +129,7 @@ class CheckControllerIntegrationTest extends BaseIntegrationTest {
     private void reviewedPullRequest(MonitoredPullRequestData monitored) {
         scenario = monitored.of(scenario);
         long workspaceId = scenario.workspace().getId();
-        long connectionId = Objects.requireNonNull(scenario.item().getConnectionId());
+        long connectionId = Objects.requireNonNull(scenario.item().getActingConnectionId());
         int updated = jdbc.sql("""
                 UPDATE github.connected_repository SET visibility_class = 'WORKSPACE', proof_state = 'PROVEN',
                     proof_reason = 'PUBLIC_ON_PROVIDER', repository_visibility_confirmed_at = statement_timestamp(),

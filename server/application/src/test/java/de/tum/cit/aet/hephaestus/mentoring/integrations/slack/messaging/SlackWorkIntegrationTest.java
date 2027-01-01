@@ -347,10 +347,10 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         when(slack.standing(grant, "U1")).thenReturn(SlackMessageService.Standing.MEMBER);
         when(slack.standing(grant, "U2")).thenReturn(SlackMessageService.Standing.MEMBER);
         when(slack.channelAccess(grant, "C1")).thenReturn(SlackMessageService.ChannelAccess.PUBLIC);
-        String quiet = thread(ws, connection, team, author, "1798376400.000001", 0);
-        String unsure = thread(ws, connection, team, author, "1798462800.000001", 0);
+        String quiet = thread(ws, team, author, "1798376400.000001", 0);
+        String unsure = thread(ws, team, author, "1798462800.000001", 0);
         threads.markUnstoredReply(ws, team, "C1", "1798462800.000001");
-        String longOne = thread(ws, connection, team, author, "1798549200.000001", 119);
+        String longOne = thread(ws, team, author, "1798549200.000001", 119);
         var channel = channels.findByWorkspaceIdAndSlackChannelId(ws, "C1").orElseThrow();
         String channelId = channel.getId().toString();
 
@@ -545,7 +545,7 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         get(silent, THREADS + "/" + longOne).expectStatus().isNotFound();
     }
 
-    private String thread(long ws, long connection, String team, long author, String root, int replies) {
+    private String thread(long ws, String team, long author, String root, int replies) {
         messages.insertIfAbsent(ws, team, "C1", root, null, "U2", author, QUESTION);
         threads.upsertOnMessage(ws, team, "C1", root, root, author);
         for (int reply = 1; reply <= replies; reply++) {

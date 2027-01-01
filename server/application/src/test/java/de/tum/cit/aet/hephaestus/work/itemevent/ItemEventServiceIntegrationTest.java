@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasions;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
@@ -37,7 +38,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Duration;
@@ -361,7 +361,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
     private void review(ItemEventInput work, UUID event) {
         jdbc.update("""
                 INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,event_id,ordered_at,version_kind,audience)
-                VALUES (?,?,?,'scm.issue','ITEM','test-version','EVENT',?,now(),'ITEM_REVISION','PERSONAL')
+                VALUES (?,?,?,'gitlab.work_item','ITEM','test-version','EVENT',?,now(),'ITEM_REVISION','PERSONAL')
                 """, UUID.randomUUID(), work.workspaceId(), work.itemId(), event);
     }
 
@@ -584,41 +584,40 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepOneEventOfANamePerVersionWhenTwoDeliveriesCarryOtherSourceKeys() {
         var base = pullRequest();
-        UUID first = writer.record(keyed(base, "scm.pull_request.edited", "edit-1"));
+        UUID first = writer.record(keyed(base, "gitlab.merge_request.edited", "edit-1"));
 
-        assertThat(writer.record(keyed(base, "scm.pull_request.edited", "edit-2")))
+        assertThat(writer.record(keyed(base, "gitlab.merge_request.edited", "edit-2")))
                 .isEqualTo(first);
-        assertThat(rows(base, "scm.pull_request.edited")).isEqualTo(1);
+        assertThat(rows(base, "gitlab.merge_request.edited")).isEqualTo(1);
     }
 
     @Test
     void shouldRecordOneChecksEventForEachSettledRunSetAtOneVersion() {
         var base = pullRequest();
-        UUID first = writer.record(keyed(base, "scm.pull_request.checks_completed", "checks-a"));
-        UUID second = writer.record(keyed(base, "scm.pull_request.checks_completed", "checks-b"));
+        UUID first = writer.record(keyed(base, "gitlab.merge_request.checks_completed", "checks-a"));
+        UUID second = writer.record(keyed(base, "gitlab.merge_request.checks_completed", "checks-b"));
 
         assertThat(second).isNotEqualTo(first);
-        assertThat(writer.record(keyed(base, "scm.pull_request.checks_completed", "checks-a")))
+        assertThat(writer.record(keyed(base, "gitlab.merge_request.checks_completed", "checks-a")))
                 .isEqualTo(first);
-        assertThat(rows(base, "scm.pull_request.checks_completed")).isEqualTo(2);
+        assertThat(rows(base, "gitlab.merge_request.checks_completed")).isEqualTo(2);
     }
 
     private ItemRef imported(String kind) {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("event-" + UUID.randomUUID()));
         WorkspaceTestFixtures.connectGitLab(connections, workspace, "https://gitlab.example.com");
-        return writer.importRoot(
-                new ItemRegistration(workspace.getId(), new ItemKind(kind), 1L, null),
-                WorkspaceTestFixtures.sourceId(workspace.getId()));
+        return WorkFixtures.supply(
+                workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), new ItemKind(kind), "1", null);
     }
 
     /** A pull request item at one version, as the base of the keyed deliveries below. */
     private ItemEventInput pullRequest() {
-        var item = imported("scm.pull_request");
+        var item = imported("gitlab.merge_request");
         long workspace = item.workspaceId();
         return new ItemEventInput(
                 workspace,
                 item.itemId(),
-                new ItemEventName("scm.pull_request.edited"),
+                new ItemEventName("gitlab.merge_request.edited"),
                 "test-version",
                 Instant.parse("2026-10-14T10:00:00Z"),
                 FoundBy.WEBHOOK,
@@ -651,12 +650,12 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
     }
 
     private ItemEventInput input() {
-        var item = imported("scm.issue");
+        var item = imported("gitlab.work_item");
         long workspace = item.workspaceId();
         return new ItemEventInput(
                 workspace,
                 item.itemId(),
-                new ItemEventName("scm.issue.updated"),
+                new ItemEventName("gitlab.work_item.updated"),
                 "test-version",
                 Instant.parse("2026-10-14T10:00:00Z"),
                 FoundBy.WEBHOOK,

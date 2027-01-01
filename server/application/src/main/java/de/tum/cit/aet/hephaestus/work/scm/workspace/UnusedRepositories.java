@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -72,7 +71,7 @@ public class UnusedRepositories {
         if (!monitors.claimForDeletion(repositoryId)) return true;
         // A publisher can claim the source between the fast check and our deletion claim.
         if (monitors.countForRepository(repositoryId) > 0) return false;
-        if (!items.workspaces(new Long[]{repositoryId}).isEmpty()) {
+        if (!items.workspaces(new Long[] {repositoryId}).isEmpty()) {
             log.debug("Skipped repository deletion: reason=stillIndexed, repositoryId={}", repositoryId);
             return false;
         }

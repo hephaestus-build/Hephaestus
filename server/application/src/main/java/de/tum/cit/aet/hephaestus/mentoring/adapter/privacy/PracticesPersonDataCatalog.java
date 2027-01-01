@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentoring.adapter.privacy;
 
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCheckErasure;
-import de.tum.cit.aet.hephaestus.reviews.problem.ProblemHistory;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
@@ -17,10 +15,12 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.ai.contract.PersonalConversations;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.CopiedIdentityMatch;
 import de.tum.cit.aet.hephaestus.mentoring.export.ConversationAccountErasure;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCheckErasure;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentoring.together.ErasedPlanWords;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.problem.ProblemHistory;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
@@ -180,7 +180,8 @@ public class PracticesPersonDataCatalog
     // A check whose capture only named the person goes when it repeats their name. Its text is read last, so only for
     // these checks. The text of a check of the current model without a complete record is read too.
     private static final String CHECK_IDS =
-            "SELECT id FROM review_check WHERE about_account_id=:account OR id=ANY(:derivedChecks) OR " + OF_BOARD_REVIEW
+            "SELECT id FROM review_check WHERE about_account_id=:account OR id=ANY(:derivedChecks) OR "
+                    + OF_BOARD_REVIEW
                     + " OR " + resultsOfItems(COPIED_THE_PERSON) + " OR ("
                     + resultsOfItems(NAMED_THE_PERSON) + " AND " + checkHolds(":names") + ") OR ("
                     + "NOT " + resultsOfItems(RECORDED) + " AND "

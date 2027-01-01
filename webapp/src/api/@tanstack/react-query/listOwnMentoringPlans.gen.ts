@@ -15,7 +15,7 @@ export const listOwnMentoringPlansQueryKey = (options: Options<ListOwnMentoringP
 	createQueryKey("listOwnMentoringPlans", options, false, ["Mentoring plans"]);
 
 /**
- * List the Mentoring Plans that you see
+ * List Mentoring Plans that you see
  *
  * The published plans that are for you or that name you as the person to ask, with your own dates.
  */

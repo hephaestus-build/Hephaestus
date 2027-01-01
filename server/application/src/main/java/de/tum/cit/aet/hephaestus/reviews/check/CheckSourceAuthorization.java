@@ -143,10 +143,7 @@ public class CheckSourceAuthorization implements CheckProofAccess {
      * assignments and the quotes of their problems load in a bounded number of queries rather than one per row.
      */
     private Set<UUID> admitted(
-            long workspaceId,
-            Collection<CheckFacts> rows,
-            SourceUsePurpose purpose,
-            SourceReadAudience audience) {
+            long workspaceId, Collection<CheckFacts> rows, SourceUsePurpose purpose, SourceReadAudience audience) {
         var owned = rows.stream()
                 .filter(check -> check.workspaceId() == workspaceId)
                 .toList();
@@ -156,7 +153,7 @@ public class CheckSourceAuthorization implements CheckProofAccess {
         Set<UUID> permitted = new HashSet<>();
         for (var check : owned) {
             var facts = Objects.requireNonNull(custody.get(check.id()));
-                    boolean admitted = authorized(check, facts, purpose, audience, lookups);
+            boolean admitted = authorized(check, facts, purpose, audience, lookups);
             if (admitted) permitted.add(check.id());
         }
         return permitted;
@@ -435,7 +432,12 @@ public class CheckSourceAuthorization implements CheckProofAccess {
         @Override
         public Optional<ItemRef> item(long workspaceId, long itemId) {
             if (!items.containsKey(itemId) && pendingItems.contains(itemId)) readPendingItems(workspaceId);
-            return items.computeIfAbsent(itemId, id -> Optional.ofNullable(CheckSourceAuthorization.this.items.findAll(workspaceId, Set.of(id), parentIds).get(id)));
+            return items.computeIfAbsent(
+                    itemId,
+                    id -> Optional.ofNullable(CheckSourceAuthorization.this
+                            .items
+                            .findAll(workspaceId, Set.of(id), parentIds)
+                            .get(id)));
         }
 
         @Override
@@ -613,7 +615,6 @@ public class CheckSourceAuthorization implements CheckProofAccess {
 
     private record PartKey(long itemId, SourceReadAudience audience) {}
 
-
     private record PersonKey(
             long providerId, String subject, @Nullable String teamId) {}
 
@@ -653,7 +654,8 @@ public class CheckSourceAuthorization implements CheckProofAccess {
         }
         for (var repositoryId : facts.repositoryIds()) {
             var repository = lookups.item(workspaceId, repositoryId)
-                    .filter(item -> item.kind().isRepository()).orElse(null);
+                    .filter(item -> item.kind().isRepository())
+                    .orElse(null);
             if (repository == null || !source(repository, purpose, audience, lookups)) return false;
         }
         return true;
@@ -719,11 +721,15 @@ public class CheckSourceAuthorization implements CheckProofAccess {
         var found = refusals.owner(item);
         if (found.isEmpty()) return false;
         var owner = found.orElseThrow();
-        if (!owner.checksParents() && item.kind().isRepositoryWork() && !item.kind().isRepository()) {
+        if (!owner.checksParents()
+                && item.kind().isRepositoryWork()
+                && !item.kind().isRepository()) {
             var parentId = lookups.parentIds.get(item.itemId());
             if (parentId == null) return false;
             var parent = lookups.item(item.workspaceId(), parentId);
-            if (parent.isEmpty() || !Objects.equals(item.connectionId(),parent.orElseThrow().connectionId()) || !source(parent.orElseThrow(), purpose, audience, lookups)) return false;
+            if (parent.isEmpty()
+                    || !Objects.equals(item.connectionId(), parent.orElseThrow().connectionId())
+                    || !source(parent.orElseThrow(), purpose, audience, lookups)) return false;
         }
         var batched = lookups.ownerCheck(owner, item, purpose, audience);
         if (batched != null) return batched.getAsBoolean();

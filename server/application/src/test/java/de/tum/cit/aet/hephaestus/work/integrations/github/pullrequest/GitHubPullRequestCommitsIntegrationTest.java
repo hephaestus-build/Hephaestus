@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.commit.CommitMetadataEnrichmentService;
@@ -47,7 +48,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitErasure;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.ErasedCommitActors;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
@@ -978,11 +978,11 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
     }
 
     private ItemRef item(long workspaceId, PullRequest pullRequest) {
-        long id = Objects.requireNonNull(jdbc.queryForObject("""
-                INSERT INTO item(workspace_id, kind, source_tool, source_id, created_at) VALUES (?, 'scm.pull_request', 'GITHUB', ?, now())
-                RETURNING id
-                """, Long.class, workspaceId, pullRequest.getId()));
-        return new ItemRef(workspaceId, id, ScmItemEvents.PULL_REQUEST, null);
+        var root = StoredWorkFixtures.selectPlace(
+                workspaceId,
+                WorkspaceTestFixtures.sourceId(workspaceId),
+                pullRequest.getRepository().getId());
+        return StoredWorkFixtures.selectWork(workspaceId, root.itemId(), pullRequest.getId());
     }
 
     private void event(ItemRef item, String state) {

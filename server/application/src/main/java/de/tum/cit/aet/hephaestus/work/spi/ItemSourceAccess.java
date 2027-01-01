@@ -22,9 +22,7 @@ public interface ItemSourceAccess {
     static boolean owns(ItemSourceAccess reader, ItemRef item) {
         if (!reader.kinds().contains(item.kind())) return false;
         if (!item.kind().isDocument()) return true;
-        return item.connectionId() != null
-                && reader instanceof ItemSource source
-                && source.supports(item);
+        return item.connectionId() != null && reader instanceof ItemSource source && source.supports(item);
     }
 
     /** The check for {@link SourceReadAudience#PROCESSING}: every read by or for AI. */

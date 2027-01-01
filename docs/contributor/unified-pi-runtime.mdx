@@ -19,7 +19,7 @@ Two kinds run on one class (`runtime/src/session/session.ts`):
 | Mentor | `personal:<workspace>/<account>` | Talks with one person in one workspace | `reply`, `results`, `take`, `profile` |
 | Shared session | `shared:<item>` | Decides what Hephaestus says on one item, from its results, its news and the messages about it | `person`, `act`, `leave`, `another_look` |
 
-`runtime/src/mentor/kind.ts` and `runtime/src/work/kind.ts` hold what differs between them.
+`runtime/src/personal/kind.ts` and `runtime/src/shared/kind.ts` hold what differs between them.
 
 A session offers only the tools whose operation the server has. The server names its operations with the model (`TogetherCalls.operations`).
 A shared session starts no turn while the server has no operation `say`, because it could write nothing on its item. Its news stays unread until then.
@@ -180,7 +180,7 @@ Slack keeps each message, and its admins can read it. Thus a turn that answers t
 
 - Its transcript, its opening and `history` have only the messages of that direct message. The app conversation is not in them.
 - It gets no profile, no notes and no inbox.
-- The model has the tools `reply`, `end`, `history` and `practices` (`allowed` in `runtime/src/mentor/kind.ts`). A call to another tool does not run.
+- The model has the tools `reply`, `end`, `history` and `practices` (`allowed` in `runtime/src/personal/kind.ts`). A call to another tool does not run.
 
 A turn in the app reads both parts. It gets each message of the direct message once.
 `runtime/test/session-door.ts` tests both directions.

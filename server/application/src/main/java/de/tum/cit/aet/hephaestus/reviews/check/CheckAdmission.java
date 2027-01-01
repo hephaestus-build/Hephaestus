@@ -29,8 +29,8 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Objects;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -118,7 +118,12 @@ public class CheckAdmission {
         var about = answer.about();
         var known = records.ofSubject(workspaceId, answer.itemId(), answer.practiceId(), about);
         var order = new ReviewOrder(review.getOrderedAt(), at, review.getId());
-        var decision = decide(answer, known, comparison.keys(answer), order, closed.workflowKey(),
+        var decision = decide(
+                answer,
+                known,
+                comparison.keys(answer),
+                order,
+                closed.workflowKey(),
                 missingQuotes(workspaceId, known, closed));
         var checkId = UUID.randomUUID();
         var seen = new HashMap<Integer, UUID>();
@@ -213,12 +218,18 @@ public class CheckAdmission {
         return new Admitted(check, lapsed, news);
     }
 
-    record Resolved(ProblemCandidate finding, String key, @Nullable UUID prior, boolean again) {}
+    record Resolved(
+            ProblemCandidate finding, String key, @Nullable UUID prior, boolean again) {}
 
     record Decision(List<Resolved> findings, List<ChecksAdmitted.ProblemNews> absent) {}
 
-    static Decision decide(CheckCandidate answer, List<ProblemRecords.Tracked> known, Map<Integer, String> keys,
-            ReviewOrder order, @Nullable String workflowKey, Set<UUID> gone) {
+    static Decision decide(
+            CheckCandidate answer,
+            List<ProblemRecords.Tracked> known,
+            Map<Integer, String> keys,
+            ReviewOrder order,
+            @Nullable String workflowKey,
+            Set<UUID> gone) {
         var byId = known.stream()
                 .collect(Collectors.toMap(record -> record.problem().getId(), record -> record));
         var byKey = known.stream()
@@ -236,7 +247,8 @@ public class CheckAdmission {
             if (!(prior == null ? newKeys.add(key) : named.add(prior.problem().getId())))
                 throw new IllegalArgumentException("The answer names one problem twice.");
             boolean again = prior != null && prior.history().stream().anyMatch(ProblemStates.Placed::seen);
-            resolved.add(new Resolved(problem, key, prior == null ? null : prior.problem().getId(), again));
+            resolved.add(new Resolved(
+                    problem, key, prior == null ? null : prior.problem().getId(), again));
         }
         var absent = new ArrayList<ChecksAdmitted.ProblemNews>();
         for (var record : known) {
@@ -265,16 +277,16 @@ public class CheckAdmission {
      * nothing.
      */
     private Set<UUID> missingQuotes(long workspaceId, List<ProblemRecords.Tracked> known, Closed closed) {
-        if (closed.candidate().outcome() != CheckOutcome.NOT_MET || known.isEmpty())
-            return Set.of();
+        if (closed.candidate().outcome() != CheckOutcome.NOT_MET || known.isEmpty()) return Set.of();
         var ids = known.stream().map(row -> row.problem().getId()).toList();
         var quotes = evidence.findByWorkspaceIdAndProblemIdInOrderByCheckIdAscOrdinalAsc(workspaceId, ids);
         var gone = new HashSet<UUID>();
         var remaining = new HashSet<UUID>();
         for (var quote : quotes) {
             var id = Objects.requireNonNull(quote.getProblemId());
-            if (quote.getQuote() != null && closed.captured().presence(CheckProofMapper.citation(quote))
-                    == CapturedTextProbe.Presence.GONE) gone.add(id);
+            if (quote.getQuote() != null
+                    && closed.captured().presence(CheckProofMapper.citation(quote)) == CapturedTextProbe.Presence.GONE)
+                gone.add(id);
             else remaining.add(id);
         }
         gone.removeAll(remaining);

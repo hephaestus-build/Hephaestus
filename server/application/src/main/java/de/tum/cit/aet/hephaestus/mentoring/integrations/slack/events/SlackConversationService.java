@@ -295,7 +295,11 @@ public class SlackConversationService {
             writes.endWaiting(workspaceId, channelId, deletedTs, attempt);
             if (recipient != null)
                 recipient.revise(
-                        workspaceId, new SlackConversation.Message(teamId, channelId, deletedTs), slackUserId, null, null);
+                        workspaceId,
+                        new SlackConversation.Message(teamId, channelId, deletedTs),
+                        slackUserId,
+                        null,
+                        null);
         });
     }
 

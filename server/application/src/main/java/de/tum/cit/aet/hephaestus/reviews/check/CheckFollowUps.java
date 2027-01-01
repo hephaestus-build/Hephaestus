@@ -13,10 +13,10 @@ import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.Map;
-import java.util.UUID;
+import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -89,9 +89,14 @@ class CheckFollowUps {
         return new Read(head, followUps(prior.getId(), kind, evidence, links, linked, admitted, words));
     }
 
-    static List<CheckFollowUpDTO> followUps(UUID prior, String kind, Evidence evidence,
-            List<FindingRepository.FollowUp> links, Map<UUID, CheckFacts> linked,
-            Set<UUID> admitted, Map<Finding.ForProblem, Finding> words) {
+    static List<CheckFollowUpDTO> followUps(
+            UUID prior,
+            String kind,
+            Evidence evidence,
+            List<FindingRepository.FollowUp> links,
+            Map<UUID, CheckFacts> linked,
+            Set<UUID> admitted,
+            Map<Finding.ForProblem, Finding> words) {
         var followUps = new ArrayList<CheckFollowUpDTO>();
         for (var link : links) {
             var next = linked.get(link.getCheckId());

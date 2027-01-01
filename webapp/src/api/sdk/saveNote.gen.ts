@@ -16,7 +16,7 @@ export const saveNote = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/mentor/notes/{id}",
+		url: "/workspaces/{workspaceSlug}/notes/{id}",
 		...options,
 		headers: {
 			"Content-Type": "application/json",

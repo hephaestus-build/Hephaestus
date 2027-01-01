@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithUser;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -155,8 +154,9 @@ class AdmittedWorkControllerIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     private String item(Workspace workspace, long board) {
-        var ref = index.upsert(
-                new ItemRegistration(workspace.getId(), new ItemKind(ItemKind.CAPTURED_BOARD), board, null));
+        index.submit(workspace.getId(), new ItemKind(ItemKind.CAPTURED_BOARD), board);
+        var ref = index.findSubmission(workspace.getId(), ItemKind.CAPTURED_BOARD, board)
+                .orElseThrow();
         return Long.toString(ref.itemId());
     }
 

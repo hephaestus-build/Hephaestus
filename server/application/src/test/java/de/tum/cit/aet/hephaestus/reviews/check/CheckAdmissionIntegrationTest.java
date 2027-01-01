@@ -97,6 +97,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -107,7 +108,6 @@ import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -396,13 +396,16 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"slack.thread", "outline.document"})
+    @ValueSource(strings = {"chat.thread", "docs.document"})
     void shouldKeepOtherSourceContractsWithoutMaterializingTheirCurrentSource(String kind) {
-        var item = itemIndex.upsert(new ItemRegistration(
-                scenario.workspace().getId(),
-                new ItemKind(kind),
-                UUID.randomUUID().getMostSignificantBits() & Long.MAX_VALUE,
-                null));
+        var selected = new ItemKind(kind);
+        long ws = scenario.workspace().getId();
+        var item = WorkFixtures.supply(
+                ws,
+                WorkFixtures.active(ws, selected),
+                selected,
+                UUID.randomUUID().toString(),
+                null);
         doThrow(new AssertionError("Current source materialization is outside this work contract"))
                 .when(productItems)
                 .pin(item, null);
@@ -1611,7 +1614,8 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var workspace = scenario.workspace().getId();
         var item = scenario.item().getId();
         var eventId = Objects.requireNonNull(new TransactionTemplate(transactions).execute(ignored -> {
-            itemIndex.remove(workspace, item, at);
+            WorkFixtures.withdraw(
+                    workspace, Objects.requireNonNull(scenario.item().getActingConnectionId()), item);
             return itemIndex.record(new ItemEventInput(
                     workspace,
                     item,

@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
@@ -116,7 +117,7 @@ class ConnectionReviewsTest {
         reviews.choose(1, 2, 3, true);
         reviews.choose(1, 2, 3, false);
         assertThat(connection.getAllowedActions()).containsExactly(Operation.DIRECT_MESSAGE);
-        verify(audit, times(2)).record(any(de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry.class));
+        verify(audit, times(2)).record(any(ConfigAuditEntry.class));
     }
 
     @Test

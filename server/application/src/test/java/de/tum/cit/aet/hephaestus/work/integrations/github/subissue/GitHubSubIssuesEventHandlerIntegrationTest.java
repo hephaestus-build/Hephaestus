@@ -294,10 +294,11 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
                 .queryForList(
                         "SELECT e.id FROM item_event e JOIN item i"
                                 + " ON i.id=e.item_id AND i.workspace_id=e.workspace_id"
-                                + " WHERE e.workspace_id=? AND i.kind=? AND i.source_id=? AND e.name=?",
+                                + " JOIN github.issue w ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id"
+                                + " WHERE e.workspace_id=? AND i.kind=? AND w.id=? AND e.name=?",
                         UUID.class,
                         workspace.getId(),
-                        ScmItemEvents.ISSUE.value(),
+                        "github.issue",
                         parent.getId(),
                         ScmItemEvents.ISSUE_UPDATED.value())
                 .stream()

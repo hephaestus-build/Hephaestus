@@ -451,8 +451,8 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         assertThat(scope.names())
                 .as("a review also reads the name that Git records")
                 .containsExactlyInAnyOrder(target.getLogin(), "COMMITTER In Git");
-        long committer = items.get(995204L);
-        long unrelated = items.get(995205L);
+        long committer = Objects.requireNonNull(items.get(995204L));
+        long unrelated = Objects.requireNonNull(items.get(995205L));
         assertThat(scope.scmArtifactIds())
                 .containsExactlyInAnyOrder(
                         items.get(995202L),

@@ -27,9 +27,7 @@ class ReviewUnmeasuredReasonTest {
                                 .map(Enum::name)
                                 .filter(reason -> !ReviewWithholdings.DELIBERATE.contains(reason)),
                         Arrays.stream(CandidateRefusal.values()).map(CandidateRefusal::wireValue),
-                        Stream.of(
-                                "COPY_AUTHORITY_UNAVAILABLE",
-                                "inadmissible_checks"))
+                        Stream.of("COPY_AUTHORITY_UNAVAILABLE", "inadmissible_checks"))
                 .flatMap(reasons -> reasons);
     }
 
