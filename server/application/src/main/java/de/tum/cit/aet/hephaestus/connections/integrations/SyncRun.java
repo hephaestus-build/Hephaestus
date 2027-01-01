@@ -321,6 +321,11 @@ public final class SyncRun<T, P> {
         }
     }
 
+    /** Use this generation for the import inside write, even if the remote read took a long time. */
+    public ConnectionVersion version() {
+        return version;
+    }
+
     public Receiver receiver() {
         return client.receiver();
     }
