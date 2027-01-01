@@ -154,9 +154,9 @@ class WorkDoorTest extends BaseUnitTest {
                 .thenReturn(new Points(
                         Map.of(
                                 entry,
-                                new Point(said(review, REVIEWED), "Handles errors"),
+                                new Point(said(review, REVIEWED), "Handles errors", true),
                                 old,
-                                new Point(said(UUID.randomUUID(), before), "Handles errors")),
+                                new Point(said(UUID.randomUUID(), before), "Handles errors", true)),
                         Map.of()));
         when(actions.heldBack(before)).thenReturn(true);
 
@@ -172,9 +172,9 @@ class WorkDoorTest extends BaseUnitTest {
         var other = new EntryKey(UUID.randomUUID(), "33", Place.WORK);
         allowed(Map.of(
                 entry,
-                new Point(said(review, REVIEWED), "Handles errors"),
+                new Point(said(review, REVIEWED), "Handles errors", true),
                 other,
-                new Point(said(UUID.randomUUID(), REVIEWED.minusSeconds(60)), "Handles errors")));
+                new Point(said(UUID.randomUUID(), REVIEWED.minusSeconds(60)), "Handles errors", true)));
 
         say(send(Intent.Kind.TELL, List.of(entry, other), List.of()), Map.of("text", "words"));
 
@@ -549,7 +549,7 @@ class WorkDoorTest extends BaseUnitTest {
     }
 
     private void allowed() {
-        allowed(Map.of(entry, new Point(said(review, REVIEWED), "Handles errors")));
+        allowed(Map.of(entry, new Point(said(review, REVIEWED), "Handles errors", true)));
     }
 
     private void allowed(Map<EntryKey, Point> told) {

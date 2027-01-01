@@ -104,8 +104,13 @@ export const DocumentsFirst = meta.story({
 			itemTypes: [mockDocumentItemType, mockPullRequestItemType],
 		},
 	},
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("radio", { name: /^Document/u })).toBeChecked();
+		await userEvent.click(canvas.getByRole("button", { name: /Technical settings/u }));
+		const position = canvas.getByRole("switch", { name: "Comment at a place" });
+		await expect(position).toBeChecked();
+		await userEvent.click(position);
+		await expect(position).not.toBeChecked();
 	},
 });
 

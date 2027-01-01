@@ -19,7 +19,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: Copy-pasted logic means every future fix has to land in every copy, and the copy you forget keeps the old behaviour, which is exactly the bug. Pull the shared logic into one place and you fix it once.
   whatGoodLooksLike: By the time the same validation logic shows up a third time, you stop copying it and lift the shared concept into one named helper every caller uses, leaving a single source of truth instead of copies that drift apart. You hold off when blocks only look alike by coincidence, since forcing a shared abstraction on them is worse than the duplication.

@@ -24,7 +24,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: A clear handoff helps reviewers decide when to give work their attention and follow it back to the need it answers.
   whatGoodLooksLike: A feature change kept in Draft while unfinished, with an issue reference such as '#482'. When the work is ready for review, its status and description agree. A small formatting chore can stand on its own without a tracking issue.

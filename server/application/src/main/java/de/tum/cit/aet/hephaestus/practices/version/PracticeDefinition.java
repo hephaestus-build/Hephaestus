@@ -33,8 +33,8 @@ public record PracticeDefinition(
         @JsonProperty(value = "script", required = true) @Nullable
         String script,
 
-        @JsonProperty(value = "lineNotes", required = true) @JsonSetter(nulls = Nulls.FAIL)
-        boolean lineNotes,
+        @JsonProperty(value = "commentAtPlace", required = true) @JsonSetter(nulls = Nulls.FAIL)
+        boolean commentAtPlace,
 
         @JsonProperty(value = "guidance", required = true) PracticeGuidance guidance)
         implements ClosedPracticeInput {
@@ -71,7 +71,7 @@ public record PracticeDefinition(
 
     private PracticeDefinition with(String newCriteria, @Nullable String newScript) {
         return new PracticeDefinition(
-                name, reviewOn, appliesWhen, about, reads, reviewedBy, newCriteria, newScript, lineNotes, guidance);
+                name, reviewOn, appliesWhen, about, reads, reviewedBy, newCriteria, newScript, commentAtPlace, guidance);
     }
 
     /** The context, evidence, judgement and limits of a review (ADR 0085). Switching the reviewer alone stays reversible. */

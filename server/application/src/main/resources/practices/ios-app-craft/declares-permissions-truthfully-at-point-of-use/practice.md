@@ -27,7 +27,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: Access that requires a usage description cannot be authorized without one. A specific explanation and a request made when the feature needs access help users make an informed choice. The declaration and the request belong to the feature.
   whatGoodLooksLike: When a change adds a capability that needs the user's permission, the `Info.plist` usage description arrives in the same change, says truthfully what the app does with the access, and the permission is requested where the feature needs it, not at launch.

@@ -18,7 +18,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: Clear descriptions help the next maintainer understand the requested change or problem. They reduce guesswork and give planning and discussion a useful starting point.
   whatGoodLooksLike: A bug report that reads 'uploading a 0-byte file returns 500, I expected a clear validation error' and lists the exact steps to reproduce, so a maintainer can start straight away. Or a request that names one concrete capability with who it helps and why, such as 'reviewers lose track of which files changed in large diffs, so add a per-file changed-lines summary to the review view'.

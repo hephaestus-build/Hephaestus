@@ -94,7 +94,7 @@ class PracticeReadService implements FeedbackPractices {
                 guidance.path("whyItMatters").asString(null),
                 guidance.path("whatGoodLooksLike").asString(null),
                 limits,
-                definition.path("lineNotes").asBoolean(false),
+                definition.path("commentAtPlace").asBoolean(false),
                 version.getMeaningKey(),
                 requiredState(definition.path("reviewOn").path("state")));
     }

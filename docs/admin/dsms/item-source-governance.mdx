@@ -71,7 +71,7 @@ The runtime refuses conversational mentoring and operator evidence review for th
 - **Subjects.** The member. The board can also hold notes that other people wrote, and the server cannot know who wrote them.
 - **Fields.** The text of the board's elements, in list order, with the kind of each element. A field says if the member sent the whole page or a part of it. The capture leaves out the authors of the notes, the title and the link to the source.
 - **Processor.** The AI model that the workspace assigned. The requesting member's own AI choice limits the model. The workspace must also take board reviews. Nothing personal of that member, such as a goal, history, conversation or name, goes into the model call.
-- **Audience.** Every current member of the workspace who opens the plugin on that board reads the feedback and the observations. Staff pages show that a review ran and who asked for it, without its content.
+- **Audience.** Every current member of the workspace who opens the plugin on that board reads the feedback and the Checks. Staff pages show that a review ran and who asked for it, without its content.
 - **Retention.** Each copy expires after the history period (24 months by default). The sender can delete it at any time before that. An hourly job then deletes the results of its reviews and the feedback that rests on them. The debug transcript of a run can hold text of the board. It stays on the server disk for up to 24 hours. A delete does not end it earlier.
 - **Necessity.** The review measures practices on the board, so it cannot work without the text of the elements. The member chooses the part of the board that they send.
 - **Notice.** The plugin gives no separate notice about notes that other people wrote. The operator's privacy notice must say that these notes go to the AI model, and who reads the feedback.
@@ -248,7 +248,7 @@ If a review denies a use that a release permits, stop it with the actions in [Re
       When you publish the new version, choose **No** for **Is the expectation the same?**
       Give a reason.
       Select **Use this version**.
-      A catalog release alone does not make earlier observations historical.
+      A catalog release alone does not make earlier Checks historical.
 14. [ ] List each permitted use on the source.
 
 Each deployment records its own Art. 35 status and expansion restrictions in its DPIA.

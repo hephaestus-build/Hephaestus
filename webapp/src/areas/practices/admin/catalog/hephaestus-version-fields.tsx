@@ -80,10 +80,10 @@ export function practiceVersionFields(
 					value: describeCatalogWorkflow(workflowPackage, shipped.reviewedBy.by),
 				},
 		{
-			label: "Line notes",
-			value: shipped.lineNotes
-				? "Feedback can appear on a changed line."
-				: "Feedback stays in the summary, not on a changed line.",
+			label: "Comment at a place",
+			value: shipped.commentAtPlace
+				? "Hephaestus can comment at the relevant place."
+				: "Comments apply to the whole item.",
 		},
 		{ label: "Why it matters", value: textOrNotSet(guidance.whyItMatters) },
 		{ label: "What good looks like", value: textOrNotSet(guidance.whatGoodLooksLike) },

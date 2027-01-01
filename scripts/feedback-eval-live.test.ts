@@ -74,7 +74,7 @@ void test("the live adapter sends reader-specific input and keeps the served mod
 				],
 			};
 		} else if (body.includes("retry-notification")) {
-			assert.match(body, /lineNotes/u);
+			assert.match(body, /commentAtPlace/u);
 			answer = {
 				text: "Record the final failure in finishWelcomeRetry.",
 				results: ["retry-notification"],

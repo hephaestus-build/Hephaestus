@@ -35,7 +35,7 @@ An MCP client with permission to change practices can try a folder on one piece 
 2. Pass the saved version ID as `practiceVersionId` to `try_practice`. The client waits up to 50 seconds for the test.
    Your client sends a new UUID as `requestKey` for each new trial.
    If the answer gets lost, your client can repeat the same request with the same key without paying twice.
-   A trial records no observation and sends no feedback. Model calls count against the workspace's AI budget.
+   A trial records no Check and sends no feedback. Model calls count against the workspace's AI budget.
    If you try a practice on work in a repository, other workspace admins who can read that repository can also see the result.
    Only you can see the result of a trial on a Slack thread, a document or a saved case.
    You must be able to open the work in Hephaestus to try a practice on it.

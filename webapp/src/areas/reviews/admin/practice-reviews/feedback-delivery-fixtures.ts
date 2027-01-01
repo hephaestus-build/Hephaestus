@@ -9,8 +9,8 @@ import {
 const WITHDRAWN_AT = new Date("2026-07-28T16:10:00Z");
 
 /**
- * Feedback whose summary and line notes were posted on the work and then withdrawn. The summary was
- * retracted. `lines` is what the removal left on each line note, and `send` is the removal itself.
+ * Feedback whose summary and comments at specific places were posted on the work and then withdrawn. The summary was
+ * retracted. `lines` is what the removal left on each comment at a place, and `send` is the removal itself.
  */
 export function withdrawnFromWork(
 	lines: Pick<FeedbackCopy, "state" | "readback" | "lastError"> &
@@ -94,7 +94,7 @@ export function unknownWriteOnWork(
 }
 
 /**
- * A package whose summary was posted while its line notes' writes stayed unknown. A retraction
+ * A package whose summary was posted while its comments at specific places' writes stayed unknown. A retraction
  * means it was withdrawn. The summary stays posted if the retraction still waits for proof.
  */
 export function partlyUnknownOnWork(

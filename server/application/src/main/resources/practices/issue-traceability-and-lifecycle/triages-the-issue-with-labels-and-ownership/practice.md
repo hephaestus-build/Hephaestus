@@ -19,7 +19,7 @@ reviewedBy:
     code: PROJECT_CLASSIFICATION_SCHEME_NOT_CAPTURED
     description: Hephaestus captures the issue metadata, but not the project classification requirements that establish which labels, owners or milestones this issue should carry. Labels used elsewhere do not establish a required convention. A person with the project policy can assess this practice.
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: A label kind the project filters and groups by — type, priority, size — routes the issue to the board column, the person and the sprint it belongs to. An issue outside that scheme is the one nobody's filter shows, so it waits.
   whatGoodLooksLike: The issue carries the labels, native type, owner or milestone required by the documented project policy for its kind; fields that the policy does not require may remain unset.

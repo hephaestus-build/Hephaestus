@@ -124,6 +124,7 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
         Said said = point.said();
         return new Finding(
                 point.practice(),
+                point.commentAtPlace(),
                 Objects.requireNonNullElse(said.severity(), ""),
                 Objects.requireNonNull(said.statement()),
                 said.explanation(),

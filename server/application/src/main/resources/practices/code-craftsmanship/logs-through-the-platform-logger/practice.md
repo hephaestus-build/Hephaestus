@@ -46,7 +46,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: Print-style diagnostics bypass the platform's logging facilities. The platform logger — `Logger` on Apple platforms, `Log`/Timber on Android, SLF4J on the JVM, `logging` in Python, a logger module in Node — lets application diagnostics be collected and filtered where the app runs.
   whatGoodLooksLike: Diagnostics in application code go through the platform's logger. `print`, `console.log`, `println` and `System.out` are left to output a program means to print — a command-line tool, a script, a build step, a test, a playground or a `#Preview` — or to a `DEBUG`-only block.
