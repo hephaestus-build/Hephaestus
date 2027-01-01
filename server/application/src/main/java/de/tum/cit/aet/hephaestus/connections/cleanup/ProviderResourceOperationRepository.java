@@ -43,6 +43,7 @@ public interface ProviderResourceOperationRepository extends JpaRepository<Provi
     @Query(value = "SELECT public.provider_resource_has_owner(:operationId)", nativeQuery = true)
     boolean hasOwner(UUID operationId);
 
+    @WorkspaceAgnostic("Each organization takes its own due removals and those without an owner")
     @Query("SELECT r.id FROM ProviderResourceOperation r WHERE r.state <> :excluded AND r.nextAttemptAt <= :now AND "
             + OWN_OR_ORPHAN
             + " ORDER BY r.nextAttemptAt")
