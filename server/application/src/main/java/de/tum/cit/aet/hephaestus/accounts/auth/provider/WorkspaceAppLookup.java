@@ -31,17 +31,24 @@ public class WorkspaceAppLookup implements WorkspaceApps {
         return registration(workspaceId, kind, Objects.requireNonNull(appId));
     }
 
-    private Optional<Registration> registration(long workspaceId, IntegrationKind kind, @Nullable UUID appId) {
+    @Override
+    public Optional<Long> server(long workspaceId, IntegrationKind kind, UUID appId, String origin) {
+        return candidate(workspaceId, kind, Objects.requireNonNull(appId))
+                .filter(row -> row.serverUrl().equals(origin))
+                .map(Candidate::serverId);
+    }
+
+    private Optional<Candidate> candidate(long workspaceId, IntegrationKind kind, @Nullable UUID appId) {
         // Only an instance offer names an address. Local registrations and servers are joined by ID.
         var candidates = jdbc.sql("""
-                SELECT DISTINCT a.id, a.client_id, a.client_secret, a.scopes, a.native_app_id, a.workspace_id IS NULL AS shared, a.organization_id IS NULL AS offered
+                SELECT DISTINCT a.id, s.id AS server_id, s.server_url, a.client_id, a.client_secret, a.scopes, a.native_app_id, a.workspace_id IS NULL AS shared, a.organization_id IS NULL AS offered
                 FROM workspace w
                 JOIN integration_server s ON s.organization_id=w.organization_id AND s.type=:kind
                     AND (s.workspace_id IS NULL OR s.workspace_id=w.id)
                 JOIN integration_app a ON
                     (a.organization_id=w.organization_id AND a.server_id=s.id AND
                         (a.workspace_id=w.id OR (a.workspace_id IS NULL AND s.workspace_id IS NULL)))
-                    OR (a.organization_id IS NULL AND a.type=s.type AND a.server_url=s.server_url)
+                    OR (a.organization_id IS NULL AND a.type=s.type AND a.server_url=s.server_url AND s.workspace_id IS NULL)
                 WHERE w.id=:workspaceId AND w.organization_id=current_organization() AND w.status='ACTIVE'
                     AND a.disabled_at IS NULL
                     AND NOT EXISTS (SELECT FROM login_provider p WHERE p.app_id=a.id)
@@ -54,18 +61,23 @@ public class WorkspaceAppLookup implements WorkspaceApps {
                 .param("appId", appId)
                 .query(Candidate.class)
                 .list();
-        if (candidates.size() != 1) return Optional.empty();
-        var app = candidates.getFirst();
-        return Optional.of(new Registration(
-                app.id(),
-                app.clientId(),
-                secrets.openText(app.clientSecret(), IntegrationApp.secretBinding(app.id())),
-                app.scopes(),
-                app.nativeAppId()));
+        return candidates.size() == 1 ? Optional.of(candidates.getFirst()) : Optional.empty();
+    }
+
+    private Optional<Registration> registration(long workspaceId, IntegrationKind kind, @Nullable UUID appId) {
+        return candidate(workspaceId, kind, appId)
+                .map(app -> new Registration(
+                        app.id(),
+                        app.clientId(),
+                        secrets.openText(app.clientSecret(), IntegrationApp.secretBinding(app.id())),
+                        app.scopes(),
+                        app.nativeAppId()));
     }
 
     private record Candidate(
             UUID id,
+            long serverId,
+            String serverUrl,
             String clientId,
             String clientSecret,
             String scopes,

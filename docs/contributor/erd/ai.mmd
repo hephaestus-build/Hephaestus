@@ -27,6 +27,7 @@ erDiagram
     }
 
     LlmBudget {
+        BIGINT organization_id FK,UK
         VARCHAR(32) purse UK "NOT NULL"
         NUMERIC(12,2) monthly_usd
         VARCHAR(16) origin
@@ -43,13 +44,14 @@ erDiagram
     }
 
     LlmCallPermit {
+        BIGINT organization_id FK
         UUID id PK
         TIMESTAMPTZ acquired_at "NOT NULL"
         VARCHAR(16) band "NOT NULL"
         BIGINT pool_id FK "NOT NULL"
         TIMESTAMPTZ renewed_at "NOT NULL"
         VARCHAR(255) worker_id "NOT NULL"
-        BIGINT workspace_id
+        BIGINT workspace_id FK
         UUID source_id "NOT NULL"
         INTEGER attempt "NOT NULL"
         VARCHAR(16) state "NOT NULL"
@@ -140,6 +142,7 @@ erDiagram
     }
 
     LlmUsageEvent {
+        BIGINT organization_id FK
         UUID id PK,UK
         BIGINT workspace_id FK,UK
         VARCHAR(40) job_type "NOT NULL"
@@ -264,15 +267,19 @@ erDiagram
     %% Relationships
     %% One-to-Many relationships
     Account ||--o{ InstanceLlmSetting : has
-    Workspace ||--o{ LlmBudget : has
+    Organization ||--o{ LlmBudget : has
+    Workspace ||--o{ LlmBudget : references
+    Organization ||--o{ LlmCallPermit : has
+    Workspace ||--o{ LlmCallPermit : references
     LlmCallPool ||--o{ LlmCallPermit : has
     LlmConnection ||--o{ LlmModel : has
     LlmCallPool ||--o{ LlmModel : has
     LlmModel ||--o{ LlmModelPrice : has
-    Account ||--o{ LlmUsageEvent : payer_account_id
+    Organization ||--o{ LlmUsageEvent : has
+    Account ||--o{ LlmUsageEvent : organization_id
     Review ||--o{ LlmUsageEvent : has
-    Account ||--o{ LlmUsageEvent : session_account_id
-    Workspace ||--o{ LlmUsageEvent : has
+    Account ||--o{ LlmUsageEvent : organization_id
+    Workspace ||--o{ LlmUsageEvent : references
     Workspace ||--o{ WorkspaceLlmConnection : has
     LlmCallPool ||--o{ WorkspaceLlmModel : has
     WorkspaceLlmConnection ||--o{ WorkspaceLlmModel : has

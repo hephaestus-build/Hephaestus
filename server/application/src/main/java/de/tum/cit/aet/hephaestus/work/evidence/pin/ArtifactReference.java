@@ -55,6 +55,10 @@ class ArtifactReference {
     @Column(name = "read_at", nullable = false)
     private Instant readAt;
 
+    @Nullable
+    @Column(name = "finding_id")
+    private UUID findingId;
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "address", columnDefinition = "jsonb", nullable = false)
     private JsonNode address;

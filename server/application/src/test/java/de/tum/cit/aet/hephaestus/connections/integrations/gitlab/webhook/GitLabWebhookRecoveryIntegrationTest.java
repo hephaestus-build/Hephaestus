@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WaitingConnectionReads;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -171,6 +172,7 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The receiver no longer accepts the webhook. No later check, restart or action of an admin is needed. */
+    @UnboundEntryPoint
     @Test
     void shouldReplaceTheHookSyncAndRemoveTheOldOneAsSoonAsAWorkingTokenIsStored() {
         check();
@@ -209,6 +211,7 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The signed address with a change, or the address from before each connection had its own. */
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldNotRemoveAHookThatDoesNotProveItsOwner(boolean signed) {
@@ -232,6 +235,7 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     /** A server that is already on a newer routing key registered it. */
+    @UnboundEntryPoint
     @Test
     void shouldLeaveAHookOfAnUnknownRoutingKey() {
         gitlab.put(OLD_HOOK, releaseCandidateUrl("another-routing-secret-of-a-newer-server"));
@@ -244,6 +248,7 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     /** A copy of the database at its own address holds the webhook of the installation that it was copied from. */
+    @UnboundEntryPoint
     @Test
     void shouldLeaveAHookAtAnotherPublicAddressUntilItIsDeletedAtGitLab() {
         gitlab.put(OLD_HOOK, OLD_ORIGIN + URI.create(releaseCandidateUrl()).getRawPath());
@@ -264,6 +269,7 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     /** A real move: the webhook is this instance's, so the new one replaces it and the old one is removed. */
+    @UnboundEntryPoint
     @Test
     void shouldReplaceAndRemoveTheHookAtTheOldAddressAfterTheConfirmedMove() {
         gitlab.put(OLD_HOOK, OLD_ORIGIN + URI.create(releaseCandidateUrl()).getRawPath());
@@ -286,6 +292,7 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(ConnectionFixtures.problemsOf(current())).isEmpty();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldKeepTheRemovalDueWhenAnAdminHoldsChangesWhileItReadsTheHooks() {
         gitlab.put(OLD_HOOK, OLD_ORIGIN + URI.create(releaseCandidateUrl()).getRawPath());
@@ -323,6 +330,7 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(ConnectionWebhookFixtures.nativeIds(held())).containsExactly(Long.toString(NEW_HOOK));
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldStoreTheOtherAddressAndSendNothingWhenNoAddressIsStoredAndTheHookPostsThere() {
         gitlab.put(OLD_HOOK, OLD_ORIGIN + URI.create(releaseCandidateUrl()).getRawPath());

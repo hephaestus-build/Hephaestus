@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import java.time.Instant;
 import java.util.Objects;
@@ -104,6 +105,7 @@ class RestoredWorkIntegrationTest extends AbstractCheckAdmissionIntegrationTest 
         SilentModeRows.turnOn(fixtureSql);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldHoldReviewsAndModelCallsAfterARestoreUntilAnAdminReleasesTheStop() {
         var ranInTheBackup = admissions.pending(scenario, Instant.now(), person);

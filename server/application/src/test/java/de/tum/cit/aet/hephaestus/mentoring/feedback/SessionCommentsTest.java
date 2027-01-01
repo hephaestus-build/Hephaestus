@@ -56,8 +56,9 @@ class SessionCommentsTest {
     private final FeedbackReviews reviews = mock();
     private final ProvenanceSigner signer = mock();
     private final ConnectionClients clients = mock();
-    private final SessionComments comments = new SessionComments(
-            actions, clients, items, sends, points, reviews, mock(SessionDeliveries.class), signer, Clock.systemUTC());
+    private final SessionDeliveries deliveries = mock();
+    private final SessionComments comments =
+            new SessionComments(actions, clients, items, sends, points, reviews, deliveries, signer, Clock.systemUTC());
     private final Principal owner = new Principal(1, 2, 3, "notebook", "team", "bot");
     private final Integration.State seen = new Integration.State("head", "readers", "last", "open");
     private final Optional<String> thread = Optional.of("t");
@@ -108,7 +109,7 @@ class SessionCommentsTest {
         var signature = mock(ProvenanceSigner.Signed.class);
         when(signature.jws()).thenReturn("signature");
         when(signer.sign(any(), anyString(), isNull(), any())).thenReturn(signature);
-        when(sends.send(1, 4, send)).thenReturn(new Answer.Done<>(4, mock(Intent.class)));
+        when(sends.send(1, 4, send, Map.of())).thenReturn(new Answer.Done<>(4, mock(Intent.class)));
     }
 
     private void receipt(Integration.State original, Optional<String> where, String author, Intent.State state) {
@@ -126,6 +127,69 @@ class SessionCommentsTest {
         var current = new OnWork.Current(owner, 4, thread, seen, List.of(offer));
         return ScopedValue.where(OnWork.CURRENT, current)
                 .call(() -> comments.send(1, 4, send, "edit", Map.of("thread", "t", "originalKey", "answer"), null));
+    }
+
+    @Test
+    void editedQuestionCanOnlyChangeItsConfirmedAnswer() {
+        var first = UUID.randomUUID();
+        var event = UUID.randomUUID();
+        var key = "reply:" + first;
+        var answer = new ItemSends.Send(
+                "reply:" + event,
+                Sessions.shared(4),
+                Intent.Kind.TELL,
+                List.of(),
+                List.of(),
+                3,
+                "The corrected answer.",
+                List.of(),
+                Map.of());
+        var reply = new IntegrationActions.Offered("reply", Integration.Operation.REPLY, "Answer.", false);
+        var edit = new IntegrationActions.Offered("edit", Integration.Operation.EDIT, "Correct.", false);
+        var current = new OnWork.Current(owner, 4, thread, seen, List.of(reply, edit));
+        when(deliveries.question(1, 4, 2, event, "m", "t", "head"))
+                .thenReturn(Optional.of(new SessionDeliveries.Question("edited", Optional.of(first))));
+        when(sends.notAllowed(eq(1L), eq(4L), eq(answer), anyString()))
+                .thenReturn(new Answer.Refused<>(Answer.Reason.NOT_ALLOWED, 4, List.of()));
+        var inputs = Map.of("message", "m", "thread", "t", "text", answer.text());
+        var bound = ScopedValue.where(OnWork.CURRENT, current);
+        assertThat(bound.call(() -> comments.send(1, 4, answer, "reply", inputs, null)))
+                .isInstanceOf(Answer.Refused.class);
+        verify(actions, never()).enqueue(any(), any(), isNull(), isNull(), any());
+        var source = new IntegrationActions.Source(
+                owner, cause, "session", key, "4", thread, seen, "reply", key, false, List.of(Set.of()));
+        when(actions.confirmedMessage(owner, "4", "edit", key))
+                .thenReturn(Optional.of(new IntegrationActions.Original(source, location, Set.of())));
+        var saved = new Intent(
+                key,
+                Sessions.shared(4),
+                Intent.Kind.TELL,
+                List.of(),
+                List.of(),
+                List.of(),
+                2,
+                Intent.State.CONFIRMED,
+                null,
+                "reply-id");
+        when(sends.hold(1, 4, key)).thenReturn(Optional.of(saved));
+        when(sends.send(1, 4, answer, Map.of())).thenReturn(new Answer.Done<>(4, saved));
+        assertThat(bound.call(() -> comments.send(1, 4, answer, "reply", inputs, null)))
+                .isInstanceOf(Answer.Done.class);
+        var sent = ArgumentCaptor.forClass(IntegrationActions.Source.class);
+        verify(actions)
+                .enqueue(
+                        sent.capture(),
+                        eq(new ActionInput.Edit(
+                                new ActionInput.Address("4", thread),
+                                key,
+                                location,
+                                answer.text(),
+                                Optional.of("signature"))),
+                        isNull(),
+                        isNull(),
+                        any());
+        assertThat(sent.getValue().action()).isEqualTo("edit");
+        assertThat(sent.getValue().cause().id()).isEqualTo("edited");
     }
 
     @Test
@@ -160,7 +224,7 @@ class SessionCommentsTest {
         var placed = ScopedValue.where(OnWork.CURRENT, current)
                 .call(() -> comments.send(1, 4, message, "comment", Map.of("place", "passage"), null));
         assertThat(placed).isInstanceOf(Answer.Refused.class);
-        when(sends.send(1, 4, message)).thenReturn(new Answer.Done<>(4, mock(Intent.class)));
+        when(sends.send(1, 4, message, Map.of(entry, finding))).thenReturn(new Answer.Done<>(4, mock(Intent.class)));
         var answer = ScopedValue.where(OnWork.CURRENT, current)
                 .call(() -> comments.send(1, 4, message, "comment", Map.of(), null));
         assertThat(answer).isInstanceOf(Answer.Done.class);
@@ -187,7 +251,7 @@ class SessionCommentsTest {
                 Map.of(entry, send.text()));
         when(sends.notAllowed(eq(1L), eq(4L), eq(correction), anyString()))
                 .thenReturn(new Answer.Refused<>(Answer.Reason.NOT_ALLOWED, 4, List.of()));
-        when(sends.send(1, 4, correction)).thenReturn(new Answer.Done<>(4, mock(Intent.class)));
+        when(sends.send(1, 4, correction, Map.of())).thenReturn(new Answer.Done<>(4, mock(Intent.class)));
         var covered = Set.of(new Finding(check.toString(), finding.toString(), "head"));
         var source = new IntegrationActions.Source(
                 owner,

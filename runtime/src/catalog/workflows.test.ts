@@ -147,10 +147,15 @@ async function run(
 			query.item === pin.work || query.item === changed
 				? (sources[scope] ?? (scope === "description" ? [record] : []))
 				: (sources[query.item] ?? []);
-		const all =
+		const matches =
 			value === "withheld"
 				? []
 				: value.filter((p) => query.member === undefined || query.member === p.path);
+		// Search lists a member once even if opening it takes several pages.
+		const all =
+			query.op === "search" && query.text === ""
+				? [...new Map(matches.map((p) => [p.path, p])).values()]
+				: matches;
 		const start = Number(query.cursor ?? 0);
 		const pages = all
 			.slice(start, start + 1)
@@ -365,6 +370,28 @@ await test("the default judges a complete change with its record and an empty li
 		undefined,
 		[selected],
 	);
+	assert.equal(lost.calls.length, 0);
+	assert.equal(lost.outcome, "partial");
+});
+await test("the default opens every page of the listed file at the same revision", async () => {
+	const first = page("file.ts", "+ const attempts = 3;");
+	const last = { ...page("end", "+ retry(attempts);"), path: first.path };
+	const selected = { ...target, practice: { ...target.practice, required: ["change"] } };
+	const result = await run(standard, { change: [first, last] }, undefined, [selected]);
+	const file = {
+		op: "open",
+		item: changed,
+		part: "change",
+		member: first.path,
+		version: pin.revision,
+	};
+	assert.deepEqual(result.queries, [
+		{ op: "search", item: pin.work, part: "change", text: "" },
+		file,
+		{ ...file, cursor: "1" },
+	]);
+	assert.deepEqual(result.calls[0]?.pages, [openedMember(first), openedMember(last)]);
+	const lost = await run(standard, { change: [first, last] }, undefined, [selected], true);
 	assert.equal(lost.calls.length, 0);
 	assert.equal(lost.outcome, "partial");
 });

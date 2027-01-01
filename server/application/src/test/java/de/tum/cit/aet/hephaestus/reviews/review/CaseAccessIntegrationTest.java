@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
@@ -24,6 +26,7 @@ import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -81,14 +84,14 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest {
         long account = Objects.requireNonNull(scenario.account().getId());
         long ws = scenario.workspace().getId();
         item = items.require(ws, Objects.requireNonNull(scenario.item().getId()));
-        pullRequest = StoredWorkFixtures.mirrorId(jdbc, ws, item.itemId());
+        pullRequest = StoredWorkFixtures.mirrorId(fixtureRows, ws, item.itemId());
         fixtureRows.update("""
             INSERT INTO github.comment(native_id,provider_id,pull_request_id,body,html_url,created_at,author_id)
             SELECT native_id,provider_id,id,'A private comment',html_url||'#377',now(),author_id FROM github.pull_request WHERE id=?
             """, pullRequest);
         var pinned = items.pin(item, null);
         fixtureRows.update(
-                "UPDATE github.connected_repository SET repository_visibility_confirmed_at=now(), public_check_at=now(), "
+                "UPDATE github.connected_repository SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
                         + WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
                 ws);
         var nativeId = Objects.requireNonNull(fixtureRows.queryForObject(
@@ -121,6 +124,21 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest {
             owners.ofJob(account);
             cases.insert(capture, "A note");
         });
+        assertThat(decision()).isEqualTo(Access.AVAILABLE);
+    }
+
+    @Test
+    void erasesTheQuoteInTheNoteWithoutLosingAnUnrelatedCase(@Autowired CaseText text) {
+        var author = new PersonScope(capture.account(), List.of(), List.of());
+        var request = new TextErasure.Request(UUID.randomUUID(), capture.workspace(), author);
+        var notes = new ArrayList<String>();
+        text.collect(request, notes::add);
+        assertThat(notes).contains("A note");
+        assertThat(text.replace(request, note -> note.equals("A note") ? "[erased]" : note))
+                .isOne();
+        notes.clear();
+        text.collect(request, notes::add);
+        assertThat(notes).contains("[erased]").doesNotContain("A note");
         assertThat(decision()).isEqualTo(Access.AVAILABLE);
     }
 
@@ -198,13 +216,13 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldPauseWhileTheAdminHasNoConfirmedRepositoryAccess() {
         fixtureRows.update(
-                "UPDATE github.connected_repository SET public_check_at=NULL,repository_visibility_confirmed_at=NULL WHERE workspace_id=?",
+                "UPDATE github.connected_repository SET public_observation_at=NULL,repository_visibility_confirmed_at=NULL WHERE workspace_id=?",
                 item.workspaceId());
         assertThat(decision()).isEqualTo(Access.PAUSED);
         ScheduledLocks.free(jdbc, CaseRetention.class, "purge");
         retention.purge();
         fixtureRows.update(
-                "UPDATE github.connected_repository SET public_check_at=now(),repository_visibility_confirmed_at=now() WHERE workspace_id=?",
+                "UPDATE github.connected_repository SET public_observation_at=now(),repository_visibility_confirmed_at=now() WHERE workspace_id=?",
                 item.workspaceId());
         assertThat(decision()).isEqualTo(Access.AVAILABLE);
         assertThat(PostgreSQLTestContainer.ownerJdbc()

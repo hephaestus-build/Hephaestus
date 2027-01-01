@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.Gi
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -213,6 +214,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
         }
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldKeepTheWebhookForARetryWhenItArrivesBeforeTheDisconnectErasedTheData() {
         var admin = admin();
@@ -590,6 +592,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
         assertThat(workspaceIdsOf(account)).containsExactly(deleted.getId());
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldGiveAnOrganizationANewWorkspaceAfterTheDeletionOfItsFormerOneEnded() {
         var admin = admin();

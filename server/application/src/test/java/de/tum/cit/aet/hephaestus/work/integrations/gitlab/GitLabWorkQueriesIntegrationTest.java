@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.Discussion;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.DiscussionRepository;
@@ -19,17 +19,12 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProje
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Source;
-import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.IssueLimits;
-import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Reader;
 import de.tum.cit.aet.hephaestus.work.spi.ToolWorkPeople.Part;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.time.Instant;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,9 +33,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 class GitLabWorkQueriesIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private GitLabWorkPeople people;
-
-    @Autowired
-    private GitLabOwnWork own;
 
     @Autowired
     private GitLabChangeEvidence evidence;
@@ -154,54 +146,23 @@ class GitLabWorkQueriesIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .satisfies(row -> assertThat(row.commentId()).isEqualTo(note.getId()));
         assertThat(evidence.thread(space + 1, connection, change, discussion.getId()))
                 .isEmpty();
-        long secret = issue(project, 2, true);
-        long hidden = StoredWorkFixtures.selectWork(space, root, secret).itemId();
-        assertThat(evidence.work(space, connection, hidden, "GITLAB", true)).isEmpty();
     }
 
     @Test
     void anAuthorsGrantDoesNotExposeConfidentialIssuesOrUnfollowedProjects() {
-        var other = project(11L, "course/other");
-        long shown = issue(project, 1, false);
-        long secret = issue(project, 2, true);
-        long outside = issue(other, 3, false);
-        var reader = new Reader(
-                provider,
-                IntegrationKind.GITLAB,
-                List.of(author.getId()),
-                Map.of(
-                        new Source(connection, project.getId()),
-                        Feature.ALL,
-                        new Source(connection, other.getId()),
-                        Feature.ALL));
-        var limits = new IssueLimits(5, 5, 5);
-        var now = Instant.now();
-        assertThat(own.tools()).containsExactly(IntegrationKind.GITLAB);
-        assertThat(own.counts(space, reader, now.minusSeconds(120), now.minusSeconds(60), now)
-                        .openIssues())
-                .isEqualTo(1L);
-        assertThat(own.recentIssues(space, reader, 5))
-                .extracting(row -> row.work().id())
-                .containsExactly(shown);
-        assertThat(own.activity(space, reader, now.minusSeconds(60), 5, 5).issues())
-                .extracting(row -> row.id())
-                .containsExactly(shown);
-        assertThat(own.issue(space, reader, shown, limits)).isPresent();
-        assertThat(own.issue(space, reader, secret, limits)).isEmpty();
-        assertThat(own.issue(space, reader, outside, limits)).isEmpty();
-        assertThat(own.assignedOpenIssues(space, reader)).isEmpty();
-        assertThat(own.pendingReviewRequests(space, reader)).isEmpty();
-        long change = request.getId();
-        assertThat(own.openChanges(space, reader, 5)).hasSize(1);
-        assertThat(own.recentChanges(space, reader, 5))
-                .extracting(row -> row.work().id())
-                .containsExactly(change);
-        assertThat(own.change(space, reader, change)).isPresent();
-        assertThat(own.latestReviews(reader, change, 5)).isEmpty();
-        assertThat(own.comments(change, 0, 5)).isEmpty();
-        assertThat(own.threadComments(reader, change, 0, 5)).hasSize(1);
-        assertThat(own.closingIssues(space, reader, change, 5)).isEmpty();
-        assertThat(own.content(space, reader, change, 5, 5)).isNotNull();
+        long root = StoredWorkFixtures.selectPlace(space, connection, project.getId())
+                .itemId();
+        long shown = StoredWorkFixtures.selectWork(space, root, issue(project, 1, false))
+                .itemId();
+        long hidden = StoredWorkFixtures.selectWork(space, root, issue(project, 2, true))
+                .itemId();
+        long outside = StoredWorkFixtures.selectWork(space, root, issue(project(11L, "course/other"), 3, false))
+                .itemId();
+        assertThat(evidence.work(space, connection, shown, "GITLAB", true)).isPresent();
+        assertThat(evidence.work(space, connection, hidden, "GITLAB", true)).isEmpty();
+        assertThat(evidence.work(space, connection, outside, "GITLAB", true)).isEmpty();
+        assertThat(WorkFixtures.withdraw(space, connection, root)).isTrue();
+        assertThat(evidence.work(space, connection, shown, "GITLAB", true)).isEmpty();
     }
 
     private Project project(long nativeId, String path) {

@@ -19,9 +19,21 @@ public interface LlmBudgetRepository extends JpaRepository<LlmBudget, UUID> {
     String INSTALLATION =
             "SELECT monthly_usd, origin FROM llm_budget WHERE workspace_id IS NULL AND purse = 'INSTALLATION'";
 
-    @WorkspaceAgnostic("Only calls of the installation take this lock")
+    @WorkspaceAgnostic("All calls paid by the installation take this lock before the local budget")
+    @Transactional(propagation = Propagation.MANDATORY)
     @NativeQuery(INSTALLATION + " FOR UPDATE")
     Optional<LlmBudget.Choice> lockInstallationBudget();
+
+    @WorkspaceAgnostic("The installation has one limit across organizations")
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying
+    @NativeQuery("""
+            INSERT INTO llm_budget(id,organization_id,purse,monthly_usd,origin,version)
+            VALUES (gen_random_uuid(),NULL,'INSTALLATION',:amount,:origin,0)
+            ON CONFLICT ON CONSTRAINT uk_llm_budget_purse DO UPDATE
+            SET monthly_usd = excluded.monthly_usd, origin = excluded.origin, version = llm_budget.version + 1
+            """)
+    void chooseInstallation(@Param("amount") @Nullable BigDecimal amount, @Param("origin") @Nullable String origin);
 
     String BALANCE = """
             SELECT b.purse, b.monthly_usd, b.origin,
@@ -47,13 +59,13 @@ public interface LlmBudgetRepository extends JpaRepository<LlmBudget, UUID> {
     Optional<LlmBudget.Balance> balance(@Param("workspaceId") long workspaceId, @Param("purse") String purse);
 
     String INSTALLATION_BALANCE = BALANCE + " FROM llm_budget" + MONTH + """
-            CAST(:at AS timestamptz) AT TIME ZONE 'UTC')::date AS first_day) m
+            COALESCE(CAST(:at AS timestamptz), clock_timestamp()) AT TIME ZONE 'UTC')::date AS first_day) m
             WHERE b.workspace_id IS NULL AND b.purse = 'INSTALLATION'
             """;
 
-    @WorkspaceAgnostic("Only model tests and report drafts of the installation")
+    @WorkspaceAgnostic("Shared models count toward the installation total across organizations")
     @NativeQuery(INSTALLATION_BALANCE)
-    Optional<LlmBudget.Balance> installationBalance(@Param("at") Instant at);
+    Optional<LlmBudget.Balance> installationBalance(@Param("at") @Nullable Instant at);
 
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying

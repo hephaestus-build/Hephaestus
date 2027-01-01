@@ -135,7 +135,7 @@ class CheckControllerIntegrationTest extends BaseIntegrationTest {
         int updated = jdbc.sql("""
                 UPDATE github.connected_repository SET visibility_class = 'WORKSPACE', proof_state = 'PROVEN',
                     proof_reason = 'PUBLIC_ON_PROVIDER', repository_visibility_confirmed_at = statement_timestamp(),
-                    public_check_at = statement_timestamp(), %s
+                    public_observation_at = statement_timestamp(), %s
                 WHERE workspace_id = :ws AND connection_id = :connection
                 """.formatted(WITH_CURRENT_ACCESS))
                 .param("ws", workspaceId)

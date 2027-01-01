@@ -355,7 +355,7 @@ class PlanLock {
             if (kind == Intent.Kind.TAKE_BACK) {
                 entry.tookBack();
             } else {
-                entry.receipt(nativeId);
+                entry.receipt(nativeId, clock.instant());
             }
             entry.owes(later);
         }

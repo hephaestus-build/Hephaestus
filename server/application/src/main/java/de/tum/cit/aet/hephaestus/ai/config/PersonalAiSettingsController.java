@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.ai.config;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
-import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
+import de.tum.cit.aet.hephaestus.accounts.access.RequireOrganizationAdmin;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -26,12 +26,12 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Instance-admin management of the models and budgets behind questions that people ask outside a workspace. */
+/** Organization management of the models and budgets behind questions that people ask outside a workspace. */
 @RestController
 @RequestMapping("/admin/llm/personal")
-@Tag(name = "Admin LLM", description = "Instance-admin LLM connection and settings management")
-@RecentSignInExempt(reason = "sets instance LLM defaults; grants no access and stores no credential")
-@RequireInstanceAdmin
+@Tag(name = "Admin LLM", description = "Personal models and budgets for this organization")
+@RecentSignInExempt(reason = "Sets personal budgets without granting access or storing credentials.")
+@RequireOrganizationAdmin
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class PersonalAiSettingsController {

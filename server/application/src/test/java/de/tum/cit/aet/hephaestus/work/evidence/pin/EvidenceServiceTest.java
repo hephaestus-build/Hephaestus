@@ -253,7 +253,8 @@ class EvidenceServiceTest {
                  "content":[{"kind":"text","place":"item/description.md","content":"old"}]}
                 """);
         when(tools.pinned(any(), eq(review), eq(4L), eq("a"), eq("open"), eq(RECORD)))
-                .thenReturn(new WorkTools.Answer(result, List.of(), new SourceKind("scm.record")));
+                .thenReturn(new WorkTools.Answer(
+                        result, List.of(), new SourceKind("scm.record"), Optional.of(UUID.randomUUID())));
     }
 
     private String storedText(JsonNode pin) {

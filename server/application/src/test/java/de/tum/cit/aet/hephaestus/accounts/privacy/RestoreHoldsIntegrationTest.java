@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ServerSchedulingConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.io.IOException;
@@ -115,6 +116,7 @@ class RestoreHoldsIntegrationTest extends BaseIntegrationTest {
         assertThat(restoredAt()).isEqualTo(restoredAt);
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldStopTheWorkAfterEachRestoreUntilAnAdminReleasesIt(boolean stoppedInBackup) throws IOException {
@@ -210,6 +212,7 @@ class RestoreHoldsIntegrationTest extends BaseIntegrationTest {
         assertThat(action(first)).isEqualTo(progress);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldRaiseANewBarrierWhenTheSameRecoveryRestartsAfterTheLift() throws IOException {
         recover();
@@ -227,6 +230,7 @@ class RestoreHoldsIntegrationTest extends BaseIntegrationTest {
         assertPending(first, heldSince());
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldReplaceAnAdminHoldWhenRecoveryRestarts() throws IOException {
         recover();
@@ -468,6 +472,7 @@ class RestoreHoldsIntegrationTest extends BaseIntegrationTest {
         assertThat(action(first)).containsEntry("restore_barrier_at", null).containsEntry("restore_outcome", null);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldHoldTheFirstClaimWhenTheContextRefreshes() throws IOException {
         // This delete repeats safely, so only the instance hold can prevent its claim.

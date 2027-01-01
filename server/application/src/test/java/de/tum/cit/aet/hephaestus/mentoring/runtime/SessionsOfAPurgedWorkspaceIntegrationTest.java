@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import java.time.Instant;
@@ -117,6 +118,7 @@ class SessionsOfAPurgedWorkspaceIntegrationTest extends AbstractWorkspaceIntegra
                 .post(eq("control"), eq(workspace), startsWith("session:"), eq("system"), eq("erase"), any());
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @EnumSource(names = {"QUEUED", "RUNNING"})
     void shouldEraseTheSessionsAndLetNothingComeBackWhenTheWorkspaceIsPurgedDuringTheirWork(ReviewStatus review) {
@@ -175,15 +177,16 @@ class SessionsOfAPurgedWorkspaceIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     /** Java takes the end of a turn without a check of access, so that a session whose person left can end too. */
+    @UnboundEntryPoint
     @Test
     void shouldStartNoPlanAgainWhenATurnEndsAfterThePurge() {
         lifecycle.purgeWorkspace(scenario.workspace().getWorkspaceSlug());
 
         works.invoke(asWork(), "ended", json.readTree("""
-                {"end":"failed","unfinished":{"reason":"The turn could not finish.","items":[]}}
+                {"turn":"01934765-da1a-7e6c-8539-cb093cabb4f3","end":"failed","unfinished":{"reason":"The turn could not finish.","items":[]}}
                 """));
         mentors.invoke(asMentor(), "ended", json.readTree("""
-                {"end":"failed","unfinished":{"reason":"The turn could not finish.","items":["%d"]}}
+                {"turn":"01934765-da1a-7e6c-8539-cb093cabb4f3","end":"failed","unfinished":{"reason":"The turn could not finish.","items":["%d"]}}
                 """.formatted(item)));
         mentors.invoke(asMentor(), "together", json.readTree("""
                 {"op":"spoken","key":"late","request":

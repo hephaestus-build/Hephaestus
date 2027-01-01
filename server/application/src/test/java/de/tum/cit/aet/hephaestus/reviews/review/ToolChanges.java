@@ -270,7 +270,9 @@ final class ToolChanges {
         var review = submitted(change, reviewer, PullRequestReview.State.COMMENTED, Instant.now());
         review.setBody(body);
         review.setCommitId(change.getHeadRefOid());
-        return review(beans.getBean(PullRequestReviewRepository.class).saveAndFlush(review).getId());
+        return review(beans.getBean(PullRequestReviewRepository.class)
+                .saveAndFlush(review)
+                .getId());
     }
 
     record ApprovalRef(long id, long nativeId) {}

@@ -10,6 +10,8 @@ import {
 	ShapesIcon,
 } from "lucide-react";
 import { useSyncExternalStore } from "react";
+import type { EvidenceSourceDef } from "@/components/practice-vocabulary/evidence-source-defs";
+import { isAvailableReference, type ProviderReference } from "@/lib/item-reference";
 
 import type { Artwork, Glyph, Tool } from "./define-integration";
 import { toolByProvider } from "./tools";
@@ -92,4 +94,26 @@ export function useWorkGlyph(kind: string, provider?: string, state?: string): G
 		(provider === undefined ? undefined : toolByProvider.get(provider)?.mark) ??
 		workGlyph(kind)
 	);
+}
+
+/** Evidence can name a shared SCM artifact while the work names its native provider. */
+export function evidenceArtwork(
+	reference: ProviderReference | undefined,
+	source?: EvidenceSourceDef,
+) {
+	const kind = source?.workKind;
+	if (!isAvailableReference(reference) || kind === undefined) {
+		return { kind, provider: undefined };
+	}
+	const { provider } = reference.origin;
+	const kinds = toolByProvider.get(provider)?.evidenceKinds;
+	if (kinds && reference.kind.startsWith(`${provider.toLowerCase()}.`)) {
+		if (kind === "change" || kind === "issue") {
+			return { kind: kinds[kind], provider };
+		}
+		if (kind.startsWith("scm.")) {
+			return { kind, provider };
+		}
+	}
+	return { kind, provider: reference.kind === kind ? provider : undefined };
 }

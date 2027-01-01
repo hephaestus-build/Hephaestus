@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.webhook.GitHubS
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.commit.GitHubPushEventHandler;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
@@ -174,6 +175,7 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
         registry.close();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldFetchEachCloneWithTheAccessOfItsOwnWorkspaceWhenTwoWorkspacesReceiveOnePush() throws Exception {
         var installed = appWorkspace();
@@ -192,6 +194,7 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
                 .containsExactlyInAnyOrder(installed.getId(), personal.getId());
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldStoreThePayloadWithoutAFetchWhenTheReceivingWorkspaceHasNoToken() throws Exception {
         var installed = appWorkspace();

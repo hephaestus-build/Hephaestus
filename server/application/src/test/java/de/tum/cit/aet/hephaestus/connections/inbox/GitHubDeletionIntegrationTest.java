@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitH
 import de.tum.cit.aet.hephaestus.connections.integrations.github.webhook.GitHubSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.deleteditem.DeletedItemKind;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.DeletedIssues;
@@ -178,6 +179,7 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
                 .flatMap(item -> Stream.of(Pause.values()).map(pause -> Arguments.of(item, pause)));
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @MethodSource("itemsAndPauses")
     void shouldEraseWhatIsStoredAndWhatWaitsWhenTheWorkspaceCannotAskGitHub(Item item, Pause pause) throws IOException {
@@ -212,6 +214,7 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The payload of a deletion still has the item, its issue and the people. */
+    @UnboundEntryPoint
     @ParameterizedTest
     @EnumSource(Item.class)
     void shouldStoreNothingOfTheDeletionOfAnUnknownItem(Item item) throws IOException {
@@ -227,6 +230,7 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
         assertThat(count("SELECT count(*) FROM \"user\"")).isZero();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldEraseAnIssueThatAPullRequestCloses() throws IOException {
         receive("issues", change(Item.ISSUE, "opened", WORDS));
@@ -255,6 +259,7 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
     }
 
     /** GitHub sends the event of an installation once. It also counts for a workspace that is connected with a token. */
+    @UnboundEntryPoint
     @Test
     void shouldEraseADeletedRepositoryInAWorkspaceThatIsConnectedWithAToken() throws IOException {
         addWorkspaceWithAToken();
@@ -271,6 +276,7 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
     }
 
     /** GitHub can take a repository from the installation before it says that the repository was deleted. */
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldEraseTheEvidenceOfADeletedRepositoryThatTheWorkspaceStoppedBefore(boolean mirrorStays)
@@ -285,6 +291,7 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
                 .isZero();
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldKeepTheEvidenceOfAStoppedRepositoryUntilGitHubDeletesExactlyThisOne(boolean mirrorStays)
@@ -342,6 +349,7 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
     }
 
     /** GitHub restores a deleted repository with its ID. The sync can then store it again before the second deletion. */
+    @UnboundEntryPoint
     @Test
     void shouldKeepTheSecondDeletionOfARestoredRepository() throws IOException {
         String first = receive("repository", deletion(Item.REPOSITORY));
@@ -366,6 +374,7 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The sweep finds the deletions whose event never arrived. */
+    @UnboundEntryPoint
     @Test
     void shouldEraseAMissingIssueOnceGitHubSaysThatItWasDeleted() throws IOException {
         int number = receiveACommentedIssue();
@@ -417,6 +426,7 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
         assertThat(liveItems()).isZero();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldFindAMissingIssueWithoutAnAuthorOrAType() throws IOException {
         int number = receiveACommentedIssue();

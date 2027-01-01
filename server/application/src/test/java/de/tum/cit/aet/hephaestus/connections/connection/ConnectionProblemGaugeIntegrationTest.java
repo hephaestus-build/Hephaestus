@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -42,6 +43,7 @@ class ConnectionProblemGaugeIntegrationTest extends AbstractWorkspaceIntegration
     @FixtureSql.Rows
     private JdbcTemplate fixtureRows;
 
+    @UnboundEntryPoint
     @Test
     @DisplayName("a refused credential counts until it is accepted again")
     void shouldCountARefusedCredentialUntilItRecovers() {
@@ -55,6 +57,7 @@ class ConnectionProblemGaugeIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(refused()).isEqualTo(before);
     }
 
+    @UnboundEntryPoint
     @Test
     @DisplayName("a disconnected connection and a suspended workspace do not count")
     void shouldCountOnlyActiveConnectionsOfActiveWorkspaces() {
@@ -76,6 +79,7 @@ class ConnectionProblemGaugeIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(refused()).isEqualTo(before);
     }
 
+    @UnboundEntryPoint
     @Test
     @DisplayName("an active connection that this server cannot read does not stop the count of the others")
     void shouldCountTheOthersWhileAConnectionCannotBeRead() {
@@ -90,6 +94,7 @@ class ConnectionProblemGaugeIntegrationTest extends AbstractWorkspaceIntegration
         }
     }
 
+    @UnboundEntryPoint
     @Test
     @DisplayName("refused credentials in two workspaces add to one count")
     void shouldAddTheCountsOfAllWorkspaces() {
@@ -100,6 +105,7 @@ class ConnectionProblemGaugeIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(refused()).isEqualTo(before + 2);
     }
 
+    @UnboundEntryPoint
     @Test
     @DisplayName("the series exist before the first problem, and their labels are closed sets")
     void shouldRegisterEverySeriesWithoutAWorkspace() {

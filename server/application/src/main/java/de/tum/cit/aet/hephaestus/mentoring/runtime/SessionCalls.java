@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.ai.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.mentoring.together.TogetherCalls;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
+import de.tum.cit.aet.hephaestus.work.evidence.WorkReads;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkTools;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
@@ -43,6 +44,7 @@ class SessionCalls {
     private final Workspaces workspaces;
     private final SessionTurns turns;
     private final WorkTools tools;
+    private final WorkReads reads;
 
     /**
      * @param hold locks what the session's access rests on until the transaction ends, or refuses
@@ -88,7 +90,9 @@ class SessionCalls {
             case "together" -> together(caller, body);
             // It carries no content, so a session whose person left reports its last turn too.
             case "ended" -> {
-                turns.ended(caller.workspace(), caller.session(), text(body, "end"));
+                String end = text(body, "end");
+                endTrace(caller.workspace(), caller.session(), body);
+                if (!end.equals("stopped")) turns.ended(caller.workspace(), caller.session(), end);
                 var unfinished = body.get("unfinished");
                 if (unfinished != null) {
                     var items = list(unfinished.path("items")).stream()
@@ -122,13 +126,20 @@ class SessionCalls {
         };
     }
 
+    void endTrace(long workspace, String session, JsonNode body) {
+        reads.endTrace(workspace, trace(workspace, session, body));
+    }
+
+    private static UUID trace(long workspace, String session, JsonNode body) {
+        var turn = UUID.fromString(text(body, "turn"));
+        // Versions stay fixed for one turn, even if a different session was given the same turn ID.
+        return UUID.nameUUIDFromBytes((workspace + "/" + session + "/" + turn).getBytes(StandardCharsets.UTF_8));
+    }
+
     private JsonNode read(Caller caller, String op, JsonNode body) {
         var input = body.required("input");
         if (!input.isObject()) throw new IllegalArgumentException("invalid");
-        var turn = UUID.fromString(text(body, "turn"));
-        // Versions stay fixed for one turn, even if a different session was given the same turn ID.
-        var cause = UUID.nameUUIDFromBytes(
-                (caller.workspace() + "/" + caller.session() + "/" + turn).getBytes(StandardCharsets.UTF_8));
+        var cause = trace(caller.workspace(), caller.session(), body);
         // A provider can take time. Release the locks while it answers, then check access again.
         held(caller, Function.identity());
         var answer = caller.account() > 0

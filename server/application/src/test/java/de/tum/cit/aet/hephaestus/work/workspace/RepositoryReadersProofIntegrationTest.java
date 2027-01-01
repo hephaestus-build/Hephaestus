@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
@@ -317,6 +318,7 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
         }
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldShowOperatorsHowManyRepositoriesWaitForTheirReaders() {
         monitor("meter-waiting");
@@ -342,6 +344,7 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
                 .isEqualTo((double) waiting);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldCountARevokedGitLabConnectionAsFailedUntilSyncCanCheckTheProjectAgain() {
         // The replacement of the refused token starts a sync, and no host has this name.
@@ -406,6 +409,7 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
                 .toList();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldKeepAnUnavailableRepositoryOutOfTheWaitUntilAFreshAnswerAfterRepair() {
         var monitor = monitor("unavailable-repair");
@@ -488,6 +492,7 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     /** A proof that waits shows its age; the alert reads the oldest one. */
+    @UnboundEntryPoint
     @Test
     void shouldShowOperatorsHowLongTheLongestWaitingProofHasWaited() {
         var monitor = monitor("meter-age");
@@ -506,6 +511,7 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
      * A proof that no sync renewed waits as much as a pending one: it stays proven in the table, and readers treat it as
      * unproven once it is too old. The gauge counts it from its last renewal.
      */
+    @UnboundEntryPoint
     @Test
     void shouldShowAProvenProofThatNoSyncRenewedAsWaiting() {
         var monitor = monitor("meter-unrenewed");
@@ -528,6 +534,7 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
      * The gauge reads across workspaces, so it exposes only counts: no repository name, no workspace and no person,
      * and each label takes one of a closed set of values.
      */
+    @UnboundEntryPoint
     @Test
     void shouldExposeOnlyCountsUnderClosedLabelsInTheOperatorGauge() {
         monitor("meter-labels");

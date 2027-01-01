@@ -59,9 +59,9 @@ class DerivedCheckEraserOrderTest {
         when(items.imports(source)).thenReturn(List.of(56L));
         assertThat(disconnect.covers(IntegrationKind.FIGMA)).isTrue();
         disconnect.erase(source);
-        verify(rows).lockReviews(WORKSPACE, "%", false, new Long[] {56L}, null, null);
+        verify(rows).lockReviews(WORKSPACE, null, false, new Long[] {56L}, null, null);
         verify(rows).eraseCases(WORKSPACE, null, new Long[] {56L});
-        verify(rows).checkIds(WORKSPACE, "%", false, new Long[] {56L}, null);
+        verify(rows).checkIds(WORKSPACE, null, false, new Long[] {56L}, null);
     }
 
     @Test

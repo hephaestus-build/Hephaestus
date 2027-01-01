@@ -50,6 +50,7 @@ import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.GitLabScopeSync;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
@@ -249,6 +250,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
         return counter == null ? 0 : counter.count();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldRotateAScheduledTokenAndKeepAnotherWorkspaceUnchanged() {
         var connection = connection("rotate");
@@ -876,6 +878,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     /** The upgrade leaves such a pair as it is. Neither token is renewed, because that would end it for the other. */
+    @UnboundEntryPoint
     @Test
     @ExtendWith(OutputCaptureExtension.class)
     void shouldKeepTwoWorkspacesWithOneTokenRunningUntilOneHasItsOwn(CapturedOutput output) {

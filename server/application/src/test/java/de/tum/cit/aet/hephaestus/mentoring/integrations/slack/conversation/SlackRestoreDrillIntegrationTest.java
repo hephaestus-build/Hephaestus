@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.mentoring.runtime.SessionReplies.Reply;
 import de.tum.cit.aet.hephaestus.testconfig.DrillSummary;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -179,6 +180,7 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     /** Slack took the answer in the time that the restore lost. */
+    @UnboundEntryPoint
     @Test
     void shouldEndAnAnswerWithoutPostingAgainWhenSlackHoldsIt() {
         UUID id = answer(ANSWER);
@@ -194,6 +196,7 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     /** A restore can predate the post and a deletion. Neither the lift nor the end of Silent Mode sends it. */
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldLeaveAnAbsentAnswerUnconfirmedAfterTheLift(boolean silent) {
@@ -212,6 +215,7 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     /** The restore lost the action. The session had no receipt, so it sends the same call again. */
+    @UnboundEntryPoint
     @Test
     void shouldFindTheEarlierAnswerWhenTheSessionSendsItAgainWhileTheBarrierIsUp() {
         ActionTestSupport.raiseBarrier(context);
@@ -230,6 +234,7 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
      * lost the question answers it in new words, under a new key: then nobody can prove that the answer in Slack is
      * this one, and the person still gets no second one.
      */
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldLeaveOneAnswerInSlackWhenTheQuestionIsAnsweredAgainAfterTheLift(boolean sameKey) {
@@ -249,6 +254,7 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     /** An unreadable history spends no send attempt. */
+    @UnboundEntryPoint
     @Test
     void shouldKeepTheAnswerPendingAndTheBarrierUpWhenSlackCannotBeRead() {
         UUID id = answer(ANSWER);
@@ -268,6 +274,7 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertNeverPosted(id);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldStopAnUnreadableCheckAfterTheLiftOnlyUnderANewHold() {
         ActionTestSupport.raiseBarrier(context);

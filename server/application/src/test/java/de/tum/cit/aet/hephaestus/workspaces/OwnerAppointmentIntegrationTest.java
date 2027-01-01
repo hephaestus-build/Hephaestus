@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.dto.AdminWorkspaceViewDTO;
@@ -316,6 +317,7 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(onlyOwner(ownerId)).isTrue();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldCountTheWorkspaceUntilAnActiveAccountOwnsIt() {
         long before = workspaceQueryService.countWithoutActiveOwner();

@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.ai.run.personal.PersonalReadiness;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import org.jspecify.annotations.NonNull;
 
-/** The signed-in person's readiness for personal AI conversations, and nothing about the instance's budget. */
+/** The signed-in person's readiness for personal AI conversations, without any amounts. */
 public record PersonalAiReadinessDTO(@NonNull PersonalAiState readiness) {
     static PersonalAiReadinessDTO from(PersonalReadiness readiness) {
         var state = switch (readiness) {
@@ -14,6 +14,9 @@ public record PersonalAiReadinessDTO(@NonNull PersonalAiState readiness) {
             case AI_OFF -> PersonalAiState.AI_OFF;
             case CONFIRM_SCOPE -> PersonalAiState.CONFIRM_SCOPE;
             case NOT_SET_UP -> PersonalAiState.NOT_SET_UP;
+            case PERSONAL_LIMIT -> PersonalAiState.PERSONAL_LIMIT;
+            case ORGANIZATION_LIMIT -> PersonalAiState.ORGANIZATION_LIMIT;
+            case INSTALLATION_LIMIT -> PersonalAiState.INSTALLATION_LIMIT;
             case READY -> PersonalAiState.READY;
         };
         return new PersonalAiReadinessDTO(state);

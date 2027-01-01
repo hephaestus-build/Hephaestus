@@ -70,6 +70,7 @@ import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
@@ -705,6 +706,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractCheckAdmissionInte
                 .isEmpty();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldLiftTheRestoreBarrierWhenTheNoteOfAnAskIsGone() {
         var first = sealed("r1", 40, CheckOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
@@ -733,6 +735,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractCheckAdmissionInte
         assertThat(run(resolution(thread))).isEmpty();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldCountAResolveConfirmedByRestoreWithoutAWrite() {
         var first = sealed("restore1", 40, CheckOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);

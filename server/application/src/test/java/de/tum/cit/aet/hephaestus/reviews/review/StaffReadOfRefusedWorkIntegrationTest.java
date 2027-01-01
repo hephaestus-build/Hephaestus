@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
@@ -192,6 +193,7 @@ class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
     }
 
     /** An admin tells work whose writer refuses from work whose connection is gone (ADR 0202 rule 1). */
+    @UnboundEntryPoint
     @Test
     void shouldGiveTheReasonWhyAnEventStartedNoReview() {
         assertThat(traceAfterAnEvent(Given.DISCONNECTED)).contains("\"reason\":\"ITEM_NOT_VISIBLE\"");
