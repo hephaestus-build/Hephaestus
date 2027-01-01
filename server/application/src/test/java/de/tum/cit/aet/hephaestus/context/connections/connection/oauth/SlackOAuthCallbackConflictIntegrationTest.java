@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.connections.connection.oauth;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.reset;
@@ -11,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceApps.Registration;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionCompletion;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
@@ -18,6 +20,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.connection.OAuthBrowserBinding;
 import de.tum.cit.aet.hephaestus.context.connections.connection.audit.ConnectionAuditRows;
 import de.tum.cit.aet.hephaestus.context.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
@@ -61,6 +64,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 
 class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegrationTest {
@@ -210,38 +214,40 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     @Test
-    void shouldReportTheSameConflictWhenAConcurrentInstallCommitsFirst() throws Exception {
+    void shouldReportTheSameConflictWhenAConcurrentInstallCommitsFirst(
+            @Autowired ConnectionCompletion completion, @Autowired TransactionTemplate transactions) throws Exception {
         User stranger = accountHolder("target-owner");
-        Workspace source = workspaceOwnedBy(accountHolder("source-owner"), "Staging");
+        User owner = accountHolder("source-owner");
+        Workspace source = workspaceOwnedBy(owner, "Staging");
         Connection racing = connectSlack(source, ConnectionState.DISCONNECTED);
         Workspace target = workspaceOwnedBy(stranger, "Intro Course");
+        String issued = state(target, stranger);
+        long admin = accountId(owner);
+        // The apps differ. Only a real completion takes the team identity lock shared by both apps.
+        var loser = Objects.requireNonNull(transactions.execute(status -> {
+            completion.completeConnection(
+                    racing,
+                    new ConnectFinalization.Completed(
+                            team, new BearerToken("winning-token", null), "Staging", racing.getConfig()),
+                    admin);
+            var backend = Objects.requireNonNull(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
+            var callback =
+                    CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(() -> jsonCallback(issued, 409)));
+            await().atMost(Duration.ofSeconds(30)).until(() -> {
+                assertThat(callback)
+                        .as("callback finished without waiting for the concurrent install")
+                        .isNotDone();
+                return Boolean.TRUE.equals(jdbcTemplate.queryForObject(
+                        "SELECT EXISTS (SELECT FROM pg_locks WHERE NOT granted AND ? = ANY(pg_blocking_pids(pid)))",
+                        Boolean.class,
+                        backend));
+            });
+            return callback;
+        }));
 
-        try (java.sql.Connection winner = dataSource.getConnection()) {
-            beginFixtureTransaction(winner);
-            // This fixture must retain the JDBC transaction ID for the conflict barrier below. Model the legal
-            // DISCONNECTED -> ACTIVE change, including both generation and optimistic-lock version, on that connection.
-            try (var activate = winner.prepareStatement(
-                    "UPDATE connection SET state = 'ACTIVE', lifecycle_generation = lifecycle_generation + 1, version = version + 1 WHERE id = ? AND workspace_id = ? AND state = 'DISCONNECTED'")) {
-                activate.setLong(1, Objects.requireNonNull(racing.getId()));
-                activate.setLong(2, source.getId());
-                assertThat(activate.executeUpdate()).isEqualTo(1);
-            }
-            String winnerXid;
-            try (var xid = winner.createStatement();
-                    var rs = xid.executeQuery("SELECT pg_current_xact_id()::xid::text")) {
-                rs.next();
-                winnerXid = rs.getString(1);
-            }
-
-            CompletableFuture<ProblemDetail> loser = CompletableFuture.supplyAsync(
-                    OrganizationJobs.captureSupplier(() -> jsonCallback(target, stranger)));
-            awaitBlockedOn(winnerXid, loser);
-            winner.commit();
-
-            ProblemDetail problem = loser.get(30, TimeUnit.SECONDS);
-            assertThat(problem.getDetail()).isEqualTo(GENERIC_CONFLICT);
-            assertThat(problem.getProperties()).containsEntry("callbackError", "connected_elsewhere");
-        }
+        ProblemDetail problem = loser.get(30, TimeUnit.SECONDS);
+        assertThat(problem.getDetail()).isEqualTo(GENERIC_CONFLICT);
+        assertThat(problem.getProperties()).containsEntry("callbackError", "connected_elsewhere");
         assertThat(connectionRepository.findActive(target.getId(), IntegrationKind.SLACK))
                 .isEmpty();
         assertThat(connectionRepository.findActive(source.getId(), IntegrationKind.SLACK))
