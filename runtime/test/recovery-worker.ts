@@ -14,9 +14,11 @@ import { activeQuestion, questions } from "#src/session/question.ts";
 import { envelope } from "#src/session/wire.ts";
 import { sha, type Env as Runtime } from "#src/transport.ts";
 import { modelStream } from "./model-stream.ts";
+import type { png } from "./png.ts";
 import type { Receiver } from "./receiver.ts";
 
 interface Env extends Runtime {
+	IMAGE: typeof png;
 	ROOM: DurableObjectNamespace<Room>;
 	RECEIVER: DurableObjectNamespace<Receiver>;
 }
@@ -109,7 +111,7 @@ const call = z.object({
 	}),
 });
 const ok = (value: object) => Response.json({ ok: true, value });
-function answer(raw: string) {
+function answer(raw: string, image: typeof png) {
 	const { messages, tools } = z
 		.object({
 			messages: z.array(z.object({ role: z.string(), content: z.unknown() })),
@@ -124,10 +126,19 @@ function answer(raw: string) {
 	) {
 		throw new Error("Wrong tools for an addressed question");
 	}
+	if (raw.includes(image.data)) {
+		if (messages.at(-2)?.role !== "tool" || messages.at(-1)?.role !== "user") {
+			throw new Error("Image split a tool call from its result");
+		}
+		return { words: "Image checked." };
+	}
 	const latest = messages.findLast((m) => m.role === "user");
 	const content = JSON.stringify(latest);
 	if (content.includes("Why is this empty?") || content.includes("Your answer was empty.")) {
 		return { words: " " };
+	}
+	if (content.includes("Check the image.")) {
+		return { name: "open", arguments: { item: "item:42", part: "image" } };
 	}
 	if (content.includes("No answer needed.")) {
 		return { name: "end", arguments: { reason: "They asked for silence." } };
@@ -152,12 +163,14 @@ function answer(raw: string) {
 async function open(env: Env, key: string, body: z.infer<typeof call>["body"]) {
 	const receiver = env.RECEIVER.getByName("test");
 
-	if (z.object({ part: z.literal("checks") }).safeParse(body.input).success) {
+	const part = z.object({ part: z.enum(["checks", "image"]) }).safeParse(body.input);
+	if (part.success) {
 		await record(env, "open", key, { input: body.input, turn: body.turn, cause: body.cause });
 		return ok({
 			state: "opened",
 			item: "item:42",
-			part: "checks",
+			part: part.data.part,
+			...(part.data.part === "image" ? { image: env.IMAGE } : {}),
 			kind: "change",
 			common: "change",
 			instructions: "",
@@ -196,6 +209,7 @@ async function open(env: Env, key: string, body: z.infer<typeof call>["body"]) {
 		return ok({ state: "gap", reason: "refused" });
 	}
 	const versions: Record<string, string> = {
+		image: "Check the image.",
 		empty: "Why is this empty?",
 		silent: "No answer needed.",
 	};
@@ -252,7 +266,7 @@ const worker = {
 		const receiver = env.RECEIVER.getByName("test");
 		if (new URL(request.url).hostname === "provider") {
 			const raw = await request.text();
-			const result = answer(raw);
+			const result = answer(raw, env.IMAGE);
 			await receiver.record("provider", await sha(raw), JSON.stringify(result));
 			return new Response(modelStream(raw, result), {
 				headers: { "content-type": "text/event-stream" },

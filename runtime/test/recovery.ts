@@ -6,6 +6,7 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { build } from "esbuild";
 import { z } from "zod";
+import { png } from "./png.ts";
 import { Workers, answered } from "./workers.ts";
 
 using disk = mkdtempDisposableSync(path.join(tmpdir(), "recovery-"));
@@ -31,7 +32,7 @@ const config :Workerd.Config = (
   (name="app",worker=(modules=[(name="recovery.js",esModule=embed "recovery.js")],
    compatibilityDate="2026-12-01",compatibilityFlags=["experimental"],
    durableObjectNamespaces=[(className="Room",uniqueKey="room",enableSql=true),(className="Receiver",uniqueKey="receiver",enableSql=true)],durableObjectStorage=(localDisk="do-storage"),
-   bindings=[(name="PROVIDER",service="app"),(name="MODELS",text=${JSON.stringify(JSON.stringify({ "instance:17": { model: "test", url: "https://provider/v1/chat/completions" } }))}),(name="JAVA",service="app"),(name="ROOM",durableObjectNamespace="Room"),(name="RECEIVER",durableObjectNamespace="Receiver")]))
+   bindings=[(name="IMAGE",json=${JSON.stringify(JSON.stringify(png))}),(name="PROVIDER",service="app"),(name="MODELS",text=${JSON.stringify(JSON.stringify({ "instance:17": { model: "test", imageTokens: 4096, url: "https://provider/v1/chat/completions" } }))}),(name="JAVA",service="app"),(name="ROOM",durableObjectNamespace="Room"),(name="RECEIVER",durableObjectNamespace="Receiver")]))
  ]);`,
 );
 const start = async () => workers.serve(name, [`--directory-path=do-storage=${disk.path}`]);
@@ -212,6 +213,7 @@ for (const version of [
 	"v2",
 	"truncated",
 	"budget",
+	"image",
 	"blocked",
 ]) {
 	const previous = state.parse(await request());
@@ -244,6 +246,15 @@ for (const version of [
 	}
 	if (version === "budget") {
 		assert.equal(after.reserve.at(-1)?.details, next);
+	}
+	if (version === "image") {
+		assert.equal(after.provider.length, previous.provider.length + 2);
+		assert.equal(after.open.length, previous.open.length + 2);
+		assert.equal(after.reply.length, previous.reply.length + 1);
+		z.object({ text: z.literal("Image checked.") }).parse(
+			JSON.parse(after.reply.at(-1)?.details ?? "null"),
+		);
+		continue;
 	}
 	if (version === "empty") {
 		assert.equal(after.provider.length, previous.provider.length + 2);
