@@ -11,7 +11,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>This exists for one reason: {@code bodyMarkdown} is an unbounded eagerly-fetched {@code text}
  * column (the build has no bytecode enhancement, so {@code @Basic(LAZY)} would be silently ignored),
- * and the per-workspace mirror is capped at hundreds of megabytes. Loading the whole mirror as entities
+ * and a workspace can have thousands of documents. Loading the whole mirror as entities
  * to diff it would materialize every Markdown body as a UTF-16 {@code String} plus Hibernate's
  * dirty-check snapshot of it — a multi-hundred-megabyte spike in the server JVM on every
  * six-hourly reconcile, next to the conversation.
@@ -24,7 +24,7 @@ import org.jspecify.annotations.Nullable;
  * transaction that mutates them.
  *
  * @param bodyLength length of the mirrored body in characters, or {@code null} when there is no body
- *                   (never exported, size-cap evicted, or tombstoned) — see {@link #hasBody()}
+ *                   (never exported, or tombstoned) — see {@link #hasBody()}
  */
 public record OutlineDocumentSnapshot(
         Long id,

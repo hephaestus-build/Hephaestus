@@ -38,9 +38,10 @@ public class SlackChannelContent {
     public void erase(long workspaceId, String channelId) {
         List<Long> threadIds = threads.findIdsByWorkspaceIdAndSlackChannelId(workspaceId, channelId);
         members.removeAll(workspaceId, channelId);
-        if (!threadIds.isEmpty())
+        var itemIds = threadRemoval.itemIds(workspaceId, threadIds);
+        if (!itemIds.isEmpty())
             modules.forEach(module ->
-                    module.erase(workspaceId, ThreadEvents.THREAD, threadIds, ItemErasure.Reason.REMOVED_HERE));
+                    module.erase(workspaceId, ThreadEvents.THREAD, itemIds, ItemErasure.Reason.REMOVED_HERE));
         messages.deleteByWorkspaceIdAndSlackChannelId(workspaceId, channelId);
         threadRemoval.remove(workspaceId, threadIds);
     }

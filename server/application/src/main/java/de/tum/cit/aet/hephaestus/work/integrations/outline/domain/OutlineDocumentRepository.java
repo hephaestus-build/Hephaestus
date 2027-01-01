@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.outline.domain;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Server;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineDocumentAccess;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineReaders.Reader;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -14,7 +15,6 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Repository for the mirrored {@link OutlineDocument} rows — the only place the agent read path resolves
@@ -22,6 +22,49 @@ import org.springframework.transaction.annotation.Transactional;
  * predicate the tenancy {@code StatementInspector} requires.
  */
 public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument, Long> {
+    record Binding(long id,long itemId,long connectionId) {}
+
+    @NativeQuery("""
+            SELECT id,item_id,connection_id FROM outline.document
+            WHERE workspace_id=:workspaceId AND item_id=ANY(CAST(:items AS bigint[]))
+            """)
+    List<Binding> bindings(long workspaceId,Long[] items);
+
+    @NativeQuery("""
+            SELECT id FROM outline.document
+            WHERE workspace_id=:workspaceId AND connection_id=:connectionId AND item_id=:itemId
+            """)
+    Optional<Long> document(long workspaceId,long connectionId,long itemId);
+
+    default @Nullable Long mirrorId(ItemRef item) {
+        if (!item.kind().isDocument() || item.connectionId()==null) return null;
+        return document(item.workspaceId(),item.connectionId(),item.itemId()).orElse(null);
+    }
+
+    @NativeQuery("""
+            SELECT item_id FROM outline.document WHERE workspace_id=:workspaceId
+              AND connection_id=:connectionId AND id=:id AND deleted_at IS NULL FOR SHARE
+            """)
+    Optional<Long> selected(long workspaceId,long connectionId,long id);
+
+    @NativeQuery("""
+            SELECT item_id FROM outline.document WHERE workspace_id=:workspaceId
+              AND connection_id=:connectionId AND id=ANY(CAST(:ids AS bigint[])) AND item_id IS NOT NULL
+              ORDER BY item_id
+            """)
+    List<Long> itemIds(long workspaceId,long connectionId, Long[] ids);
+
+    @Modifying
+    @NativeQuery("""
+            UPDATE outline.document SET item_id=NULL WHERE workspace_id=:workspaceId
+              AND connection_id=:connectionId AND id=ANY(CAST(:ids AS bigint[])) AND deleted_at IS NOT NULL
+            """)
+    void detachDeleted(long workspaceId,long connectionId, Long[] ids);
+
+    Optional<OutlineDocument> findByWorkspaceIdAndId(Long workspaceId, Long id);
+
+    List<OutlineDocument> findByWorkspaceId(Long workspaceId);
+
     /**
      * AI readers exclude the documents that a person with No AI created, edited or worked on. Mirror writes do not. The
      * choice counts at each address of the person's team. Without a team ID, it counts only at the linked address. The
@@ -35,7 +78,9 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
                 AND p.provider_team_id=:#{#source.providerTeamId()}
                 AND (p.provider_team_id<>'' OR p.outline_origin=:#{#source.origin()})
                 AND (p.provider_user_key=d.created_by_subject OR p.provider_user_key=d.updated_by_subject
-                  OR jsonb_exists(d.collaborator_subjects,p.provider_user_key)))
+                  OR EXISTS (SELECT 1 FROM outline.document_collaborator a
+                    WHERE a.workspace_id=d.workspace_id AND a.connection_id=d.connection_id
+                      AND a.document_id=d.id AND a.collaborator_subject=p.provider_user_key)))
         """;
 
     /** Stamp only the document versions that the same key actually listed. */
@@ -95,9 +140,11 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
     @Query(value = """
             UPDATE outline.document d
             SET deleted_at = now(), outline_revision = NULL, published_at = NULL, reader_registration = NULL,
+                title = NULL, slug = NULL, collection_slug = NULL, parent_document_id = NULL,
+                outline_created_at = NULL, archived_at = NULL, last_materialized_at = NULL,
                 reader_generation = NULL, body_markdown = NULL, content_hash = NULL, created_by_subject = NULL,
                 created_by_name = NULL, updated_by_subject = NULL, updated_by_name = NULL,
-                collaborator_subjects = NULL, updated_at = now(), version = d.version + 1
+                updated_at = now(), version = d.version + 1
             FROM (SELECT id FROM outline.document
                   WHERE workspace_id = :workspaceId AND connection_id = :connectionId
                     AND collection_id = :collectionId AND deleted_at IS NULL
@@ -110,31 +157,61 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             @Param("connectionId") long connectionId,
             @Param("collectionId") String collectionId);
 
-    String SELECTED = """
-            AND d.connection_id=:#{#source.connectionId()}
-            AND d.deleted_at IS NULL AND d.outline_revision IS NOT NULL AND d.published_at IS NOT NULL
-            AND EXISTS (SELECT 1 FROM outline.collection c
-                WHERE c.workspace_id=d.workspace_id AND c.connection_id=d.connection_id
-                  AND c.collection_id=d.collection_id AND c.state='ENABLED'
-                  AND c.id=d.reader_registration AND c.proof_generation=d.reader_generation
-                  AND c.visibility_class='PROVIDER_TEAM' AND c.proof_state='PROVEN'
-                  AND c.readers_synced_at > :#{#reader.since()} AND c.readers_synced_at <= :#{#reader.now()}
-                  AND c.reader_lifecycle=:#{#reader.lifecycle()} AND c.reader_credential=:#{#reader.credential()}
-                  AND c.reader_subject IN (:#{#reader.subjects()}))
-            """;
+    String DOCUMENT_USER = """
+        FROM outline.document_user u JOIN public.identity link ON link.id=u.identity_id
+        WHERE u.workspace_id=d.workspace_id AND u.connection_id=d.connection_id AND u.document_id=d.id
+          AND u.revision=d.outline_revision AND u.checked_at > :#{#reader.since()} AND u.checked_at <= :#{#reader.now()}
+          AND link.disabled_at IS NULL AND link.id IN (:#{#reader.links()})
+          AND link.provider_user_key IN (:#{#reader.subjects()})
+        """;
 
-    /** Whether the published document is in a collection that the workspace selected. It asks for no reader. */
+    String SELECTED = """
+        AND d.connection_id=:#{#source.connectionId()}
+        AND d.deleted_at IS NULL AND d.outline_revision IS NOT NULL AND d.published_at IS NOT NULL
+        AND d.published_at <= :#{#reader.now()}
+        AND EXISTS (SELECT 1 FROM outline.collection c
+            WHERE c.workspace_id=d.workspace_id AND c.connection_id=d.connection_id
+              AND c.collection_id=d.collection_id AND c.state='ENABLED'
+              AND c.id=d.reader_registration AND c.proof_generation=d.reader_generation
+              AND c.archived_at IS NULL
+              AND c.readers_synced_at > :#{#reader.since()} AND c.readers_synced_at <= :#{#reader.now()}
+              AND c.reader_lifecycle=:#{#reader.lifecycle()} AND c.reader_credential=:#{#reader.credential()})
+        AND EXISTS (SELECT 1
+        """ + DOCUMENT_USER + ") ";
+
+    /** A direct document share discloses neither the collection name nor its members. */
+    String COLLECTION = """
+        ON place.workspace_id=d.workspace_id AND place.connection_id=d.connection_id AND place.id=d.reader_registration
+          AND EXISTS (SELECT 1
+        """ + DOCUMENT_USER + """
+            AND ((place.permission IS NOT NULL AND NOT u.guest)
+              OR (place.memberships_synced_at > :#{#reader.since()} AND place.memberships_synced_at <= :#{#reader.now()}
+              AND (EXISTS (SELECT 1 FROM outline.collection_membership cm
+                WHERE cm.workspace_id=place.workspace_id AND cm.connection_id=place.connection_id
+                  AND cm.collection_id=place.id AND cm.identity_id=u.identity_id)
+              OR EXISTS (SELECT 1 FROM outline.collection_group_membership cg
+                JOIN outline.group_membership gm USING(workspace_id,connection_id,group_id)
+                WHERE cg.workspace_id=place.workspace_id AND cg.connection_id=place.connection_id
+                  AND cg.collection_id=place.id AND gm.identity_id=u.identity_id)))))
+        """;
+
+    @NativeQuery("""
+            SELECT d.document_id FROM outline.document d
+            JOIN item_connection i ON i.workspace_id=d.workspace_id AND i.connection_id=d.connection_id AND i.item_id=d.item_id
+            JOIN outline.collection c ON c.workspace_id=d.workspace_id AND c.connection_id=d.connection_id
+                AND c.id=d.reader_registration AND c.proof_generation=d.reader_generation AND c.collection_id=d.collection_id
+            WHERE d.workspace_id=:workspaceId AND d.connection_id=:connectionId AND i.server_id=:serverId
+              AND i.source_tool='OUTLINE' AND d.item_id=:itemId AND d.deleted_at IS NULL AND d.published_at IS NOT NULL
+              AND c.state='ENABLED' AND c.archived_at IS NULL
+            """)
+    Optional<String> selectedDocument(long workspaceId, long connectionId, long serverId, long itemId);
+
     @NativeQuery("""
             SELECT EXISTS (SELECT 1 FROM outline.document d
-                JOIN outline.collection c ON c.workspace_id = d.workspace_id AND c.connection_id = d.connection_id
-                 AND c.collection_id = d.collection_id
-                WHERE d.workspace_id = :workspaceId AND d.connection_id = :connectionId AND d.document_id = :documentId
-                  AND d.deleted_at IS NULL AND d.published_at IS NOT NULL AND c.state = 'ENABLED')
+            WHERE d.workspace_id=:workspaceId AND d.connection_id=:connectionId AND d.document_id=:id
+              AND d.collection_id=:collectionId AND d.outline_revision=:revision AND d.deleted_at IS NULL)
             """)
-    boolean isFollowed(
-            @Param("workspaceId") long workspaceId,
-            @Param("connectionId") long connectionId,
-            @Param("documentId") String documentId);
+    boolean matchesCurrent(long workspaceId, long connectionId, String id, String collectionId, long revision);
 
     @NativeQuery("SELECT d.id FROM outline.document d WHERE d.workspace_id=:workspaceId AND d.id IN (:ids) " + SELECTED)
     List<Long> readableIds(
@@ -143,15 +220,39 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             @Param("reader") Reader reader,
             @Param("ids") Collection<Long> ids);
 
+    record DocumentAccess(
+            String document,
+            String collection,
+            long revision,
+            long version,
+            String userId,
+            long identityId,
+            Instant checkedAt) {}
+
+    @NativeQuery("""
+        SELECT d.document_id,d.collection_id,d.outline_revision,d.version,access.provider_user_key,access.identity_id,access.checked_at
+        FROM outline.document d CROSS JOIN LATERAL (
+          SELECT link.provider_user_key,u.identity_id,u.checked_at
+        """ + DOCUMENT_USER + """
+          AND (:allowGuests OR NOT u.guest) ORDER BY link.id LIMIT 1
+        ) access WHERE d.workspace_id=:workspaceId AND d.id=:id
+        """ + SELECTED)
+    Optional<DocumentAccess> documentAccess(
+            @Param("workspaceId") long workspaceId,
+            @Param("source") Server source,
+            @Param("reader") Reader reader,
+            @Param("id") long id,
+            @Param("allowGuests") boolean allowGuests);
+
     /** Bound every parent step to the same selection. A parent has to pass the same reader and writer checks. */
     @NativeQuery("""
             WITH RECURSIVE selected AS NOT MATERIALIZED (
                 SELECT d.id,d.connection_id,d.document_id AS native_id,d.parent_document_id AS parent,d.title,d.slug,
                     d.outline_updated_at AS updated,d.archived_at AS archived,d.outline_revision AS revision,
                     d.published_at AS published,d.reader_registration AS registration,
-                    d.reader_generation AS generation,place.name AS collection
-                FROM outline.document d JOIN outline.collection place
-                  ON place.workspace_id=d.workspace_id AND place.id=d.reader_registration
+                    d.reader_generation AS generation,place.name AS collection,place.id AS visible_collection
+                FROM outline.document d LEFT JOIN outline.collection place
+            """ + COLLECTION + """
                 WHERE d.workspace_id=:workspaceId
             """ + SELECTED + """
             ), ancestors AS (
@@ -163,7 +264,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
                 WHERE a.depth < 8
             )
             SELECT DISTINCT id,native_id AS "nativeId",parent,title,slug,updated,archived,revision,
-                    published,registration,generation,collection FROM ancestors
+                    published,registration,generation,collection,visible_collection AS "visibleCollection" FROM ancestors
             """)
     List<Reference> references(
             @Param("workspaceId") long workspaceId,
@@ -201,6 +302,9 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
 
         @Nullable
         String getCollection();
+
+        @Nullable
+        Long getVisibleCollection();
     }
 
     @NativeQuery("SELECT d.* FROM outline.document d WHERE d.workspace_id=:workspaceId AND d.id=:id " + SELECTED)
@@ -288,17 +392,19 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             @Param("source") Server source,
             @Param("documentId") long documentId);
 
-    @Query(
-            "SELECT new de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineDocumentAccess(d.workspaceId,d.id,d.connectionId,d.createdBySubject,d.updatedBySubject,d.collaboratorSubjects,d.deletedAt) FROM OutlineDocument d WHERE d.workspaceId=:workspaceId AND d.id=:documentId")
+    String AUTHORSHIP = """
+        SELECT d.workspace_id,d.id,d.connection_id,d.created_by_subject,d.updated_by_subject,
+            ARRAY(SELECT a.collaborator_subject::text FROM outline.document_collaborator a
+                WHERE a.workspace_id=d.workspace_id AND a.connection_id=d.connection_id AND a.document_id=d.id
+                ORDER BY a.id),d.deleted_at
+        FROM outline.document d WHERE d.workspace_id=:workspaceId
+        """;
+
+    @NativeQuery(AUTHORSHIP + " AND d.id=:documentId")
     Optional<OutlineDocumentAccess> findAccess(
             @Param("workspaceId") long workspaceId, @Param("documentId") long documentId);
 
-    @Query("""
-            SELECT new de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineDocumentAccess(
-                d.workspaceId,d.id,d.connectionId,d.createdBySubject,d.updatedBySubject,d.collaboratorSubjects,d.deletedAt)
-            FROM OutlineDocument d WHERE d.workspaceId=:workspaceId AND d.connectionId=:connectionId
-                AND d.id IN (:ids) AND d.deletedAt IS NULL
-            """)
+    @NativeQuery(AUTHORSHIP + " AND d.connection_id=:connectionId AND d.id IN (:ids) AND d.deleted_at IS NULL")
     List<OutlineDocumentAccess> writers(
             @Param("workspaceId") long workspaceId,
             @Param("connectionId") long connectionId,
@@ -318,7 +424,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
     /**
      * Live documents ranked by full-text relevance to {@code query} (websearch syntax) — the retrieval path
      * behind {@code OutlineDocumentSelector}. The {@code simple} FTS config keeps matching language-neutral
-     * (no stemming, no stopword list) for mixed-language wikis. Tombstoned and body-evicted rows are excluded:
+     * (no stemming, no stopword list) for mixed-language wikis. Rows without a body are excluded:
      * there is no body to rank against.
      *
      * <p>The {@code to_tsvector(...)} expression is repeated verbatim in the WHERE clause, in {@code ts_rank},
@@ -351,65 +457,6 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
      */
     long deleteByWorkspaceIdAndDeletedAtBefore(Long workspaceId, Instant cutoff);
 
-    String BODY_BYTES = "octet_length(body_markdown) + coalesce(octet_length(outline_comments::text),0) "
-            + "+ coalesce(octet_length(outline_revisions::text),0)";
-
-    /**
-     * Total size (in bytes) of the workspace's mirrored Markdown bodies — the figure the size cap is
-     * enforced against. {@code octet_length} counts UTF-8 bytes, not characters, so the cap holds exactly
-     * for multibyte content instead of under-counting it. Native for the {@code SUM(octet_length(...))}
-     * aggregate; coalesces an all-null/empty workspace to 0.
-     */
-    @Query(
-            value = "SELECT COALESCE(SUM(" + BODY_BYTES
-                    + "), 0) FROM outline.document WHERE workspace_id = :workspaceId",
-            nativeQuery = true)
-    long sumBodySizeByWorkspaceId(@Param("workspaceId") long workspaceId);
-
-    /**
-     * Eviction candidates: {@code [id, body byte size]} for the {@code limit} rows that still hold a body and
-     * were exported longest ago (a never-exported row evicts before a recently-refreshed one). The byte size
-     * ({@code octet_length}) matches the unit {@link #sumBodySizeByWorkspaceId} enforces the cap in, so the
-     * caller's running subtraction stays byte-accurate. The service walks this page, nulling bodies until the
-     * workspace is back under the cap, and re-queries for the next page if it is not — an evicted row drops
-     * out of this result set, so the pages advance on their own.
-     *
-     * <p>The {@code LIMIT} is a correctness bound, not a page size: {@link #evictBodies} binds one parameter
-     * per id, and Postgres caps a statement at 65 535 bind parameters (the planner degrades long before that),
-     * so an unbounded candidate list over a large over-cap mirror would exceed it. Native for the
-     * {@code octet_length(...)} projection.
-     */
-    @Query(
-            value =
-                    "SELECT id, " + BODY_BYTES
-                            + " FROM outline.document WHERE workspace_id = :workspaceId AND body_markdown IS NOT NULL ORDER BY last_materialized_at ASC NULLS FIRST, id ASC LIMIT :limit",
-            nativeQuery = true)
-    List<Object[]> findEvictionCandidates(@Param("workspaceId") long workspaceId, @Param("limit") int limit);
-
-    /**
-     * Frees mirrored bodies for the size cap: null {@code body_markdown} and stamp
-     * {@code body_evicted_at} for the given rows, which it locks in id order.
-     * {@code content_hash} is deliberately KEPT so the unchanged-check still holds — an evicted-but-unmodified document is not re-exported (and
-     * re-evicted) on every pass; the body comes back only when upstream changes or a targeted refresh
-     * asks for it. {@code version} moves, because another writer shares the connection with this one: an update that
-     * loaded the row before fails instead of writing the body back. Returns rows affected.
-     *
-     * <p>Callers must chunk {@code ids} (the retention service does, at
-     * {@code OutlineMirrorRetentionService#EVICTION_BATCH_SIZE}): every id is one bind parameter in the
-     * {@code IN} list.
-     */
-    @Modifying
-    @Transactional
-    @Query(value = """
-            UPDATE outline.document d
-            SET body_markdown = NULL, outline_comments = NULL, outline_revisions = NULL, body_evicted_at = now(), version = d.version + 1
-            FROM (SELECT id FROM outline.document
-                  WHERE workspace_id = :workspaceId AND id IN (:ids)
-                  ORDER BY id FOR UPDATE) held
-            WHERE d.workspace_id = :workspaceId AND d.id = held.id
-            """, nativeQuery = true)
-    int evictBodies(@Param("workspaceId") long workspaceId, @Param("ids") List<Long> ids);
-
     /**
      * The few columns it takes to name a mirrored document on a read surface that has only its id. The
      * collection is named as Outline shows it, never by its url id, which is a random slug nobody reads;
@@ -435,7 +482,9 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
     @Query(value = """
         SELECT d.id FROM outline.document d
         WHERE d.workspace_id=:workspaceId AND d.connection_id=:connectionId
-          AND (:subject IN (d.created_by_subject,d.updated_by_subject) OR jsonb_exists(d.collaborator_subjects,:subject))
+          AND (:subject IN (d.created_by_subject,d.updated_by_subject) OR EXISTS (SELECT 1 FROM outline.document_collaborator a
+                WHERE a.workspace_id=d.workspace_id AND a.connection_id=d.connection_id
+                  AND a.document_id=d.id AND a.collaborator_subject=:subject))
         """, nativeQuery = true)
     List<Long> findIdsOfPerson(
             @Param("workspaceId") long workspaceId,

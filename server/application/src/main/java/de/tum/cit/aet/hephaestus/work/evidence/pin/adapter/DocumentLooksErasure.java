@@ -45,14 +45,14 @@ class DocumentLooksErasure implements ItemErasure, ConnectionDataErasure {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void eraseDocuments(WorkspaceConnectionRef source, Collection<Long> sourceIds, Reason reason) {
+    public void eraseDocuments(WorkspaceConnectionRef source, Collection<Long> itemIds, Reason reason) {
         if (reason == Reason.TOO_OLD) return;
-        erased(source.workspaceId(), items.documentImports(source, sourceIds));
+        erased(source.workspaceId(), List.copyOf(itemIds));
     }
 
     /** The integration of a conversation tool says itself which of its threads are gone. */
     @Override
-    public void erase(long workspaceId, ItemKind kind, Collection<Long> sourceIds, Reason reason) {}
+    public void erase(long workspaceId, ItemKind kind, Collection<Long> itemIds, Reason reason) {}
 
     @Override
     public boolean covers(IntegrationKind kind) {

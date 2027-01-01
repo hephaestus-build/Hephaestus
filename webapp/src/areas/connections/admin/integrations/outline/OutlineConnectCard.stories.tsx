@@ -72,6 +72,10 @@ export const AfterSignIn = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByLabelText(/server url/iu)).toHaveValue("https://wiki.acme.dev");
 		await expect(canvas.getByLabelText("API key")).toHaveValue("");
+		await expect(canvas.getByText(/links their Outline account with OAuth/u)).toBeVisible();
+		await expect(
+			canvas.getByText(/document users, collection members and group members/u),
+		).toBeVisible();
 		await expect(canvas.getByRole("button", { name: /connect outline/iu })).toBeDisabled();
 	},
 });

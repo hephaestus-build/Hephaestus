@@ -161,7 +161,7 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
         JsonNode about = MAPPER.readTree(kept).path("payload");
         assertThat(about.propertyNames()).containsExactlyInAnyOrder("id", "model");
         assertThat(about.path("model").propertyNames())
-                .isSubsetOf("collectionId", "updatedAt", "archivedAt", "deletedAt");
+                .isSubsetOf("revision", "collectionId", "updatedAt", "archivedAt", "deletedAt");
     }
 
     private String verifySubjectRoundTrip(JsonNode payload, String subscriptionId, String event) {

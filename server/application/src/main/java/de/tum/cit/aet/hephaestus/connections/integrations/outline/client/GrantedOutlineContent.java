@@ -68,22 +68,22 @@ class GrantedOutlineContent implements OutlineContent {
     }
 
     @Override
-    public Optional<String> reader(Access access, Mode mode) {
+    public Optional<String> apiKeyOwner(Access access, Mode mode) {
         try {
             var owner = waits(mode).read(() -> read(access, key -> client.validateToken(access.serverUrl(), key)));
             if (owner == null || access.teamId().isBlank() || !access.teamId().equals(owner.teamId()))
                 return Optional.empty();
             return Optional.ofNullable(owner.userId()).filter(id -> !id.isBlank() && id.length() <= 64);
         } catch (OutlineApiException failure) {
-            log.warn("Outline did not confirm the reader for connectionId={}", access.connectionId());
+            log.warn("Outline did not confirm the API key owner for connectionId={}", access.connectionId());
             return Optional.empty();
         }
     }
 
     @Override
-    public Compared compare(Access access, String reader, String document, UUID from, UUID to) {
+    public Compared compare(Access access, String document, UUID from, UUID to) {
         try {
-            return read(access, key -> OutlineActivity.compare(client, access, key, reader, document, from, to))
+            return read(access, key -> OutlineActivity.compare(client, access, key, document, from, to))
                     .<Compared>map(pair -> pair)
                     .orElse(Absent.INSTANCE);
         } catch (EntityNotFoundException ended) {
@@ -118,6 +118,48 @@ class GrantedOutlineContent implements OutlineContent {
                             OutlineActivity.revisions(client, access.serverUrl(), key, documentId, waits(mode)))));
         } catch (OutlineApiException failure) {
             log.warn("Outline did not confirm revisions for connectionId={}", access.connectionId());
+            return Optional.empty();
+        }
+    }
+
+    @Override
+    public List<DocumentUser> listDocumentUsers(Access access, String documentId, @Nullable String userId, Mode mode) {
+        return read(
+                access,
+                key -> OutlineMemberships.documentUsers(
+                        client, access.serverUrl(), key, documentId, userId, waits(mode)));
+    }
+
+    @Override
+    public CollectionAccess listDocumentMemberships(Access access, String documentId, Mode mode) {
+        return read(
+                access,
+                key -> OutlineMemberships.memberships(
+                        client, access.serverUrl(), key, "documents", documentId, waits(mode)));
+    }
+
+    @Override
+    public Optional<CollectionAccess> collectionAccess(Access access, String collectionId, Mode mode) {
+        try {
+            return read(
+                    access,
+                    key -> Optional.ofNullable(OutlineMemberships.collectionAccess(
+                            client, access.serverUrl(), key, collectionId, waits(mode))));
+        } catch (OutlineApiException failure) {
+            log.warn("Outline did not list who can open a collection for connectionId={}", access.connectionId());
+            return Optional.empty();
+        }
+    }
+
+    @Override
+    public Optional<List<String>> groupMembers(Access access, String groupId, Mode mode) {
+        try {
+            return read(
+                    access,
+                    key -> Optional.of(
+                            OutlineMemberships.groupMembers(client, access.serverUrl(), key, groupId, waits(mode))));
+        } catch (OutlineApiException failure) {
+            log.warn("Outline did not list the members of a group for connectionId={}", access.connectionId());
             return Optional.empty();
         }
     }

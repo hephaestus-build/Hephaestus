@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.integrations.outline.item;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Origin;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Visible;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineReaders;
@@ -61,6 +60,7 @@ class OutlineShelves {
     private List<Collected> collections(Access access, List<Listed> shown) {
         var server = access.server();
         var readable = shown.stream().map(Listed::registration).collect(Collectors.toSet());
+        readable.retainAll(documents.visibleCollections(server.workspaceId(), server, access.reader(), 0));
         return collections.findByWorkspaceIdAndConnectionId(server.workspaceId(), server.connectionId()).stream()
                 .filter(collection -> readable.contains(collection.getId()))
                 .map(collection -> new Collected(
@@ -80,8 +80,8 @@ class OutlineShelves {
      */
     record Shelved(
             ItemRef item,
-            Origin origin,
-            String collection,
+            OutlineAccess.Authors authors,
+            @Nullable String collection,
             @Nullable String parent,
             @Nullable String title,
             Instant updated,
@@ -92,7 +92,7 @@ class OutlineShelves {
     record Shelf(Map<String, Collected> collections, List<Shelved> documents) {}
 
     /**
-     * An answer from every document that the reader may list. Empty if they may read no collection. What {@code answer}
+     * An answer from every document that the reader may list. A direct share need not reveal the collection. What {@code answer}
      * reads is of the same moment as the documents, so a move or a withheld writer cannot mix two states in it.
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -104,7 +104,7 @@ class OutlineShelves {
                 .flatMap(shelf -> shelf.collections().values().stream())
                 .sorted(BY_NAME)
                 .collect(byId());
-        if (collections.isEmpty()) return Optional.empty();
+        if (shelves.stream().allMatch(shelf -> shelf.documents().isEmpty())) return Optional.empty();
         return Optional.of(answer.apply(new Shelf(
                 collections,
                 shelves.stream().flatMap(shelf -> shelf.documents().stream()).toList())));
@@ -137,18 +137,21 @@ class OutlineShelves {
         var open = comments.stream()
                 .filter(comment -> permitted.contains(comment.author()))
                 .collect(Collectors.groupingBy(OpenComment::itemId));
+        var visible = collections(reading, listed).stream().collect(byId());
+        var authors = access.authors(reading, occurrences.values().stream().flatMap(List::stream));
         return new Shelf(
-                collections(reading, listed).stream().collect(byId()),
+                visible,
                 listed.stream()
                         .map(row -> {
                             var rows = Objects.requireNonNull(occurrences.get(row.itemId()));
                             var newest = rows.getFirst().occurred();
                             var edited = row.updated();
                             var parent = row.parent() == null ? null : ids.get(row.parent());
+                            var collection = Long.toString(row.registration());
                             return new Shelved(
                                     reading.item(rows.getFirst()),
-                                    reading.origin(),
-                                    Long.toString(row.registration()),
+                                    authors,
+                                    visible.containsKey(collection) ? collection : null,
                                     parent == null ? null : Long.toString(parent),
                                     row.title(),
                                     edited == null || edited.isBefore(newest) ? newest : edited,
