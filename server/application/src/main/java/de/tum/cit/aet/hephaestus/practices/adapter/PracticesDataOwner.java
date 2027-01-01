@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataRows;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Map;
@@ -12,8 +13,8 @@ import org.springframework.stereotype.Component;
 final class PracticesDataOwner implements DataOwner {
     private final OwnedStores local;
 
-    PracticesDataOwner(PracticePublicationPersonDataCatalog catalog) {
-        local = OwnedStores.of(catalog);
+    PracticesDataOwner(PersonDataRows operations, PracticePublicationPersonDataCatalog catalog) {
+        local = OwnedStores.of(operations, catalog);
     }
 
     @Override

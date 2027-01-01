@@ -25,21 +25,20 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
-import org.jspecify.annotations.Nullable;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
  * The stores of one owner, which hands them each request that is about a store. Each owner keeps this value private.
- * DataOwnerArchitectureTest limits direct calls to a store's export to this record and the restricted identity sweep in
+ * DataOwnerArchitectureTest limits direct calls to a store's export to PersonDataRows and the restricted identity sweep in
  * Work.
  */
-public record OwnedStores(Map<String, PersonDataCatalog.Store> stores) {
+public record OwnedStores(PersonDataRows operations, Map<String, PersonDataCatalog.Store> stores) {
     public OwnedStores {
         stores = Map.copyOf(stores);
     }
 
-    public static OwnedStores of(PersonDataCatalog... catalogs) {
+    public static OwnedStores of(PersonDataRows operations, PersonDataCatalog... catalogs) {
         var stores = new HashMap<String, PersonDataCatalog.Store>();
         var tables = new HashSet<String>();
         for (var catalog : catalogs) {
@@ -62,7 +61,7 @@ public record OwnedStores(Map<String, PersonDataCatalog.Store> stores) {
                 if (stores.put(store.store(), (PersonDataCatalog.Store) store) != null)
                     throw new IllegalStateException("Duplicate person data store " + store.store());
         }
-        return new OwnedStores(stores);
+        return new OwnedStores(operations, stores);
     }
 
     public Map<String, Policy> policies() {
@@ -78,8 +77,8 @@ public record OwnedStores(Map<String, PersonDataCatalog.Store> stores) {
     public Found find(Search search) {
         return switch (search) {
             case Sources _ -> throw new IllegalStateException("This module knows nothing more about a person");
-            case Rows rows -> new Selected(store(rows.store()).select(rows.scope()));
-            case Left left -> new Selected(store(left.store()).left(left.scope()));
+            case Rows rows -> new Selected(operations.select(store(rows.store()), rows.scope()));
+            case Left left -> new Selected(operations.left(store(left.store()), left.scope()));
             case OutsideCopies copies -> new Copies(store(copies.store()).externalDeliveries(copies.selection()));
         };
     }
@@ -104,17 +103,7 @@ public record OwnedStores(Map<String, PersonDataCatalog.Store> stores) {
 
     private Result erase(EraseRows rows) {
         var store = store(rows.store());
-        // A step that re-applies its redaction redacts only the rows that still name the person, on its first pass
-        // too: a row that a sync gave another author by now is no longer theirs.
-        var stillMatching = reapplies(store);
-        return new Done(
-                stillMatching == null
-                        ? store.erase(rows.selection(), rows.scope())
-                        : stillMatching.eraseStillMatching(rows.selection(), rows.scope()));
-    }
-
-    private static @Nullable StillMatchingErasure reapplies(PersonDataContributor store) {
-        return store instanceof StillMatchingErasure matching && matching.reapplyOnRetry() ? matching : null;
+        return new Done(operations.erase(store, rows.selection(), rows.scope()));
     }
 
     private PersonDataCatalog.Store store(String name) {
@@ -126,7 +115,7 @@ public record OwnedStores(Map<String, PersonDataCatalog.Store> stores) {
                 .map(store -> {
                     var keys = Objects.requireNonNull(frozen.selections().get(store.store()));
                     var rows = JsonNodeFactory.instance.arrayNode();
-                    rows.addAll(store.export(keys, frozen.scope()));
+                    rows.addAll(operations.export(store, keys, frozen.scope()));
                     return new DataOwner.Section(store.store(), rows);
                 })
                 .toList();

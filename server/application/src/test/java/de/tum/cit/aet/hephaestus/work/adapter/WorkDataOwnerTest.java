@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Person;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Sources;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.spi.PersonSourceScope;
@@ -21,6 +22,7 @@ class WorkDataOwnerTest extends BaseUnitTest {
     void shouldAddTheSourcesOfAPersonWithoutCapturedWork() {
         var person = new PersonScope(7L, List.of(), List.of());
         var work = new WorkDataOwner(
+                new PersonDataRows(),
                 new ObjectMapper(),
                 new PersonDataCatalog.WorkStores[0],
                 List.of(

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentoring.adapter.privacy;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataRows;
 import de.tum.cit.aet.hephaestus.mentoring.export.ConversationAccountErasure;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
@@ -17,10 +18,11 @@ final class MentoringDataOwner implements DataOwner {
     private final ConversationExport personal;
 
     MentoringDataOwner(
+            PersonDataRows operations,
             PersonDataCatalog.ConversationStores[] catalogs,
             ConversationExport personal,
             List<ConversationAccountErasure> references) {
-        local = OwnedStores.of(catalogs);
+        local = OwnedStores.of(operations, catalogs);
         this.personal = personal;
         this.references = List.copyOf(references);
     }
