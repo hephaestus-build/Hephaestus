@@ -159,7 +159,7 @@ class RestoredPersonErasures {
      * {@link #resume} resumes. Only a request created at or before the recovery point existed in the restored database.
      */
     List<UUID> unfinished(Instant restorePoint) {
-        return jdbc
+        return Objects.requireNonNull(transactions.execute(status -> jdbc
                 .queryForList(
                         """
                         SELECT id FROM person_data_request
@@ -174,7 +174,7 @@ class RestoredPersonErasures {
                         Timestamp.from(restorePoint))
                 .stream()
                 .map(Objects::requireNonNull)
-                .toList();
+                .toList()));
     }
 
     /**

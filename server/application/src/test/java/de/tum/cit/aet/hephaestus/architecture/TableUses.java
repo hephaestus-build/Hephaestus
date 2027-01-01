@@ -59,6 +59,61 @@ final class TableUses {
 
     /** Changes or deletes rows of several modules for callers in several modules. */
     static final String SHARED_ERASURE = "person_row_sweep";
+
+    static final String ORGANIZATION_ERASURE = "finish_organization_erasure";
+    /** Tables whose residual rows the final transaction removes, and the receipt it issues. */
+    static final Set<String> ORGANIZATION_ERASURE_WRITES = Set.of(
+            "account",
+            "activity_automation",
+            "artifact",
+            "auth_event",
+            "config_audit_event",
+            "connection",
+            "connection_activity",
+            "connection_audit",
+            "event_publication",
+            "first_admin",
+            "git_repository",
+            "github.connected_repository",
+            "github.organization",
+            "github.repository",
+            "github.team",
+            "github.team_member",
+            "github.team_repository",
+            "github.workspace_organization",
+            "gitlab.connected_project",
+            "gitlab.group",
+            "gitlab.project",
+            "gitlab.stopped_project",
+            "gitlab.workspace_group",
+            "identity",
+            "identity_restriction",
+            "integration_app",
+            "integration_server",
+            "llm_budget",
+            "llm_call_permit",
+            "llm_usage_event",
+            "login_provider",
+            "membership",
+            "operator_statement",
+            "organization",
+            "organization_erasure",
+            "passkey_challenge",
+            "passkey_credential",
+            "passkey_recovery_code",
+            "person_data_reply_deletion",
+            "person_data_request",
+            "provider_credential_pause",
+            "provider_event",
+            "sync_job",
+            "user",
+            "work_copy_generation",
+            "workspace",
+            "workspace_onboarding_settings",
+            "workspace_slug_history",
+            "workspace_slug_reservation",
+            "workspace_sync_state");
+
     /**
      * Each table with an owner that {@link #SHARED_ERASURE} writes. No test lists what it reads. A border must not stop an
      * erasure, so a new table there needs only its name here, until each module erases its own rows (#7575). Each migration
@@ -300,6 +355,7 @@ final class TableUses {
         var normalized = new TreeMap<String, String>();
         bodies.forEach((name, body) -> normalized.put(name, SourceSql.normalized(body)));
         normalized.remove(SHARED_ERASURE);
+        normalized.remove(ORGANIZATION_ERASURE);
         var roots = new TreeMap<String, Set<String>>(triggers);
         statements.forEach((type, texts) -> {
             var called = new TreeSet<String>();

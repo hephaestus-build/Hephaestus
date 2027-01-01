@@ -22,6 +22,7 @@ final class PrivacyJournalReferences {
 
     private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
     private static final Set<String> LOG_TARGET_IDS = Set.of(
+            "organizationId",
             "accountId",
             "bindingId",
             "browserSessionId",
@@ -62,6 +63,7 @@ final class PrivacyJournalReferences {
             "copiesErasedThrough");
     private static final Set<String> LONGS = Set.of(
             "workspaceId",
+            "organizationId",
             "accountId",
             "connectionId",
             "messageId",

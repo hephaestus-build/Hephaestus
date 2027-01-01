@@ -4071,6 +4071,27 @@ tests:
               summary: An hourly privacy sweep ended no run in four hours
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  - name: overdue organization erasure fires only after five minutes above the threshold
+    interval: 1m
+    input_series:
+      - series: 'organization_erasure_overdue_seconds{job="hephaestus",instance="server:9090"}'
+        values: "3600x5 3601x9"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HephaestusOrganizationErasureOverdue
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: HephaestusOrganizationErasureOverdue
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: HephaestusOrganizationErasureOverdue
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: Organization erasure is more than one hour overdue
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
   - name: privacy journal shipping lag fires only after five minutes above the threshold
     interval: 1m
     input_series:

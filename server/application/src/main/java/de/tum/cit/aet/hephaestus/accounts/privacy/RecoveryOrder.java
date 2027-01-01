@@ -77,7 +77,8 @@ final class RecoveryOrder {
             RESEARCH_REMOVAL_OWED,
             RESEARCH_REMOVAL_RECORDED,
             RESEARCH_MAPPING_ERASED,
-            RESEARCH_DATASET_RELEASED);
+            RESEARCH_DATASET_RELEASED,
+            PrivacyJournalKind.ORGANIZATION_ERASED);
 
     private static final Comparator<Replay> ORDER = Comparator.<Replay>comparingInt(
                     replay -> STEPS.indexOf(replay.kind()))

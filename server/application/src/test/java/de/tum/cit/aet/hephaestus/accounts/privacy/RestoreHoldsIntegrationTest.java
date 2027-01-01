@@ -548,7 +548,7 @@ class RestoreHoldsIntegrationTest extends BaseIntegrationTest {
 
     private AnnotationConfigApplicationContext recovery(boolean noLaterFacts, Instant restorePoint) throws IOException {
         var manifest = Files.writeString(directory.resolve("manifest.json"), """
-                {"version":6,"restorePoint":"%s","noLaterFacts":%s,"facts":[]}
+                {"version":1,"restorePoint":"%s","noLaterFacts":%s,"facts":[]}
                 """.formatted(restorePoint, noLaterFacts));
         var context = new AnnotationConfigApplicationContext();
         context.setParent(server);

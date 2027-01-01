@@ -75,7 +75,8 @@ class JournalIdSequenceTest {
     @Test
     void shouldKeepTheStoredNameOfASequenceWhenItsTableMovedToTheSchemaOfItsTool() {
         assertThat(JournalIdSequence.SLACK_MESSAGE.mark()).isEqualTo("slack_message");
-        assertThat(JournalIdSequence.SLACK_MESSAGE.highest()).contains("FROM slack.message)");
+        assertThat(JournalIdSequence.SLACK_MESSAGE.highest(true))
+                .contains("FROM slack.message WHERE workspace_id = public.required_workspace())");
         assertThat(JournalIdSequence.SLACK_MESSAGE.sequence()).isEqualTo("slack.message_id_seq");
         assertThat(JournalIdSequence.ACCOUNT.sequence()).isEqualTo("public.account_id_seq");
     }

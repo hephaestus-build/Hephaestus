@@ -10,6 +10,7 @@ import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowCallbackHandler;
 
 /**
  * The ID sequences behind the whole-number IDs that a privacy fact can name. A restore takes each sequence back to its
@@ -17,6 +18,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * {@code CACHE 1}. Every other ID that a fact names is a UUID, a provider's ID or a day.
  */
 enum JournalIdSequence {
+    ORGANIZATION("organization", "organizationId"),
     ACCOUNT("account", "accountId"),
     WORKSPACE("workspace", "workspaceId"),
     CONNECTION("connection", "connectionId"),
@@ -60,11 +62,35 @@ enum JournalIdSequence {
         return sequence;
     }
 
-    /** SQL for the highest ID that the sequence gave out or that a row which a fact can name holds. */
-    String highest() {
+    private static boolean workspaceTable(String table) {
+        return switch (table) {
+            case "public.connection",
+                    "public.item",
+                    "slack.message",
+                    "gitlab.connected_project",
+                    "github.connected_repository" -> true;
+            default -> false;
+        };
+    }
+
+    String highest(boolean workspace) {
         return tables.stream()
-                .map(table -> "(SELECT COALESCE(max(id), 0) FROM " + table + ")")
-                .collect(Collectors.joining(", ", "GREATEST((SELECT last_value FROM " + sequence() + "), ", ")"));
+                .filter(table -> workspaceTable(table) == workspace)
+                .map(table -> "(SELECT max(id) FROM " + table
+                        + (workspace ? " WHERE workspace_id = public.required_workspace()" : "") + ")")
+                .collect(Collectors.joining(", ", "GREATEST(0, ", ") AS " + mark));
+    }
+
+    /** One read per scope. The tool sequence covers both shared repositories and their workspace selections. */
+    static void includeRows(JdbcTemplate jdbc, Map<JournalIdSequence, Long> highest, boolean workspace) {
+        var scope = Arrays.stream(values())
+                .filter(sequence -> sequence.tables.stream().anyMatch(table -> workspaceTable(table) == workspace))
+                .toList();
+        String reads =
+                scope.stream().map(sequence -> sequence.highest(workspace)).collect(Collectors.joining(", "));
+        jdbc.query("SELECT " + reads, (RowCallbackHandler) row -> {
+            for (var sequence : scope) highest.merge(sequence, row.getLong(sequence.mark), Math::max);
+        });
     }
 
     /**

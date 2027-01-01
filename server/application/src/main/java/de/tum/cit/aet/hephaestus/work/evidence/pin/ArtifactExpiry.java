@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.evidence.pin;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CleanupRuns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PurgedWorkspaceObjects;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -20,7 +21,7 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @WorkspaceAgnostic("Delete expired or revoked evidence objects across workspaces by their exact addresses")
-class ArtifactExpiry {
+class ArtifactExpiry implements PurgedWorkspaceObjects {
     private static final int BATCH = 20;
     /** Ends well before the lock does, also when the last batch waits for the bucket. */
     private static final Duration LIMIT = Duration.ofMinutes(4);
@@ -48,6 +49,31 @@ class ArtifactExpiry {
         cleanup = runs.cleanup("artifact_expiry");
         this.fence = fence;
         this.spaces = spaces;
+    }
+
+    /** The organization has finished the workspace purges. Only their stored objects can remain. */
+    @Override
+    public boolean removeRetired() {
+        long start = System.nanoTime();
+        for (long workspace : spaces.allIds()) {
+            int count;
+            do {
+                if (System.nanoTime() - start >= LIMIT.toNanos()) return false;
+                List<ArtifactRecords.Address> batch;
+                try (var _ = fence.erase()) {
+                    batch = records.due(workspace, BATCH);
+                }
+                for (var address : batch) remove(address);
+                count = batch.size();
+            } while (count == BATCH);
+        }
+        return true;
+    }
+
+    private void remove(ArtifactRecords.Address address) {
+        if (objects == null) throw new IllegalStateException("Evidence bucket unavailable");
+        objects.erase(address.workspaceId(), address.id());
+        records.removed(address);
     }
 
     /** The workspaces take turns, so a large purge in one of them does not hold up an erasure in another. */
@@ -86,9 +112,7 @@ class ArtifactExpiry {
                 }
                 try {
                     for (var address : batch) {
-                        if (objects == null) throw new IllegalStateException("Evidence bucket unavailable");
-                        objects.erase(address.workspaceId(), address.id());
-                        records.removed(address);
+                        remove(address);
                         deleted++;
                     }
                 } catch (RuntimeException unavailable) {

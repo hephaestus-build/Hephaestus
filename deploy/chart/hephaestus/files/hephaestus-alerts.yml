@@ -910,6 +910,15 @@ groups:
 
   - name: hephaestus-privacy-journal
     rules:
+      - alert: HephaestusOrganizationErasureOverdue
+        expr: max(organization_erasure_overdue_seconds{job="hephaestus"}) > 3600
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: Organization erasure is more than one hour overdue
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
       - alert: HephaestusPrivacyJournalShippingStalled
         expr: max(privacy_journal_shipping_lag_seconds{job="hephaestus"}) > 300
         for: 5m

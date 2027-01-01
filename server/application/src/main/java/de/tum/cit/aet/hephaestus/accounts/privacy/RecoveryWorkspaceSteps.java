@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredRepositoryRemovals
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredSlackParticipants;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredWorkspacePurges;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import java.time.Instant;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -39,33 +40,39 @@ class RecoveryWorkspaceSteps {
             long workspaceId = RecoveryOrder.id(fact, "workspaceId");
             if (!purges.holds(workspaceId)) continue;
             for (String slackUserId : RecoveryOrder.slackUserIds(fact))
-                participants.withdrawAgain(
-                        workspaceId,
-                        RecoveryOrder.text(fact, "slackTeamId"),
-                        slackUserId,
-                        RecoveryOrder.instant(fact, "decidedAt"));
+                OrganizationJobs.workspace(workspaceId)
+                        .run(() -> participants.withdrawAgain(
+                                workspaceId,
+                                RecoveryOrder.text(fact, "slackTeamId"),
+                                slackUserId,
+                                RecoveryOrder.instant(fact, "decidedAt")));
         }
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.REPOSITORY_REMOVED)) {
             long workspaceId = RecoveryOrder.id(fact, "workspaceId");
-            if (purges.holds(workspaceId) && !removeRepository(fact, workspaceId)) skippedStops++;
+            if (purges.holds(workspaceId)
+                    && !OrganizationJobs.workspace(workspaceId).call(() -> removeRepository(fact, workspaceId)))
+                skippedStops++;
         }
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.MEMBERSHIP_ENDED)) {
             String endedBy = RecoveryOrder.text(fact, "endedBy");
             long workspaceId = RecoveryOrder.id(fact, "workspaceId");
             if (!purges.holds(workspaceId)) continue;
             Instant recordedAt = fact.recordedAt();
-            memberships.endAgain(
-                    workspaceId,
-                    RecoveryOrder.id(fact, "accountId"),
-                    RestoredMemberships.EndedBy.valueOf(endedBy),
-                    recordedAt == null ? restorePoint : recordedAt);
+            OrganizationJobs.workspace(workspaceId)
+                    .run(() -> memberships.endAgain(
+                            workspaceId,
+                            RecoveryOrder.id(fact, "accountId"),
+                            RestoredMemberships.EndedBy.valueOf(endedBy),
+                            recordedAt == null ? restorePoint : recordedAt));
         }
         return skippedStops;
     }
 
     void reapplyNamespaces(List<Replay> replays) {
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.NAMESPACE_ERASED))
-            namespaces.eraseAgain(RecoveryOrder.id(fact, "workspaceId"), RecoveryOrder.connectionIds(fact));
+            OrganizationJobs.workspace(RecoveryOrder.id(fact, "workspaceId"))
+                    .run(() -> namespaces.eraseAgain(
+                            RecoveryOrder.id(fact, "workspaceId"), RecoveryOrder.connectionIds(fact)));
     }
 
     /**

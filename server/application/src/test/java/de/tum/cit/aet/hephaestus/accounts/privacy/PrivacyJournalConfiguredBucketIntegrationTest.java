@@ -110,6 +110,8 @@ class PrivacyJournalConfiguredBucketIntegrationTest extends AbstractWorkspaceInt
             // A restore replays the fact from its recovery references.
             var key = put.substring(put.indexOf(JournalMinio.PREFIX), put.indexOf(".json") + ".json".length());
             var stored = mapper.readTree(MINIO.object(key));
+            assertThat(stored.path("organizationId").longValue())
+                    .isEqualTo(fixtureSql.first().id());
             assertThat(stored.path("entryId").asString()).isEqualTo(goal.toString());
             assertThat(stored.path("kind").asString()).isEqualTo("RECORD_DELETED");
             assertThat(stored.path("refs").path("recordId").asString()).isEqualTo(goal.toString());

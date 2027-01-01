@@ -4,11 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.restore.RestoreHolds;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import java.io.IOException;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import java.nio.file.Files;
+import java.sql.Timestamp;
+import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -24,6 +29,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Starts the whole server with the profiles that the restore guide sets. The production profile brings its startup
@@ -56,26 +62,91 @@ class PersonDataRecoveryStartupIntegrationTest extends BaseIntegrationTest {
     private Environment environment;
 
     @DynamicPropertySource
-    static void recoveryManifest(DynamicPropertyRegistry registry) throws IOException {
+    static void recoveryManifest(DynamicPropertyRegistry registry) throws Exception {
+        var source = PostgreSQLTestContainer.createApplicationDatabase("before_erasure");
+        var rows = PostgreSQLTestContainer.ownerJdbc(source);
+        rows.update("""
+                INSERT INTO organization (id, host, name, first_organization) VALUES
+                (501, 'hephaestus.example.org', 'First', true), (502, 'second.example.org', 'Second', false)
+                """);
+        rows.update("""
+                INSERT INTO account (organization_id, id, display_name, primary_email, primary_email_verified_at)
+                SELECT organization.id, organization.id * 10 + people.number, people.name, people.email, now()
+                FROM organization CROSS JOIN (VALUES
+                    (1, 'Remove', 'same@example.org'), (2, 'Keep', 'keep@example.org')
+                ) AS people(number, name, email) WHERE organization.id IN (501, 502)
+                """);
+        var postgres = PostgreSQLTestContainer.getInstance();
+        String file = "/tmp/recovery-" + UUID.randomUUID() + ".dump";
+        var point = Objects.requireNonNull(rows.queryForObject("SELECT clock_timestamp()", Timestamp.class))
+                .toInstant();
+        var dump =
+                postgres.execInContainer("pg_dump", "-U", postgres.getUsername(), "-Fc", "-f", file, "before_erasure");
+        assertThat(dump.getExitCode()).as(dump.getStderr()).isZero();
+
+        // The journal is outside the backup. The second account of each organization stays active.
+        String content = Objects.requireNonNull(rows.queryForObject("""
+            WITH removed AS (
+                UPDATE account SET status='DELETED', deleted_at=now(), primary_email=NULL, primary_email_verified_at=NULL
+                WHERE id IN (5011, 5021) RETURNING id, organization_id
+            ), recorded AS (
+                INSERT INTO privacy_journal(organization_id, entry_id, kind, refs)
+                SELECT organization_id, gen_random_uuid(), 'ACCOUNT_ERASED', jsonb_build_object('accountId', id)
+                FROM removed RETURNING *
+            )
+            SELECT jsonb_build_object('version', 1, 'restorePoint', CAST(? AS text), 'noLaterFacts', false,
+                'facts', jsonb_agg(jsonb_build_object('organizationId', organization_id, 'entryId', entry_id,
+                    'kind', kind, 'refs', refs)))::text FROM recorded
+            """, String.class, point.toString()));
+        var target = PostgreSQLTestContainer.createDatabase("restored_organizations");
+        var restore = postgres.execInContainer(
+                "pg_restore",
+                "-U",
+                postgres.getUsername(),
+                "--single-transaction",
+                "-d",
+                "restored_organizations",
+                file);
+        assertThat(restore.getExitCode()).as(restore.getStderr()).isZero();
+        assertThat(postgres.execInContainer("rm", file).getExitCode()).isZero();
+        PostgreSQLTestContainer.applyDatabaseRoles("restored_organizations");
+        var restored = PostgreSQLTestContainer.ownerJdbc(target);
+        assertThat(restored.queryForObject(
+                        "SELECT count(*) FROM account WHERE primary_email='same@example.org'", Long.class))
+                .isEqualTo(2L);
+        registry.add("spring.datasource.url", target::jdbcUrl);
         var directory = Files.createTempDirectory("erasure-recovery-startup-");
         directory.toFile().deleteOnExit();
-        var manifest = Files.writeString(
-                directory.resolve("manifest.json"),
-                "{\"version\":6,\"restorePoint\":\"2026-01-01T00:00:00Z\",\"noLaterFacts\":true,\"facts\":[]}");
+        var manifest = Files.writeString(directory.resolve("manifest.json"), content);
         manifest.toFile().deleteOnExit();
         registry.add("hephaestus.privacy.recovery-manifest", manifest::toString);
         registry.add(RuntimeRole.SERVER_PROPERTY, () -> "true");
     }
 
-    // A real recovery also marks live rows left by earlier tests in the shared database.
-    @AfterEach
-    void clearBarrier(@Autowired JdbcTemplate jdbc) {
-        jdbc.update("""
-                UPDATE agent_action SET restore_outcome = NULL, restore_barrier_at = NULL, check_after = NULL,
-                    check_leased_until = NULL, check_token = NULL
-                WHERE ended_at IS NULL AND restore_barrier_at = (SELECT held_since FROM restore_barrier WHERE id = 1)
-                """);
-        jdbc.update("DELETE FROM restore_barrier");
+    @Test
+    @UnboundEntryPoint
+    void shouldRecoverBothErasuresWithoutRemovingOtherAccounts(
+            @Autowired OrganizationJobs jobs,
+            @Autowired TransactionTemplate transactions,
+            @Autowired JdbcTemplate jdbc) {
+        assertThat(jobs.all()).extracting(OrganizationContext::id).containsExactly(501L, 502L);
+        for (var organization : jobs.all()) {
+            organization
+                    .bind()
+                    .run(() -> transactions.executeWithoutResult(status -> {
+                        assertThat(jdbc.queryForList("""
+                    SELECT id FROM account WHERE status='DELETED' AND primary_email IS NULL ORDER BY id
+                    """, Long.class)).containsExactly(organization.id() * 10 + 1);
+                        assertThat(jdbc.queryForList("""
+                    SELECT id FROM account WHERE status='ACTIVE' AND primary_email='keep@example.org' ORDER BY id
+                    """, Long.class)).containsExactly(organization.id() * 10 + 2);
+                        assertThat(jdbc.queryForList("""
+                    SELECT (refs->>'accountId')::bigint FROM privacy_journal WHERE kind='ACCOUNT_ERASED'
+                    """, Long.class))
+                                .isNotEmpty()
+                                .containsOnly(organization.id() * 10 + 1);
+                    }));
+        }
     }
 
     @Test

@@ -23,6 +23,10 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.errors.JournalPendingException;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
@@ -79,13 +83,51 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
     private PrivacyJournal journal;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private JdbcTemplate applicationJdbc;
 
     @Autowired
     private WebTestClient client;
 
     @Autowired
     private ObjectMapper mapper;
+
+    @Test
+    @UnboundEntryPoint
+    void shouldShipForASuspendedOrganizationWhenTheFirstCannotShip(
+            @Autowired OrganizationJobs jobs, @Autowired PrivacyJournalMaintenance maintenance) {
+        long first = fixtureSql.first().id();
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        long second = Objects.requireNonNull(owner.queryForObject("""
+                INSERT INTO organization (host, name, state)
+                VALUES ('retry.example.org', 'Retry', 'SUSPENDED') RETURNING id
+                """, Long.class));
+        for (var organization : jobs.all()) {
+            organization
+                    .bind()
+                    .run(() -> transactions.executeWithoutResult(
+                            status -> journal.record(PrivacyJournalKind.WORKSPACE_PURGED, Map.of("workspaceId", 7L))));
+        }
+        when(bucket.store(any(), any())).thenAnswer(call -> {
+            var stored = mapper.readTree(call.<byte[]>getArgument(1));
+            long organizationId = stored.path("organizationId").longValue();
+            assertThat(organizationId)
+                    .isEqualTo(OrganizationJobs.requireCurrent().id());
+            return organizationId == second;
+        });
+        maintenance.retryShipping();
+
+        assertThat(owner.queryForList("""
+                SELECT organization_id FROM privacy_journal WHERE shipped_at IS NOT NULL
+                """, Long.class)).containsExactly(second);
+        assertThat(owner.queryForList("""
+                SELECT organization_id FROM privacy_journal
+                WHERE shipped_at IS NULL AND shipping_attempted_at IS NOT NULL
+                """, Long.class)).containsExactly(first);
+    }
 
     @Test
     void shouldConfirmTheSameGoalDeletionAfterABucketOutage() {
@@ -437,7 +479,8 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
 
         var meters = new SimpleMeterRegistry();
         try {
-            var replicaWithoutBucket = new PrivacyJournalShipping(jdbc, mapper, Optional.empty(), meters, transactions);
+            var replicaWithoutBucket =
+                    new PrivacyJournalShipping(applicationJdbc, mapper, Optional.empty(), meters, transactions);
             assertThat(replicaWithoutBucket.erasurePending(id)).isTrue();
             assertThat(replicaWithoutBucket.accountErasurePending(accountId)).isTrue();
             assertThatThrownBy(() -> new PrivacyJournalReply(replicaWithoutBucket).invoke(() -> {
