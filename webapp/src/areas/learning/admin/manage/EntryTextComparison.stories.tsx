@@ -85,6 +85,25 @@ export const Pictures = meta.story({
 	},
 });
 
+const manyLines = (word: string) =>
+	Array.from({ length: 1200 }, (_line, index) => `${word} line ${index + 1}`).join("\n");
+
+/**
+ * Two pages of 1,200 lines that share none. The page does not compare them line by line, and it
+ * says so in place of a comparison.
+ */
+export const PageTooLongToCompare = meta.story({
+	args: {
+		ours: { ...newSummary.current, page: manyLines("Our") },
+		offered: { ...newSummary.current, page: manyLines("New") },
+	},
+	play: async ({ canvas }) => {
+		const page = canvas.getByRole("group", { name: "Page" });
+		await expect(page).toHaveTextContent("They are too long to compare line by line");
+		await expect(page).not.toHaveTextContent("Ours:");
+	},
+});
+
 /** The workspace made the same change that the catalog made later. */
 export const SameText = meta.story({
 	args: { ours: changedPractice.offered, offered: changedPractice.offered },

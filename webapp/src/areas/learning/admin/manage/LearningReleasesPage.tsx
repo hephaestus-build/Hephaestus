@@ -1,5 +1,5 @@
 import { Inbox } from "lucide-react";
-import { type ReactElement, type ReactNode, useId, useState } from "react";
+import { type ReactElement, type ReactNode, useId, useRef, useState } from "react";
 
 import { EntryPageMarkdown } from "@/areas/learning/material/guidance/EntryPageMarkdown";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
@@ -42,7 +42,11 @@ export interface LearningReleasesPageProps {
 	changedKey: string | null;
 	/** A link without content to the Manage page of the entry. */
 	entryLink: (release: Release) => ReactElement;
-	/** Both decisions run at once: the text that loses stays as a version of the entry. */
+	/**
+	 * Both decisions run at once: the text that loses stays as a version of the entry. The release is
+	 * the one that the admin compared. After a read that changed its `currentVersion` or its
+	 * `offeredTag`, the page asks for a new comparison before it offers a decision again.
+	 */
 	onTake: (release: Release) => void;
 	onKeep: (release: Release) => void;
 }
@@ -192,26 +196,37 @@ function ReleaseDecision({
 	onTake: () => void;
 	onKeep: () => void;
 }) {
-	const keepFocusAfterTake = useFocusOnLeave(headingId);
-	const keepFocusAfterKeep = useFocusOnLeave(headingId);
+	// The two texts of the comparison that the admin read. A decision is for these and no others.
+	const [compared, setCompared] = useState(release);
+	const [comparedAgain, setComparedAgain] = useState(false);
+	const moved =
+		compared.currentVersion !== release.currentVersion ||
+		compared.offeredTag !== release.offeredTag;
+	const again = useRef<HTMLDivElement>(null);
+	const consequence = useRef<HTMLDivElement>(null);
+	// A decided release leaves the list. A release that changed stays, without its two decisions.
+	const afterDecision = () =>
+		again.current?.querySelector("button") ?? document.getElementById(headingId);
+	const keepFocusAfterTake = useFocusOnLeave(afterDecision);
+	const keepFocusAfterKeep = useFocusOnLeave(afterDecision);
+	const keepFocusAfterAgain = useFocusOnLeave(consequence);
 	const kind = learningKindName(release.kind).toLowerCase();
+	const differs = differingParts(entryTextDifference(release.current, release.offered)).length > 0;
 	return (
 		<>
 			<AlertRegion priority="assertive">
-				{changed && (
+				{(moved || (changed && !comparedAgain)) && (
 					<Alert variant="warning">
 						<AlertTitle>This text changed after you opened the page</AlertTitle>
-						<AlertDescription>
-							Nothing is decided. Compare again, then take the new text or keep ours.
-						</AlertDescription>
+						<AlertDescription>Nothing is decided. Compare again, then decide.</AlertDescription>
 					</Alert>
 				)}
 			</AlertRegion>
-			{release.changedHere && (
+			{release.changedHere && differs && (
 				<Alert variant="warning">
-					<AlertTitle>You changed this text here</AlertTitle>
+					<AlertTitle>This text was changed in this workspace</AlertTitle>
 					<AlertDescription>
-						The new text replaces your changes if you take it. To keep parts of them, take the new
+						The new text replaces those changes if you take it. To keep parts of them, take the new
 						text and then edit it.
 					</AlertDescription>
 				</Alert>
@@ -230,7 +245,7 @@ function ReleaseDecision({
 				</Collapsible>
 			)}
 			<div className="space-y-3 border-t pt-4">
-				<div className="text-sm text-pretty text-muted-foreground">
+				<div ref={consequence} tabIndex={-1} className="text-sm text-pretty text-muted-foreground">
 					<p>
 						The text that you do not choose stays as a version of the {kind}. “Use this version”
 						brings it back.
@@ -239,25 +254,43 @@ function ReleaseDecision({
 						<p>Your draft stays. If you publish it later, it replaces this text.</p>
 					)}
 				</div>
-				<div className="flex flex-wrap items-center gap-2">
-					<Button
-						ref={keepFocusAfterTake}
-						pending={pending === "TAKE"}
-						disabled={disabled}
-						data-agent-confirm={`Show the new text of “${release.current.name}” to members.`}
-						onClick={onTake}
-					>
-						Take the new text
-					</Button>
-					<Button
-						ref={keepFocusAfterKeep}
-						variant="outline"
-						pending={pending === "KEEP"}
-						disabled={disabled}
-						onClick={onKeep}
-					>
-						Keep ours
-					</Button>
+				<div ref={again} className="flex flex-wrap items-center gap-2">
+					{moved ? (
+						<Button
+							ref={keepFocusAfterAgain}
+							variant="outline"
+							disabled={disabled}
+							onClick={() => {
+								setCompared(release);
+								setComparedAgain(true);
+							}}
+						>
+							Decide on this text
+						</Button>
+					) : (
+						<>
+							<Button
+								ref={keepFocusAfterTake}
+								// A workspace that wrote its own words is not pushed to replace them.
+								variant={release.changedHere ? "outline" : "default"}
+								pending={pending === "TAKE"}
+								disabled={disabled}
+								data-agent-confirm={`Show the new text of “${release.current.name}” to members.`}
+								onClick={onTake}
+							>
+								Take the new text
+							</Button>
+							<Button
+								ref={keepFocusAfterKeep}
+								variant="outline"
+								pending={pending === "KEEP"}
+								disabled={disabled}
+								onClick={onKeep}
+							>
+								Keep ours
+							</Button>
+						</>
+					)}
 					<Button variant="ghost" render={entryLink}>
 						Open the {kind}
 					</Button>

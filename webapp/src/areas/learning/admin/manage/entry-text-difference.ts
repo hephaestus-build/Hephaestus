@@ -12,10 +12,13 @@ export interface SkippedLines {
 }
 
 /**
- * The table of the longest common run has one cell for each pair of lines. Above this size the
- * lines between the first and the last difference count as replaced.
+ * The table of the longest common run has one cell for each pair of lines between the first and the
+ * last difference. Above this size the two texts are not compared.
  */
 const MAX_CELLS = 1_000_000;
+
+/** The texts differ, and the part that differs is too long to compare line by line. */
+export type TooLong = "TOO_LONG";
 
 /** A last line break is no line of its own, and no text has no line. */
 const linesOf = (text: string) => {
@@ -31,7 +34,7 @@ const replaced = (removed: readonly string[], added: readonly string[]): DiffLin
 ];
 
 /** Our lines and the new lines in one list. Where both differ, ours come first. */
-export function lineDiff(ours: string, offered: string): DiffLine[] {
+export function lineDiff(ours: string, offered: string): DiffLine[] | TooLong {
 	const before = linesOf(ours);
 	const after = linesOf(offered);
 	let start = 0;
@@ -46,19 +49,22 @@ export function lineDiff(ours: string, offered: string): DiffLine[] {
 	) {
 		tail += 1;
 	}
-	return [
-		...before.slice(0, start).map(same),
-		...middleDiff(
-			before.slice(start, before.length - tail),
-			after.slice(start, after.length - tail),
-		),
-		...before.slice(before.length - tail).map(same),
-	];
+	const middle = middleDiff(
+		before.slice(start, before.length - tail),
+		after.slice(start, after.length - tail),
+	);
+	return middle === "TOO_LONG"
+		? middle
+		: [
+				...before.slice(0, start).map(same),
+				...middle,
+				...before.slice(before.length - tail).map(same),
+			];
 }
 
-function middleDiff(before: readonly string[], after: readonly string[]): DiffLine[] {
+function middleDiff(before: readonly string[], after: readonly string[]): DiffLine[] | TooLong {
 	if (before.length * after.length > MAX_CELLS) {
-		return replaced(before, after);
+		return "TOO_LONG";
 	}
 	const width = after.length + 1;
 	const common = new Uint16Array((before.length + 1) * width);
@@ -137,7 +143,7 @@ export interface EntryTextDifference {
 	name: boolean;
 	summary: boolean;
 	/** Every line of both pages, or `null` if the pages have the same lines. */
-	page: DiffLine[] | null;
+	page: DiffLine[] | TooLong | null;
 	/** File names. `changed`: both texts have the file, and its digest differs. */
 	pictures: { added: string[]; removed: string[]; changed: string[] };
 }
@@ -150,7 +156,7 @@ export function entryTextDifference(ours: ShownText, offered: ShownText): EntryT
 	return {
 		name: ours.name !== offered.name,
 		summary: ours.summary !== offered.summary,
-		page: page.some((line) => line.change !== "SAME") ? page : null,
+		page: page === "TOO_LONG" || page.some((line) => line.change !== "SAME") ? page : null,
 		pictures: {
 			added: offered.pictures
 				.filter((picture) => !oursByName.has(picture.fileName))

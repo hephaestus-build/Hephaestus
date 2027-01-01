@@ -54,7 +54,15 @@ export function EntryTextComparison({ ours, offered }: EntryTextComparisonProps)
 					]}
 				/>
 			)}
-			{difference.page !== null && (
+			{difference.page === "TOO_LONG" && (
+				<Part label="Page">
+					<p className="text-muted-foreground">
+						The two pages differ. They are too long to compare line by line, so no comparison shows
+						here.
+					</p>
+				</Part>
+			)}
+			{difference.page !== null && difference.page !== "TOO_LONG" && (
 				<ChangedPart label="Page" lines={foldUnchanged(difference.page)} source />
 			)}
 			{pictures.length > 0 && (

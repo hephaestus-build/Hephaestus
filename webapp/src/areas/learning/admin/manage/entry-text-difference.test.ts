@@ -11,8 +11,15 @@ import type { ShownText } from "./learning-api";
 const text = (lines: readonly string[]) => lines.join("\n");
 const replaceLine = (lines: readonly string[], at: number, line: string) =>
 	lines.map((current, index) => (index === at ? line : current));
+const compared = (ours: string, offered: string) => {
+	const lines = lineDiff(ours, offered);
+	if (lines === "TOO_LONG") {
+		throw new Error("The texts are too long to compare");
+	}
+	return lines;
+};
 const marked = (ours: string, offered: string) =>
-	lineDiff(ours, offered).map(
+	compared(ours, offered).map(
 		(line) => `${{ SAME: " ", OURS: "-", NEW: "+" }[line.change]}${line.text}`,
 	);
 
@@ -64,18 +71,29 @@ describe("lineDiff", () => {
 		]);
 	});
 
-	it("counts the middle of two pages as replaced when they are too long to compare line by line", () => {
+	it("does not compare two pages whose differing part is too long", () => {
 		const ours = Array.from({ length: 1200 }, (_line, index) => `ours ${index}`);
 		const offered = Array.from({ length: 1200 }, (_line, index) => `new ${index}`);
-		const lines = lineDiff(
-			text(["first", ...ours, "in both", "last"]),
-			text(["first", "in both", ...offered, "last"]),
-		);
-		expect(lines.filter((line) => line.change === "SAME").map((line) => line.text)).toStrictEqual([
-			"first",
-			"last",
-		]);
-		expect(lines).toHaveLength(2404);
+
+		expect(
+			lineDiff(
+				text(["first", ...ours, "in both", "last"]),
+				text(["first", "in both", ...offered, "last"]),
+			),
+		).toBe("TOO_LONG");
+		expect(
+			differingParts(
+				entryTextDifference(content({ page: text(ours) }), content({ page: text(offered) })),
+			),
+		).toStrictEqual(["page"]);
+	});
+
+	it("compares two long pages whose differing part is short", () => {
+		const long = Array.from({ length: 1500 }, (_line, index) => `line ${index}`);
+
+		expect(
+			marked(text(long), text(replaceLine(long, 700, "another line"))).slice(699, 703),
+		).toStrictEqual([" line 699", "-line 700", "+another line", " line 701"]);
 	});
 });
 
@@ -84,7 +102,7 @@ describe("foldUnchanged", () => {
 
 	it("keeps two lines around a difference and counts the rest", () => {
 		const changed = replaceLine(numbered, 5, "another line 6");
-		const folded = foldUnchanged(lineDiff(text(numbered), text(changed)));
+		const folded = foldUnchanged(compared(text(numbered), text(changed)));
 		expect(folded).toStrictEqual([
 			{ change: "SKIPPED", count: 3 },
 			{ change: "SAME", text: "line 4" },
@@ -99,7 +117,7 @@ describe("foldUnchanged", () => {
 
 	it("shows one hidden line in place of its count", () => {
 		const changed = replaceLine(replaceLine(numbered, 0, "a"), 6, "b");
-		const folded = foldUnchanged(lineDiff(text(numbered), text(changed)));
+		const folded = foldUnchanged(compared(text(numbered), text(changed)));
 		expect(folded.filter((line) => line.change === "SKIPPED")).toStrictEqual([
 			{ change: "SKIPPED", count: 3 },
 		]);

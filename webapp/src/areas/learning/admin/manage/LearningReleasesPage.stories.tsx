@@ -1,4 +1,4 @@
-import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { expect, fn, type screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { PageBackLink } from "@/components/patterns/details/PageBack";
@@ -47,7 +47,12 @@ export const Default = meta.story({
 			canvas.getByRole("button", { name: /^Limiting work to one thing/u }),
 		).toHaveTextContent("Competency · New name and page");
 
-		await expect(canvas.getByText("You changed this text here")).toBeVisible();
+		await expect(canvas.getByText("This text was changed in this workspace")).toBeVisible();
+		// The page does not push an admin to replace the words of the workspace.
+		await expect(canvas.getByRole("button", { name: "Take the new text" })).toHaveAttribute(
+			"data-variant",
+			"outline",
+		);
 		await expect(
 			canvas.getByText("Your draft stays. If you publish it later, it replaces this text."),
 		).toBeVisible();
@@ -66,7 +71,11 @@ export const OpenedFromAnEntry = meta.story({
 		await expect(
 			canvas.getByRole("button", { name: /^Keep the change reviewable/u }),
 		).toHaveAttribute("aria-expanded", "true");
-		await expect(canvas.queryByText("You changed this text here")).toBeNull();
+		await expect(canvas.queryByText("This text was changed in this workspace")).toBeNull();
+		await expect(canvas.getByRole("button", { name: "Take the new text" })).toHaveAttribute(
+			"data-variant",
+			"default",
+		);
 		await expect(canvas.queryByText(/^Your draft stays/u)).toBeNull();
 		await expect(canvas.getAllByRole("group")).toHaveLength(1);
 	},
@@ -170,15 +179,67 @@ export const Deciding = meta.story({
 	},
 });
 
+/** The press that the server refuses. The button that asks for the decision again takes the focus. */
+async function takeATextThatChanged(canvas: Pick<typeof screen, "getByRole" | "findByText">) {
+	await userEvent.click(canvas.getByRole("button", { name: "Take the new text" }));
+	await expect(
+		await canvas.findByText("This text changed after you opened the page"),
+	).toBeVisible();
+	const again = canvas.getByRole("button", { name: "Decide on this text" });
+	await waitFor(async () => {
+		await expect(again).toHaveFocus();
+	});
+	return again;
+}
+
+/** The catalog's text of the first practice after one more release. */
+const releasedAgain: Release = {
+	...changedPractice,
+	offeredTag: "v2.5.0",
+	offered: { ...changedPractice.offered, summary: "One commit holds one change, and says why." },
+};
+
 /**
- * Another admin published a text of this practice while the page was open. The server refused the
- * decision, the page shows the comparison of the texts as they are now, and nothing is decided.
+ * The catalog released this practice again while the page was open. The server refused the decision
+ * and the page read the list again. It shows the comparison of the texts as they are now, and it
+ * offers a decision only after the admin asked for it again.
  */
 export const ChangedSinceThePageOpened = meta.story({
-	args: { changedKey: changedPractice.key },
+	render: (args) => (
+		<Stateful initial={false}>
+			{(refused, setRefused) => (
+				<LearningReleasesPage
+					{...args}
+					state={{ status: "ready", releases: [refused ? releasedAgain : changedPractice] }}
+					changedKey={refused ? changedPractice.key : null}
+					onTake={(release) => {
+						args.onTake(release);
+						setRefused(true);
+					}}
+				/>
+			)}
+		</Stateful>
+	),
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("This text changed after you opened the page")).toBeVisible();
-		await expect(canvas.getByRole("button", { name: "Take the new text" })).toBeEnabled();
+		await takeATextThatChanged(canvas);
+		await expect(canvas.queryByRole("button", { name: "Take the new text" })).toBeNull();
+		await expect(canvas.queryByRole("button", { name: "Keep ours" })).toBeNull();
+	},
+});
+
+/** After the new comparison the admin asks for the decision again, and it is for the text on the page. */
+export const DecideOnTheChangedText = meta.story({
+	render: ChangedSinceThePageOpened.input.render,
+	play: async ({ args, canvas }) => {
+		await userEvent.click(await takeATextThatChanged(canvas));
+		await expect(canvas.queryByText("This text changed after you opened the page")).toBeNull();
+		await waitFor(async () => {
+			await expect(
+				canvas.getByText(/^The text that you do not choose stays/u).parentElement,
+			).toHaveFocus();
+		});
+		await userEvent.click(canvas.getByRole("button", { name: "Take the new text" }));
+		await expect(args.onTake).toHaveBeenLastCalledWith(releasedAgain);
 	},
 });
 
@@ -209,6 +270,7 @@ export const SameTextAsOurs = meta.story({
 			"Practice · Same text as ours",
 		);
 		await expect(canvas.getByText("The new text is the same as ours.")).toBeVisible();
+		await expect(canvas.queryByText("This text was changed in this workspace")).toBeNull();
 		await expect(canvas.getByRole("button", { name: "Keep ours" })).toBeEnabled();
 	},
 });
