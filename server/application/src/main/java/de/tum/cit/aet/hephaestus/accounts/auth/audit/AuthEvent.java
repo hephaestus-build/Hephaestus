@@ -152,6 +152,7 @@ public class AuthEvent {
         LLM_MODEL_SHARING_CHANGED,
         LLM_SETTINGS_CHANGED,
         // Instance login providers: GLOBAL, and they change how everyone signs in to this instance.
+        INTEGRATION_APP_CHANGED,
         LOGIN_PROVIDER_CREATED,
         LOGIN_PROVIDER_UPDATED,
         LOGIN_PROVIDER_DELETED,
