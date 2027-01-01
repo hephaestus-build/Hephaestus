@@ -716,7 +716,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
                             "ts=1700000000.000001",
                             "oldest=1700000120.000001",
                             "latest=1700000140.000003",
-                            "inclusive=true");
+                            "inclusive=1");
         }
     }
 
