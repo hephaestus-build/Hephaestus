@@ -13139,7 +13139,8 @@ CREATE TRIGGER app_server BEFORE INSERT OR UPDATE ON public.integration_app
 CREATE TRIGGER server_installation_app AFTER INSERT OR UPDATE OF installation_app_id,workspace_id,type,server_url
     ON public.integration_server FOR EACH ROW EXECUTE FUNCTION public.check_app_server();
 
-ALTER TABLE public.connection ADD CONSTRAINT fk_connection_app FOREIGN KEY (app_id) REFERENCES public.integration_app(id);
+ALTER TABLE public.connection ADD CONSTRAINT fk_connection_app FOREIGN KEY (app_id)
+    REFERENCES public.integration_app(id) ON DELETE SET NULL;
 CREATE INDEX idx_connection_app ON public.connection(app_id) WHERE app_id IS NOT NULL;
 
 CREATE FUNCTION public.check_connection_app() RETURNS trigger LANGUAGE plpgsql AS $$

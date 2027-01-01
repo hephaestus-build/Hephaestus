@@ -354,6 +354,15 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         "practice_settings", // It stays with the row of the workspace and names no person.
                         "restore_target_read"); // A restore records which provider targets it checked.
         assertThat(storesWithHistory(kept.getId())).containsExactlyElementsOf(HISTORY_STORES);
+        // The app of the workspace held a client secret and a signing secret.
+        assertThat(owner.queryForObject(
+                        "SELECT count(*) FROM connection WHERE workspace_id = ? AND app_id IS NOT NULL",
+                        Long.class,
+                        ws))
+                .isZero();
+        assertThat(owner.queryForObject(
+                        "SELECT count(*) FROM integration_app WHERE workspace_id = ?", Long.class, kept.getId()))
+                .isOne();
         assertThat(jdbcTemplate.queryForObject(
                         "SELECT bool_and(state = 'DISCONNECTED') FROM connection WHERE workspace_id = ?",
                         Boolean.class,

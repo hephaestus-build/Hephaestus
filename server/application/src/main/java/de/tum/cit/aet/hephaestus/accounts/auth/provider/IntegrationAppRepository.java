@@ -47,6 +47,22 @@ class IntegrationAppRepository {
                 .single();
     }
 
+    /** A status change and a purge of the workspace wait until the transaction ends. */
+    boolean holdActive(long workspace) {
+        return jdbc.sql("SELECT status FROM workspace WHERE id=? FOR SHARE")
+                .param(workspace)
+                .query(String.class)
+                .optional()
+                .filter("ACTIVE"::equals)
+                .isPresent();
+    }
+
+    int eraseWorkspace(long workspace) {
+        return jdbc.sql("DELETE FROM integration_app WHERE workspace_id=?")
+                .param(workspace)
+                .update();
+    }
+
     long server(@Nullable Long workspace, String kind, String url) {
         var existing = jdbc.sql("""
             SELECT id FROM integration_server WHERE organization_id=current_organization() AND type=:kind AND server_url=:url

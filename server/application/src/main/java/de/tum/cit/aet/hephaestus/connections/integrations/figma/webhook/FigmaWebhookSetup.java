@@ -100,8 +100,7 @@ class FigmaWebhookSetup implements WebhookSetup {
         try {
             var stored =
                     credentials.require(ref.workspaceId(), expected, IntegrationKind.FIGMA, ConnectionPurpose.WORK);
-            return stored.token() instanceof OAuthToken grant
-                            && config.oauthAppId().equals(grant.appId())
+            return stored.token() instanceof OAuthToken grant && grant.appId().equals(config.oauthAppId())
                     ? Optional.of(grant)
                     : Optional.empty();
         } catch (ConnectionEndedException ended) {
