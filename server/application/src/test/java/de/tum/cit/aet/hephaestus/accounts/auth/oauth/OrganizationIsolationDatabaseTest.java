@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.accounts.auth.oauth;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.organization.OrganizationEntries;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
-import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
 import java.sql.SQLException;
@@ -353,7 +353,7 @@ class OrganizationIsolationDatabaseTest {
             }
             checks.assertAll();
 
-            var jobs = new OrganizationJobs(JdbcClient.create(jdbc));
+            var jobs = new OrganizationEntries(JdbcClient.create(jdbc));
             var first = new OrganizationContext(a.id(), "one.example.test", false);
             var second = new OrganizationContext(b.id(), "two.example.test", false);
             assertThat(jobs.active()).containsExactly(first, second);

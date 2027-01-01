@@ -9,14 +9,12 @@ import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.task.TaskDecorator;
 import org.springframework.core.task.support.ContextPropagatingTaskDecorator;
-import org.springframework.jdbc.core.RowMapper;
-import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.stereotype.Repository;
+import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Resolve the directory entry before opening a job's first transaction. A publication stores only the ID. */
-@Repository
+@Component
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.NEVER)
 public class OrganizationJobs {
@@ -39,22 +37,14 @@ public class OrganizationJobs {
         return WORKSPACE.isBound() ? Optional.of(WORKSPACE.get()) : Optional.empty();
     }
 
-    private static final String DIRECTORY = "SELECT id, host, first_organization FROM organization";
-    private static final RowMapper<OrganizationContext> CONTEXT = (row, index) ->
-            new OrganizationContext(row.getLong("id"), row.getString("host"), row.getBoolean("first_organization"));
-    private final JdbcClient jdbc;
+    private final StoredOrganizations stored;
 
     public Optional<OrganizationContext> active(long organizationId) {
-        return jdbc.sql(DIRECTORY + " WHERE id = ? AND state = 'ACTIVE'")
-                .param(organizationId)
-                .query(CONTEXT)
-                .optional();
+        return stored.active(organizationId);
     }
 
     public List<OrganizationContext> active() {
-        return jdbc.sql(DIRECTORY + " WHERE state = 'ACTIVE' ORDER BY id")
-                .query(CONTEXT)
-                .list();
+        return stored.active();
     }
 
     /**
@@ -82,15 +72,12 @@ public class OrganizationJobs {
 
     /** Export and erasure remain available when ordinary work stops. */
     public OrganizationContext require(long organizationId) {
-        return jdbc.sql(DIRECTORY + " WHERE id = ?")
-                .param(organizationId)
-                .query(CONTEXT)
-                .single();
+        return stored.require(organizationId);
     }
 
     /** A privacy sweep must also visit suspended organizations and those awaiting erasure. */
     public List<OrganizationContext> all() {
-        return jdbc.sql(DIRECTORY + " ORDER BY id").query(CONTEXT).list();
+        return stored.all();
     }
 
     /** Delivery cannot infer the publisher from the default host or a worker's previous task. */

@@ -49,6 +49,8 @@ class PilotRoleCoverageTest extends HephaestusArchitectureTest {
             "accounts.identity.AccountProviderRegistry",
             "accounts.identity.IdentityProviderQuery",
             "accounts.identity.IdentityProviderRegistration",
+            // Work that has no organization yet finds it here, also in the roles for webhooks and workers.
+            "accounts.organization.OrganizationEntries",
             // Instance settings and policy that every role reads.
             "accounts.operator.OperatorStatementService",
             "operations.settings.PublicUsagePolicyService",
