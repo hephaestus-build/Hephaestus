@@ -128,7 +128,7 @@ class SelfErasureScopeUnderFenceIntegrationTest extends BaseIntegrationTest {
                 .toList();
         assertThat(added).hasSize(1);
         assertThat(jdbc.queryForObject(
-                        "SELECT (completed_json::jsonb)->'user'->>'count' FROM person_data_request WHERE id=?",
+                        "SELECT (completed_json::jsonb)->'provider_user'->>'count' FROM person_data_request WHERE id=?",
                         String.class,
                         added.getFirst()))
                 .isEqualTo("1");

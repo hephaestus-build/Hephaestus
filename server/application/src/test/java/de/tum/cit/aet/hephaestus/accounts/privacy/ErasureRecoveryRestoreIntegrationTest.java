@@ -2378,7 +2378,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                     provider,
                     new SqlArrayValue("uuid", restrictions.toArray()));
             restore.update("DELETE FROM provider_user WHERE id = ?", developerId);
-            Backup.insert(restore, "provider_user", profile, Set.of());
+            Backup.insert(restore, "provider_user", profile, backup.workspace().generated());
             for (var row : synced) {
                 restore.update(
                         "DELETE FROM " + row.table() + " WHERE " + PersonErasureAllStoresFixture.whereKeys(row.keys()),

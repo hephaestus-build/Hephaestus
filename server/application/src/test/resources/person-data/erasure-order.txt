@@ -87,11 +87,14 @@ WORK gitlab.discussion
 WORK git_commit
 WORK git_commit_committer
 WORK github.issue
+WORK github.status_check_rollup_context
 WORK github.pull_request
 WORK github.pull_request_merger
 WORK github.issue_closer
 WORK github.pull_request_closer
 WORK gitlab.issue
+WORK gitlab.pipeline_job
+WORK gitlab.pipeline_test_suite
 WORK gitlab.merge_request
 WORK gitlab.merge_request_merger
 WORK gitlab.merge_request_closer
@@ -136,7 +139,7 @@ PRACTICES practice_version_publication
 PRACTICES workflow_decision
 PRACTICES learning_entry_version
 WORKSPACES membership
-WORK user
+WORK provider_user
 ACCOUNTS privacy_journal
 DELIVERY silent_mode
 ACCOUNTS auth_event
