@@ -246,8 +246,9 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final Set<String> PROVIDER = Set.of("GET /oauth/callback/{kind}", "POST /webhooks/{kind}/{*path}");
 
     /** Connections, the sync, and each package of a provider in the modules that use them. */
-    private static final Pattern PACKAGES = Pattern.compile("de\\.tum\\.cit\\.aet\\.hephaestus\\."
-            + "(context\\.(connections|sync|commands\\.action)|(\\w+\\.)+(scm|github|gitlab|slack|outline|figma))\\..*");
+    private static final Pattern PACKAGES = Pattern.compile(
+            "de\\.tum\\.cit\\.aet\\.hephaestus\\."
+                    + "(context\\.(connections|sync|commands\\.action)|(\\w+\\.)+(scm|github|gitlab|slack|outline|figma))\\..*");
 
     @Autowired
     private WebTestClient webTestClient;
