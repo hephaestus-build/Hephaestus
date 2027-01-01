@@ -4060,6 +4060,7 @@ END
 $$;
 
 CREATE TABLE public.connection (
+    repository_selection_generation bigint NOT NULL DEFAULT 0,
     app_id uuid,
     slack_team_members_complete boolean NOT NULL DEFAULT false,
     CONSTRAINT ck_slack_app CHECK (kind <> 'SLACK' OR state <> 'ACTIVE' OR app_id IS NOT NULL),
