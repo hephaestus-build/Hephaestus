@@ -93,7 +93,7 @@ const unknown = new Set<string>();
 function graph(raw: string): unknown {
 	const { query } = asRecord(parseJson(raw), "GitHub GraphQL request");
 	const operation =
-		/\bquery\s+(?<name>\w+)/u.exec(asString(query, "query"))?.groups?.name ?? "unnamed";
+		/^\s*query\s+(?<name>\w+)/mu.exec(asString(query, "query"))?.groups?.name ?? "unnamed";
 	const empty = { nodes: [], totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null } };
 	const project = {
 		id: repository.node_id,
@@ -440,22 +440,6 @@ async function course() {
 	assert.deepEqual(
 		asArray(selection.repositories, "repositories").map((r) => asRecord(r, "repository").name),
 		[repository.full_name],
-	);
-	// Enabling Reviews changes the connection version. Let the initial repository read finish under its original grant.
-	await eventually(
-		"initial GitHub sync",
-		async () => {
-			const jobs = asRecord(await owner.json("GET", `${endpoint}/sync/jobs`), "sync jobs");
-			const initial = asArray(jobs.content, "jobs")
-				.map((job) => asRecord(job, "job"))
-				.find((job) => job.type === "INITIAL");
-			if (initial?.finishedAt == null) {
-				return;
-			}
-			assert.equal(initial.status, "SUCCEEDED", JSON.stringify(initial));
-			return true;
-		},
-		{ seconds: 75, pause: 750 },
 	);
 	await owner.json("PUT", `${endpoint}/reviews`, { enabled: true });
 	assert.deepEqual(await owner.json("GET", `${endpoint}/reviews`), { enabled: true });

@@ -13,13 +13,17 @@ import org.springframework.data.repository.query.Param;
  */
 @org.springframework.stereotype.Repository
 interface InstallationConnectionRepository extends Repository<Connection, Long> {
-    /** Permission events invalidate catalog answers even when no monitor changes. JPA updates the managed version too. */
-    @Lock(LockModeType.PESSIMISTIC_FORCE_INCREMENT)
+    @Query(
+            "SELECT c.repositorySelectionGeneration FROM Connection c WHERE c.workspaceId=:workspaceId AND c.id=:connectionId")
+    Optional<Long> selectionGeneration(long workspaceId, long connectionId);
+
+    /** Permission events invalidate catalog answers even when no monitor changes. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
         SELECT c FROM Connection c
         WHERE c.workspaceId=:workspaceId AND c.config.installationId=:installationId
           AND c.state=de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.ACTIVE
         """)
-    Optional<Connection> findActiveInstallationForUpdateAndIncrementVersion(
+    Optional<Connection> findActiveInstallationForUpdate(
             @Param("workspaceId") Long workspaceId, @Param("installationId") long installationId);
 }
