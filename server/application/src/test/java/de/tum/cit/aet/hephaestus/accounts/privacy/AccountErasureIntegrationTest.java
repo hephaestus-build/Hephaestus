@@ -2643,7 +2643,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 firstCheck.getId(),
                 onWork.getId());
         long otherId = Objects.requireNonNull(otherAccount.getId());
-        OrganizationJobs.workspace(firstWorkspace).run(() -> {
+        var selected = OrganizationJobs.workspace(firstWorkspace);
+        selected.run(() -> {
             allStores.seed(subject, itemIndex);
             allStores.seedRuntime(subject, otherId);
         });
@@ -2680,8 +2681,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 .saveAndFlush(new Connection(
                         firstWorkspace, IntegrationKind.GITLAB, new GitLabConfig(scm.getServerUrl(), 997000L, null)))
                 .getId());
-        allStores.seedGitLab(
-                target.getId(), Objects.requireNonNull(scm.getId()), 997000L, firstWorkspace, groupConnection);
+        selected.run(() -> allStores.seedGitLab(
+                target.getId(), Objects.requireNonNull(scm.getId()), 997000L, firstWorkspace, groupConnection));
         var github = providers
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseGet(() -> providers.saveAndFlush(
@@ -2689,12 +2690,18 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         var githubUser = users.saveAndFlush(TestUserFactory.createUser(4242L, "target-github", github));
         link(targetAccount, github, "4242", null);
         allStores.seedGitHub(githubUser.getId(), Objects.requireNonNull(github.getId()), 998000L);
-        allStores.seedProviderEvent(
-                firstWorkspace, Objects.requireNonNull(github.getId()), 4242L, PersonErasureAllStoresFixture.CANARY);
-        long readerConnection = WorkspaceTestFixtures.retainedSource(firstWorkspace);
-        allStores.seedGitHubReader(
-                firstWorkspace, readerConnection, Objects.requireNonNull(github.getId()), 4242L, 998500L);
-        allStores.seedGitLabReader(firstWorkspace, readerConnection, Objects.requireNonNull(scm.getId()), 42L, 997500L);
+        long readerConnection = selected.call(() -> WorkspaceTestFixtures.retainedSource(firstWorkspace));
+        selected.run(() -> {
+            allStores.seedProviderEvent(
+                    firstWorkspace,
+                    Objects.requireNonNull(github.getId()),
+                    4242L,
+                    PersonErasureAllStoresFixture.CANARY);
+            allStores.seedGitHubReader(
+                    firstWorkspace, readerConnection, Objects.requireNonNull(github.getId()), 4242L, 998500L);
+            allStores.seedGitLabReader(
+                    firstWorkspace, readerConnection, Objects.requireNonNull(scm.getId()), 42L, 997500L);
+        });
         installation("all-stores-personal", "target-github", AccountType.USER);
         var figma = providers
                 .findByTypeAndServerUrl(IdentityProviderType.FIGMA, "https://www.figma.com")
@@ -2718,17 +2725,19 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 999000L);
         var otherSourceRows = new PersonErasureAllStoresFixture(fixtureRows, 995100L);
         otherSourceRows.seedFigmaReader(figmaFile, link(otherAccount, figma, "figma-84", null), "figma-84");
-        otherSourceRows.seedGitLab(
-                other.getId(), Objects.requireNonNull(scm.getId()), 997400L, firstWorkspace, groupConnection);
+        selected.run(() -> otherSourceRows.seedGitLab(
+                other.getId(), Objects.requireNonNull(scm.getId()), 997400L, firstWorkspace, groupConnection));
         var otherGitHub = users.saveAndFlush(TestUserFactory.createUser(8484L, "other-github", github));
         link(otherAccount, github, "8484", null);
         otherSourceRows.seedGitHub(otherGitHub.getId(), Objects.requireNonNull(github.getId()), 998100L);
-        otherSourceRows.seedProviderEvent(
-                firstWorkspace, Objects.requireNonNull(github.getId()), 8484L, "other-github");
-        otherSourceRows.seedGitHubReader(
-                firstWorkspace, readerConnection, Objects.requireNonNull(github.getId()), 8484L, 998600L);
-        otherSourceRows.seedGitLabReader(
-                firstWorkspace, readerConnection, Objects.requireNonNull(scm.getId()), 84L, 997600L);
+        selected.run(() -> {
+            otherSourceRows.seedProviderEvent(
+                    firstWorkspace, Objects.requireNonNull(github.getId()), 8484L, "other-github");
+            otherSourceRows.seedGitHubReader(
+                    firstWorkspace, readerConnection, Objects.requireNonNull(github.getId()), 8484L, 998600L);
+            otherSourceRows.seedGitLabReader(
+                    firstWorkspace, readerConnection, Objects.requireNonNull(scm.getId()), 84L, 997600L);
+        });
         String otherOutlineSubject = "00000000-0000-4000-8000-000000000084";
         long otherOutlineIdentity = link(otherAccount, outline, otherOutlineSubject, "privacy-team");
         otherSourceRows.seedOutline(
@@ -2737,7 +2746,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 otherOutlineSubject,
                 otherOutlineIdentity,
                 999100L);
-        var preservedSourceRows = otherSourceRows.snapshot();
+        var preservedSourceRows = selected.call(otherSourceRows::snapshot);
         authoredVersion(workspaces.findById(firstWorkspace).orElseThrow(), "all-stores-authored", subject.account());
 
         // A pending email to each person: the outbox holds it until it is sent or erased.
@@ -3129,7 +3138,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                         eq(session + "/erase"),
                         any());
 
-        allStores.assertNoPersonalContentOrReferences(subject.account(), mapper);
+        selected.run(() -> allStores.assertNoPersonalContentOrReferences(subject.account(), mapper));
         assertThat(ownerJdbc.queryForList(
                         """
                 SELECT identity_id FROM outline.document_user WHERE workspace_id=? AND connection_id=?
@@ -3163,7 +3172,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         }
         assertThat(fixtureRows.queryForObject(placements, Long.class, otherWork.getWorkspaceId(), otherWork.getId()))
                 .isOne();
-        assertThat(otherSourceRows.snapshot())
+        assertThat(selected.call(otherSourceRows::snapshot))
                 .as("another person's GitHub, GitLab and Outline source rows")
                 .isEqualTo(preservedSourceRows);
         var receipt = personData.get(requestId).request();
