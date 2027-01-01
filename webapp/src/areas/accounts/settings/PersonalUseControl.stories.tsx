@@ -49,7 +49,7 @@ export const PersonalLimit = meta.story({
 	args: { readiness: "PERSONAL_LIMIT" },
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText(/youru monthly limit.*organization administrator/iu),
+			canvas.getByText(/your monthly limit.*organization administrator/iu),
 		).toBeVisible();
 	},
 });

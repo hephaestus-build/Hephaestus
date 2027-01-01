@@ -96,6 +96,11 @@ export const INSTANCE_ROUTES = {
 		url: "/admin/github-installations",
 		heading: "Workspaces",
 	},
+	"/_authenticated/admin/integration-apps": {
+		url: "/admin/integration-apps",
+		heading: "Installation apps",
+		level: 2,
+	},
 	"/_authenticated/admin/login-providers": {
 		url: "/admin/login-providers",
 		heading: "Settings",
@@ -106,6 +111,7 @@ export const INSTANCE_ROUTES = {
 		heading: "AI models",
 		mustReach: ["Spare provider"],
 	},
+	"/_authenticated/admin/personal-ai": { url: "/admin/personal-ai", heading: "Settings" },
 	"/_authenticated/admin/person-data": { url: "/admin/person-data", heading: "People" },
 	"/_authenticated/admin/provider-resource-cleanup": {
 		url: "/admin/provider-resource-cleanup",

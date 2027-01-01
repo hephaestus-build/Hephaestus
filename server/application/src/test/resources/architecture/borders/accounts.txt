@@ -1,4 +1,2 @@
 # debt: shrink-only
-Mentoring feedback database-reads
-Mentoring feedback_copy database-reads
 Workspaces workspace key

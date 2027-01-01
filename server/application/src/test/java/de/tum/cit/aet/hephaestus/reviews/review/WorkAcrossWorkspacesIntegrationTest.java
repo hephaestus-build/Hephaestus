@@ -90,7 +90,7 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
     // ReviewIntegrationData records no source custody, so no row is permitted unless a test says so; permit
     // same-workspace rows of the listed workspaces, as the other review-evidence tests do.
     @MockitoBean
-    EvidenceAuthorization evidence;
+    EvidenceAuthorization evidenceAuthorization;
 
     final Set<Long> permitted = ConcurrentHashMap.newKeySet();
 
@@ -113,7 +113,7 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
     void setUp() {
         databaseTestUtils.cleanDatabase();
         permitted.clear();
-        Mockito.when(evidence.permitsAll(
+        Mockito.when(evidenceAuthorization.permitsAll(
                         ArgumentMatchers.anyLong(), ArgumentMatchers.anyCollection(), ArgumentMatchers.any()))
                 .thenAnswer(call -> {
                     long workspace = call.getArgument(0);
@@ -429,7 +429,7 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
     void shouldKeepTheWorkAndSayThatTheReviewStatusIsUnavailableWhenTheTraceFails() {
         var two = twoWorkspaces();
         Mockito.doThrow(new IllegalStateException("The evidence store is unavailable"))
-                .when(evidence)
+                .when(evidenceAuthorization)
                 .permitsAll(
                         ArgumentMatchers.eq(two.second().workspace().getId().longValue()),
                         ArgumentMatchers.anyCollection(),

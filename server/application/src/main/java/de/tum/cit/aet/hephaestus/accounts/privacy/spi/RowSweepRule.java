@@ -38,7 +38,7 @@ public enum RowSweepRule {
     /**
      * #5090: expires an account's ready exports when an erasure, an edit, or a delete
      * changes one of their sources. The triggers on {@code feedback},
-     * {@code feedback_copy}, {@code feedback_response}, {@code feedback_decision}, and
+     * {@code feedback_copy}, {@code feedback_response}, {@code feedback_decision}, {@code review_check}, and
      * {@code captured_version} call it; it takes the account's export fence shared. Changes {@code account_export}.
      */
     EXPORT_SOURCES_CHANGED(false);

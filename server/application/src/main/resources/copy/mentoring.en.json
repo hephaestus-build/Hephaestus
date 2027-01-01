@@ -128,6 +128,7 @@
   "review-request.reason.evidence-too-large": "The work’s evidence for this event is larger than a review can hold, so no review started.",
   "review-request.reason.feedback-mode-off": "Every practice that reviews on this event has feedback mode Off. Those practices record observations at a milestone of the work, such as when it is opened, marked ready or merged.",
   "review-request.reason.gate-withheld": "The workspace’s settings did not allow a review to start.",
+  "review-request.reason.item-closed": "The item was closed.",
   "review-request.reason.item-gone": "The work no longer exists.",
   "review-request.reason.item-not-visible": "Hephaestus can no longer see the work.",
   "review-request.reason.legacy-review-unbound": "An earlier version recorded this review without naming which review it was, so it cannot start.",

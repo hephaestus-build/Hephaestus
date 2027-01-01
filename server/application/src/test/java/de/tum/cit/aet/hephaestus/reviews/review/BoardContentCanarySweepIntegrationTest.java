@@ -549,7 +549,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
      * reader and the markers. That makes the leak check stricter, not looser.
      */
     @MockitoBean
-    private EvidenceAuthorization evidence;
+    private EvidenceAuthorization evidenceAuthorization;
 
     @Autowired
     private MonitoredPullRequestData monitoredPullRequests;
@@ -582,10 +582,10 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                             .map(CheckFacts::id)
                             .collect(Collectors.toSet());
                 })
-                .when(evidence)
+                .when(evidenceAuthorization)
                 .permitsAll(anyLong(), anyCollection(), any());
         doAnswer(call -> call.<ReviewCheck>getArgument(1).getWorkspaceId() == (long) call.getArgument(0))
-                .when(evidence)
+                .when(evidenceAuthorization)
                 .permits(anyLong(), any(), any());
         doAnswer(call -> {
                     long workspace = call.getArgument(0);
@@ -595,9 +595,9 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                             .map(ReviewCheck::getId)
                             .collect(Collectors.toSet());
                 })
-                .when(evidence)
+                .when(evidenceAuthorization)
                 .permitsForNewDelivery(anyLong(), anyCollection(), any());
-        doAnswer(call -> call.<Supplier<?>>getArgument(1).get()).when(evidence).asOneRead(anyLong(), any());
+        doAnswer(call -> call.<Supplier<?>>getArgument(1).get()).when(evidenceAuthorization).asOneRead(anyLong(), any());
     }
 
     /** Every GET route is probed or listed, and every listed route still exists. */

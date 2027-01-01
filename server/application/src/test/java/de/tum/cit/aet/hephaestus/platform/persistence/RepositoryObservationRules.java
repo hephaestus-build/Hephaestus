@@ -80,8 +80,9 @@ abstract class RepositoryObservationRules {
         jdbc.update(
                 """
                 INSERT INTO connection(id, workspace_id, kind, credentials_associated_data, state, server_url, origin,
-                    gitlab_group_id, config)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS jsonb))
+                    gitlab_group_id, config, server_id)
+                SELECT ?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS jsonb), id FROM integration_server
+                WHERE type = ? AND server_url = ?
                 """,
                 id,
                 id,
@@ -91,7 +92,9 @@ abstract class RepositoryObservationRules {
                 server,
                 server,
                 gitLab ? id : null,
-                gitLab ? "{\"mode\":\"GITLAB\"}" : "{\"mode\":\"GITHUB_PAT\"}");
+                gitLab ? "{\"mode\":\"GITLAB\"}" : "{\"mode\":\"GITHUB_PAT\"}",
+                tool.name(),
+                server);
     }
 
     @ParameterizedTest

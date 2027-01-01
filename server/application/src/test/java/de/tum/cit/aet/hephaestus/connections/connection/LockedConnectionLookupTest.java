@@ -443,7 +443,7 @@ class LockedConnectionLookupTest extends BaseUnitTest {
 
     private static String serverUrl(IntegrationKind kind) {
         return switch (kind.name()) {
-            case "FIGMA" -> "https://files.example.test";
+            case "FIGMA" -> "https://www.figma.com";
             case "GITHUB" -> "https://github.com";
             case "GITLAB" -> "https://gitlab.example.test";
             case "SLACK" -> "https://slack.com";
@@ -452,15 +452,14 @@ class LockedConnectionLookupTest extends BaseUnitTest {
         };
     }
 
-    /** What the adapter of each tool names. Figma has none today: it stands for a tool that no shared code names. */
+    /** What each adapter verifies before it names the sender. */
     private static Sender sender(IntegrationKind kind) {
         return switch (kind.name()) {
-            case "FIGMA" -> new Team("https://files.example.test", "17", null);
             case "GITHUB" -> installation(REPOSITORY);
             case "GITLAB" ->
                 new Webhook("https://gitlab.example.test", WORKSPACE, CONNECTION, 31, REGISTRATION, HOOK, null);
             case "SLACK" -> new Team("https://slack.com", "17", REGISTRATION);
-            case "OUTLINE" -> new Subscription("sub", "key/route");
+            case "OUTLINE", "FIGMA" -> new Subscription("sub", "key/route");
             default -> throw new IllegalArgumentException("No fixture for " + kind);
         };
     }

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback.adapter;
 
 import de.tum.cit.aet.hephaestus.ai.productfeedback.drafting.ProductFeedbackDrafts;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.List;
 import java.util.Objects;
@@ -12,6 +13,7 @@ import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Repository;
 
 @Repository
+@ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ReportDeletionRepository {
     private static final RowMapper<UUID> REPORT_ID = (rs, row) -> Objects.requireNonNull(rs.getObject(1, UUID.class));

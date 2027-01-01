@@ -1221,17 +1221,6 @@ BEGIN
     RETURN NEW;
 END $$;
 
-CREATE FUNCTION public.account_export_erasure_admitted() RETURNS trigger
-    LANGUAGE plpgsql
-    SET search_path TO 'pg_catalog', 'pg_temp'
-    AS $$
-BEGIN
-    PERFORM public.person_row_sweep('EXPORT_SOURCES_CHANGED', owner.account_id, NULL, NULL)
-    FROM public.erasure_export_owners(CAST(NEW.selections_json AS jsonb)) AS owner(account_id);
-    RETURN NULL;
-END
-$$;
-
 CREATE FUNCTION public.account_export_expire_at_commit() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'pg_temp'
@@ -1499,6 +1488,29 @@ CREATE TABLE public.session_person (
     session text NOT NULL,
     subject text NOT NULL
 );
+
+CREATE FUNCTION public.check_removal_ends_exports() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    PERFORM public.person_row_sweep('EXPORT_SOURCES_CHANGED', owner.about_account_id, NULL, NULL)
+    FROM (SELECT DISTINCT removed.about_account_id FROM removed_checks removed
+          WHERE removed.about_account_id IS NOT NULL ORDER BY 1) owner;
+    RETURN NULL;
+END
+$$;
+
+CREATE FUNCTION public.check_move_ends_exports() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    PERFORM public.person_row_sweep('EXPORT_SOURCES_CHANGED', owner.account_id, NULL, NULL)
+    FROM (VALUES (OLD.about_account_id), (NEW.about_account_id) ORDER BY 1) owner(account_id);
+    RETURN NULL;
+END
+$$;
 
 CREATE FUNCTION public.claim_person_plan_rows(p_unclaimed bigint, p_claimed bigint) RETURNS SETOF public.session_person
     LANGUAGE plpgsql SECURITY DEFINER
@@ -2069,18 +2081,6 @@ CREATE FUNCTION public.erase_person_workflow_decisions() RETURNS bigint
 $$;
 
 ALTER FUNCTION public.erase_person_workflow_decisions() OWNER TO hephaestus_owner;
-
-CREATE FUNCTION public.erasure_export_owners(selections jsonb) RETURNS SETOF bigint
-    LANGUAGE sql STABLE
-    SET search_path TO 'pg_catalog', 'pg_temp'
-    AS $$
-    SELECT DISTINCT c.about_account_id FROM public.review_check c
-    WHERE c.about_account_id IS NOT NULL AND c.id IN (
-        SELECT CAST(frozen.row -> 'columns' ->> 'id' AS uuid)
-        FROM jsonb_array_elements(COALESCE(selections -> 'review_check' -> 'rows', '[]'::jsonb)) frozen(row)
-    )
-    ORDER BY 1
-$$;
 
 CREATE FUNCTION public.feedback_content_digest(p_id uuid) RETURNS character varying
     LANGUAGE sql STABLE STRICT
@@ -10770,6 +10770,10 @@ CREATE TRIGGER provider_resource_operation_maintenance_barrier_insert BEFORE INS
 
 CREATE TRIGGER check_facts AFTER UPDATE ON public.review_check FOR EACH ROW EXECUTE FUNCTION public.guard_check_facts();
 
+CREATE TRIGGER check_removal_ends_exports AFTER DELETE ON public.review_check REFERENCING OLD TABLE AS removed_checks FOR EACH STATEMENT EXECUTE FUNCTION public.check_removal_ends_exports();
+
+CREATE TRIGGER check_move_ends_exports AFTER UPDATE OF about_account_id ON public.review_check FOR EACH ROW WHEN ((old.about_account_id IS DISTINCT FROM new.about_account_id)) EXECUTE FUNCTION public.check_move_ends_exports();
+
 CREATE TRIGGER result_insert BEFORE INSERT ON public.review_check FOR EACH ROW EXECUTE FUNCTION public.guard_result_insert();
 
 CREATE CONSTRAINT TRIGGER check_whole AFTER INSERT ON public.review_check DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.require_complete_check();
@@ -10865,12 +10869,6 @@ ALTER TABLE public.item_event ENABLE ALWAYS TRIGGER trg_item_event_actor_skips_e
 CREATE TRIGGER trg_learning_goal_export_changed AFTER INSERT OR DELETE OR UPDATE ON public.learning_goal FOR EACH ROW EXECUTE FUNCTION public.profile_export_changed();
 
 CREATE TRIGGER trg_own_note_export_changed AFTER INSERT OR DELETE OR UPDATE ON public.own_note FOR EACH ROW EXECUTE FUNCTION public.profile_export_changed();
-
-CREATE TRIGGER trg_person_data_request_admitted_exports AFTER UPDATE OF state ON public.person_data_request FOR EACH ROW WHEN ((((new.state)::text = 'ERASING'::text) AND ((old.state)::text IS DISTINCT FROM 'ERASING'::text) AND (new.selections_json IS NOT NULL))) EXECUTE FUNCTION public.account_export_erasure_admitted();
-
-CREATE TRIGGER trg_person_data_request_inserted_exports AFTER INSERT ON public.person_data_request FOR EACH ROW WHEN ((((new.state)::text = 'ERASING'::text) AND (new.selections_json IS NOT NULL))) EXECUTE FUNCTION public.account_export_erasure_admitted();
-
-CREATE TRIGGER trg_person_data_request_reselected_exports AFTER UPDATE OF selections_json ON public.person_data_request FOR EACH ROW WHEN ((((new.state)::text = ANY (ARRAY[('ERASING'::character varying)::text, ('FAILED'::character varying)::text])) AND (((old.state)::text = 'ERASING'::text) OR ((new.state)::text = 'FAILED'::text)) AND (new.selections_json IS NOT NULL) AND (new.selections_json IS DISTINCT FROM old.selections_json))) EXECUTE FUNCTION public.account_export_erasure_admitted();
 
 CREATE TRIGGER trg_privacy_journal_backup_horizon_write BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.privacy_journal_backup_horizon FOR EACH STATEMENT EXECUTE FUNCTION public.privacy_journal_backup_horizon_write_fence();
 

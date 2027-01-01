@@ -57,12 +57,10 @@ class PilotRoleCoverageTest extends HephaestusArchitectureTest {
             // Product feedback ports for erasure, purge and the workspace and issue adapters.
             "operations.productfeedback.DestinationSettings",
             "operations.productfeedback.FeedbackRefs",
-            "operations.productfeedback.FeedbackWorkspacePurgeAdapter",
             "operations.productfeedback.FileIssueQueue",
             "operations.productfeedback.GitHubLogins",
             "operations.productfeedback.IssueErasure",
             "operations.productfeedback.ProductFeedbackMeters",
-            "operations.productfeedback.adapter.ReportDeletion",
             "operations.productfeedback.ReportIssues",
             // The change log and the privacy journal, fences and restrictions that writers in every role pass.
             "accounts.auditlog.internal.ConfigAuditRecorder",

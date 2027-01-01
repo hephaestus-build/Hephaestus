@@ -84,6 +84,7 @@ export const AfterSignIn = meta.story({
 		await expect(canvas.getByLabelText(/server url/iu)).toHaveValue("https://wiki.acme.dev");
 		await expect(canvas.getByLabelText("API key")).toHaveValue("");
 		await expect(canvas.getByText(/links their Outline account with OAuth/u)).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: /which permissions/iu }));
 		await expect(
 			canvas.getByText(/document users, collection members and group members/u),
 		).toBeVisible();
