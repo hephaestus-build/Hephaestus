@@ -91,6 +91,7 @@ class OutlineTransport implements ProviderTransport {
                                         GrantedOutlineContent.textOf(row.getData()),
                                         row.getAnchorText(),
                                         row.getResolvedAt() != null,
+                                        mentions(row.getData(), owner),
                                         reactions(row.getReactions())));
                     if (operation == COMMENTS)
                         return GrantedOutlineContent.comments(
@@ -147,6 +148,17 @@ class OutlineTransport implements ProviderTransport {
                 });
             }
         };
+    }
+
+    /** A label or pasted mention URL cannot address a question to this account. */
+    private static boolean mentions(@Nullable Object value, String account) {
+        if (!(value instanceof Map<?, ?> node)) return false;
+        if ("mention".equals(node.get("type")))
+            return node.get("attrs") instanceof Map<?, ?> attrs
+                    && "user".equals(attrs.get("type"))
+                    && account.equals(attrs.get("modelId"));
+        return node.get("content") instanceof List<?> children
+                && children.stream().anyMatch(child -> mentions(child, account));
     }
 
     /** Text nodes only, so that nothing in the text becomes a link, an image or a mention. */

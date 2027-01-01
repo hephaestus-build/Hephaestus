@@ -6,12 +6,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.conformance.ToolWorkContract;
-import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineTestFixtures;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import java.util.List;
@@ -34,9 +31,6 @@ class OutlineWorkApiIntegrationTest extends ToolWorkContract {
 
     @Autowired
     private IdentityRepository identities;
-
-    @Autowired
-    private ItemIndexService index;
 
     @Override
     protected IntegrationKind kind() {
@@ -77,14 +71,11 @@ class OutlineWorkApiIntegrationTest extends ToolWorkContract {
                 provider,
                 Objects.requireNonNull(connection.getProviderAccountId()),
                 "outline-stranger");
-        var item = index.importRoot(
-                new ItemRegistration(workspace.getId(), DocumentEvents.DOCUMENT, document.getId(), null),
-                connection.getId());
         return new Work(
                 "outline-contract",
                 accountId(reader),
                 accountId(stranger),
-                Map.of("outline.document", Long.toString(item.itemId())));
+                Map.of("outline.document", Long.toString(document.getItemId())));
     }
 
     private void link(long account, IdentityProvider provider, String team, String subject) {

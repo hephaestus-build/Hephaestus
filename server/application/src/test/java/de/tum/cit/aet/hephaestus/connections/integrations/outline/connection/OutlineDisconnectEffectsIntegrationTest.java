@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBun
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects.Erased;
 import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects.Kept;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
@@ -84,6 +85,13 @@ class OutlineDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrati
         document.setWorkspaceId(workspaceId);
         document.setConnectionId(connectionId);
         document.setDocumentId(UUID.randomUUID().toString());
+        document.setItemId(WorkFixtures.supply(
+                        document.getWorkspaceId(),
+                        document.getConnectionId(),
+                        DocumentEvents.DOCUMENT,
+                        document.getDocumentId(),
+                        null)
+                .itemId());
         document.setCollectionId(collection);
         document.setTitle("Handbook");
         document.setBodyMarkdown(WORDS);

@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentContentSource;
-import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
@@ -81,7 +80,7 @@ public class QuillroomDocuments implements ItemSource, ItemSourceAccess, EventHa
 
     @Override
     public Set<ItemKind> kinds() {
-        return Set.of(DocumentEvents.DOCUMENT);
+        return Set.of(QuillroomWork.DOCUMENT);
     }
 
     @Override
@@ -141,7 +140,7 @@ public class QuillroomDocuments implements ItemSource, ItemSourceAccess, EventHa
             throw new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Wrong connection");
         var metadata = mapper.createObjectNode();
         metadata.put("id", Long.toString(item.itemId()));
-        metadata.put("sourceId", Objects.requireNonNull(item.sourceId()).toString());
+        metadata.put("connectionId", Objects.requireNonNull(item.connectionId()).toString());
         metadata.put("title", doc.title());
         metadata.put("archived", false);
         for (var field : List.of(
@@ -170,9 +169,9 @@ public class QuillroomDocuments implements ItemSource, ItemSourceAccess, EventHa
         var record = mapper.readTree(bytes);
         if (record == null
                 || !Long.toString(item.itemId()).equals(record.path("id").asString())
-                || !Objects.requireNonNull(item.sourceId())
+                || !Objects.requireNonNull(item.connectionId())
                         .toString()
-                        .equals(record.path("sourceId").asString()))
+                        .equals(record.path("connectionId").asString()))
             throw new ItemCaptureException(ItemCaptureCode.STORED_RECORD_INVALID, "Wrong document record");
         return record;
     }

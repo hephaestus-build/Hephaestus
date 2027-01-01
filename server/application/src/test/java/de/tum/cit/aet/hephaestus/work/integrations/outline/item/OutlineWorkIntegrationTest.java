@@ -25,7 +25,7 @@ import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithUser;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.api.WorkRelations.Root;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentProjection;
@@ -40,7 +40,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumen
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.sync.OutlineListingFixture;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader.Position;
 import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader.Query;
 import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader.Team;
@@ -98,9 +97,6 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private ApplicationContext beans;
-
-    @Autowired
-    private ItemIndexService index;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -404,13 +400,15 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isEmpty();
         update(space, """
             DELETE FROM outline.revision WHERE revision_id=? AND workspace_id=? AND document_id=?
-            """, from.toString(), space, item.sourceId());
+            """, from.toString(), space, documents.mirrorId(item));
         assertThat(reader.document(item, mine, visible, "3").orElseThrow().history())
                 .extracting(SourceOccurrenceDTO::kind)
                 .containsExactly("PUBLISHED");
         var childRef = visible(child, mine);
         var otherReader = new Query(space, theirs, range, false, source, null, 20);
-        var previous = documents.findByWorkspaceIdAndId(space, child.sourceId()).orElseThrow();
+        var previous = documents
+                .findByWorkspaceIdAndId(space, documents.mirrorId(child))
+                .orElseThrow();
         transactions.executeWithoutResult(status -> {
             owners.ofWorkspaceJob(space);
             OutlineTestFixtures.allow(jdbc, connection, previous, "peer");
@@ -420,7 +418,7 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 space,
                 "UPDATE outline.document SET outline_revision=4,version=version+1 WHERE workspace_id=? AND id=?",
                 space,
-                child.sourceId());
+                documents.mirrorId(child));
         assertThat(reader.activity(all)).singleElement().satisfies(entry -> {
             assertThat(entry.item()).isEqualTo(item);
             assertThat(entry.counts()).containsExactlyEntriesOf(Map.of("PUBLISHED", 1));
@@ -430,8 +428,9 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(reader.document(child, theirs, childRef, "4")).isEmpty();
 
         var grant = sources.access(space, connection.getId()).orElseThrow();
-        var current = OutlineDocumentSnapshot.of(
-                documents.findByWorkspaceIdAndId(space, child.sourceId()).orElseThrow());
+        var current = OutlineDocumentSnapshot.of(documents
+                .findByWorkspaceIdAndId(space, documents.mirrorId(child))
+                .orElseThrow());
         OutlineListingFixture.refresh(beans, grant, place, current, List.of(new DocumentUser("writer", false)));
         assertThat(reader.activity(all))
                 .hasSize(2)
@@ -471,7 +470,7 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 workspace.getId(),
                 "DELETE FROM outline.document_user WHERE workspace_id=? AND document_id=?",
                 workspace.getId(),
-                other.sourceId());
+                documents.mirrorId(other));
 
         read("/collections", true).expectBody().jsonPath("$").isEmpty();
         read("/documents?collection=" + place.getId(), true).expectStatus().isNotFound();
@@ -827,10 +826,10 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(projection.searchDocuments(space, mine, "export", 10))
                 .extracting(ProjectedDocument::mirrorId)
-                .containsExactlyInAnyOrder(inWiki.sourceId(), forLead.sourceId());
+                .containsExactlyInAnyOrder(documents.mirrorId(inWiki), documents.mirrorId(forLead));
         assertThat(projection.searchDocuments(space, theirs, "export", 10))
                 .extracting(ProjectedDocument::mirrorId)
-                .containsExactly(inDocs.sourceId());
+                .containsExactly(documents.mirrorId(inDocs));
 
         // The addresses of the documents answer the same way.
         read("/documents", true)
@@ -904,6 +903,9 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         doc.setConnectionId(connection.getId());
         doc.setCollectionId(place.getCollectionId());
         doc.setDocumentId(nativeId);
+        doc.setItemId(WorkFixtures.supply(
+                        doc.getWorkspaceId(), doc.getConnectionId(), DocumentEvents.DOCUMENT, doc.getDocumentId(), null)
+                .itemId());
         doc.setParentDocumentId(parent);
         doc.setCreatedByName("Writer");
         doc.setSlug("recover-a-stalled-" + nativeId + "-x7HWxYz9");
@@ -955,7 +957,6 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                                     null))),
                     Optional.of(revisions)));
         }
-        return index.importRoot(
-                new ItemRegistration(workspace, DocumentEvents.DOCUMENT, doc.getId(), null), connection.getId());
+        return new ItemRef(workspace, doc.getItemId(), DocumentEvents.DOCUMENT, connection.getId());
     }
 }
