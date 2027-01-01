@@ -8,4 +8,3 @@ The erasure of a person who connected an account after the backup no longer stop
 The erasure recovery finds the person by their provider user IDs. The privacy journal now records these IDs, and when each one was linked, with these facts.
 The `person_data.recovery.completed` record counts the identities that it could not reach as `identities.not_reached`. [Reapply erasures after a restore](https://docs.hephaestus.build/admin/erasure-recovery) says what to do then.
 An account that nobody signed in to becomes unclaimed again when an instance admin unblocks it.
-The upgrade needs no action. A choice, a block or a departure from an earlier release still replays, but reaches only the account that it names.

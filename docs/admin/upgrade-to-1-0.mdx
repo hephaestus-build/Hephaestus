@@ -1,171 +1,26 @@
 ---
-title: Upgrade to 1.0
-description: Cut over from a 1.0 release candidate to 1.0.0 in one stopped upgrade.
+title: Install 1.0
+description: Download the practices you want to keep, install Hephaestus 1.0 with an empty database and publish the practices again.
 page_type: how-to
 ---
 
-Cut over an installation from a release candidate of 1.0 to 1.0.0.
-The [upgrade path](./compatibility-policy#upgrade-path) names the oldest candidate that it starts from.
-The cutover is a [stopped upgrade](./upgrade#stopped-schema-upgrades): no server of the previous release runs beside a 1.0 server or on the 1.0 schema.
-Plan one outage, from the first stopped server to the last passed check.
-[ADR 0096](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0096-1-0-is-one-stopped-cutover-from-1-0-0-rc-1-and-keeps-nothing-for-0-x.md) records why.
+Hephaestus 1.0 requires a new installation with an empty PostgreSQL 18 or 19 database.
+You cannot upgrade an earlier installation in place or restore its backup into 1.0.
+You can take practice definitions with you. The files do not include review history or conversations.
 
-1.0.0 carries the source and images of the last qualified release candidate.
-A host that already runs that candidate changes only its release metadata.
-It still stops the server, and it still needs the verified recovery point and the checks below.
+## Before you install
 
-<a id="hosts-with-reconciler-tooling-from-before-100-rc4"></a>
-<a id="drain-legacy-reviews-before-removing-gateway-affinity"></a>
+1. In each workspace, open **Practices** and select **Practice setup**.
+2. For each practice you want to keep, open **More actions** and select **Download as files**.
+   Keep the ZIP archive. An [MCP client](./mcp-clients) can also download the files with `export_practice`.
 
-## Before you start
+## Install and publish the practices
 
-1. Find the installed release in **Instance administration → Overview**.
-2. Is the installed release older than the upgrade floor?
-   Then upgrade to the floor release first ([Upgrade path](./compatibility-policy#upgrade-path)).
-3. Read every entry of the [migration guide](https://github.com/hephaestus-build/Hephaestus/blob/main/MIGRATION.md) between the installed release and the target.
-   [Migration entries](#migration-entries) lists them.
-   Do the actions that it lists for before the window.
-4. Preserve the current signed release lock, chart package, site values, and required keys.
-5. Verify a restorable database backup with its matching keys, as [Back up the database](./backup-restore#back-up-the-database) describes.
-   If you have no verified recovery point, stop.
-
-## Migration entries
-
-These tables list the entries of the migration guide after the upgrade floor, and the entries of the target release.
-The first table lists the site values, Secret keys, settings and images that change their names.
-The second table lists each entry.
-**When** says where the action goes: before the window, in a step of [the cutover](#cut-over-to-100), or after the upgrade.
-If no entry applies, no table shows.
-
-Phase 1 of the window still runs the current release with your current site file and Secret, so change neither before the window.
-Before the window, prepare a copy of your site file for the target release, as step 1 of [Upgrade the host](./k3s#upgrade-the-host) describes.
-Change the Secret in step 7 of the cutover, after phase 1.
-
-<MigrationEntries after="1.0.0-rc.30" group="values" />
-
-<MigrationEntries after="1.0.0-rc.30" group="entries" />
-
-## Cut over to 1.0.0
-
-:::caution[CAUTION: Changed schema]
-Do not use automatic Helm rollback for a stopped schema upgrade.
-An older server can corrupt data or fail against the changed schema.
-Keep the server stopped after a migration failure.
-Use [If migration fails](./upgrade#if-migration-fails).
-:::
-
-1. Complete [Validate the actual production data](./upgrade#validate-the-actual-production-data) on an isolated copy.
-2. Pause [pull-based deployment](./pull-based-deployment#operating-it), if enabled.
-   Wait for an active run to finish.
-3. Verify the target's [signed release assets](./release-image-lock#independent-verification) and [chart](./kubernetes#verify-the-release-chart).
-   Record the current chart, profile, site values and replica counts.
-   Open **Instance administration → Instance settings** and record the state of **Silent mode**.
-   [Turn on silent mode](./silent-deployment#undo) if it is off.
-4. Stop every role.
-   Do phase 1 of [Stopped schema upgrades](./upgrade#stopped-schema-upgrades) with the source release.
-   Phase 1 sets `server.stopped=true` and keeps `server.replicas`, so PostgreSQL does not restart while the server drains.
-   Wait until every role Pod is gone.
-   Then delete the sandbox claims and Jobs in the sandbox namespace, `sandbox.namespace` of your values.
-   The chart's example is `hephaestus-sandboxes`:
-
-   ```bash
-   kubectl --namespace hephaestus-sandboxes delete sandboxclaims.extensions.agents.x-k8s.io --selector=hephaestus.build/sandbox-id --cascade=foreground --wait=true --timeout=5m
-   kubectl --namespace hephaestus-sandboxes delete jobs --selector=app.kubernetes.io/part-of=hephaestus --cascade=foreground --wait=true --timeout=5m
-   kubectl --namespace hephaestus-sandboxes wait --for=delete pods --all --timeout=5m
-   ```
-
-   Wait until every sandbox Pod is gone.
-5. Back up the database.
-   Verify that the backup restores, as [Backup and restore](./backup-restore#back-up-the-database) describes.
-   Export the keys and keep them with the backup and the current signed release lock.
-   You need this recovery point to roll back.
-6. Install the platform of the target release.
-   On a one-host installation, run `--check-platform` and then `--platform-only` from the target bundle, as [Install only the platform](./k3s#install-only-the-platform) describes.
-   If this step restarts k3s, wait until PostgreSQL is ready before the next step.
-7. Change the Secret.
-   Run the target release's `hephaestus-keys.sh` so that the Secret holds every new key.
-   Export the keys again and keep that copy with the restore point.
-8. Migrate.
-   Do phase 2 of [Stopped schema upgrades](./upgrade#stopped-schema-upgrades) with the target chart and your changed site values.
-   Save the log of the migration Job.
-   Require its `Complete` condition and no `ERROR` line in the log.
-   If it fails, keep the server stopped and go to [Roll back](#roll-back).
-9. Start the server.
-   Do phase 3 of [Stopped schema upgrades](./upgrade#stopped-schema-upgrades) with the recorded server count.
-10. Check [runtime isolation and readiness](./sandboxes#sandbox-isolation-gate).
-    The gate needs a running server, because the engine calls the server.
-    If a check fails, scale the servers to 0 before work resumes.
-    Then fix the policy enforcement of the network plugin before you continue.
-11. On a one-host installation, run the target release's installer with `--version`, as [Upgrade the host](./k3s#upgrade-the-host) describes.
-    Keep deployment automation paused until it finishes.
-12. If pull-based deployment is enabled, make its channel name the installed release, then resume reconciliation.
-    [Stopped upgrades](./pull-based-deployment#stopped-upgrades) gives the reconciler's rules for a cutover.
-13. Load the alert rules of the target release into your Prometheus or vmalert.
-    A chart upgrade brings them, but your own Prometheus does not read them until you load them ([Alert rules](./alert-rules)).
-14. Do [Check that it worked](#check-that-it-worked).
-
-No server receives provider deliveries during the window.
-[Reception during a restart](./runtime-roles#reception-during-a-restart) says how each provider delivers them again.
-Keep the window short.
-
-### With pull-based deployment
-
-On a one-host installation that [pull-based deployment](./pull-based-deployment) updates, the reconciler does the migration and the start.
-[Stopped upgrades](./pull-based-deployment#stopped-upgrades) gives its rules.
-Do the steps above in this order:
-
-1. Do steps 1 to 7.
-   In step 2, also save `/var/lib/hephaestus/applied.json` as `/var/lib/hephaestus/applied-before-cutover.json`, and record the Helm revision of phase 1.
-   In step 4, stop the source release with `server.stopped=true`.
-   Keep the real server count in `/etc/hephaestus/chart.yaml`.
-   In step 6, use `--platform-only` from the target bundle.
-2. Do not do steps 8, 9, 11 and 12.
-   Instead, make the channel name the target release, and only then start the timer again.
-   The reconciler checks that the source is stopped, applies the target chart, runs the migration and starts the servers.
-   It also advances its own tooling.
-3. Wait for the reconciler's log line `Applied <target> to Helm release <release>`.
-   Save the log of the migration Job, and require its `Complete` condition and no `ERROR` line.
-   If the reconciler stops on a failed migration, go to [Roll back](#roll-back).
-4. Do steps 10, 13 and 14.
-
-## Roll back
-
-1.0 has no mixed-version window.
-An older image or `helm rollback` does not undo the migration.
-
-1. Keep the server stopped.
-2. Restore the verified backup from step 5 into the database.
-   Restore its keys into the Secret.
-   [If migration fails](./upgrade#if-migration-fails) gives the procedure.
-   Use the previous release's signed lock.
-3. Install the previous release.
-   For a pull-based host, [Recover a stopped cutover](./pull-based-deployment#recover-a-stopped-cutover) gives the Helm and applied-record steps.
-4. Start the roles of the previous release only on the restored database.
-5. [Prove silence](./silent-deployment#prove-silence).
-   If silent mode was off before the cutover, [turn off silent mode](./silent-deployment#turn-off-silent-mode).
-6. Report the recovery point and any lost writes.
-
-The migration entry of a stopped change can give its own rollback notes.
+1. Follow [First steps](./first-steps) and the installation guide for your host.
+2. Extract each ZIP archive. Connect an MCP client to the new workspace.
+3. Check each folder with `check_practice_files`. Correct any errors before you save the draft.
+4. Follow [Try a practice folder](../user/practice-files#try-a-practice-folder) to save, try, publish and use the version.
 
 ## Check that it worked
 
-1. Check the log of the migration Job and the readiness of the server.
-2. Open **Instance administration → Overview** and read **Configuration readiness**.
-3. Resolve each item under **Action required**.
-4. Verify an authenticated read through the public gateway.
-5. [Check your imprint, privacy notice and accessibility statement](./legal-pages#check-that-it-worked).
-6. Check that the runtime Deployment has one available replica.
-7. Run one practice review in **Automatic** mode with the work copy on, as [First steps § 7](./first-steps#7-run-the-first-practice-review) describes.
-   Watch it end with a result.
-8. Ask one question in Hephaestus and verify that the answer completes.
-9. Read the dashboards **Overview** and **Reviews and feedback**, as [Dashboards](./monitoring#open-the-dashboards) describes.
-   Review runs make progress, and each server answers the scrape.
-10. Watch `HephaestusReviewRunStalled`, `HephaestusReviewOccasionStalled` and `HephaestusReviewExecutionIncomplete` for the first hours.
-    With kube-state-metrics, also watch `HephaestusRuntimeDown` and `HephaestusRuntimeRestarting`.
-    [Alert response](./production-operations-runbook#alert-response) gives the action for each.
-11. Do the actions that [Migration entries](#migration-entries) lists for after the upgrade.
-12. [Prove silence](./silent-deployment#prove-silence).
-13. If silent mode was off before the cutover, [turn off silent mode](./silent-deployment#turn-off-silent-mode).
-
-[Sizing and scaling](./sizing) states the workload and limits of its measurements.
-A successful upgrade does not qualify throughput or recovery time.
+Open **Practice setup** in the new workspace. Check the version in use for each practice.

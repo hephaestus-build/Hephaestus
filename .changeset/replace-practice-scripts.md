@@ -1,5 +1,4 @@
 ---
-"hephaestus": patch
 ---
 
-If an update could not convert a practice script, Practice setup shows why the practice stopped. Choose **Change** to save instructions or import a practice folder with a workflow.
+The 1.0 installation starts with an empty database. This change applied only to an earlier installation.
