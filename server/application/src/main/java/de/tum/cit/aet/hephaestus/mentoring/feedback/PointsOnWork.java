@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
+import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentoring.together.EntryKey;
@@ -58,7 +59,7 @@ class PointsOnWork {
         }
     }
 
-    record Point(Said said, String practice) {}
+    record Point(Said said, String practice, boolean commentAtPlace) {}
 
     /** One question to the gate: the points of one review for one person. */
     private record Group(UUID review, long account) {}
@@ -148,8 +149,13 @@ class PointsOnWork {
                                                         refusal(review, group.account(), List.of(row))))
                                         .orElse(null);
                 if (why != null || row == null) refused.put(key, Objects.requireNonNullElse(why, GONE));
-                else
-                    allowed.put(key, new Point(Objects.requireNonNull(said.get(key.problem())), practice(review, row)));
+                else {
+                    var practice = practice(review, row);
+                    allowed.put(key, new Point(
+                            Objects.requireNonNull(said.get(key.problem())),
+                            practice.name(),
+                            practice.definition().commentAtPlace()));
+                }
             }
         });
         return new Points(allowed, refused);
@@ -191,12 +197,11 @@ class PointsOnWork {
         };
     }
 
-    private static String practice(ReviewSnapshot review, ReviewCheck check) {
+    private static PinnedPractice practice(ReviewSnapshot review, ReviewCheck check) {
         return review.practices().stream()
                 .filter(practice -> practice.practiceId() == check.getPracticeId())
                 .findFirst()
-                .orElseThrow()
-                .name();
+                .orElseThrow();
     }
 
     private static Map<Group, List<EntryKey>> groups(Collection<EntryKey> keys, Map<UUID, Said> said) {

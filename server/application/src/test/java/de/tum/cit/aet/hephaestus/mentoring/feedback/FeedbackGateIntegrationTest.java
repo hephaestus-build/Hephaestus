@@ -134,7 +134,9 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         piece = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
         supportedItem = new ItemRef(workspace.getId(), itemId, new ItemKind("github.pull_request"), null);
         var selected = Mockito.mock(WorkDeclarations.Declaration.class);
-        when(selected.destinations()).thenReturn(Set.of(CopyCapability.SUMMARY, CopyCapability.PRACTICE_PAGE));
+        when(selected.destinations()).thenReturn(Set.of(CopyCapability.PRACTICE_PAGE));
+        when(selected.kind()).thenReturn(supportedItem.kind());
+        when(declarations.commentsOn(supportedItem.kind())).thenReturn(true);
         when(declarations.selected(eq(workspace.getId()), any())).thenReturn(Map.of(itemId, selected));
     }
 
