@@ -195,11 +195,7 @@ public class DeliveredFeedback {
                     || check.itemId() != point.item()
                     || (proof.check() != null
                             && (!check.id().equals(proof.check())
-                                    || check.revision() == null
-                                    || !descriptors
-                                            .require(new ItemKind(item.kind()))
-                                            .providerVersion(new ItemVersion(check.revision(), null))
-                                            .equals(proof.version())))) {
+                                    || !sameVersion(descriptors, item.kind(), check, proof.version())))) {
                 blocked.add(point.receipt());
                 continue;
             }
@@ -221,6 +217,14 @@ public class DeliveredFeedback {
         return cards.values().stream()
                 .sorted(Comparator.comparing(Card::at).reversed().thenComparing(Card::id))
                 .toList();
+    }
+
+    static boolean sameVersion(
+            ItemDescriptorRegistry descriptors, String kind, CheckFacts check, @Nullable ProviderVersion version) {
+        return version != null && check.revision() != null
+                && descriptors.require(new ItemKind(kind))
+                        .providerVersion(new ItemVersion(check.revision(), null))
+                        .equals(version);
     }
 
     /** Serialize answers and comment removal with any correction of this delivery. */
