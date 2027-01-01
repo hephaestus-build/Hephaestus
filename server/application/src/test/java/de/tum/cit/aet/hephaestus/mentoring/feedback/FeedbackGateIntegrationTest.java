@@ -797,7 +797,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                 foreignReview,
                 accountId(elsewhereOwner),
                 elsewhere.getId(),
-                Objects.requireNonNull(foreignItem)));
+                foreignItem));
         var allowed = Stream.of(admitted, closedOnly, incorrect, fenced)
                 .map(each -> resultsOf(each).getFirst().getId())
                 .collect(Collectors.toSet());
