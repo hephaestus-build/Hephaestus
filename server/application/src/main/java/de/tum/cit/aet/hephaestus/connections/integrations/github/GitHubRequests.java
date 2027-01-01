@@ -90,7 +90,9 @@ public class GitHubRequests {
             @Nullable String content,
             @JsonProperty("in_reply_to_id") @Nullable Long parent,
             @JsonProperty("created_at") @Nullable Instant createdAt,
-            @JsonProperty("pull_request_review_id") @Nullable Long pullRequestReviewId) {
+
+            @JsonProperty("pull_request_review_id") @Nullable
+            Long pullRequestReviewId) {
         public boolean by(String account) {
             return user != null && Long.toString(user.id()).equals(account);
         }

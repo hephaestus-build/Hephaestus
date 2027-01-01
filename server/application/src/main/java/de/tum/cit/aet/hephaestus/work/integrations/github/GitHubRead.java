@@ -197,11 +197,12 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
         if (kind == null || !kind.parts().containsKey(address.part())) return Optional.empty();
         if (GITHUB_PULL_REQUEST_REVIEW.equals(address.kind())) {
             // The live comparison and check rollup belong to the head, not an earlier reviewed commit.
-            return submission(access, address).flatMap(review -> selection
-                    .one(access, review.parent(), true)
-                    .filter(parent -> parent.kind().equals(GITHUB_PULL_REQUEST)
-                            && parent.repositoryId() == review.repositoryId()
-                            && parent.version().equals(review.commit())));
+            return submission(access, address)
+                    .flatMap(review -> selection
+                            .one(access, review.parent(), true)
+                            .filter(parent -> parent.kind().equals(GITHUB_PULL_REQUEST)
+                                    && parent.repositoryId() == review.repositoryId()
+                                    && parent.version().equals(review.commit())));
         }
         boolean comments = address.part().equals("discussion");
         boolean needsFiles =
@@ -224,7 +225,8 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
 
     private Optional<GitHubSelection.Submission> submission(ItemAccess<Scope> access, Address address) {
         var kind = KINDS.get(address.kind());
-        if (kind == null || !kind.parts().containsKey(address.part())
+        if (kind == null
+                || !kind.parts().containsKey(address.part())
                 || (address.part().equals("description") && address.member().isPresent())) return Optional.empty();
         return selection.submission(access, address.item());
     }
@@ -314,15 +316,16 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
                 if (parent == null) return Gap.REFUSED;
                 return discussion.open(parent, address, review.review().key());
             }
-            if (address.version().isPresent() && !address.version().equals(review.address().version()))
-                return Gap.UNAVAILABLE;
+            if (address.version().isPresent()
+                    && !address.version().equals(review.address().version())) return Gap.UNAVAILABLE;
             return new Content(review.content(), review.review().writers(), Optional.empty());
         }
         var row = selected(access, address).orElse(null);
         if (row == null) return Gap.REFUSED;
         if (address.part().equals("change") && address.member().isEmpty()) {
             if (address.version().filter(v -> !v.equals(row.version())).isPresent()) return Gap.UNAVAILABLE;
-            var content = new ItemContent(address.item(), row.version(), root(row).parts());
+            var content =
+                    new ItemContent(address.item(), row.version(), root(row).parts());
             return new Content(content, row.writers(), Optional.empty());
         }
         if (address.part().equals("commits")) return commits.open(range(row), address);

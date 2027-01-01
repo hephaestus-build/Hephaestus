@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.work.ItemMembers;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
@@ -20,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubWorkReque
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubWorkRequests.Ref;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubWorkRequests.Revision;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.ItemMembers;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
@@ -235,7 +235,14 @@ class GitHubReadTest extends BaseUnitTest {
         var partial = (ItemParts.Content) provider.open(access, discussion);
         assertThat(partial.gap()).contains(ItemParts.Gap.INCOMPLETE);
         assertThat(partial.value().parts()).extracting(part -> part.place()).contains("review:5:body");
-        var review = new GitHubSelection.Submission(2, 8, work.repository(), work.number(), "51", "44", work.version(),
+        var review = new GitHubSelection.Submission(
+                2,
+                8,
+                work.repository(),
+                work.number(),
+                "51",
+                "44",
+                work.version(),
                 new ItemMembers.Member("17", List.of(), Set.of()));
         when(selection.submission(access, "51")).thenReturn(Optional.of(review));
         var reviewComments = new ItemParts.Address(
@@ -244,8 +251,10 @@ class GitHubReadTest extends BaseUnitTest {
         var other = new Message(11, new Author(7), "Another review", null, null, Instant.EPOCH, 18L);
         when(transport.read(GitHubRequests.MESSAGES, PULL)).thenReturn(List.of(own, other, reply));
         var selected = (ItemParts.Content) provider.open(access, reviewComments);
-        assertThat(selected.value().parts()).extracting(part -> part.content())
-                .contains("On this review").doesNotContain("Another review", "The description explains the limit.");
+        assertThat(selected.value().parts())
+                .extracting(part -> part.content())
+                .contains("On this review")
+                .doesNotContain("Another review", "The description explains the limit.");
         assertThat(selected.gap()).contains(ItemParts.Gap.INCOMPLETE);
         var query = new ItemParts.Search(reviewComments, "review", new ItemParts.Page(0, 10));
         var matches = provider.query(access, query).items();
