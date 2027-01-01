@@ -8,11 +8,13 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ProviderPeople;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.Address;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.Maker;
@@ -206,6 +208,8 @@ class RunResultsTest extends BaseUnitTest {
     void shouldStoreNothingAboutAPersonWhoWasRemovedOrChoseNoReviews() {
         var answers = admitted(said());
         verify(problems).announce(7, reviewId, NOW);
+        verify(people, never()).idOf(person("ben"));
+        verify(people, never()).idOf(person("cem"));
         assertThat(answers.answers()).singleElement().satisfies(one -> {
             assertThat(one.place()).isEqualTo(new Place("comment", "ada"));
             assertThat(one.people()).containsExactly(11L);

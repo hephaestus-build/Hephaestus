@@ -6,16 +6,22 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ProviderPeople;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** The one row of a person whom work names, for a provider with and without numbered accounts. */
 class PersonRowIntegrationTest extends BaseIntegrationTest {
@@ -70,6 +76,22 @@ class PersonRowIntegrationTest extends BaseIntegrationTest {
                         Boolean.class,
                         id))
                 .isTrue();
+    }
+
+    @Test
+    void shouldGiveTwoWritersTheSameRow(@Autowired TransactionTemplate transactions, @Autowired ProviderPeople people)
+            throws Exception {
+        var first = HeldTransaction.holdIn(transactions, jdbc, () -> store(person));
+        var second = CompletableFuture.supplyAsync(
+                () -> transactions.execute(status -> people.idOf(person)),
+                task -> Thread.startVirtualThread(OrganizationJobs.capture(task)));
+        first.commitAfter(second, () -> assertThat(second).isNotDone());
+
+        var stored = users.findByServerIdAndProviderUserKeyAndProviderTeamId(
+                        person.serverId(), person.subject(), person.providerTeamId())
+                .orElseThrow();
+        assertThat(second.get(20, TimeUnit.SECONDS)).isEqualTo(stored.getId());
+        assertThat(stored.getName()).isEqualTo("Ada");
     }
 
     @Test

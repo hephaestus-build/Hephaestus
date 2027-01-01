@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user;
 
 import de.tum.cit.aet.hephaestus.accounts.access.CurrentScmIdentityHolder;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ProviderPeople;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ProviderLogin;
 import java.time.Instant;
 import java.util.Collection;
@@ -17,7 +19,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Transactional(readOnly = true)
-public interface ProviderUserRepository extends JpaRepository<ProviderUser, Long> {
+public interface ProviderUserRepository extends JpaRepository<ProviderUser, Long>, ProviderPeople {
     interface IdentityProfileView {
         long getId();
 
@@ -99,6 +101,29 @@ public interface ProviderUserRepository extends JpaRepository<ProviderUser, Long
 
     Optional<ProviderUser> findByServerIdAndProviderUserKeyAndProviderTeamId(
             long serverId, String providerUserKey, String providerTeamId);
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    default long idOf(PersonIdentity person) {
+        return findByServerIdAndProviderUserKeyAndProviderTeamId(
+                        person.serverId(), person.subject(), person.providerTeamId())
+                .map(ProviderUser::getId)
+                .orElseGet(() -> storeKey(person.serverId(), person.subject(), person.providerTeamId()));
+    }
+
+    /** Another writer can store the same person first. Wait for its row and keep its profile. */
+    @Query(value = """
+        INSERT INTO provider_user (server_id, provider_user_key, provider_team_id)
+        VALUES (:serverId, :providerUserKey, :providerTeamId)
+        ON CONFLICT (server_id, provider_user_key, provider_team_id)
+            DO UPDATE SET server_id = EXCLUDED.server_id
+        RETURNING id
+        """, nativeQuery = true)
+    @Transactional(propagation = Propagation.MANDATORY)
+    long storeKey(
+            @Param("serverId") long serverId,
+            @Param("providerUserKey") String providerUserKey,
+            @Param("providerTeamId") String providerTeamId);
 
     /** The human users of the provider with these native ids. */
     @Query("""
