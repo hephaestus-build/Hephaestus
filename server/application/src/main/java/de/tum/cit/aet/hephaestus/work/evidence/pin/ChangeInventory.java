@@ -66,7 +66,7 @@ record ChangeInventory(WorkReads work, SharedParts store) {
         if (known.isPresent()) {
             id = known.orElseThrow();
             listing = EvidenceService.JSON.readValue(store.open(workspace, identity, id), Listing.class);
-            if (read.owner() == Owner.WORK || read.saving()) {
+            if (read.owner() == Owner.WORK) {
                 for (var file : listing.files()) {
                     if (work.open(read, new Reference(file.address(root), file.object())) instanceof Unread missing)
                         return new Listing(List.of(), Optional.of(missing.reason()));
@@ -160,13 +160,16 @@ record ChangeInventory(WorkReads work, SharedParts store) {
                     && !requested.member().orElseThrow().equals(file.path())) continue;
             var address = file.address(root);
             if (read.reader().visibility(address).isEmpty()) return gap(Gap.REFUSED);
-            if (!file.path().toLowerCase(Locale.ROOT).contains(text)) {
+            boolean pathMatches = file.path().toLowerCase(Locale.ROOT).contains(text);
+            if (read.saving() || !pathMatches) {
                 var answer = work.open(read, new Reference(address, file.object()));
                 if (answer instanceof Unread missing) return gap(missing.reason());
-                if (((Opened) answer)
-                        .content().parts().stream()
-                                .noneMatch(part ->
-                                        part.content().toLowerCase(Locale.ROOT).contains(text))) continue;
+                if (!pathMatches
+                        && ((Opened) answer)
+                                .content().parts().stream()
+                                        .noneMatch(part -> part.content()
+                                                .toLowerCase(Locale.ROOT)
+                                                .contains(text))) continue;
             }
             matches.add(address);
         }
