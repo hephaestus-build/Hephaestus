@@ -20,8 +20,10 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 
@@ -66,7 +68,7 @@ class SessionCalls {
             case ServingAnswer.Go go -> go;
             case ServingAnswer.Wait(var reason)
             when reason == WaitReason.BUSY ->
-                throw new IllegalStateException("Somebody changes the rights of a person");
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
             case ServingAnswer.Wait _ -> throw new IllegalArgumentException("paused");
             case ServingAnswer.Ended _ -> throw new SecurityException();
         };
