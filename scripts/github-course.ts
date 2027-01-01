@@ -464,7 +464,7 @@ const server = createServer((request, response) => {
 			if (answer === null) {
 				status = 204;
 			}
-			response.writeHead(status, { "content-type": "application/json" });
+			response.writeHead(status, { "content-type": "application/json", connection: "close" });
 			response.end(JSON.stringify(answer ?? {}));
 		} catch (error) {
 			console.error(error);
