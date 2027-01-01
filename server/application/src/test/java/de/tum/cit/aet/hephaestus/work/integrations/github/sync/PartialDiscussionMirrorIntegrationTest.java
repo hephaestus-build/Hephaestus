@@ -1084,7 +1084,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
             var metadata = JsonMapper.builder().build().createObjectNode();
             metadata.put("repository_id", repositoryId);
             metadata.put("issue_id", id);
-            var version = context.getBean(IssueEvidenceVersion.class).of(id);
+            var version = context.getBean(IssueEvidenceVersion.class).of(workspaceId, id);
             var capture =
                     ScmCaptureFixtures.withVersion(ScmCaptureFixtures.context(metadata, true, integration()), version);
             var kind = IssueContentSource.COMMENTS;
