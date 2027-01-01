@@ -37,7 +37,6 @@ import type {
 	ReviewSchedule,
 	UpdateReviewSettingsRequest,
 } from "@/api/types.gen";
-import { useUpdateWorkspaceFeatures } from "@/app/access/use-update-workspace-features";
 import {
 	type FeedbackModeTreeState,
 	PracticeFeedbackModeSection,
@@ -67,6 +66,7 @@ import { usePracticeFeedbackModeMutations } from "@/areas/learning/hooks/use-pra
 import { usePracticeReviewSettingsMutation } from "@/areas/learning/hooks/use-practice-review-settings";
 import { usePracticeSettingsMutation } from "@/areas/learning/hooks/use-practice-settings";
 import { reviewModelOf, useReviewReadiness } from "@/areas/learning/hooks/use-review-readiness";
+import { useUpdateWorkspaceFeatures } from "@/areas/organizations/workspaces/hooks/use-update-workspace-features";
 import { useReviewTabCounts } from "@/areas/reviews/hooks/use-review-tab-counts";
 import { ReviewTabs } from "@/areas/reviews/runs/admin/ReviewTabs";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";

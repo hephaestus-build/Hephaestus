@@ -6,8 +6,8 @@ import { toast } from "@/lib/toast";
 import { listWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
 import { purgeWorkspace } from "@/api/sdk.gen";
 import type { ListWorkspacesResponse } from "@/api/types.gen";
-import { useConfirmAccess } from "@/app/access/use-confirm-access";
 import type { WorkspaceDangerZoneSettingsProps } from "@/areas/organizations/workspaces/admin/settings/WorkspaceDangerZoneSettings";
+import { signInChoice } from "@/domain/integrations/login";
 import { hasMinimumWorkspaceRole } from "@/domain/workspaces/workspace-roles";
 import {
 	isProblemType,
@@ -17,6 +17,7 @@ import {
 } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
+import { useRecentSignIn } from "@/runtime/auth/use-recent-sign-in";
 
 /** The reader's ownership of the workspace and its deletion, for the danger zone of its settings. */
 export function useWorkspaceDangerZone(
@@ -30,7 +31,7 @@ export function useWorkspaceDangerZone(
 	});
 	// Deleting a workspace cannot be undone, so the server asks for a recent sign-in instead of deleting.
 	const [challenge, setChallenge] = useState<StepUpChallenge>();
-	const confirmAccess = useConfirmAccess(challenge !== undefined);
+	const confirmAccess = useRecentSignIn(challenge !== undefined, signInChoice);
 	const leave = () => {
 		void navigate({ to: "/", replace: true });
 		void queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() });

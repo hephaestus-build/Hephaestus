@@ -1,15 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { useWorkspaceMcpClientGrants } from "@/areas/organizations/workspaces/hooks/use-workspace-mcp-client-grants";
-import { useWorkspacePasskeySettings } from "@/areas/organizations/workspaces/hooks/use-workspace-passkey-settings";
-import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
-
-import {
-	getWorkspaceOptions,
-	listWorkspaceNoticesOptions,
-	updateStatusMutation,
-} from "@/api/@tanstack/react-query.gen";
+import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
+import { useWorkspaceNotices } from "@/areas/context/connections/hooks/use-workspace-notices";
 import { WorkspaceNotices } from "@/areas/context/connections/notices/WorkspaceNotices";
 import { SuspendedWorkspaceCard } from "@/areas/organizations/workspaces/admin/settings/SuspendedWorkspaceCard";
 import { WorkspaceDangerZoneSettings } from "@/areas/organizations/workspaces/admin/settings/WorkspaceDangerZoneSettings";
@@ -22,23 +14,22 @@ import {
 import { WorkspaceSetupSummary } from "@/areas/organizations/workspaces/admin/settings/WorkspaceSetupSummary";
 import { WorkspaceSupportResourcesSection } from "@/areas/organizations/workspaces/admin/settings/WorkspaceSupportResourcesSection";
 import { useAutomationAccounts } from "@/areas/organizations/workspaces/hooks/use-automation-accounts";
+import { useBoardReviews } from "@/areas/organizations/workspaces/hooks/use-board-reviews";
 import { useClosedWorkspaceErasure } from "@/areas/organizations/workspaces/hooks/use-closed-workspace-erasure";
 import { useHiddenContributors } from "@/areas/organizations/workspaces/hooks/use-hidden-contributors";
+import { useResumeWorkspace } from "@/areas/organizations/workspaces/hooks/use-resume-workspace";
 import { useWorkspaceDangerZone } from "@/areas/organizations/workspaces/hooks/use-workspace-danger-zone";
+import { useWorkspaceMcpClientGrants } from "@/areas/organizations/workspaces/hooks/use-workspace-mcp-client-grants";
+import { useWorkspacePasskeySettings } from "@/areas/organizations/workspaces/hooks/use-workspace-passkey-settings";
 import { useWorkspaceSetup } from "@/areas/organizations/workspaces/hooks/use-workspace-setup";
 import { useWorkspaceSupportResources } from "@/areas/organizations/workspaces/hooks/use-workspace-support-resources";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
-import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-
-import { useUpdateWorkspaceFeatures } from "@/app/access/use-update-workspace-features";
-import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Skeleton } from "@/components/ui/skeleton";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { workspaceAdminHead } from "@/domain/navigation/page-title";
-import { panelState } from "@/lib/panel-state";
-import { problemDetailOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
-import { toast } from "@/lib/toast";
 import { NoWorkspaceContainer } from "@/routes/-NoWorkspaceContainer";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/settings")({
@@ -88,19 +79,11 @@ function SuspendedSettings({
 	deleting: boolean;
 	eraseAfter?: Date;
 }) {
-	const queryClient = useQueryClient();
 	const dangerZone = useWorkspaceDangerZone(workspaceSlug);
 	const { confirmation: erasureConfirmation, ...erasure } =
 		useClosedWorkspaceErasure(workspaceSlug);
 	const owner = dangerZone.ownerCheck.status === "known" && dangerZone.ownerCheck.owner;
-	const resume = useMutation({
-		...updateStatusMutation(),
-		onSuccess: async () => {
-			toast.success(`${workspaceName} is active again`);
-			// Every read of the workspace failed while it was suspended, the app chrome's included.
-			await queryClient.invalidateQueries();
-		},
-	});
+	const resume = useResumeWorkspace(workspaceSlug, workspaceName);
 	return (
 		<PageLayout>
 			<WorkspaceSettingsHeader headingId={HEADING_ID} />
@@ -109,11 +92,7 @@ function SuspendedSettings({
 					workspaceName={workspaceName}
 					closed={closed}
 					deleting={deleting}
-					resuming={resume.isPending}
-					resumeError={resume.error == null ? undefined : problemDetailOf(resume.error)}
-					onResume={() => {
-						resume.mutate({ path: { workspaceSlug }, body: { status: "ACTIVE" } });
-					}}
+					{...resume}
 					eraseAfter={eraseAfter}
 					erasure={owner ? erasure : undefined}
 				/>
@@ -126,14 +105,7 @@ function SuspendedSettings({
 
 function ActiveSettings() {
 	const routeSlug = Route.useParams().workspaceSlug;
-	const workspaceDetails = useQuery(getWorkspaceOptions({ path: { workspaceSlug: routeSlug } }));
-	const saveBoardReviews = useUpdateWorkspaceFeatures(routeSlug, {
-		success: "Board reviews setting saved.",
-		error: "We could not save the board reviews setting.",
-	});
-	const noticesQuery = useQuery(
-		listWorkspaceNoticesOptions({ path: { workspaceSlug: routeSlug } }),
-	);
+	const notices = useWorkspaceNotices(routeSlug);
 	const passkeys = useWorkspacePasskeySettings({ workspaceSlug: routeSlug });
 	const mcpClients = useWorkspaceMcpClientGrants({ workspaceSlug: routeSlug });
 	const supportResources = useWorkspaceSupportResources({ workspaceSlug: routeSlug });
@@ -149,6 +121,7 @@ function ActiveSettings() {
 	} = useWorkspaceAccess();
 	const workspace =
 		administrationWorkspaceSlug === undefined ? chromeWorkspace : administrationWorkspace;
+	const boardReviews = useBoardReviews(routeSlug, workspaceSlug);
 	const setup = useWorkspaceSetup(workspaceSlug ?? "", { enabled: hasText(workspaceSlug) });
 	const dangerZone = useWorkspaceDangerZone(workspaceSlug ?? "");
 	const hiddenPeople = useHiddenContributors(workspaceSlug);
@@ -175,12 +148,7 @@ function ActiveSettings() {
 	} else {
 		settings = (
 			<WorkspaceSettingsPage
-				notices={
-					<WorkspaceNotices
-						workspaceSlug={workspaceSlug}
-						state={panelState(noticesQuery, (notices) => ({ status: "ready" as const, notices }))}
-					/>
-				}
+				notices={<WorkspaceNotices workspaceSlug={workspaceSlug} state={notices} />}
 				setupSummary={<WorkspaceSetupSummary workspaceSlug={workspaceSlug} state={setup} />}
 				supportResources={
 					supportResources === undefined ? undefined : (
@@ -193,16 +161,7 @@ function ActiveSettings() {
 				}
 				workspaceSlug={workspaceSlug}
 				practicesEnabled={workspace.practicesEnabled}
-				boardReviews={panelState(workspaceDetails, ({ boardReviewsEnabled }) => ({
-					status: "ready" as const,
-					enabled: boardReviewsEnabled,
-					pending: saveBoardReviews.isPending,
-					onChange: (enabled) =>
-						saveBoardReviews.mutate({
-							path: { workspaceSlug },
-							body: { boardReviewsEnabled: enabled },
-						}),
-				}))}
+				boardReviews={boardReviews}
 				hiddenPeople={hiddenPeople}
 				automationAccounts={automationAccounts}
 				dangerZone={dangerZone}

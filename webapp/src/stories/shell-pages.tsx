@@ -1,6 +1,7 @@
 import { Link, linkOptions, useLocation, useMatchRoute, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useRef, useState } from "react";
 import { fn } from "storybook/test";
+import { memberships } from "@/domain/integrations/tool-navigation";
 import { AccountRef } from "@/domain/items/AccountRef";
 import { exampleReference } from "@/stories/integrations/test-data";
 
@@ -335,7 +336,7 @@ function ExamplePage({
 		);
 	}
 	if (pathname === "/" && slug === undefined) {
-		return <NoWorkspace creation={workspaceCreation} />;
+		return <NoWorkspace creation={workspaceCreation} memberships={memberships} />;
 	}
 	if (entry?.id === "activity") {
 		return <ExampleWork entry={entry} />;

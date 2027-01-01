@@ -17,7 +17,7 @@ import { Field, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field"
 import { InlineLink } from "@/components/ui/inline-link";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Spinner } from "@/components/ui/spinner";
-import { Mark as GitHubMark } from "@/integrations/github/components/Mark";
+import { projectHost } from "@/domain/integrations/tool-navigation";
 import type { LoadState } from "@/lib/panel-state";
 import { usePendingSpinner } from "@/lib/use-pending-spinner";
 
@@ -93,7 +93,7 @@ export function GitHubInstallationSetupPage({ state }: { state: GitHubInstallati
 				<CardHeader>
 					<CardTitle>
 						<h1 className="flex items-center gap-2">
-							<GitHubMark aria-hidden size={20} className="shrink-0" />
+							<projectHost.mark aria-hidden size={20} className="shrink-0" />
 							{title}
 						</h1>
 					</CardTitle>
