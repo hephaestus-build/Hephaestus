@@ -41,7 +41,6 @@ public class PersonRemovals implements Removals {
     private final PlatformTransactionManager transactions;
 
     @Override
-    @Transactional(readOnly = true)
     public boolean isRemoved(long providerId, String subject, @Nullable String teamId) {
         return identityErased(providerId, subject, teamId);
     }
