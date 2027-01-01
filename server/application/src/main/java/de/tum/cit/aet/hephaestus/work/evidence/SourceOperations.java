@@ -30,9 +30,6 @@ public interface SourceOperations {
     boolean permitsReader(
             Access original, long readerAccountId, String work, String revision, List<String> dependencies);
 
-    /** The files that {@code tree} names, for a caller that has just passed {@link #permits} for the same work. */
-    Optional<Files> files(Access access, String work, String revision, Tree tree);
-
     /** The caller authenticates these values independently of the request body. Zero denotes the system principal. */
     record Access(
             long workspaceId, long accountId, String ownerKind, String ownerId, long generation, String audience) {

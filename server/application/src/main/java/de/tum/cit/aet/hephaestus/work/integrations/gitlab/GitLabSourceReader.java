@@ -3,21 +3,16 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Access;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Entry;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Files;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Section;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Tree;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeSections;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmSavedFiles;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWork;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
-import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest.Proof;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest.Standing;
@@ -36,7 +31,6 @@ import tools.jackson.databind.ObjectMapper;
 class GitLabSourceReader implements SourceOperationManifest.Reader {
     private final GitLabActivity activity;
     private final ScmItemService items;
-    private final ScmSavedFiles savedFiles;
     private final ChangeSections change;
     private final GitLabClosingIssues closing;
     private final GitLabClosingInventory inventory;
@@ -56,17 +50,6 @@ class GitLabSourceReader implements SourceOperationManifest.Reader {
     public boolean prepare(Access access, ItemSnapshot pinned) {
         boolean linked = closing.fetchMissing(pinned);
         return items.fetchMissing(pinned) || linked;
-    }
-
-    @Override
-    public Optional<Files> files(Access access, ItemRef item, String revision, Tree tree) {
-        if (access.ownerKind().equals("mentor") || !tree.kind().equals(RepositoryTreeContentSource.KIND))
-            return Optional.empty();
-        if (ScmVersion.headNamedBy(revision).filter(tree.revision()::equals).isEmpty()) return Optional.empty();
-        return Optional.of(
-                access.ownerKind().equals("calibration")
-                        ? savedFiles.at(item, tree.revision())
-                        : items.reviewedFiles(items.pin(item, new ItemVersion(revision, null))));
     }
 
     @Override
@@ -148,14 +131,14 @@ class GitLabSourceReader implements SourceOperationManifest.Reader {
         result.add(change.decisions(place, merged.said()));
         result.add(change.checks(place, merged.checks(), head, "GitLab"));
         result.add(change.discussion(place, merged.said()));
-        boolean mentor = access.ownerKind().equals("mentor");
+        boolean personal = access.ownerKind().equals("personal");
         var linked = merged.issues();
         if (linked != null) {
             boolean confirmed =
-                    !mentor && linked.listUnread() && inventory.confirms(item.workspaceId(), admitted, linked);
+                    !personal && linked.listUnread() && inventory.confirms(item.workspaceId(), admitted, linked);
             result.add(change.issues(place, confirmed ? linked.withClosingConfirmed() : linked));
         }
-        if (mentor) return result;
+        if (personal) return result;
         var authors = merged.changeAuthors();
         result.addAll(
                 authors == null

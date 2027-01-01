@@ -143,7 +143,7 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .flatExtracting(SourceOperations.Section::entries)
                 .extracting(SourceOperations.Entry::text)
                 .contains(description);
-        var admin = new SourceOperations.Access(space, allowed.accountId(), "calibration", "case", 1, "OPERATIONAL");
+        var admin = new SourceOperations.Access(space, allowed.accountId(), "case", "case", 1, "OPERATIONAL");
         var saved = operations.captureCase(admin, work, revision).orElseThrow();
         var paths = snapshot.sections().stream()
                 .flatMap(section -> section.entries().stream())
@@ -194,7 +194,7 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(operations.permitsCase(admin, work, saved.accounts(), saved.dependencies()))
                 .isTrue();
         assertThat(operations.permitsCase(
-                        new SourceOperations.Access(space, denied.accountId(), "calibration", "case", 1, "OPERATIONAL"),
+                        new SourceOperations.Access(space, denied.accountId(), "case", "case", 1, "OPERATIONAL"),
                         work,
                         saved.accounts(),
                         saved.dependencies()))
