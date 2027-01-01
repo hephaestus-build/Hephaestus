@@ -51,9 +51,6 @@ class AccountSecurityEmailIntegrationTest extends BaseIntegrationTest {
     private ActionExecutor executor;
 
     @Autowired
-    private JdbcTemplate jdbc;
-
-    @Autowired
     @FixtureSql.Rows
     private JdbcTemplate fixtureRows;
 
@@ -71,7 +68,7 @@ class AccountSecurityEmailIntegrationTest extends BaseIntegrationTest {
                 new AccountSecurityChangedEvent(id, AccountSecurityChangedEvent.Kind.PASSKEY_CHANGED, Instant.now());
         commit(change);
         commit(change);
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, fixtureRows);
         var messages = sender.sent().stream()
                 .filter(m -> recipient(m).equals(account.getPrimaryEmail()))
                 .toList();
@@ -89,7 +86,7 @@ class AccountSecurityEmailIntegrationTest extends BaseIntegrationTest {
                     id, AccountSecurityChangedEvent.Kind.PASSKEY_CHANGED, Instant.now()));
             tx.setRollbackOnly();
         });
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, fixtureRows);
         assertThat(sender.sent()).noneMatch(m -> recipient(m).equals(account.getPrimaryEmail()));
     }
 
@@ -101,7 +98,7 @@ class AccountSecurityEmailIntegrationTest extends BaseIntegrationTest {
         Account account = account(status);
         long id = Objects.requireNonNull(account.getId());
         commit(new AccountSecurityChangedEvent(id, AccountSecurityChangedEvent.Kind.PASSKEY_CHANGED, Instant.now()));
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, fixtureRows);
         assertThat(sender.sent()).noneMatch(m -> recipient(m).equals(account.getPrimaryEmail()));
     }
 

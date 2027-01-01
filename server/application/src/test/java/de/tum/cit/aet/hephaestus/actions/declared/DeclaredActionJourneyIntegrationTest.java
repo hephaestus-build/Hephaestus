@@ -72,9 +72,6 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
     private ApplicationContext context;
 
     @Autowired
-    private JdbcTemplate jdbc;
-
-    @Autowired
     @FixtureSql.Rows
     private JdbcTemplate fixtureRows;
 
@@ -421,7 +418,7 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
         assertThat(actions.find(workspaceId, "stopped").orElseThrow().outcome()).isEqualTo(ActionOutcome.PENDING);
         assertThat(receipts.ended).isEmpty();
 
-        ActionTestSupport.expireLease(jdbc, lane());
+        ActionTestSupport.expireLease(fixtureRows, lane());
         run();
 
         assertThat(gate.asked).hasValue(2);
@@ -581,9 +578,9 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
 
         stopReleaseAndAllowSends();
         var restarted = ActionTestSupport.restarted(context);
-        ActionTestSupport.due(jdbc, lane());
+        ActionTestSupport.due(fixtureRows, lane());
 
-        assertThat(ActionTestSupport.runLane(context, restarted, jdbc, lane()))
+        assertThat(ActionTestSupport.runLane(context, restarted, fixtureRows, lane()))
                 .contains(new ActionResult.Cancelled(ActionStopReason.SILENCED));
 
         String reason = "Silent mode held the action back.";
@@ -762,8 +759,8 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
     }
 
     private Optional<ActionResult> run(String lane) {
-        ActionTestSupport.due(jdbc, lane);
-        return ActionTestSupport.runLane(context, executor, jdbc, lane);
+        ActionTestSupport.due(fixtureRows, lane);
+        return ActionTestSupport.runLane(context, executor, fixtureRows, lane);
     }
 
     private String lane() {
