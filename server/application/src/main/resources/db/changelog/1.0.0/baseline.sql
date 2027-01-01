@@ -13617,6 +13617,23 @@ ALTER TABLE public.connection ADD CONSTRAINT fk_connection_server
 ALTER TABLE public.item ADD CONSTRAINT fk_item_server
     FOREIGN KEY (server_id) REFERENCES public.integration_server(id);
 
+CREATE FUNCTION public.check_workspace_server() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.server_id IS NOT NULL AND NOT EXISTS (
+        SELECT FROM public.workspace w
+        JOIN public.integration_server s ON s.organization_id=w.organization_id
+        WHERE w.id=NEW.workspace_id AND s.id=NEW.server_id AND (s.workspace_id IS NULL OR s.workspace_id=w.id)
+    ) THEN
+        RAISE EXCEPTION 'The server is not available in this workspace.' USING ERRCODE='23503';
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER connection_server_owner AFTER INSERT OR UPDATE OF workspace_id,server_id ON public.connection
+    FOR EACH ROW EXECUTE FUNCTION public.check_workspace_server();
+CREATE TRIGGER item_server_owner AFTER INSERT OR UPDATE OF workspace_id,server_id ON public.item
+    FOR EACH ROW EXECUTE FUNCTION public.check_workspace_server();
+
 ALTER TABLE public.item_connection
     ADD CONSTRAINT fk_item_connection_connection FOREIGN KEY (workspace_id, connection_id, source_tool, server_id)
         REFERENCES public.connection(workspace_id, id, kind, server_id) ON DELETE CASCADE,
@@ -13758,7 +13775,8 @@ BEGIN
         FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
         JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped
         WHERE c.relkind IN ('r','p') AND NOT c.relispartition
-          AND n.nspname IN ('public','github','gitlab','outline','slack')
+          AND n.nspname NOT LIKE 'pg\_%'
+          AND n.nspname NOT IN ('information_schema','partman','monitoring','diagnosis','lifecycle_private')
         GROUP BY c.oid, n.nspname
     LOOP
         -- A deployment app can serve several organizations. Its own policy also limits writes.
@@ -13780,6 +13798,16 @@ BEGIN
                 THEN 'feedback_id IN (SELECT id FROM public.product_feedback)'
             WHEN t.relation='public.provider_event_step'::regclass
                 THEN 'event_id IN (SELECT id FROM public.provider_event)'
+            WHEN 'provider_id'=ANY(t.required)
+                THEN 'provider_id IN (SELECT id FROM public.integration_server)'
+            WHEN 'server_id'=ANY(t.required)
+                THEN 'server_id IN (SELECT id FROM public.integration_server)'
+            WHEN t.relation='public.commit_identity_change'::regclass
+                THEN 'CASE WHEN target IN (''git_commit.author_id'', ''git_commit.committer_id'')
+                         THEN row_id IN (SELECT id FROM public.git_commit)
+                         WHEN target = ''commit_contributor.user_id''
+                         THEN row_id IN (SELECT id FROM public.commit_contributor)
+                         ELSE false END'
             WHEN 'workspace_id'=ANY(t.columns) THEN
                 'CASE WHEN workspace_id IS NOT NULL THEN workspace_id IN (SELECT id FROM public.workspace) ' ||
                 CASE WHEN 'connection_id'=ANY(t.columns)
@@ -13793,6 +13821,21 @@ BEGIN
                 CASE WHEN t.relation='public.llm_budget'::regclass THEN 'ELSE true END'
                     ELSE 'ELSE public.current_organization() IS NULL END' END
         END;
+        -- Link rows have no server column. Every end of the link must be visible, including a nullable author.
+        IF rule IS NULL AND (t.schema_name IN ('github','gitlab') OR t.relation IN (
+                'public.git_commit'::regclass, 'public.commit_contributor'::regclass,
+                'public.commit_file_change'::regclass, 'public.commit_identity_resolution'::regclass)) THEN
+            SELECT string_agg(
+                    format('(%s%I IN (SELECT %I FROM %s))',
+                        CASE WHEN a.attnotnull THEN '' ELSE format('%I IS NULL OR ', a.attname) END,
+                        a.attname, parent.attname, f.confrelid::regclass),
+                    ' AND ' ORDER BY a.attname)
+            INTO rule
+            FROM pg_constraint f
+            JOIN pg_attribute a ON a.attrelid=f.conrelid AND a.attnum=f.conkey[1]
+            JOIN pg_attribute parent ON parent.attrelid=f.confrelid AND parent.attnum=f.confkey[1]
+            WHERE f.conrelid=t.relation AND f.contype='f' AND cardinality(f.conkey)=1;
+        END IF;
         IF rule IS NULL THEN CONTINUE; END IF;
         mode := CASE WHEN t.has_owner THEN 'RESTRICTIVE' ELSE 'PERMISSIVE' END;
         EXECUTE format('ALTER TABLE %s ENABLE ROW LEVEL SECURITY', t.relation);
