@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.actions.declared.ActionReceipts.Receipt;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
@@ -28,6 +29,12 @@ class ToolActionStore {
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean mayStart(long workspaceId, String key) {
         return wanted(workspaceId, key);
+    }
+
+    Optional<ScopedValue.Carrier> prepare(long workspaceId, String key) {
+        return gates.stream()
+                .flatMap(gate -> gate.prepare(workspaceId, key).stream())
+                .findFirst();
     }
 
     private boolean wanted(long workspaceId, String key) {

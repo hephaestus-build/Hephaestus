@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemImports;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.api.ItemMentions;
+import de.tum.cit.aet.hephaestus.work.api.ItemText;
 import de.tum.cit.aet.hephaestus.work.item.ItemRelations;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
@@ -47,7 +47,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 @RequiredArgsConstructor
 public class ScmWorkItemIndex {
     private final ItemImports imports;
-    private final ItemMentions mentions;
+    private final ItemText itemText;
     private final ItemRelations relations;
     private final ScmItemQueryRepository queries;
     private final ScmRepositoryAccess access;
@@ -219,7 +219,7 @@ public class ScmWorkItemIndex {
                 selection.source(), selection.version(), new ItemKind(row.kind()), row.nativeId(), parentItemId);
         if (row.updated() != null && row.url() != null) {
             var links = ItemContent.urls(row.url());
-            mentions.stored(
+            itemText.stored(
                     selected,
                     "description",
                     row.updated().toString(),

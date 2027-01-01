@@ -80,7 +80,8 @@ public interface ItemParts<A extends AccessParameters> {
             Map<String, String> relations,
             Set<String> independentVersions,
             Set<String> authoredParts,
-            Set<String> localRelations) {
+            Set<String> localRelations,
+            List<String> notSearched) {
         public Kind(
                 String common,
                 String instructions,
@@ -89,7 +90,7 @@ public interface ItemParts<A extends AccessParameters> {
                 Map<String, String> relations,
                 Set<String> independentVersions,
                 Set<String> authoredParts) {
-            this(common, instructions, filterHelp, parts, relations, independentVersions, authoredParts, Set.of());
+            this(common, instructions, filterHelp, parts, relations, independentVersions, authoredParts, Set.of(), List.of());
         }
 
         public Kind(
@@ -120,6 +121,7 @@ public interface ItemParts<A extends AccessParameters> {
             parts = Map.copyOf(parts);
             relations = Map.copyOf(relations);
             localRelations = Set.copyOf(localRelations);
+            notSearched = List.copyOf(notSearched);
             if (!relations.keySet().containsAll(localRelations)
                     || localRelations.contains("mentions")
                     || localRelations.contains("links")) throw new IllegalArgumentException("Invalid local relation");

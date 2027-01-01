@@ -90,7 +90,8 @@ record FigmaRead(FigmaFileRepository files, ConnectionClients clients, FigmaSync
                                 "Threads pinned to this node."),
                         Set.of("comments", "versions"),
                         Set.of("comments", "versions"),
-                        Set.of("frames", "image", "threads")));
+                        Set.of("frames", "image", "threads"),
+                        List.of("Figma comments", "Text inside Figma frames")));
     }
 
     @Override

@@ -61,6 +61,13 @@ class PointsOnWork {
     /** One question to the gate: the points of one review for one person. */
     private record Group(UUID review, long account) {}
 
+    ScopedValue.Carrier prepare(long workspaceId, Collection<EntryKey> keys) {
+        var said = keys.isEmpty() ? Map.<UUID, Said>of() : findings.newest(workspaceId, problems(keys));
+        return gate.prepare(
+                workspaceId,
+                said.values().stream().map(Said::checkId).distinct().toList());
+    }
+
     /** Reads what may be written now. Nothing holds the answer. */
     @Transactional(readOnly = true)
     public Points read(long workspaceId, Collection<EntryKey> keys) {

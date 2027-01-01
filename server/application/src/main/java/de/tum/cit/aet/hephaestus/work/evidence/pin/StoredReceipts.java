@@ -183,13 +183,13 @@ record StoredReceipts(
             ItemVersion revision,
             WorkTools tools,
             ArtifactIndex index,
-            EvidenceObjects objects,
+            List<UUID> receipts,
             Clock clock,
-            Set<SourceKind> sources) {
+            Set<SourceKind> sources,
+            boolean delivery) {
         var workspace = access.workspaceId();
-        var store = new SharedParts(index, objects, clock, RECEIPT);
         var state = State.SAME;
-        for (var id : index.receipts(workspace, check)) {
+        for (var id : receipts) {
             var stored = index.requestFor(workspace, id)
                     .flatMap(key -> index.find(workspace, key))
                     .filter(row -> row.retained() && row.id().equals(id));
@@ -203,12 +203,14 @@ record StoredReceipts(
                 state = State.UNAVAILABLE;
                 continue;
             }
-            var text = store.decrypt(workspace, EvidenceQuery.text(metadata.pin(), "identity"), row);
+            var text = SharedParts.inlineReceipt(workspace, row, clock);
             var proof = EvidenceService.JSON.readValue(text, Proof.class);
             var args = (ObjectNode) proof.query().deepCopy();
             var op = EvidenceQuery.text(args, "op");
             args.remove("op");
-            var result = compare(proof.result(), tools.current(access, check, item, revision, op, args));
+            var now = tools.current(access, check, item, revision, op, args);
+            if ("unavailable".equals(now.path("reason").asString("")) && delivery) throw new EvidenceUnavailable();
+            var result = compare(proof.result(), now);
             if (result == State.CHANGED) return result;
             if (result == State.UNAVAILABLE) state = result;
             else if (op.equals("open")) sources.add(new SourceKind(proof.source()));

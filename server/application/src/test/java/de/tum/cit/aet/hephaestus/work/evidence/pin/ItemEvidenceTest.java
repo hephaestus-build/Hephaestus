@@ -649,7 +649,8 @@ class ItemEvidenceTest {
                 "Read the description.",
                 "Search by number.",
                 Map.of("description", "Title and body"),
-                Map.of("mentions", "References"));
+                Map.of("mentions", "References"),
+                Set.of(), Set.of(), Set.of(), List.of("File contents"));
         doReturn(Map.of(name, declaration)).when(provider).kinds();
         doReturn(new Candidates(List.of(address), Optional.empty(), Optional.empty(), Optional.of("v1")))
                 .when(provider)
@@ -693,6 +694,13 @@ class ItemEvidenceTest {
         blocked = 3;
         assertThat(tools.invoke(session, List.of(), "find", find).toString()).doesNotContain(label.title(), "#41");
         assertThat(tools.invoke(session, List.of(), "open", input).has("title")).isFalse();
+        blocked = 0;
+        doReturn(new Candidates(List.of(), Optional.of(Gap.INCOMPLETE), Optional.empty(), Optional.empty()))
+                .when(provider)
+                .query(any(), any());
+        var missing = tools.invoke(session, List.of(), "find", find.deepCopy().put("filter", "removed"));
+        assertThat(missing.path("reason").asString()).isEqualTo("incomplete");
+        assertThat(missing.at("/notSearched/0").asString()).isEqualTo("File contents");
     }
 
     @Test

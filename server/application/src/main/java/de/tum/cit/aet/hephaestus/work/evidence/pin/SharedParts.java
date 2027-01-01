@@ -39,7 +39,7 @@ record SharedParts(ArtifactIndex index, EvidenceObjects objects, Clock clock, St
         var id = UUID.randomUUID();
         var pin = EvidenceService.JSON.createObjectNode().put("identity", identity);
         var metadata = new ArtifactIndex.Metadata(digest, authority, pin, bytes.length, accounts, dependencies, null);
-        // A check compares its encrypted receipt inside the admission transaction. Only bodies need object I/O.
+        // A receipt is a database record. It contains the version and the shape of the answer, never the body.
         if (allowInline && existing.isEmpty() && (bytes.length <= INLINE_BYTES || authority.equals("receipt")))
             pin.put(
                     "ciphertext",
@@ -91,18 +91,31 @@ record SharedParts(ArtifactIndex index, EvidenceObjects objects, Clock clock, St
         var id = row.id();
         var metadata = require(row, identity);
         if (!row.state().equals("ready")) throw new SecurityException();
-        if (!metadata.pin().has("ciphertext")) outsideTransaction();
-        var bytes = metadata.pin().has("ciphertext")
-                ? metadata.key()
-                        .decrypt(
-                                workspace,
-                                id,
-                                Base64.getDecoder()
-                                        .decode(metadata.pin()
-                                                .path("ciphertext")
-                                                .asString()),
-                                metadata.bytes())
-                : metadata.key().get(objects, workspace, id, Objects.requireNonNull(row.version()), metadata.bytes());
+        if (metadata.pin().has("ciphertext")) return inline(workspace, id, metadata);
+        outsideTransaction();
+        return checked(
+                metadata,
+                metadata.key().get(objects, workspace, id, Objects.requireNonNull(row.version()), metadata.bytes()));
+    }
+
+    /** This path cannot read the bucket, even if a damaged row has lost its inline ciphertext. */
+    static String inlineReceipt(long workspace, ArtifactIndex.Stored row, Clock clock) {
+        var metadata = row.metadata();
+        if (metadata == null
+                || !metadata.authority().equals("receipt")
+                || row.expiredForRead(clock.instant())
+                || !row.state().equals("ready")) throw new SecurityException();
+        if (!metadata.pin().hasNonNull("ciphertext")) throw new EvidenceUnavailable();
+        return inline(workspace, row.id(), metadata);
+    }
+
+    private static String inline(long workspace, UUID id, ArtifactIndex.Metadata metadata) {
+        var bytes =
+                Base64.getDecoder().decode(metadata.pin().required("ciphertext").asString());
+        return checked(metadata, metadata.key().decrypt(workspace, id, bytes, metadata.bytes()));
+    }
+
+    private static String checked(ArtifactIndex.Metadata metadata, byte[] bytes) {
         var text = new String(bytes, StandardCharsets.UTF_8);
         if (!metadata.requestDigest().equals(CanonicalDigest.sha256Hex(text))) throw new SecurityException();
         return text;

@@ -93,6 +93,10 @@ public class FeedbackGate {
                 feedback.getDestination() == FeedbackDestination.ON_WORK ? review.requestedAt() : now);
     }
 
+    ScopedValue.Carrier prepare(long workspaceId, List<UUID> checksToRead) {
+        return freshness.prepare(workspaceId, checksToRead);
+    }
+
     @Transactional(readOnly = true)
     public FeedbackCheck evaluate(Feedback feedback, FeedbackCheckStage stage) {
         long workspaceId = feedback.getWorkspaceId();

@@ -73,7 +73,9 @@ class GitLabRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
                                     "mentions",
                                     "Follow references in the title and description"),
                             Set.of("description", "reviews", "checks", "discussion"),
-                            Set.of("discussion", "reviews", "commits")),
+                            Set.of("discussion", "reviews", "commits"),
+                            Set.of(),
+                            List.of("Discussion", "Reviews", "Commits", "Files")),
             GITLAB_WORK_ITEM,
                     new Kind(
                             "issue",
@@ -92,7 +94,7 @@ class GitLabRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
                                     "mentions",
                                     "Follow references in the title and description"),
                             Set.of("discussion"),
-                            Set.of("discussion")));
+                            Set.of("discussion"), Set.of(), List.of("Discussion")));
     private final GitFiles files;
     private final GitCommits commits;
     private final GitLabSelection selection;

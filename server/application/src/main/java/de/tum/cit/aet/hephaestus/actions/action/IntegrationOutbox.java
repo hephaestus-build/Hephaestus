@@ -478,7 +478,12 @@ class IntegrationOutbox implements ActionAdapter, IntegrationActions {
                     throw new Superseded();
                 }
             }
-            if (!attempt.fence().beginWrite(() -> egress.deliveryAllowed(operation))) throw new Refused();
+            var prepared = authority(source).prepare(source);
+            var fence = attempt.fence();
+            boolean begun = prepared.isPresent()
+                    ? prepared.get().call(() -> fence.beginWrite(() -> egress.deliveryAllowed(operation)))
+                    : fence.beginWrite(() -> egress.deliveryAllowed(operation));
+            if (!begun) throw new Refused();
         };
         try {
             if (source.undo())

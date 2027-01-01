@@ -124,9 +124,21 @@ class WorkCallbacks implements SessionCallbacks {
         if (op.equals("offers")) return offers(workspace, session);
         if (op.equals("asked")) return asked(workspace, item(session));
         if (op.equals("answer")) return answer(workspace, item(session), body);
+        if (op.equals("together")) {
+            String operation = body.path("op").asString("");
+            if (operation.equals("look") || operation.equals("say")) {
+                transactions.executeWithoutResult(status -> hold(workspace, session));
+                var prepared = work.prepare(workspace, item(session));
+                if (prepared.isPresent()) return prepared.get().call(() -> invokePrepared(b, op, body));
+            }
+        }
+        return invokePrepared(b, op, body);
+    }
+
+    private JsonNode invokePrepared(Binding b, String op, JsonNode body) {
+        long workspace = b.workspace();
+        String session = session(b);
         if (op.equals("together") && body.path("op").asString("").equals("say")) {
-            // The tool can answer slowly, so no transaction stays open meanwhile.
-            transactions.executeWithoutResult(status -> hold(workspace, session));
             var thread = body.path("request").path("action").path("input").path("thread");
             var snapshot = work.current(
                     workspace, item(session), thread.isString() ? Optional.of(thread.asString()) : Optional.empty());

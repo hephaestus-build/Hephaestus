@@ -99,6 +99,18 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
     }
 
     @Override
+    public Optional<ScopedValue.Carrier> prepare(long workspaceId, long itemId) {
+        return Optional.of(points.prepare(workspaceId, open(plans.picture(workspaceId, itemId))));
+    }
+
+    @Override
+    public Optional<ScopedValue.Carrier> prepare(long workspaceId, String key) {
+        return sends.find(workspaceId, key)
+                .filter(saved -> saved.kind() == Intent.Kind.TELL)
+                .map(saved -> points.prepare(workspaceId, saved.covers()));
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public View view(long workspaceId, long itemId, Picture plan) {
         var read = points.read(workspaceId, open(plan));

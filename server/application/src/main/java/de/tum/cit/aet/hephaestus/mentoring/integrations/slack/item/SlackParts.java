@@ -19,7 +19,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackHistory;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
-import de.tum.cit.aet.hephaestus.work.api.ItemMentions;
+import de.tum.cit.aet.hephaestus.work.api.ItemText;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadProjection;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -60,7 +60,7 @@ public class SlackParts implements ItemParts<Scope> {
     private final ChannelReaders readers;
     private final Clock clock;
     private final SlackFiles files;
-    private final ItemMentions mentions;
+    private final ItemText itemText;
 
     @EventListener
     public void changed(SlackThreadMessages.Changed change) {
@@ -68,7 +68,7 @@ public class SlackParts implements ItemParts<Scope> {
         var item = new ItemRef(change.workspace(), row.item(), ThreadEvents.THREAD, change.connection());
         var current = view(change.workspace(), change.connection(), row);
         if (current.isEmpty()) {
-            mentions.clear(item, MESSAGES);
+            itemText.clear(item, MESSAGES);
             return;
         }
         var thread = current.get();
@@ -79,7 +79,7 @@ public class SlackParts implements ItemParts<Scope> {
             if (url != null) urls.add(URI.create(url));
             places.put(message.ts(), message.text());
         }
-        mentions.stored(item, MESSAGES, thread.version(), urls, places);
+        itemText.stored(item, MESSAGES, thread.version(), urls, places);
     }
 
     public static Address message(String item, String stamp, String revision) {
@@ -100,7 +100,7 @@ public class SlackParts implements ItemParts<Scope> {
                                 FILES,
                                 "Read a shared file by message timestamp and file ID."),
                         Map.of("links", "Follow Slack links between threads. Links to other work are on each message."),
-                        Set.of(FILES)));
+                        Set.of(FILES), Set.of(), Set.of(), List.of("File contents")));
     }
 
     @Override
