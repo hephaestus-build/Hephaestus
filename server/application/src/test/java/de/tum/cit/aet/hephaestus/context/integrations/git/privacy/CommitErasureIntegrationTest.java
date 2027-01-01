@@ -503,6 +503,24 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    @Test
+    void shouldNotKeepNamesFromAPushWithoutAnAccountOrUsableAddress() {
+        var push = new CommitObservation(
+                repository,
+                "9".repeat(40),
+                "Headline",
+                null,
+                AT,
+                AT,
+                new CommitObservation.Actor(null, "[REDACTED]", "Gone"),
+                new CommitObservation.Actor(null, null, "Gone"));
+        push.storePush(commits, false, 1);
+
+        assertThat(fixtureRows.queryForList(
+                        "SELECT name FROM git.actor WHERE repository_id=? AND name='Gone'", String.class, repository))
+                .isEmpty();
+    }
+
     private CommitObservation replay(long id, Place place, int offset) {
         String email = ERASED.toUpperCase(Locale.ROOT);
         return new CommitObservation(

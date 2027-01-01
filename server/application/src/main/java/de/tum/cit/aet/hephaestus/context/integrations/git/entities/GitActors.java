@@ -58,11 +58,17 @@ public class GitActors {
             name = previous.name();
         }
         Long user = supplied.email() == null || supplied.email().equalsIgnoreCase(email) ? supplied.userId() : null;
+        // Some pushes mask the address. It must not become a shared account lookup key.
+        if (push
+                && !email.contains("@")
+                && (previous == null || previous.email().isEmpty())) email = "";
         boolean sameAddress = previous != null && previous.email().equalsIgnoreCase(email);
         if (previous != null && sameAddress && "HOST".equals(previous.source()) && (!host || user == null)) {
             user = previous.user();
             host = true;
         }
+        // A name alone cannot be checked against an erasure.
+        if (user == null && email.isBlank()) name = "";
         boolean erased = (!email.isBlank() && addresses.erased(server, email.strip()))
                 || (user != null
                         && jdbc.sql("SELECT public.scm_user_erased(?)")
