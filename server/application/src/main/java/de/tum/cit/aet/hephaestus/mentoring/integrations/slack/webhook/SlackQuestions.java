@@ -64,7 +64,8 @@ public class SlackQuestions {
                 delivery,
                 steps,
                 transactions,
-                routing);
+                routing,
+                clients::open);
     }
 
     /** A replay can reach this point after a newer edit, a deletion or a change of consent. */

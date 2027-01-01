@@ -94,7 +94,6 @@ interface SlackChannelMemberRepository extends Repository<SlackMonitoredChannel,
 
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
-    @Transactional(propagation = Propagation.MANDATORY)
     @NativeQuery("""
             DELETE FROM slack.team_member
             WHERE workspace_id=:workspaceId AND slack_team_id=:team AND slack_user_id IN (:users)
@@ -112,7 +111,6 @@ interface SlackChannelMemberRepository extends Repository<SlackMonitoredChannel,
 
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
-    @Transactional(propagation = Propagation.MANDATORY)
     @NativeQuery("""
             DELETE FROM slack.channel_member
             WHERE workspace_id=:workspaceId AND slack_team_id=:team AND slack_user_id IN (:users)
