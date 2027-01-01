@@ -116,13 +116,25 @@ export async function javaRequest(
 		...(binding.result === undefined ? {} : { "x-runtime-result": binding.result }),
 		...(binding.review === undefined ? {} : { "x-runtime-review": binding.review }),
 	};
-	const r = await env.JAVA.fetch(`http://java/internal/runtime/${op}`, {
-		method: "POST",
-		headers,
-		redirect: "manual",
-		signal: AbortSignal.timeout(15_000),
-		body: JSON.stringify({ op, key, body, workspace }),
-	});
+	const signal = AbortSignal.timeout(15_000);
+	const payload = JSON.stringify({ op, key, body, workspace });
+	const send =  async () =>
+		env.JAVA.fetch(`http://java/internal/runtime/${op}`, {
+			method: "POST",
+			headers,
+			redirect: "manual",
+			signal,
+			body: payload,
+		});
+	let r = await send();
+	// The server skips a locked access row. The same key and deadline cover each try.
+	if (owner.startsWith("session:")) {
+		for (let attempt = 0; r.status === 503 && attempt < 4; attempt += 1) {
+			await r.body?.cancel();
+			await scheduler.wait(50 * 2 ** attempt);
+			r = await send();
+		}
+	}
 	if (r.status >= 500 || r.status === 429) {
 		throw new Error("unavailable");
 	}
