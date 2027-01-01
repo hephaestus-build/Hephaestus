@@ -11,7 +11,6 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -87,7 +86,7 @@ public class StoredWorkReader {
     }
 
     /** As {@link ToolStoredRepositories#claimReaders}. */
-    public List<ToolStoredRepositories.Reader> claimReaders(StoredRepository repository, @Nullable Long workspaceId) {
+    public List<ToolStoredRepositories.Reader> claimReaders(StoredRepository repository, long workspaceId) {
         return all(repositories, tool -> tool.claimReaders(repository, workspaceId));
     }
 

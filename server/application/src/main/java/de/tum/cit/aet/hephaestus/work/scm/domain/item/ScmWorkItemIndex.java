@@ -9,11 +9,12 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Content;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.work.api.ItemImports;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.api.ItemText;
-import de.tum.cit.aet.hephaestus.work.item.ItemRelations;
 import de.tum.cit.aet.hephaestus.work.item.ItemRelations.Inventory;
+import de.tum.cit.aet.hephaestus.work.item.ItemRelations;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredReview;
@@ -102,10 +103,8 @@ public class ScmWorkItemIndex {
 
     private @Nullable Selection forWrite(long workspace, long repositoryId, @Nullable Long connection) {
         var repository = access.claim(repositoryId);
-        var readers = stored.claimReaders(repository, workspace).stream()
-                .filter(reader -> connection == null || reader.connectionId() == connection)
-                .toList();
-        if (readers.size() != 1) return null;
+        var readers = selectedReaders(repository, workspace, connection);
+        if (readers.isEmpty()) return null;
         return select(workspace, readers.getFirst().connectionId(), repository, access.provider(repository));
     }
 
@@ -273,7 +272,7 @@ public class ScmWorkItemIndex {
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void onPullRequest(ScmDomainEvent.PullRequestEvent event) {
-        var audience = audience(event.pullRequest().repository().id());
+        var audience = audience(event.pullRequest().repository().id(), event.context());
         pending.complete(audience.imports(), event.pullRequest().id());
         ItemEventName name = switch (event) {
             case ScmDomainEvent.PullRequestCreated ignored -> ScmItemEvents.PULL_REQUEST_OPENED;
@@ -309,7 +308,7 @@ public class ScmWorkItemIndex {
         boolean linkedChange = event instanceof ScmDomainEvent.IssueUpdated update
                 && !Collections.disjoint(update.changedFields(), ScmItemEvents.LINKED_ISSUE_MATERIAL_FIELDS);
         if (name == null && !linkedChange) return;
-        var audience = audience(issue.repository().id());
+        var audience = audience(issue.repository().id(), event.context());
         if (name != null) publish(audience, issue.id(), ISSUES, null, name, event, actedAt(event));
         boolean stateChanged = event instanceof ScmDomainEvent.IssueClosed
                 || event instanceof ScmDomainEvent.IssueReopened
@@ -357,7 +356,7 @@ public class ScmWorkItemIndex {
         if (review.submittedAt() == null || review.state() == StoredReview.State.PENDING) return;
         if (review.repositoryId() != null)
             publish(
-                    audience(review.repositoryId()),
+                    audience(review.repositoryId(), event.context()),
                     review.id(),
                     REVIEWS,
                     review.pullRequestId(),
@@ -368,9 +367,20 @@ public class ScmWorkItemIndex {
 
     private record Audience(StoredRepository repository, List<ToolStoredRepositories.Reader> imports) {}
 
-    private Audience audience(long repositoryId) {
+    private Audience audience(long repositoryId, EventContext event) {
         var repository = access.claim(repositoryId);
-        return new Audience(repository, stored.claimReaders(repository, null));
+        var workspace = OrganizationJobs.currentWorkspace().orElse(null);
+        if (workspace == null || (event.scopeId() != null && !workspace.equals(event.scopeId())))
+            return new Audience(repository, List.of());
+        return new Audience(repository, selectedReaders(repository, workspace, WorkReadTarget.connectionId(workspace)));
+    }
+
+    private List<ToolStoredRepositories.Reader> selectedReaders(
+            StoredRepository repository, long workspace, @Nullable Long connection) {
+        var readers = stored.claimReaders(repository, workspace).stream()
+                .filter(reader -> connection == null || reader.connectionId() == connection)
+                .toList();
+        return readers.size() == 1 ? readers : List.of();
     }
 
     private void publish(

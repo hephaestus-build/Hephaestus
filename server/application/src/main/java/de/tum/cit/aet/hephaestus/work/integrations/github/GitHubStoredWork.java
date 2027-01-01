@@ -104,7 +104,7 @@ class GitHubStoredWork implements ToolStoredWork, ToolStoredRepositories {
     }
 
     @Override
-    public List<Reader> claimReaders(StoredRepository repository, @Nullable Long workspaceId) {
+    public List<Reader> claimReaders(StoredRepository repository, long workspaceId) {
         return sources.claimReaders(repository.serverId(), repository.nativeId(), repository.path(), workspaceId);
     }
 

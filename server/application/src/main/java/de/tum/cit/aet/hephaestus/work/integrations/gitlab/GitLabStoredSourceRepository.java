@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.stored.ToolStoredRepositories.R
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
-import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -69,9 +68,9 @@ interface GitLabStoredSourceRepository extends StoredSourceRows {
         SELECT m.workspace_id, m.connection_id FROM gitlab.connected_project m
         JOIN active_connection s USING (workspace_id, connection_id, server_id)
         WHERE m.server_id = :serverId AND m.native_id = :nativeId AND m.path_with_namespace = :path
-          AND s.sync_problem IS NULL AND (CAST(:workspaceId AS bigint) IS NULL OR m.workspace_id = :workspaceId)
+          AND s.sync_problem IS NULL AND m.workspace_id = :workspaceId
         ORDER BY m.workspace_id, m.id FOR KEY SHARE OF m NOWAIT
         """)
     @Transactional(propagation = Propagation.MANDATORY)
-    List<Reader> claimReaders(long serverId, long nativeId, String path, @Nullable Long workspaceId);
+    List<Reader> claimReaders(long serverId, long nativeId, String path, long workspaceId);
 }

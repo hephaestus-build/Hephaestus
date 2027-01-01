@@ -2147,10 +2147,10 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             }
             StoredWorkFixtures.closes(workspace.getId(), StoredWorkFixtures.mirrorId(pull), issue.id());
         }
-        publish(new ScmDomainEvent.IssueUpdated(
-                payloads().issue(issue.id()), Set.of("title"), progressContext(issueOwner, type)));
+        var updated = payloads().issue(issue.id());
+        publish(new ScmDomainEvent.IssueUpdated(updated, Set.of("title"), progressContext(issueOwner, type)));
 
-        assertThat(jdbc.queryForList(
+        Supplier<List<Long>> notified = () -> jdbc.queryForList(
                         """
                         SELECT e.workspace_id FROM item_event e
                         JOIN item i ON i.workspace_id=e.workspace_id AND i.id=e.item_id
@@ -2160,8 +2160,14 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                         Long.class,
                         pull.workspaceId(),
                         pull.itemId(),
-                        (type == IdentityProviderType.GITHUB ? ScmItemEvents.PULL_REQUEST_LINKED_ISSUE_UPDATED : ScmItemEvents.MERGE_REQUEST_LINKED_ISSUE_UPDATED).value()))
-                .containsExactlyInAnyOrder(first.getId(), second.getId());
+                        (type == IdentityProviderType.GITHUB ? ScmItemEvents.PULL_REQUEST_LINKED_ISSUE_UPDATED : ScmItemEvents.MERGE_REQUEST_LINKED_ISSUE_UPDATED).value());
+        assertThat(notified.get()).isEmpty();
+        publish(new ScmDomainEvent.IssueUpdated(
+                updated, Set.of("title"), EventContext.forSync(first.getId(), null, type, Instant.now())));
+        assertThat(notified.get()).containsExactly(first.getId());
+        publish(new ScmDomainEvent.IssueUpdated(
+                updated, Set.of("title"), EventContext.forSync(second.getId(), null, type, Instant.now())));
+        assertThat(notified.get()).containsExactlyInAnyOrder(first.getId(), second.getId());
         assertThat(jdbc.queryForObject(
                         """
                 SELECT count(*) FROM item i JOIN item selected ON selected.kind=i.kind
