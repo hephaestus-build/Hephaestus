@@ -37,9 +37,14 @@ function runsOf(values: readonly (number | null)[]): { index: number; value: num
 }
 
 /**
- * A series in the height of a line of text, for a table cell or beside a figure. It has its own
- * scale from zero: it shows the shape of one row over time and never a comparison with the next
- * row. A plain SVG, because a chart library per row of a long table costs more than the marks.
+ * A series in the height of a line of text, for a table cell or beside a figure.
+ *
+ * **Use it** to show the shape of one row over time: bars for counts of a few buckets, a line for a longer or smoother series.
+ * **Not for** a comparison between rows: each spark has its own scale from zero. Not for a chart that a reader reads values from: use `BucketBars` or `Chart`.
+ *
+ * `label` says the series in words for a reader who cannot see it. A bucket that was not counted draws
+ * nothing, and a line stops there instead of falling to zero. With `lastOpen`, the last bar is an outline,
+ * because its bucket still runs. Each bucket has a fixed width, so give a narrow cell fewer buckets.
  */
 export function Spark({ values, label, shape = "bars", lastOpen = false, className }: SparkProps) {
 	const peak = Math.max(0, ...values.map((value) => value ?? 0));

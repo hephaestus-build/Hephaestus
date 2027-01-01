@@ -28,7 +28,16 @@ export interface ReviewReadinessBannerProps {
 	inReviewSettings?: boolean;
 }
 
-/** Shows whether reviews can start and where a workspace admin can resolve a problem. */
+/**
+ * A notice on whether reviews can start in this workspace, with the place where an admin resolves the problem.
+ *
+ * **Use it** at the top of the admin pages on practice reviews and in Review settings.
+ * **Not for** feedback that is stopped or off: use `FeedbackSendingStatus`. Not for a failed request: use `QueryErrorAlert`.
+ *
+ * It has one title and one sentence for each state: ready, checking, cannot be confirmed, no model ready
+ * and off. It shows the ready state too, so a page that wants silence then leaves the banner out. In
+ * Review settings, pass `inReviewSettings` to leave out the link to that page.
+ */
 export function ReviewReadinessBanner({
 	readiness,
 	workspaceSlug,

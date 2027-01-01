@@ -14,7 +14,16 @@ export interface FeedbackSendingStatusProps {
 	sendingDecided?: boolean;
 }
 
-/** One line on how feedback leaves the workspace now, with the way to change it. */
+/**
+ * One sentence on how feedback leaves the workspace now, with the link that changes it where `settingsLink` gives one.
+ *
+ * **Use it** at the top of a page where an admin expects feedback to go out, such as Reviews.
+ * **Not for** a setup problem that stops reviews: use `ReviewReadinessBanner`.
+ *
+ * It reads the stop for the workspace first, then the feedback mode, then the copy on the work. With
+ * `practice`, the sentence is about one practice instead of the workspace default. It is text only, so
+ * the caller puts it in a paragraph or a notice.
+ */
 export function FeedbackSendingStatus({
 	deliveryStatus,
 	settings,

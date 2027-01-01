@@ -82,6 +82,16 @@ function WorkspaceIdentity({
 	);
 }
 
+/**
+ * The workspace that the person is in, at the top of the sidebar, with a menu of their other workspaces.
+ *
+ * **Use it** once, in the workspace sidebar. On an account page, the same menu returns to the current workspace.
+ * **Not for** a choice of a workspace in a form or a table: use `Select`.
+ *
+ * In the menu, a second line shows the organization's login when it differs from the name, so two
+ * workspaces of one name stay apart. A folded sidebar shows the picture alone and keeps the name for a
+ * screen reader. `loading` holds the place with a skeleton. `onAddWorkspace` adds the entry that creates one.
+ */
 export function WorkspaceSwitcher({
 	Account,
 	workspaces,

@@ -14,6 +14,15 @@ export interface RemovableTokenProps {
 	className?: string;
 }
 
+/**
+ * One chosen value as text, with a button that removes it.
+ *
+ * **Use it** for a value that a person added to a short list, such as a host or a filter in effect.
+ * **Not for** a value that cannot be removed: use `Badge`. Not for a choice among options: use `ToggleGroup` or `FacetMultiSelect`.
+ *
+ * A long value wraps to two lines and its full text is the title. `removeLabel` names the value, so that
+ * two buttons in one list do not have the same name. `content` replaces how the value looks, not its text.
+ */
 export function RemovableToken({
 	label,
 	content,

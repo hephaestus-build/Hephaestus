@@ -33,9 +33,14 @@ export const TITLE_LINE =
 	"flex min-h-(--title-line-height,0px) items-center ps-(--title-line-inset,0px) *:self-center";
 
 /**
- * Start the page with one title. Keep return navigation above the title and actions beside it. On a
- * page that is a tab of a sidebar entry, the entry gives the title and its tabs come next, so both
- * stay in place from tab to tab.
+ * The head of a page: one title, the way back above it and the page's actions beside it.
+ *
+ * **Use it** once on each page, as the first child of `PageLayout`.
+ * **Not for** a heading inside the page: use `Section`. Not for the head of a drawer level: use `LevelHeader`.
+ *
+ * On a page that is a tab of a sidebar entry, the entry gives the title and its tabs come next, so both
+ * stay in place from tab to tab. Pass `headingId` when an action removes the control that had focus:
+ * the title can then take focus.
  */
 export function PageHeader({
 	back,

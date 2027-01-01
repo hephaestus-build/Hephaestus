@@ -6,10 +6,6 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { PageError } from "./PageError";
 
-/**
- * A page that cannot be shown, in place of its content. Retry appears only on a failed load that
- * running the page again can fix: a missing page or a refused one would fail the same way again.
- */
 const meta = preview.meta({
 	component: PageError,
 	parameters: { layout: "fullscreen" },

@@ -68,15 +68,6 @@ const adminDataPages = dataPages({
 	],
 });
 
-/**
- * Opens on Cmd+K on a Mac or Ctrl+K elsewhere, or from the search button in the header. Typing filters by name and by
- * other words, such as "people" for Members, and bolds the letters that matched. Arrow keys move the
- * highlight, Enter goes to the page or runs the action, and Escape closes the palette.
- *
- * The palette lists the pages available to the person's role. Search also finds practices and, for
- * admins, practice settings and members. Where Hephaestus can answer, the person can
- * open a conversation about the page or use the search text as a draft question.
- */
 const meta = preview.meta({
 	component: CommandPalette,
 	args: { open: true, onOpenChange: fn(), onRun: fn(), commands: memberCommands },

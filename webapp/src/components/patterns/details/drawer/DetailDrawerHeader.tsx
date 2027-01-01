@@ -27,7 +27,15 @@ export interface DetailDrawerHeaderProps {
 	children?: ReactNode;
 }
 
-/** Keep the dismiss action and the path together above the record, even when its title wraps. */
+/**
+ * The top of a drawer level: the path and the dismiss button in one row, and the head of the record below.
+ *
+ * **Use it** for a level with a head of its own design. Its children are that head.
+ * **Not for** a record with a name, a status and facts: use `LevelHeader`, which renders this row for you.
+ *
+ * The dismiss button is Back when the level covers another and Close when it is the first. `step` adds
+ * the previous and the next row of the list under the stack. `actions` stay in the path row, in view.
+ */
 export function DetailDrawerHeader(props: DetailDrawerHeaderProps) {
 	const { DetailDrawerHeaderView } = useLevelParts();
 	return <DetailDrawerHeaderView {...props} />;

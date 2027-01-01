@@ -16,7 +16,16 @@ export interface ApprovalPageProps {
 	children: ReactNode;
 }
 
-/** A single decision on a standalone page, outside the app navigation. */
+/**
+ * One decision on a page of its own, outside the app navigation: the logo, a title, the question and the legal links.
+ *
+ * **Use it** for a page that a link from outside opens to ask for one answer, such as access for an
+ * app or approval of a device.
+ * **Not for** a confirmation inside the app: use `ConfirmDialog`.
+ *
+ * While `loading`, the caller shows the skeleton of its own request. Pass `headingRef` so that the
+ * result takes focus when it replaces the action.
+ */
 export function ApprovalPage({ title, loading, headingRef, children }: ApprovalPageProps) {
 	const headingId = useId();
 	return (

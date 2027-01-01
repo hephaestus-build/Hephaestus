@@ -21,9 +21,12 @@ export interface PracticeInGroupProps {
 }
 
 /**
- * "<practice> in <group>": the practice's pill, then its group with its icon, on one line, as a
- * feedback card's head names what it is about. Wherever a row or a card names a practice with its
- * group, it reads the same.
+ * "Practice in group": the pill of a practice, then its practice group with its icon, on one line.
+ *
+ * **Use it** in the head of a feedback card and in each row that names a practice with its group.
+ * **Not for** a practice alone: use `PracticePill`. Not for a group alone: use `GroupName`.
+ *
+ * With `onOpenPractice` and `onOpenGroup`, each name opens its own level.
  */
 export function PracticeInGroup({
 	practiceName,

@@ -14,8 +14,13 @@ interface HephaestusMarkProps {
 }
 
 /**
- * Hephaestus, small: the one mark of the product, still, in the header, beside an answer and in the search of commands.
- * Do not use it in an admin table. `HephaestusFlame` is the large figure.
+ * Hephaestus, small: the one mark of the product.
+ *
+ * **Use it** in the sidebar, beside an answer of Hephaestus and in the search of commands.
+ * **Not for** an admin table or a status: a mark in each row says nothing. Not for the large figure: use `HephaestusFlame`.
+ *
+ * `working` moves twice and rests again, and `quiet` waits for its turn. Give `label` only where no text
+ * beside the mark names Hephaestus.
  */
 export function HephaestusMark({
 	state = "rest",

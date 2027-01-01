@@ -10,11 +10,13 @@ export interface FormErrorSummaryProps {
 }
 
 /**
- * Every reason a submit was refused, linking to the field each one is about.
+ * Every reason why a submit was refused, each a link to its field.
  *
- * Announced but never focused. [GOV.UK](https://design-system.service.gov.uk/components/error-summary/)
- * moves focus to the summary; this repo focuses the first invalid field instead, so there is one
- * focus target and it is the one that fixes the error.
+ * **Use it** above the fields of a form that the server or the client refused, when the form is longer than one screen or has more than one error.
+ * **Not for** a failed request with no field to correct: use `QueryErrorAlert`. Not for the only message of a field: the field shows its own error too.
+ *
+ * It is announced and never takes focus. Focus goes to the first invalid field, which is the place that
+ * fixes the error. With no errors, it renders nothing.
  */
 export function FormErrorSummary({ errors, className }: FormErrorSummaryProps) {
 	if (errors.length === 0) {

@@ -3,10 +3,6 @@ import preview from "#.storybook/preview";
 
 import { AiChoiceField } from "./AiChoiceField";
 
-/**
- * The one account-wide AI choice. The settings and workspace setup show the same field.
- * Pass `workspace` in setup, so a card says what that workspace has not set up.
- */
 const meta = preview.meta({
 	component: AiChoiceField,
 	args: { onChoice: fn() },

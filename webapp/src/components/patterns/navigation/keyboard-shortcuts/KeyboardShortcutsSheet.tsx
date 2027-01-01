@@ -65,7 +65,16 @@ function Group({
 	);
 }
 
-/** The list follows the reader’s workspace, permissions and keyboard. */
+/**
+ * The list of keyboard shortcuts that this person can use, in a sheet.
+ *
+ * **Use it** once, in the app shell. It opens on `?` and from **Keyboard shortcuts** in Search.
+ * **Not for** the shortcut of one control: show that beside the control with `Kbd`.
+ *
+ * The list follows the person's workspace, permissions and keyboard: an Apple keyboard reads ⌘ where
+ * another reads Ctrl. A chevron between keys means to press them in order. The switch turns the
+ * single-character shortcuts off, for people who use speech input.
+ */
 export function KeyboardShortcutsSheet({
 	open,
 	onOpenChange,

@@ -7,8 +7,14 @@ import type { DetailPanelProps } from "./DetailPanel";
 import { useLevelParts } from "./drawer/level-parts";
 import { LevelPending } from "./drawer/LevelPending";
 
-/** The workspace resolves only destinations whose parameters and access it has checked.
- * A masked route does not run the destination's beforeLoad or loader.
+/**
+ * Opens a page of the workspace in a drawer over the page that linked to it.
+ *
+ * **Use it** once, around the pages of a workspace. Links inside it that use `useDetailLink` then open over the current page.
+ * **Not for** the levels of one page, such as a practice and its feedback: use `DetailDrawerStack`.
+ *
+ * The workspace resolves only the destinations whose parameters and access it has checked. Another
+ * destination opens as its own page. A masked route does not run the `beforeLoad` or the loader of the destination.
  */
 export function DetailBoundary({
 	workspaceSlug,

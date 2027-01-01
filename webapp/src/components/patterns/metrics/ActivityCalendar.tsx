@@ -68,16 +68,15 @@ function weekStartOf(time: number): number {
 }
 
 /**
- * A span of up to a year as weeks across and weekdays down: when a place is busy and when it
- * rests. The five steps are quartiles of the days that have a count,
- * so one extraordinary day does not turn every other day pale.
+ * A span of up to a year as weeks across and weekdays down: when a place is busy and when it rests.
  *
- * Use it for a place or for the reader's own work. Days of another person read as a record of
- * their working hours.
+ * **Use it** for a project, a workspace or the reader's own work.
+ * **Not for** the days of another person: they read as a record of that person's working hours. Not for a trend of one number: use `BucketBars` or `Spark`.
  *
- * A week is the unit that opens: every cell of a week leads to that week's items. The same weeks
- * are a table under the picture, which is the path for a keyboard and a screen reader. A narrow
- * surface draws the latest 26 weeks and says so; the table keeps them all.
+ * The five steps are quartiles of the days that have a count, so one extraordinary day does not turn every
+ * other day pale. A week is the unit that opens: each cell of a week leads to the items of that week. The
+ * same weeks are a table under the picture, which is the path for a keyboard and a screen reader. A
+ * narrow surface draws the latest 26 weeks and says so. The table keeps them all.
  */
 export function ActivityCalendar({
 	days,

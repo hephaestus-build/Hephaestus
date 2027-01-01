@@ -8,6 +8,14 @@ export type ReferenceFilterPillProps = {
 	onClear: () => void;
 } & ({ id: number; name?: string; value?: never } | { value: string; id?: never; name?: never });
 
+/**
+ * A filter that came with the address and names one thing, such as "Practice: Small pull requests", with a button that clears it.
+ *
+ * **Use it** above a list that a link opened for one practice, one person or one piece of work.
+ * **Not for** a filter that the person chooses on the page: use `FacetMultiSelect` or `FilterToggle`. Not for a token that is not a filter: use `RemovableToken`.
+ *
+ * Without a name, it shows the ID as "#12". The button says which filter it clears.
+ */
 export function ReferenceFilterPill({
 	label,
 	content,

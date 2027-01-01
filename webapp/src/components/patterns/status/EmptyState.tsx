@@ -23,7 +23,15 @@ export interface EmptyStateProps {
 	className?: string;
 }
 
-/** Use for a single empty result with an optional explanation and next step. For custom layouts, compose Empty. */
+/**
+ * A region with nothing to show: a title and, where they help, an icon, one sentence and the next step.
+ *
+ * **Use it** when a list, a search or a page has no result. Say what is absent and offer the step that fills it, if one exists.
+ * **Not for** a failed request: use `QueryErrorAlert`, because "nothing here" would be false. Not for first-run guidance or an illustration: compose `Empty`.
+ *
+ * `outlined` marks an empty region inside a page. `plain` fills a page, or a panel that has its own edge.
+ * Set `headingLevel` when the title heads a page or a section. Omit it inside a region that already has a name.
+ */
 export function EmptyState({
 	icon,
 	title,

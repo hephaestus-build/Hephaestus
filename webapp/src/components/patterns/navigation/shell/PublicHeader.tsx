@@ -20,7 +20,14 @@ export interface PublicHeaderProps {
 	onRetrySession: () => void;
 }
 
-/** The top of a page for a reader who is not signed in, who has no sidebar. */
+/**
+ * The top of a page for a reader who is not signed in and so has no sidebar: the name of the product and the way to sign in.
+ *
+ * **Use it** through the root route, as the `header` of `AppShell` on public pages.
+ * **Not for** a signed-in page: the sidebar holds its navigation. Not for the title of a page: use `PageHeader`.
+ *
+ * When the server could not say whether a session exists, it offers to read the session again.
+ */
 export function PublicHeader({
 	session,
 	sessionRetryPending,

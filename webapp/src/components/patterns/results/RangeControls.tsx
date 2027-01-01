@@ -20,9 +20,14 @@ export interface RangeControlsProps<TRange extends string> {
 }
 
 /**
- * The range a page counts, and — beside it, where the reader just pressed — "Updating…" while the
- * previous range's figures stand in. The words appear only after a moment, so a quick read never
- * flashes them, and the live region they are spoken from is always there, so they are announced.
+ * The period that a page counts, with "Updating…" beside it while the figures of the previous period stand in.
+ *
+ * **Use it** at the top of a page of figures, when every region counts the same period.
+ * **Not for** a filter of one list: use `FilterToggle` or `DateRangeFacet` in a `FilterToolbar`.
+ *
+ * The words appear only after a moment, so a quick read never flashes them. They are announced. `range`
+ * is undefined while the page counts a period that no option names. `children` holds the control for
+ * such a custom period.
  */
 export function RangeControls<TRange extends string>({
 	options,

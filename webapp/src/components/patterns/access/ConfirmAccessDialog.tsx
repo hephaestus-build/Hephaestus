@@ -36,7 +36,16 @@ function signInWindow(maxAgeSeconds: number): string {
 	return formatDuration(intervalToDuration({ start: 0, end: maxAgeSeconds * 1000 }));
 }
 
-/** The caller offers only connected accounts. A successful sign-in returns to the page without repeating the action. */
+/**
+ * A dialog that asks the person to sign in again before a sensitive action.
+ *
+ * **Use it** when the server refuses an action because the sign-in is too old. A successful sign-in returns to the page without repeating the action.
+ * **Not for** a question about the action itself: use `ConfirmDialog`. Not for the first sign-in: that is the login page.
+ *
+ * The caller offers only the accounts that this person has connected. Another account would sign the
+ * person out of their own session. `state` shows the choices loading, failed or ready. With
+ * `maxAgeSeconds`, the dialog says how recent the sign-in has to be.
+ */
 export function ConfirmAccessDialog({
 	open,
 	contentRef,

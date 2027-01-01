@@ -77,8 +77,11 @@ const meta = preview.meta({
 	parameters: {
 		docs: {
 			description: {
-				component:
-					"Bind sortable headers to a TanStack table. Select a column to sort the rows. Group headings span the columns and stay in place.",
+				component: [
+					"The header rows of a TanStack table, drawn with the `Table` primitive: column groups, sort buttons and alignment.",
+					"**Use it** with `DataTableCells` for a table whose columns a person can sort, hide or group.\n**Not for** a table with fixed columns and no sorting: compose `Table` directly.",
+					"Only a leaf column sorts. A group heading spans its columns and does not sort. A figure column fits its content, so the text columns share the rest of the row.",
+				].join("\n\n"),
 			},
 		},
 		layout: "padded",

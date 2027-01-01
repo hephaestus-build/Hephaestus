@@ -12,9 +12,14 @@ export type StatusBadgeProps = StatusBadgeOwnProps &
 	Omit<React.ComponentProps<typeof Badge>, "variant" | keyof StatusBadgeOwnProps>;
 
 /**
- * The one badge every status registry renders through. It takes a whole registry entry so
- * the words, the colour and the icon travel together and cannot be recombined at a call site; a
- * per-enum wrapper exists only to pick the entry, never to re-decide how a badge looks.
+ * The badge of a status: the words, the tone and the icon of one entry in a status registry.
+ *
+ * **Use it** for each value of an enum that a screen shows. Pass the whole entry as `def`.
+ * **Not for** a label that is not a status, such as a count or a tag: use `Badge`. Not for an icon alone with its sentence behind it: use `StatusIcon`.
+ *
+ * The icon is required, so a reader who cannot tell the tones apart still tells the states apart. A long
+ * label is cut with an ellipsis. With `wrap`, it takes a second line instead. A value that this build
+ * does not know uses `definitionFor`, which gives a neutral "unknown" entry.
  */
 export function StatusBadge({ def, wrap = false, ...props }: StatusBadgeProps) {
 	const { icon: Icon, label, badgeVariant } = def;

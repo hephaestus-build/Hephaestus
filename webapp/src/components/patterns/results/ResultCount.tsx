@@ -8,8 +8,13 @@ export interface ResultCountProps {
 }
 
 /**
- * How many rows are below, and whether that is the whole set or what survived the filters. The verb
- * agrees with the count as well as the noun — every list here can be narrowed to one row.
+ * One sentence on how many rows are below, and whether that is the whole set or what the filters left.
+ *
+ * **Use it** under a `FilterToolbar`, so a reader knows that a filter is active and how much it hides.
+ * **Not for** a list with no rows: use `EmptyState` with an action that clears the filters.
+ *
+ * While `total` is undefined, it renders nothing. The verb and the noun agree with the count. The
+ * sentence is announced when the count changes.
  */
 export function ResultCount({ total, noun, hasFilter = false }: ResultCountProps) {
 	if (total === undefined) {

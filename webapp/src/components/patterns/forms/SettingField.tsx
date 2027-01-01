@@ -19,7 +19,15 @@ export interface SettingFieldProps
 	children: ReactNode;
 }
 
-/** A setting with one form control. The label names it, and the description and the error describe it. */
+/**
+ * One setting with one form control: the label names the control, and the description and the error describe it.
+ *
+ * **Use it** as a row of a `SettingGroup`, for an input or a select that saves on its own.
+ * **Not for** a setting that is on or off: use `SettingSwitch`. Not for a row with a button and no control: use `SettingRow`. Not for a form with one Save for several fields: use `Field` in a `FieldGroup`.
+ *
+ * The control stands beside its text and moves below it on a narrow row. A failed save shows its reason
+ * under the setting, and the control stays usable.
+ */
 export function SettingField({
 	media,
 	label,

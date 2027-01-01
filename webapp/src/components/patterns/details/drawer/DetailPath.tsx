@@ -58,8 +58,14 @@ export interface DetailPathProps extends Omit<LevelPath, "trail"> {
 }
 
 /**
- * Show the nearest parent beside the current location. On a narrow path, the earlier ones share a
- * menu. In a header under 36rem the path is the current location alone, and the menu holds the rest.
+ * The path of a drawer level: the page and the levels behind it, then what this level is.
+ *
+ * **Use it** through `DetailDrawerHeader` or `LevelHeader`, which place it beside the dismiss button.
+ * **Not for** the place of a page in the app: a page has `PageBack`. Not for a path that a tool gives, such as folders: use `Breadcrumb`.
+ *
+ * A crumb closes the stack down to its level. On a narrow path the earlier crumbs go into a menu behind
+ * the button "Show full path". In a header under 36rem the path is the current location alone, and the
+ * menu holds the rest.
  */
 export function DetailPath({
 	behind,

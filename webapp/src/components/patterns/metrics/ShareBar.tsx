@@ -25,9 +25,14 @@ export interface ShareBarProps {
 }
 
 /**
- * How one whole divides into a few parts: one bar, and under it each part by name with its
- * number. For up to five parts; more than that is a table. An empty part keeps its name with a
- * zero and draws no segment.
+ * How one whole divides into a few parts: one bar, and under it each part by name with its number.
+ *
+ * **Use it** for up to five parts that add up to the whole, such as merged changes by review.
+ * **Not for** more than five parts: use a table. Not for the outcomes of checks, which have a status each: use `OutcomeStrip`. Not for one value against a limit: use `Meter`.
+ *
+ * The width of a segment is its value. An empty part keeps its name with a zero and draws no segment.
+ * With `asShare`, a part that exists is never "0%", and a part beside another is never "100%". `partLink`
+ * makes each name a link to its items. The bar is a picture and takes no press.
  */
 export function ShareBar({ parts, label, partLink, asShare = false, className }: ShareBarProps) {
 	let total = 0;

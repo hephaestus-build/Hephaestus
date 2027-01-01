@@ -80,6 +80,17 @@ export function toFacetOptions<TValue extends string>(
 const MAX_INLINE_CHIPS = 2;
 const READY: FacetStatus = { status: "ready" };
 
+/**
+ * A filter that takes several values of one field: a button with the field's name that opens a list to search and check.
+ *
+ * **Use it** in a `FilterToolbar` for a field with many values, such as people, practices or statuses.
+ * **Not for** one value of a few: use `FilterToggle`. Not for a span of days: use `DateRangeFacet`.
+ *
+ * `variant="toolbar"` is the dashed button of a filter bar, and `variant="field"` fills a form row. The
+ * button shows up to two chosen names and then a count. `status` shows the options loading or failed,
+ * and `search` lets the server find them. A chosen value that no option names stays in the list under
+ * `unknownLabel`, so the reader can remove it.
+ */
 export function FacetMultiSelect<TValue extends string | number>({
 	title,
 	options: named,

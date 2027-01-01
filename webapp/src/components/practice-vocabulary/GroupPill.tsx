@@ -25,6 +25,15 @@ export interface GroupPillProps extends VariantProps<typeof groupPillVariants> {
 	className?: string;
 }
 
+/**
+ * The square mark of a practice group: its icon on its color.
+ *
+ * **Use it** before the title of a group, and in a tight row where the name is already beside it.
+ * **Not for** the name: use `GroupName`. Not for a practice: use `PracticePill`.
+ *
+ * A practice with no group has the neutral Unassigned mark. The mark is decoration beside a visible name.
+ * Set `srLabel` where it stands alone, so that it has a name.
+ */
 export function GroupPill({
 	slug,
 	name,

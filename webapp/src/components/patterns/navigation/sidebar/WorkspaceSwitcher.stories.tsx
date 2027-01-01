@@ -18,12 +18,6 @@ const meta = preview.meta({
 	component: WorkspaceSwitcher,
 	parameters: {
 		layout: "centered",
-		docs: {
-			description: {
-				component:
-					"Switch workspaces or return to the current workspace from an account page. In the menu, a second line shows the provider login when it differs from the name.",
-			},
-		},
 	},
 	args: {
 		Account: ({ provider, name, className }) => (

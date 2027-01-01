@@ -22,9 +22,13 @@ export interface LevelPendingProps {
 }
 
 /**
- * The first level of a page while its code loads (`level-parts.ts`). A load of less than a second
- * shows nothing, and the level then opens as every later one does. A longer load opens the drawer of
- * a level with the shape of its content, so the press has an answer and the reader can go back.
+ * The first level of a page while the code of the drawers loads.
+ *
+ * **Use it** only where a page holds a `DetailDrawerStack`. The stack and `DetailBoundary` already render it.
+ * **Not for** a level whose data loads: that level shows `LevelHeader` with `loading` and a skeleton of its body.
+ *
+ * A load of less than a second shows nothing, and the level then opens as each later one does. A longer
+ * load opens a drawer with the shape of a level, so the press has an answer and the reader can go back.
  */
 export function LevelPending({ onClose, finalFocus }: LevelPendingProps) {
 	const shown = usePendingSpinner(true);

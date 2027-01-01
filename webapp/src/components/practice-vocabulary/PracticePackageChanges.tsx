@@ -10,7 +10,12 @@ function describePackage(value: Changes["before"]) {
 	return `${value.key}${version} · ${value.practiceKey}`;
 }
 
-/** Relative paths in the package, without the contents of the files. */
+/**
+ * What changed between two versions of a workflow package: the files added, changed and removed.
+ *
+ * **Use it** where an admin decides about a new version of a practice.
+ * **Not for** the contents of the files: it shows relative paths only.
+ */
 export function PracticePackageChanges({ changes }: { changes: Changes }) {
 	const groups = [
 		{ label: "Added", paths: changes.added },

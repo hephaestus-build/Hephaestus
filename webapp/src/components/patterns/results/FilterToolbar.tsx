@@ -13,8 +13,13 @@ export interface FilterToolbarProps {
 }
 
 /**
- * A page's filters, with Clear while one applies. Clear leaves with the last filter, so focus goes to
- * the toolbar itself: the next Tab goes on from there.
+ * The row of a page's filters, with Clear while a filter applies.
+ *
+ * **Use it** above a list or a table when Clear must remove several filters at once.
+ * **Not for** one search field alone: use `SearchInput`, which has its own clear button.
+ *
+ * Clear leaves with the last filter, so focus goes to the toolbar itself and the next Tab goes on from there.
+ * `actions` stand at the end of the row, for what is not a filter, such as Columns.
  */
 export function FilterToolbar({ children, hasFilter, onReset, actions }: FilterToolbarProps) {
 	const id = useId();

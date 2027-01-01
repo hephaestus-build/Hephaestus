@@ -22,7 +22,10 @@ export interface AppShellProps {
 	children: ReactNode;
 }
 
-/** The frame around every page: the sidebar and the page, with no header and no footer between them. */
+/**
+ * The frame around each page: the sidebar and the page. `AppShell.stories.tsx` says when to use it,
+ * because its examples render a harness and not this component alone.
+ */
 export function AppShell({
 	sidebar,
 	header,

@@ -9,11 +9,14 @@ export const ARRIVAL_SHEEN_MS = 1300;
 export const ARRIVAL_STILL_MS = 2000;
 
 /**
- * A one-time sheen over what a link arrived at, such as the feedback card a check points
- * to: a band of the `marked` tone sweeps once diagonally from the top left to the bottom
- * right, then the highlight leaves the page as it was. No pulse and no repeat. Under reduced motion
- * nothing moves: a still wash stays for {@link ARRIVAL_STILL_MS}, then goes. Place it as the first
- * child of a `relative` box; it takes the box's rounding and lets every press through.
+ * A mark that crosses once over the thing that a link arrived at, such as the feedback card that a check points to.
+ *
+ * **Use it** when a link lands on one card or row among several, so the reader sees which one.
+ * **Not for** new or unread content: that takes the `brand` edge of its card. Not for a selection that stays: use the selected state of the row.
+ *
+ * A band of the `marked` tone sweeps once from the top left to the bottom right, and then the page is as it
+ * was. It never repeats. With reduced motion nothing moves: a still wash stays for two seconds. Place it
+ * as the first child of a `relative` box. It takes the rounding of the box and lets each press through.
  */
 export function ArrivalHighlight({ onDone }: { onDone?: () => void }) {
 	const still = useMediaQuery("(prefers-reduced-motion: reduce)");

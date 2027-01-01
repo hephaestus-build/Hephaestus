@@ -6,11 +6,6 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { PageSkeleton, PageHeaderSkeleton } from "./PageSkeleton";
 
-/**
- * Shown by the router while a guarded page checks the session, after its one-second pending delay.
- * The shape of a page header and one section, not a spinner in a fixed box, so the page that follows
- * does not jump.
- */
 const meta = preview.meta({
 	component: PageSkeleton,
 	parameters: { layout: "fullscreen" },

@@ -41,28 +41,20 @@ export interface DetailDrawerStackProps<TKind extends string = string> {
 }
 
 /**
- * Each level renders the next *inside* its own content, so a child level is a popup nested in its
- * parent's. UI SDK leaves a nested popup out of the set it makes inert when a modal one opens, which
- * is what lets a stack stay usable at every depth.
+ * The drawers that open over a page, one level over the next, each from the address of the page.
  *
- * A press on a visible layer brings that layer to the front: the page's backdrop dismisses every
- * level, the strip a covered level leaves showing dismisses everything over it, and the front
- * panel is untouched. Escape, the header control and a swipe still close one level. The layer is
- * read off the press's position, because the front level's viewport covers the whole screen and
- * is what every outside press lands on.
+ * **Use it** for a page whose rows open a record, and whose records link to other records, such as the practice profile.
+ * **Not for** one record with a form: use `Sheet`. Not for a page of the workspace that opens over another: `DetailBoundary` does that. § Drawer or route in DESIGN.md decides between a level and a page.
  *
- * Every level of every stack is the same panel, the `detail` preset: one width, so a level over
- * another covers it to the same depth and leaves the same column of it showing, whichever surface
- * and kind it is. A width a level picked for itself would move that edge, and the Practice profile,
- * Workspace practices and Practice reviews would each step back differently.
+ * Each level is the same panel with one width, so a covered level shows the same strip of itself on each
+ * page. A press on the strip returns to that level, and a press on the page closes the stack. Escape, the
+ * header button and a swipe close one level. A level of a kind in `guardedKinds` asks about its draft first.
+ * When the row that opened the stack has left the page, `removedFocusId` names the heading that takes focus.
  *
- * A dismissal shuts the drawer first and navigates when the exit animation ends, so the URL lags it:
- * dropping the level first would render it with an entry the caller no longer has data for. Clearing
- * the close before the stack catches up re-opens the level that just left.
- *
- * The page holds this component and `LevelPending`. The drawers of the stack load with the first
- * level that opens (`level-parts.ts`), and `LevelPending` stands in their place for a load that
- * takes long.
+ * Each level renders the next inside its own content, so a child level is a popup nested in its parent's.
+ * UI SDK leaves a nested popup out of the set it makes inert when a modal one opens, which lets the stack
+ * stay usable at each depth. A dismissal closes the drawer first and navigates when the exit ends. The
+ * page holds this component and `LevelPending`. The drawers load with the first level that opens (`level-parts.ts`).
  */
 export function DetailDrawerStack<TKind extends string>({
 	removedFocusId,

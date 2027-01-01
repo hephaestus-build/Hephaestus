@@ -67,7 +67,16 @@ export type SectionProps = SectionOwnProps &
 
 const HEADINGS = { 2: "h2", 3: "h3", 4: "h4" } as const;
 
-/** Group a heading, its actions and its content. A nested section needs its own heading level. */
+/**
+ * A heading with its description, its actions and its content, as one named region.
+ *
+ * **Use it** for each part of a page or a panel that has a title. Choose `size` by the weight of the
+ * title and `level` by the outline: a nested section takes the next level.
+ * **Not for** the title of the page: use `PageHeader`. Not for rows of settings: use `SettingGroup`.
+ *
+ * With `foldKey` or `fold`, the heading is a button that shows or hides the content. A developer's
+ * practice page never folds its feedback away.
+ */
 export function Section({
 	title,
 	headingRef,

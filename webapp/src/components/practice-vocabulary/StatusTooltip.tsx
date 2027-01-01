@@ -28,9 +28,8 @@ export interface StatusTooltipProps {
 }
 
 /**
- * The registry's label and one-line description over a status icon, so an icon that only its
- * colour and shape distinguish explains itself on hover or focus, and with `openOnTap` on a tap
- * too. A screen reader hears the sentence as the trigger's description.
+ * The label and the sentence of a status, in a tooltip over the element in `render`.
+ * `StatusTooltip.stories.tsx` says which of its forms to use.
  */
 export function StatusTooltip({
 	def,
@@ -80,9 +79,8 @@ export interface StatusIconProps {
 }
 
 /**
- * A registry entry's icon standing alone as the tooltip's trigger: a button with no chrome of its
- * own, so a keyboard reaches the sentence, and named by the entry's label, since the glyph is all
- * that tells one value from another.
+ * The icon of a status alone, as a button without a frame. A keyboard reaches the sentence, and the
+ * label of the status is the name of the button, because only the icon tells one status from another.
  */
 export function StatusIcon({ def, className }: StatusIconProps) {
 	const Icon = def.icon;
@@ -111,9 +109,8 @@ export function StatusIcon({ def, className }: StatusIconProps) {
 }
 
 /**
- * A registry entry's icon as plain content, where the status is read and not explored: no focus
- * stop, so a row keeps one control. A screen reader hears the label; a pointer gets it as a native
- * title.
+ * The icon of a status as plain content, so a row keeps one control: it takes no focus. A screen
+ * reader hears the label, and a pointer gets it as a native title.
  */
 export function StatusGlyph({ def, className }: StatusIconProps) {
 	const Icon = def.icon;
@@ -125,7 +122,7 @@ export function StatusGlyph({ def, className }: StatusIconProps) {
 	);
 }
 
-/** A registry entry's icon and its words as plain text, for a status that is not an exception. */
+/** The icon of a status with its words as plain text, for a status that is not an exception. */
 export function StatusLabel({ def, className }: StatusIconProps) {
 	const Icon = def.icon;
 	return (

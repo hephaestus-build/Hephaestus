@@ -23,9 +23,13 @@ export interface PageLayoutProps extends ComponentProps<"div"> {
 }
 
 /**
- * The page is one block in the middle of the area beside the sidebar, with the same space on its left
- * and right. Its width is the width of what it holds, so title and content share the left edge. Keep
- * the same width through loading, errors and results. The route supplies the outer inset.
+ * The column that a page stands in: one block in the middle of the area beside the sidebar, with title
+ * and content on the same left edge.
+ *
+ * **Use it** as the root of every page under the standard route. Choose `width` by the task.
+ * **Not for** the outer margins: the route supplies them once with `StandardPageSurface`.
+ *
+ * Keep the same width while the page loads, after a failed request and after a retry, so nothing moves.
  */
 export function PageLayout({ width = "standard", className, ...props }: PageLayoutProps) {
 	return (

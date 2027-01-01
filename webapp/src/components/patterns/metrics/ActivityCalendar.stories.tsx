@@ -89,10 +89,6 @@ const cellsOf = (canvasElement: HTMLElement) => [
 	...canvasElement.querySelectorAll<HTMLElement>(".grid-rows-7.grid-flow-col > [title]"),
 ];
 
-/**
- * A span of up to a year as weeks across and weekdays down. The stories give it spans from three
- * weeks to a year and the counts of real places: a day of a bot import beside days of two or three.
- */
 const meta = preview.meta({
 	component: ActivityCalendar,
 	parameters: { layout: "padded" },

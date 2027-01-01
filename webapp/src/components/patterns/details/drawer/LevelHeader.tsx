@@ -56,7 +56,16 @@ export interface LevelHeaderProps {
 	loading?: boolean;
 }
 
-/** A record name, its status and optional summary below the drawer path. */
+/**
+ * The head of a record in a drawer level: the path, then the name with its mark, its status, its facts and one line of description.
+ *
+ * **Use it** for each level that shows a record.
+ * **Not for** the head of a page: use `PageHeader`. For a head of another design, put it in `DetailDrawerHeader`.
+ *
+ * With `loading`, the shape of the name stands in and the drawer is named by what loads. `aside` holds a
+ * summary beside the title and wraps below it on a narrow panel. `info` puts what the level is for behind
+ * an (i), so the level starts with its content. `personal` keeps the name and the facts from the page tools.
+ */
 export function LevelHeader(props: LevelHeaderProps) {
 	const { LevelHeaderView } = useLevelParts();
 	return <LevelHeaderView {...props} />;

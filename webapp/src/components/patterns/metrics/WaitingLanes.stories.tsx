@@ -47,10 +47,6 @@ const marks = (canvasElement: HTMLElement) =>
 		strip.querySelector<HTMLElement>("[title]")?.style.getPropertyValue("--at"),
 	);
 
-/**
- * What is open, by its state in the tool, on an axis of how long. The stories give the lanes the
- * amounts of real projects: a handful, one, none, and the 800 open pull requests of a public one.
- */
 const meta = preview.meta({
 	component: WaitingLanes,
 	parameters: { layout: "padded" },

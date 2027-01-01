@@ -12,9 +12,14 @@ export interface ReviewStatusBadgeProps {
 }
 
 /**
- * A review's status as a badge whose sentence a hover, focus or tap opens, the same label on the
- * workspace admin's list of reviews and on the developer's own. A button, so a keyboard reaches the
- * sentence; `data-tooltip-only` lets a row that is itself a control take a pointer's press on it.
+ * The status of a review as a badge with its sentence behind it.
+ *
+ * **Use it** for a review in a list: the admin's list of reviews and the developer's own.
+ * **Not for** another status: use `StatusBadge`. Not for an icon alone: use `StatusIcon`.
+ *
+ * The badge is a button, so a keyboard reaches the sentence, and hover, focus and a tap open it. `reason`
+ * adds why the review stopped, as the server recorded it. `data-tooltip-only` lets a row that is itself a
+ * control take the press of a pointer.
  */
 export function ReviewStatusBadge({ def, reason }: ReviewStatusBadgeProps) {
 	const explained =

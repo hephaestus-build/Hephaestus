@@ -22,8 +22,13 @@ export interface TimeZoneSelectProps {
 const HOUR_MS = 3_600_000;
 
 /**
- * One IANA time zone, shown by its words and its present distance from UTC, which people know when they do
- * not know the city. A search matches both, and the id `America/New_York`.
+ * A choice of one IANA time zone, shown by its words and its present distance from UTC.
+ *
+ * **Use it** wherever a person sets a time zone, so each place searches and names zones the same way.
+ * **Not for** another long list: use `Select` with `SelectInput`.
+ *
+ * A search matches the name, the distance from UTC and the id, such as `America/New_York`. While `pending`,
+ * the trigger keeps its focus and the zone cannot change. An empty `value` means that nobody chose a zone yet.
  */
 export function TimeZoneSelect({
 	id,

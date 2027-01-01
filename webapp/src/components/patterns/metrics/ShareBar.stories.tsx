@@ -29,10 +29,6 @@ const segments = (canvasElement: HTMLElement) => [
 ];
 const widthOf = (element: HTMLElement | undefined) => element?.getBoundingClientRect().width ?? 0;
 
-/**
- * How one whole divides into a few parts. The stories give the bar the shares that real places
- * have: an even split, one part that is the whole, and a part too small to draw to scale.
- */
 const meta = preview.meta({
 	component: ShareBar,
 	parameters: { layout: "padded" },

@@ -52,7 +52,16 @@ interface AiChoiceFieldProps {
 	workspace?: WorkspaceOptions;
 }
 
-/** One account-wide decision. Workspace availability explains local limits without disabling a choice. */
+/**
+ * The one choice that a person makes about AI for their whole account, as a group of radio buttons.
+ *
+ * **Use it** in account settings, and in workspace setup with `workspace`, so each place asks the same question in the same words.
+ * **Not for** a workspace admin's choice of models: that is in AI models. Not for another either-or setting: use `RadioGroup` in a `Field`.
+ *
+ * A workspace that has not set up an option says so on that card and does not disable the choice.
+ * With `appliesAtOnce`, the saved choice stays checked until the new one is saved. `pending` keeps the
+ * focus of the group. `loading` holds the place of the cards.
+ */
 export function AiChoiceField({
 	saved,
 	onChoice,

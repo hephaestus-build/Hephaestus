@@ -26,7 +26,16 @@ export interface FeedbackResponseFormProps {
 	onCancel?: () => void;
 }
 
-/** Save a note or a response. Cancel discards the draft and keeps the previous response. */
+/**
+ * The form in which a person answers feedback in their own words: a note, or the reason for a disagreement.
+ *
+ * **Use it** under feedback, after the person chose a response that takes text.
+ * **Not for** a message to Hephaestus: that is the conversation. Not for an admin's mark on a Check: that has its own dialog.
+ *
+ * It says who can read the text before the person writes: "Your workspace admins can read this." Cancel
+ * discards the draft and keeps the earlier response. `removal` offers to remove the comment on the work,
+ * and only where the disagreement affects one. `pending` keeps the focus of the button.
+ */
 export function FeedbackResponseForm({
 	name,
 	label,

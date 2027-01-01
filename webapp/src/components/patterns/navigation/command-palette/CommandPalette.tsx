@@ -159,7 +159,18 @@ function focusMovedByCommand() {
 	return active instanceof HTMLElement && active !== document.body ? active : undefined;
 }
 
-/** Find a page or an action by name, and go there or run it. */
+/**
+ * Search: find a page or an action by name, and go there or run it.
+ *
+ * **Use it** once, in the app shell. A new page or action joins it through its command, not through a second search.
+ * **Not for** a search of one list: use `SearchInput` above that list. Not for a choice in a form: use `Select`.
+ *
+ * It opens on Cmd+K on a Mac or Ctrl+K elsewhere, and from the search button. Typing filters by name and
+ * by other words, such as "people" for Members. The arrow keys move the highlight, Enter runs the row
+ * after the palette has closed, and Escape first clears the search and then closes. It lists only what
+ * the person's role can open. Where Hephaestus can answer, the typed words can become a draft question.
+ * While names load, the list is busy. A failed source is named.
+ */
 export function CommandPalette({ open, onOpenChange, ...search }: CommandPaletteProps) {
 	const chosen = useRef<(() => void) | undefined>(undefined);
 	// Only a command that ran keeps the focus it moved. Escape returns focus where it was.

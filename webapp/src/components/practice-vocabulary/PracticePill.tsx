@@ -23,12 +23,13 @@ export interface PracticePillProps {
 }
 
 /**
- * A practice named in a row: the gray pill with the practice icon before the name, in its group's
- * color where the group is known, so a
- * practice looks the same in every table, list and card's head. The pill's words are the size of a
- * group's name beside it (`text-sm`), so the two read as one line. The icon is a mark, not a
- * control: the name opens the practice when there is somewhere to open it, and a keyboard reaches
- * it.
+ * A practice named in a row: the gray pill with the practice icon before the name.
+ *
+ * **Use it** in a table, a list and the head of a card, so a practice looks the same in each place. In a line of running text, use `PracticeTextPill`. As the heading of its level, use `PracticeTitle`.
+ * **Not for** a practice group: use `GroupName` or `GroupPill`. Not for a practice with its group: use `PracticeInGroup`.
+ *
+ * The icon takes the color of the group where the group is known, and the muted ink where it is not.
+ * With `onOpen`, the name opens the practice and a keyboard reaches it. A long name is cut with an ellipsis.
  */
 export function PracticePill({ name, onOpen, group, className }: PracticePillProps) {
 	return (

@@ -57,10 +57,6 @@ async function openPhoneNavigation(canvas: Canvas) {
 	return within(sheet);
 }
 
-/**
- * The whole app around a page. The links work, so you can go from the workspace to instance administration
- * and back.
- */
 const meta = preview.meta({
 	component: ShellExample,
 	subcomponents: {
@@ -76,7 +72,17 @@ const meta = preview.meta({
 	},
 	parameters: {
 		layout: "fullscreen",
-		docs: isolatedDocs,
+		docs: {
+			...isolatedDocs,
+			description: {
+				component: [
+					"The frame around each page: the sidebar and the page, with no header and no footer between them.",
+					"**Use it** once, in the root route. A page never renders it.\n**Not for** the margins and the width of a page: the route gives `StandardPageSurface`, and the page starts with `PageLayout`.",
+					"Without `sidebar`, the reader is not signed in and `header` is the public header. On a phone the sidebar is a sheet that the navigation button opens. `fullscreen` is for a page that scrolls inside itself, such as the conversation.",
+					"Each example builds the whole app around the frame. The links work, so you can go from the workspace to instance administration and back.",
+				].join("\n\n"),
+			},
+		},
 		router: { initialUrl: "/w/orbit/work?view=yours" },
 	},
 	args: { reader: "member", workspaces: [ORBIT] },

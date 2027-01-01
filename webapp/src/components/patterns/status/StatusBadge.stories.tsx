@@ -18,15 +18,6 @@ const LONG_LABEL_DEF: StatusDef = {
 	description: "This standing includes earlier checks.",
 };
 
-/**
- * Every status on the practice-review screens renders through this one badge, reading an entry from
- * the registry for its enum. Nothing else may hold words, a colour or an icon for an enum value.
- *
- * The galleries below are where the two registry rules are checkable by eye: badge variants
- * collapse, so the icon is the channel left when colour is unavailable, and within one enum no two
- * entries may share an icon. The registries of one area have their gallery in that area's
- * `vocabulary/status-registries.stories.tsx`.
- */
 const meta = preview.meta({
 	component: StatusBadge,
 	parameters: { layout: "padded" },

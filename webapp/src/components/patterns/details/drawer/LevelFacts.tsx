@@ -30,11 +30,14 @@ export interface LevelFactsProps {
 }
 
 /**
- * The facts that decide, under a record's name. On a wide header they stand on one line with a dot
- * between them. On a narrow one each takes a line, with its label in front.
+ * The facts that decide, under the name of a record: at most three.
  *
- * The width is the header's: the nearest container, `drawer-heading` in a level and `page-header`
- * on a page.
+ * **Use it** through the `facts` of `LevelHeader`, or under a `PageHeader` for the same record as a page.
+ * **Not for** more than three facts or a fact that needs a sentence: use `DescriptionList` in the body. Not for the small facts of a list row: use `MetaRow`.
+ *
+ * On a wide header they stand on one line with a dot between them. On a narrow one each takes a line with
+ * its label in front. Write the value so that it reads without its label: "12 people", not "12". A place
+ * can be empty, so a record without one fact leaves no gap.
  */
 export function LevelFacts({ facts, personal = false, className }: LevelFactsProps) {
 	const present = facts.filter((fact) => fact !== undefined);

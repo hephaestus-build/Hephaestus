@@ -33,7 +33,15 @@ interface PageBackProps {
 	alternateParent?: BackParent;
 }
 
-/** Return through app history. A direct visit falls back to one of this page's named parents. */
+/**
+ * The way back above the title of a detail page.
+ *
+ * **Use it** on a page that a list or another page opened. It returns through the history of the app, so filters and scroll come back.
+ * **Not for** a destination in the sidebar or the account menu: such a page has no Back. Not for a drawer level: its header has the path. For a destination that stays the same whatever the history, use `PageBackLink` with a router link.
+ *
+ * A direct visit has no history. The link then names `parent` and goes there. A `returnTo` address that
+ * points at a named parent restores its filters.
+ */
 export function PageBack({ parent, alternateParent }: PageBackProps) {
 	const router = useRouter();
 	const canGoBack = useCanGoBack();

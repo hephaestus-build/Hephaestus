@@ -3,7 +3,18 @@ import preview from "#.storybook/preview";
 
 import { adapters, GitLabIcon, OutlineIcon, SlackIcon } from "@/stories/tool-marks";
 
-const meta = preview.meta({});
+const meta = preview.meta({
+	parameters: {
+		docs: {
+			description: {
+				component: [
+					"The marks of the tools that Hephaestus connects to. Each integration owns its mark.",
+					"**Use it** to see a mark at the sizes that the app uses. In code, take the mark from the registry entry of the tool, so that a new tool needs no change at the call site.\n**Not for** the maker of an AI model: use `AiMark`. Not for the product: use `HephaestusMark`.",
+				].join("\n\n"),
+			},
+		},
+	},
+});
 
 /** Each tool supplies the mark beside its name. */
 export const AllMarks = meta.story({

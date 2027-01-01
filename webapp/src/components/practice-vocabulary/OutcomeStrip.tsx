@@ -88,7 +88,16 @@ interface OutcomeStripProps extends Pick<OutcomeLegendProps, "slots" | "label"> 
 	afterLegend?: ReactNode;
 }
 
-/** Proportions of the exact counts, with a named legend that also works when a count is withheld. */
+/**
+ * The outcomes of a set of Checks as one bar and a legend with a count for each outcome.
+ *
+ * **Use it** for Checks by outcome, on a review and on the overview of practice reviews.
+ * **Not for** parts that are not statuses, such as changes by kind: use `ShareBar`. Not for one outcome: use `StatusBadge`.
+ *
+ * Each entry takes its icon, its name and its tone from the status registry. When the server withholds a
+ * count, the bar is not drawn, because its widths would be false, and the legend says so in words.
+ * `afterLegend` holds marks or rates that overlap with the outcomes and so are not part of the bar.
+ */
 export function OutcomeStrip({ slots, label, afterLegend }: OutcomeStripProps) {
 	const segments = slots.filter(({ count }) => count > 0);
 	const canDraw = segments.length > 0 && slots.every(({ missing }) => (missing ?? 0) === 0);

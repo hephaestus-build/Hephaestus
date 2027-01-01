@@ -97,7 +97,17 @@ async function expectAssetsLoaded({ canvas }: StoryContext, assets: readonly Ass
 }
 
 const meta = preview.meta({
-	parameters: { layout: "padded" },
+	parameters: {
+		docs: {
+			description: {
+				component: [
+					"Each brand picture that the repository ships, with its path and its pixel size.",
+					"**Use it** to find the file for a place outside the app, such as a store listing, a profile picture or a README.\n**Not for** the app: use `HephaestusMark`, `HephaestusLogo` or `HephaestusFlame`.",
+				].join("\n\n"),
+			},
+		},
+		layout: "padded",
+	},
 });
 
 const SOURCE_PICTURES = [

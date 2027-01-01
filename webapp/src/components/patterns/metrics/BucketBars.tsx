@@ -25,9 +25,13 @@ export interface BucketBarsProps {
 }
 
 /**
- * Show a single count over UTC days, weeks or months in a stat tile.
- * A track without a bar means zero. A gap means the count was withheld.
- * Provide a text summary alongside the chart for readers who cannot see the bars.
+ * One count over days, weeks or months, as small bars in a stat tile.
+ *
+ * **Use it** under the figure of a `StatTile`, to show how the figure came about over the period.
+ * **Not for** a cell of a table: use `Spark`. Not for two or more series, axes or a legend: use `Chart`.
+ *
+ * A track without a bar means zero. A gap means that the server withheld the count. The buckets are UTC.
+ * Give a summary in text beside the chart for a reader who cannot see the bars.
  */
 export function BucketBars({
 	rows,

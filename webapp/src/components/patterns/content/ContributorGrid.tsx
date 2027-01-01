@@ -42,7 +42,15 @@ const LAYOUTS = {
 /** The larger of the two layouts on a screen with two pixels per point. */
 const PICTURE_PIXELS = 96;
 
-/** Link each person to their provider profile. The name stays visible without a photo. */
+/**
+ * People as a grid of pictures and names, each a link to the person's profile in their tool.
+ *
+ * **Use it** to credit the people of a project or a team, on a public page or in a team card.
+ * **Not for** the members of a workspace, who have roles and actions: use a table. Not for one person in a sentence: use the item reference of their tool.
+ *
+ * `card` fits many people into a team card, and `page` puts the picture beside the name. The name stays
+ * visible when the picture does not load. `loading` keeps room for the first profiles.
+ */
 export function ContributorGrid({
 	contributors,
 	renderLogin,

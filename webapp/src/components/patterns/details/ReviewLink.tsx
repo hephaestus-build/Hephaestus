@@ -9,6 +9,15 @@ interface ReviewLinkProps extends Omit<ComponentProps<"a">, "href"> {
 	view?: "workspace";
 }
 
+/**
+ * A link to one review, by its ID.
+ *
+ * **Use it** wherever a row, a badge or a sentence leads to a review, so each of them opens the same place.
+ * **Not for** a link to reviewed work: use `WorkLink`. Not for a link to another level of the drawer: use `DetailStackLink`.
+ *
+ * Inside a workspace, the review opens as a level of the detail drawer. Outside one, it is a normal page
+ * link. With `view="workspace"`, an instance admin who is not a member stays inside administration.
+ */
 export function ReviewLink({ workspaceSlug, reviewId, view, ...props }: ReviewLinkProps) {
 	const detailLink = useDetailLink();
 	const administered = useMatch({

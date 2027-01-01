@@ -26,7 +26,14 @@ export interface HephaestusLogoProps {
 	wordmarkClassName?: string;
 }
 
-/** The product lockup in the app: the mark beside the wordmark. */
+/**
+ * The product lockup: the mark beside the wordmark.
+ *
+ * **Use it** where a page stands outside the sidebar and must say whose it is: the public header, sign-in, consent and an approval page.
+ * **Not for** a place that already has the product name beside it: use `HephaestusMark`.
+ *
+ * `HephaestusWordmark` is the name alone, for a heading that sets the mark itself.
+ */
 export function HephaestusLogo({
 	className,
 	markClassName,

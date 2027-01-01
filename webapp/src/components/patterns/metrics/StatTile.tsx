@@ -29,7 +29,16 @@ export interface StatTileProps {
 	children?: ReactNode;
 }
 
-/** Your activity and Workspace practices share this tile, modeled on GitHub Pulse and Apple Health. */
+/**
+ * One figure of a page in a tile: an icon, a title, the figure with what it counts, and room below for its detail.
+ *
+ * **Use it** for the headline figures of a page, in a grid with `STAT_TILE_GRID`.
+ * **Not for** a figure in a sentence or a row: write it as text. Not for a ranking or a score of a person: Hephaestus shows none.
+ *
+ * `variant="interactive"` makes the whole tile a link. `variant="muted"` is a tile with nothing to show,
+ * and `detail` then says why. While the figure loads, use `StatTileSkeleton` with the page's content in
+ * its loading shape.
+ */
 export function StatTile({
 	variant,
 	icon,

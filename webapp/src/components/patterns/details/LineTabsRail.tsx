@@ -8,7 +8,15 @@ import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import type { PageId } from "@/lib/navigation-labels";
 import { formatNumber } from "@/lib/numbers";
 
-/** Aligns the line under the selected tab with the bottom edge of the row and its adjacent controls. */
+/**
+ * The row that holds line tabs and the controls beside them, with one line under all of it.
+ *
+ * **Use it** for tabs that are pages or sections with an address: put `LineTabsLink` items in a navigation landmark, and the controls of the page at the other end.
+ * **Not for** views that change in place without an address: use `Tabs` with `variant="line"` on its list. Not for a choice between two or three modes: use `SegmentedControl`.
+ *
+ * `LineTabCount` adds a count and omits one that is unknown. `LineTabsSkeleton` holds the place of the
+ * tabs while the page loads. `PageTabLink` is the tab of a page that brings its own header.
+ */
 export function LineTabsRail({ className, render, ...props }: ElementProps<"div">) {
 	return renderElement(
 		"div",

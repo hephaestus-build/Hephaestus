@@ -107,7 +107,15 @@ function useLastNonNull<T>(subject: T | null): T | null {
 	return shown;
 }
 
-/** Use for a decision about a selected row. Clearing the selection closes the dialog. */
+/**
+ * A question before one action on a selected record: what will happen, Cancel, and the action by its name.
+ *
+ * **Use it** for an action that is hard to take back or that changes who has access. The parent holds the selected record as `subject` and reports the outcome after the dialog closes.
+ * **Not for** an action that the person can undo: run it at once and offer Undo. Not for a form, or an error that must stay in the dialog: compose `AlertDialog`. When a trigger or a switch owns the open state, use `ConfirmDialogContent` inside `AlertDialog`.
+ *
+ * Cancel has focus first. The confirm button is destructive unless `confirmVariant` says otherwise.
+ * While `detailsPending`, the confirm button waits and stays focusable. Clearing `subject` closes the dialog.
+ */
 export function ConfirmDialog<T>({
 	subject,
 	title,

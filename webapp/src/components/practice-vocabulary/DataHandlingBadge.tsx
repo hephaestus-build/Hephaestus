@@ -10,6 +10,15 @@ export interface DataHandlingBadgeProps extends Omit<StatusBadgeProps, "def"> {
 	tier: DataHandlingTier;
 }
 
+/**
+ * The badge for where a model processes data: In-house, Cloud or Not declared.
+ *
+ * **Use it** in each model table, picker and assignment row, so a model reads the same in each place.
+ * **Not for** another status: use `StatusBadge` with the entry of its own registry.
+ *
+ * The two declared tiers share one neutral tone, because neither is a warning, and the icon tells them
+ * apart. Only Not declared has the warning tone, because an admin has to act on it.
+ */
 export function DataHandlingBadge({ tier, ...props }: DataHandlingBadgeProps) {
 	return (
 		<StatusBadge

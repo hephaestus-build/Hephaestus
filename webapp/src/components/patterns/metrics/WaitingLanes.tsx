@@ -41,12 +41,15 @@ const WEEK_MS = 7 * 24 * 3_600_000;
 const BANDS = [24 * 3_600_000, 3 * 24 * 3_600_000, WEEK_MS] as const;
 
 /**
- * What is open, by what it waits for, on an axis of how long. A lane has its count and one mark:
- * the age of its oldest item. The axis is logarithmic: the difference between an hour and a day
- * matters as much as that between a week and three months.
+ * What is open, by what it waits for, on an axis of how long.
  *
- * The name of a lane opens its items. That is the path for a keyboard and a screen reader, which
- * the marks stay out of.
+ * **Use it** for open work in a few states, such as pull requests that wait for a review, to show where the oldest item of each state stands.
+ * **Not for** a history of finished work: use `ActivityCalendar` or `BucketBars`. Not for each item with its own mark: use a list sorted by age.
+ *
+ * A lane has its count and one mark: the age of its oldest item. The axis is logarithmic, because the
+ * difference between an hour and a day matters as much as that between a week and three months. The
+ * name of a lane opens its items. That is the path for a keyboard and a screen reader, and the marks
+ * stay out of it. With `compact`, a lane is one line.
  */
 export function WaitingLanes({
 	lanes,

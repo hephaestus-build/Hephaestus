@@ -12,11 +12,6 @@ import {
 } from "./review-status-defs";
 import { ReviewStatusBadge } from "./ReviewStatusBadge";
 
-/**
- * A review's status as one label on the workspace admin's list of reviews and on the developer's
- * reviews of their own work: the registry's badge made focusable, so its sentence is reachable by
- * keyboard, pointer and touch.
- */
 const meta = preview.meta({
 	component: ReviewStatusBadge,
 	parameters: { layout: "centered" },

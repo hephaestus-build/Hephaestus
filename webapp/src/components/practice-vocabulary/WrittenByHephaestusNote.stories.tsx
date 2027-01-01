@@ -3,11 +3,6 @@ import preview from "#.storybook/preview";
 
 import { WRITTEN_BY_HEPHAESTUS, WrittenByHephaestusNote } from "./WrittenByHephaestusNote";
 
-/**
- * The AI label under text that Hephaestus wrote: checks, problems and feedback, on the
- * developer's pages and in practice reviews in workspace administration. It has no data, so it has no
- * loading or error state.
- */
 const meta = preview.meta({
 	component: WrittenByHephaestusNote,
 	parameters: { layout: "centered" },

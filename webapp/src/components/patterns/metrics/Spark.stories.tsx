@@ -18,10 +18,6 @@ function yearOfWeeks(): number[] {
 
 const marks = (canvasElement: HTMLElement) => [...canvasElement.querySelectorAll("rect")];
 
-/**
- * A series in the height of a line of text. Each story is one shape of data that a row of a table
- * can hold, at the size the row draws it.
- */
 const meta = preview.meta({
 	component: Spark,
 	parameters: { layout: "centered" },

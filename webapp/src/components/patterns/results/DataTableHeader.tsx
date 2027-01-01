@@ -12,7 +12,10 @@ function columnClassName(meta: DataTableColumnMeta | undefined) {
 	return cn(meta?.numeric === true && "w-px", meta?.className);
 }
 
-/** Map TanStack column groups to header rows. Only the leaf columns can sort. */
+/**
+ * The header rows of a TanStack table, drawn with the `Table` primitive. `DataTableHeader.stories.tsx`
+ * says when to use it, because a story cannot name a generic component as its own.
+ */
 export function DataTableHeader<TData extends RowData>({
 	table,
 }: {

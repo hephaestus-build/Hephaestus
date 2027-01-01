@@ -8,10 +8,14 @@ export interface WrittenByHephaestusNoteProps {
 export const WRITTEN_BY_HEPHAESTUS = "Written by Hephaestus, an AI system. It can be wrong.";
 
 /**
- * Marks text that Hephaestus wrote, such as a check, a problem or a piece of feedback, as
- * written by an AI system. It is a sentence, not a badge: one value for every text is not a status
- * (DESIGN.md § Status vocabularies). It names the system, not a model: a practice script can decide
- * a check in its own code, and no check records which.
+ * The AI label under text that Hephaestus wrote: "Written by Hephaestus, an AI system. It can be wrong."
+ *
+ * **Use it** under each Check, Problem and piece of feedback, on the developer's pages and in practice reviews.
+ * **Not for** an answer in the conversation: `MessageAttribution` labels that. Not for text that a person wrote.
+ *
+ * It is a sentence, not a badge: one value for every text is not a status. It names the system, not a
+ * model, because a workflow can decide a Check in its own code, and no Check records which. It has no
+ * data, so it has no loading or error state.
  */
 export function WrittenByHephaestusNote({ className }: WrittenByHephaestusNoteProps) {
 	return <p className={cn("text-xs text-muted-foreground", className)}>{WRITTEN_BY_HEPHAESTUS}</p>;

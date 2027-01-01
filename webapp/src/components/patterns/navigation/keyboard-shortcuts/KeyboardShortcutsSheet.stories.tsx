@@ -28,7 +28,6 @@ const member: CommandListInputs = {
 };
 const memberCommands = commandList(member);
 
-/** Press `?` or choose **Keyboard shortcuts** in Search. A chevron means to press the keys in order. */
 const meta = preview.meta({
 	component: KeyboardShortcutsSheet,
 	args: {

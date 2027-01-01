@@ -6,9 +6,14 @@ import { problemIsRetryable, problemStatusOf, requestIdOf } from "@/lib/problem-
 import { isStaleBuildError } from "./stale-build";
 
 /**
- * What a route shows when its `beforeLoad`, loader or component throws. It names the cause when the
- * error carries a status, and offers Retry only for a failure that running the route again can fix.
- * The error's own message is never shown: it can carry data the reader should not see.
+ * What a route shows when its guard, its loader or its component throws.
+ *
+ * **Use it** as the `errorComponent` of a route. It chooses the `PageError` for the cause.
+ * **Not for** a failed query inside a page that rendered: use `QueryErrorAlert`.
+ *
+ * It names the cause when the error carries a status, and offers Retry only for a failure that running
+ * the route again can fix. It never shows the error's own message, which can carry data that the reader
+ * should not see.
  */
 export function RouteError({ error }: Pick<ErrorComponentProps, "error">) {
 	const router = useRouter();

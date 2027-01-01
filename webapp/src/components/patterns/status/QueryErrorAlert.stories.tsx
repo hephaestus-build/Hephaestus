@@ -9,18 +9,6 @@ import { deferred } from "@/test/async";
 import { queryLoadState } from "@/lib/panel-state";
 import { QueryErrorAlert, type QueryErrorAlertProps } from "./QueryErrorAlert";
 
-/**
- * The one failed-query surface, shared by every section that loads over the network.
- *
- * The HTTP status sets the severity, the guidance, and whether Retry is offered. A pending
- * Retry stays in place until the reads settle.
- *
- * The server's `detail` says what happened and is more specific than anything we can infer, so it
- * leads; the status-derived next step follows. Without a `detail`, the status supplies the cause.
- * Callers supply the title because only they know what the reader was doing. A "We could not load X"
- * title becomes "You do not have access to X" for a 403 and "We could not find X" for a 404, because
- * neither is a load failure.
- */
 const meta = preview.meta({
 	component: QueryErrorAlert,
 	parameters: { layout: "padded" },

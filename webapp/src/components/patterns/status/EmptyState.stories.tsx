@@ -8,7 +8,6 @@ import { EmptyState } from "./EmptyState";
 
 const clearFilters = fn();
 
-/** An empty page has a heading. A result inside a named section can use the same layout without adding a heading. */
 const meta = preview.meta({
 	component: EmptyState,
 	parameters: {

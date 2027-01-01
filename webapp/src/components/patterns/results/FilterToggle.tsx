@@ -34,7 +34,15 @@ export interface FilterToggleProps<TValue extends string> {
 	className?: string;
 }
 
-/** One filter, as a select on a narrow viewport and a segmented control on a wide one. */
+/**
+ * One filter with a few values that exclude each other: a segmented control on a wide page and a select on a phone.
+ *
+ * **Use it** for two to five values that all fit in one row, such as a status or a period.
+ * **Not for** several values at once or a long list: use `FacetMultiSelect`. Not for views with their own content: use `Tabs`.
+ *
+ * `value` is undefined when the page shows none of the options, such as a custom range. A short label in
+ * the row keeps its full name for a screen reader.
+ */
 export function FilterToggle<TValue extends string>({
 	label,
 	options,

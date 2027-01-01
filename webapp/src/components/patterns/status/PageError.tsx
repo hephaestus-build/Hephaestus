@@ -57,9 +57,14 @@ function copyOf(props: PageErrorProps) {
 }
 
 /**
- * Fills the page in place of its content: the page's own title is its heading. A caller announces
- * an error as an alert. A missing page is not an error and is not announced: the reader arrives on
- * it like any page.
+ * A page that cannot be shown, in place of its content: the cause, what to do, and a way on.
+ *
+ * **Use it** when the whole page is missing, refused, failed or outdated.
+ * **Not for** one region that failed while the rest of the page stands: use `QueryErrorAlert` in that region.
+ *
+ * Retry appears only on a failed load that running the page again can fix. A failed request names its
+ * reference, which the reader can copy for the operator. The title is the heading of the page. A caller
+ * announces an error as an alert. A missing page is not an error and is not announced.
  */
 export function PageError(props: PageErrorProps) {
 	const onRetry = props.cause === "failed" ? props.onRetry : undefined;

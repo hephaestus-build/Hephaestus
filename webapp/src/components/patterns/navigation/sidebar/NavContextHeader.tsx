@@ -8,7 +8,14 @@ export interface NavContextHeaderProps {
 	backLink: ReactElement;
 }
 
-/** Names a second sidebar and leads back out of it. It takes the place and the height of the workspace switcher. */
+/**
+ * The head of a second sidebar, such as instance administration: its name and the link back out.
+ *
+ * **Use it** at the top of a sidebar that replaces the workspace navigation.
+ * **Not for** the workspace navigation itself: that has `WorkspaceSwitcher` in the same place.
+ *
+ * It takes the place and the height of the workspace switcher, so the entries below do not move.
+ */
 export function NavContextHeader({ title, backLink }: NavContextHeaderProps) {
 	return (
 		<SidebarMenu>
