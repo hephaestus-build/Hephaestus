@@ -6,13 +6,12 @@ import {
 	type TaskId,
 	type EntryId,
 } from "@earendil-works/pi-durable";
-import { compile } from "@earendil-works/pi-schema";
 import { z } from "zod";
 import type { Envelope } from "#src/contract/session.ts";
-import { readResults, type ReadResult } from "#src/contract/work.ts";
 import { sha } from "#src/transport.ts";
 import { cx } from "./index.ts";
 import { parts, recorded, type Java } from "./java.ts";
+import { results } from "./reads.ts";
 import { RefusedError } from "./refused.ts";
 import { character } from "./tools.ts";
 
@@ -42,11 +41,9 @@ const receipt = z.strictObject({
 	nativeId: z.string().optional(),
 });
 
-const check = compile(readResults.open);
-const opened = z.custom<ReadResult<"open">>((value) => check.check(value));
 async function question(java: Java, { item, message, version, cause, turn }: Question) {
 	const input = { item: `item:${item}`, part: "discussion", member: message, version };
-	const result = await java.call("open", { input, cause, turn }, opened);
+	const result = await java.call("open", { input, cause, turn }, results.open);
 	if (
 		result.state !== "opened" ||
 		result.item !== input.item ||

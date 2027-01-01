@@ -7,12 +7,13 @@ import {
 import { arr, obj, opt, str } from "@earendil-works/pi-schema";
 import { z } from "zod";
 import type { Conversation } from "#src/contract/session.ts";
+import type { ReadResult, ReadName } from "#src/contract/work.ts";
 import { id } from "#src/schema.ts";
 import type { Together } from "#src/together/contract.ts";
 import type { Source } from "#src/together/forms.ts";
 import { unsaid } from "#src/together/protocol.ts";
 import { internalIds, pictureText, quote, unsaidText } from "#src/together/render.ts";
-import { workTools } from "./reads.ts";
+import { results, workTools } from "./reads.ts";
 
 import { sha } from "#src/transport.ts";
 
@@ -58,6 +59,7 @@ export const source = (room: Conversation): Source => ({
 export const itemId = (text: string) =>
 	text
 		.trim()
+		.replace(/^item:(?<item>\d+):[a-f0-9]{64}$/u, "$<item>")
 		.replace(/^item:/u, "")
 		.replace(/^\+?0*(?=[1-9]\d*$)/u, "");
 // The key is in the store before the call leaves. See `Journal.call`.
@@ -410,17 +412,26 @@ export function shared(desk: Desk) {
 			const { turn } = placed(desk, api);
 			journal.timeline.progress(turn, journal.next(), "TOOL", op);
 			const key = await sha(JSON.stringify([java.address, turn.id, api.taskId, api.callId]));
-			const result = await java.call(
+			const result = await java.call<ReadResult<ReadName>>(
 				op,
 				{ input, cause: turn.cause, turn: turn.id },
-				z.json(),
+				results[op],
 				key,
 			);
-			const opened = z.object({ state: z.literal("opened"), item: id }).safeParse(result);
-			journal.timeline.used(turn, "FILES", opened.success);
-			if (opened.success) {
-				desk.showed.set(api.callId, [itemId(opened.data.item)]);
+			journal.timeline.used(turn, "FILES", result.state === "opened");
+			const items = new Set<string>();
+			if ("item" in input && typeof input.item === "string") {
+				items.add(itemId(input.item));
 			}
+			if (result.state === "opened") {
+				items.add(itemId(result.item));
+			}
+			if (result.state === "candidates") {
+				for (const row of result.items) {
+					items.add(itemId(row.item));
+				}
+			}
+			desk.showed.set(api.callId, [...items]);
 			return result;
 		}),
 	];

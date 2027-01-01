@@ -215,10 +215,13 @@ export const read = z
 			(["complete", "partial"].includes(x.receipt.status) || x.pages.length === 0),
 	) satisfies z.ZodType<Read>;
 
-export function pinnedRead<K extends ReadName>(op: K) {
+export function readResult<K extends ReadName>(op: K) {
 	const validator = compile(readResults[op]);
+	return z.custom<ReadResult<K>>((value) => validator.check(value));
+}
+export function pinnedRead<K extends ReadName>(op: K) {
 	return read
-		.safeExtend({ result: z.custom<ReadResult<K>>((value) => validator.check(value)) })
+		.safeExtend({ result: readResult(op) })
 		.refine((value) => value.receipt.query.op === op && validResult(value));
 }
 function validResult({ receipt: record, result, pages }: Read & { result: ReadResult<ReadName> }) {

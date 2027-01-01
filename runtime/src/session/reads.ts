@@ -1,8 +1,16 @@
 import { defineTool, type ToolExecutionApi } from "@earendil-works/pi-durable";
 import { z } from "zod";
 import { readSchemas, readResults, type ReadName } from "#src/contract/work.ts";
+import { readResult } from "#src/schema.ts";
 
 import { descriptions, readNames } from "#src/reads.ts";
+
+export const results = {
+	find: readResult("find"),
+	open: readResult("open"),
+	search: readResult("search"),
+	follow: readResult("follow"),
+};
 
 export function workTools(
 	call: (name: ReadName, input: object, api: ToolExecutionApi) => Promise<unknown>,
