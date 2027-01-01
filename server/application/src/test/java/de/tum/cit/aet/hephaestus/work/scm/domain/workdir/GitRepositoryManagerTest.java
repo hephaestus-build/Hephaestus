@@ -4,13 +4,18 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.inbox.RejectedInboxWrite;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
+import de.tum.cit.aet.hephaestus.work.git.queries.GitHistory;
+import de.tum.cit.aet.hephaestus.work.integrations.scm.git.GitCommitAuthors;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitFileChange.ChangeType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
@@ -241,6 +246,40 @@ class GitRepositoryManagerTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldDistinguishDivergenceFromMissingAndShallowHistoryWithoutFetching() throws Exception {
+        var authors = mock(GitCommitAuthors.class);
+        var history = new GitHistory(manager, authors);
+        try (Git git = repository()) {
+            String base = head(git);
+            String next = commit(git, "Subject\nSecond line");
+            assertThat(history.commit(KEY, base)).isNull();
+            prepare();
+            String upstream = commit(git, "Not fetched");
+            assertThat(history.reachable(KEY, upstream, "main")).isNull();
+            assertThat(history.reachable(KEY, base, "main")).isTrue();
+            assertThat(history.reachable(KEY, base, "main~1")).isNull();
+            assertThat(history.reachable(KEY, base, "missing")).isNull();
+            assertThat(history.reachable(KEY, next, "main")).isTrue();
+            assertThat(history.commit(KEY, next)).isNull();
+            when(authors.readable(KEY, List.of(next))).thenReturn(true);
+            var entry = Objects.requireNonNull(history.commit(KEY, next));
+            assertThat(entry.headline()).isEqualTo("Subject");
+            assertThat(entry.parentShas()).containsExactly(base);
+            git.checkout()
+                    .setCreateBranch(true)
+                    .setName("other")
+                    .setStartPoint(base)
+                    .call();
+            String sibling = commit(git, "Other");
+            prepare();
+            assertThat(history.reachable(KEY, sibling, "main")).isFalse();
+            Files.writeString(manager.mirror(KEY).resolve("shallow"), next + "\n");
+            assertThat(history.reachable(KEY, sibling, "main")).isNull();
+            assertThat(history.commit(KEY, next)).isNull();
+        }
+    }
+
+    @Test
     void shouldMirrorBranchesAndTagsAndFollowTheUpstream() throws Exception {
         try (Git git = repository()) {
             prepare();
@@ -282,6 +321,19 @@ class GitRepositoryManagerTest extends BaseUnitTest {
                     .getNewHead()
                     .name();
             prepare();
+
+            var authors = mock(GitCommitAuthors.class);
+            var history = new GitHistory(manager, authors);
+            assertThat(history.commit(KEY, merge)).isNull();
+            assertThat(history.nonMergeCommits(KEY, shared, merge, 2)).isNull();
+            when(authors.readable(eq(KEY), anyList())).thenReturn(true);
+            var result = Objects.requireNonNull(history.commit(KEY, merge));
+            assertThat(result.parentShas()).containsExactly(own, merged);
+            assertThat(history.nonMergeCommits(KEY, shared, merge, 1)).isNull();
+            assertThat(history.nonMergeCommits(KEY, shared, merge, 2))
+                    .extracting(GitHistory.Entry::sha)
+                    .containsExactlyInAnyOrder(own, merged);
+            assertThat(history.nonMergeCommits(KEY, merge, merge, 0)).isEmpty();
 
             Map<String, CommitSignature> named = new HashMap<>();
             manager.forEachCommitSignature(KEY, shared, merge, commit -> named.put(commit.sha(), commit));

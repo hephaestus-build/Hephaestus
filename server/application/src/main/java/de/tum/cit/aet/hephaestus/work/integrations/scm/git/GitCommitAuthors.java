@@ -19,13 +19,23 @@ import org.springframework.transaction.annotation.Transactional;
 @Repository
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class GitCommitAuthors {
+public class GitCommitAuthors {
     private final JdbcClient jdbc;
 
     record Authors(PersonIdentity primary, Set<PersonIdentity> all) {}
 
     @Transactional(readOnly = true)
     public Map<String, Authors> authors(RepositoryKey key, List<CommitDetails> commits) {
+        return bySha(key, commits.stream().map(CommitDetails::sha).toList());
+    }
+
+    /** Do not give the caller a partial history if erasure or missing attribution hides a commit. */
+    @Transactional(readOnly = true)
+    public boolean readable(RepositoryKey key, List<String> shas) {
+        return shas.isEmpty() || bySha(key, shas).keySet().containsAll(shas);
+    }
+
+    private Map<String, Authors> bySha(RepositoryKey key, List<String> shas) {
         var authors = new HashMap<String, Authors>();
         var contributors = new HashMap<String, Set<PersonIdentity>>();
         var erased = new HashSet<String>();
@@ -43,11 +53,7 @@ class GitCommitAuthors {
                   AND EXISTS (SELECT 1\s""" + ScmItemQueryRepository.ROOTS + """
                     WHERE root.workspace_id=? AND root.removed_at IS NULL AND place.id=gc.repository_id)
                 """)
-                .params(
-                        key.repositoryId(),
-                        new SqlArrayValue(
-                                "text", commits.stream().map(CommitDetails::sha).toArray()),
-                        key.workspaceId())
+                .params(key.repositoryId(), new SqlArrayValue("text", shas.toArray()), key.workspaceId())
                 .query((row, index) -> {
                     String sha = row.getString("sha");
                     if (row.getBoolean("erased")) erased.add(sha);
