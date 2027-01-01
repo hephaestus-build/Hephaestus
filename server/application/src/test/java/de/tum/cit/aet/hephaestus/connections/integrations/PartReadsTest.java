@@ -33,10 +33,17 @@ class PartReadsTest implements ItemReads.Grants {
     private Set<String> allowed = Set.of("a", "b");
     private int checks;
     private int revokeAt = Integer.MAX_VALUE;
-    private final PartReads<Visibility> reads = new PartReads<>(new NotebookProvider(
-            Map.of("a", new Note("a", "book", "author", "see [b]", Instant.EPOCH, "v1", true),
-                    "b", new Note("b", "book", "author", "next", Instant.EPOCH, "v1", true)),
-            mock(NotebookTables.class)).integration(), this, "read");
+    private final PartReads<Visibility> reads = new PartReads<>(
+            new NotebookProvider(
+                            Map.of(
+                                    "a",
+                                    new Note("a", "book", "author", "see [b]", Instant.EPOCH, "v1", true),
+                                    "b",
+                                    new Note("b", "book", "author", "next", Instant.EPOCH, "v1", true)),
+                            mock(NotebookTables.class))
+                    .integration(),
+            this,
+            "read");
 
     @Override
     public Reader check(Request request) {
@@ -64,7 +71,9 @@ class PartReadsTest implements ItemReads.Grants {
     @Test
     void onlyOpensDeclaredAndAuthorizedParts() {
         assertEquals(List.of(A), reads.search(new Search(A, "see", PAGE)).items());
-        assertEquals(Gap.INCOMPLETE, reads.find(new Find("note", "", new Page(0, 1))).gap().orElseThrow());
+        assertEquals(
+                Gap.INCOMPLETE,
+                reads.find(new Find("note", "", new Page(0, 1))).gap().orElseThrow());
         assertEquals(Gap.UNSUPPORTED, reads.open(new Address("note", "a", "private", Optional.empty(), A.version())));
         assertEquals(Gap.REFUSED, reads.open(A.at("v2")));
         allowed = Set.of("b");
