@@ -29,7 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
 /** Organization management of the models and budgets behind questions that people ask outside a workspace. */
 @RestController
 @RequestMapping("/admin/llm/personal")
-@Tag(name = "Admin LLM", description = "Personal models and budgets for this organization")
+@Tag(name = "Admin LLM")
 @RecentSignInExempt(reason = "Sets personal budgets without granting access or storing credentials.")
 @RequireOrganizationAdmin
 @ConditionalOnServerRole
