@@ -9,7 +9,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Authorized;
+import de.tum.cit.aet.hephaestus.connections.integrations.PartReads;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -36,7 +36,7 @@ class RegisteredItemLabelsTest extends BaseUnitTest {
     @Test
     void rejectsAnotherConnectionBeforeReadingAnyLabel() {
         var sources = mock(ItemSourceRegistry.class);
-        var reader = mock(Authorized.class);
+        PartReads<?> reader = mock();
         when(reader.connectionId()).thenReturn(4L);
         var refs = List.of(new ItemRef(1, 2, KIND, 4L), new ItemRef(1, 3, KIND, 5L));
         assertThatThrownBy(() -> new RegisteredItemLabels(sources).modelLabels(reader, refs))
