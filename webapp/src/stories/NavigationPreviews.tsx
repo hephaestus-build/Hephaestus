@@ -195,7 +195,7 @@ export const navigationPreviews = {
 	"Inline Link": (
 		<p className="text-sm text-muted-foreground">
 			Read the{" "}
-			<InlineLink tone="prose" href="./?path=/docs/foundations-foundations--docs" target="_top">
+			<InlineLink tone="prose" href="./?path=/docs/foundations-basics--docs" target="_top">
 				foundations
 			</InlineLink>
 			.

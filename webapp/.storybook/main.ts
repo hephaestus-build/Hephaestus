@@ -53,7 +53,7 @@ export default defineMain({
 				[
 					"Start",
 					"Review",
-					"Foundations",
+					"Basics",
 					"Library",
 					"Workflows",
 					"ReadingList",

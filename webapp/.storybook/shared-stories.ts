@@ -197,7 +197,7 @@ export function reviewIndex(shared: ReadonlyMap<string, string>) {
 		if (level) {
 			levels.push(entryFor(level));
 		}
-		if (/^(?:patterns|integrations)\//u.test(title)) {
+		if (/^(?:patterns|integrations|domain)\//u.test(title)) {
 			parts.push(entryFor(first));
 		}
 	}

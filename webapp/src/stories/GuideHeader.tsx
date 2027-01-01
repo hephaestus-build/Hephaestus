@@ -4,7 +4,7 @@ import { InlineLink } from "@/components/ui/inline-link";
 const guides = {
 	start: "How to build here",
 	review: "What to review",
-	foundations: "Foundations",
+	basics: "Foundations",
 	library: "Component library",
 	workflows: "Workflows",
 };

@@ -183,6 +183,8 @@ function ReviewGuide({ index = REVIEW_INDEX }: ReviewGuideProps) {
 				</p>
 				<h3 className="pt-2 font-semibold">{rootLabels.patterns}</h3>
 				<Parts entries={index.parts} root="patterns" />
+				<h3 className="pt-2 font-semibold">{rootLabels.domain}</h3>
+				<Parts entries={index.parts} root="domain" />
 				<h3 className="pt-2 font-semibold">{rootLabels.integrations}</h3>
 				<Parts entries={index.parts} root="integrations" />
 			</section>

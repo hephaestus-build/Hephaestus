@@ -95,7 +95,7 @@ export const LinkBelowTheFold = meta.story({
 					<li>Check the page with a keyboard and a narrow window.</li>
 					<li>
 						<a
-							href="./?path=/docs/foundations-foundations--docs"
+							href="./?path=/docs/foundations-basics--docs"
 							target="_top"
 							className="inline-flex items-center gap-1 rounded-sm font-medium hover:text-highlight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 						>
