@@ -39,7 +39,7 @@ public interface SourceOperations {
                     || generation <= 0
                     || audience.isBlank()
                     || ownerId.isBlank()
-                    || !Set.of("review", "run", "personal", "case").contains(ownerKind)) {
+                    || !Set.of("review", "run", "case").contains(ownerKind)) {
                 throw new IllegalArgumentException("Invalid evidence authority");
             }
         }
@@ -50,17 +50,10 @@ public interface SourceOperations {
                     && (audience.equals("PERSONAL") || audience.equals("OPERATIONAL"));
         }
 
-        /**
-         * Whether the account reads the work with its own rights. A conversation answers one person, and a saved case
-         * serves an admin. A review serves the person it is about, or as a trial the admin who started it.
-         */
+        /** A review can serve its subject or the admin who started a trial. A Case serves an admin. */
         public boolean isForItsPerson() {
             return accountId > 0
-                    && switch (ownerKind) {
-                        case "personal" -> audience.equals("PERSONAL");
-                        case "case" -> audience.equals("OPERATIONAL");
-                        default -> audience.equals("PERSONAL") || audience.equals("OPERATIONAL");
-                    };
+                    && (audience.equals("OPERATIONAL") || (!ownerKind.equals("case") && audience.equals("PERSONAL")));
         }
     }
 

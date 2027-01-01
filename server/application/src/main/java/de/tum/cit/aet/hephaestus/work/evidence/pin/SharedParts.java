@@ -79,13 +79,13 @@ record SharedParts(ArtifactIndex index, EvidenceObjects objects, Clock clock, St
     String open(long workspace, String identity, UUID id) {
         var request = index.requestFor(workspace, id).orElseThrow(SecurityException::new);
         var row = index.find(workspace, request).orElseThrow(SecurityException::new);
-        if (!id.equals(row.id())) throw new SecurityException();
+        if (!row.retained() || !id.equals(row.id())) throw new SecurityException();
         var text = decrypt(workspace, identity, row);
         if (!index.hold(workspace, id)) throw new SecurityException();
         return text;
     }
 
-    /** The erasure scan already holds the exclusive fence and reads the entire row in its page. */
+    /** Only initial capture and erasure can work from a row without an existing reference. */
     String decrypt(long workspace, String identity, ArtifactIndex.Stored row) {
         var id = row.id();
         var metadata = require(row, identity);

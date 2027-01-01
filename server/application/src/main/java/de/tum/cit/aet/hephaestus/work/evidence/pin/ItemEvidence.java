@@ -196,7 +196,8 @@ class ItemEvidence implements WorkReads {
                     List.copyOf(dependencies),
                     List.of(),
                     () -> visibility.equals(reader.visibility(exact)));
-            return stored(read, new Reference(exact, row.id()), parts);
+            var text = parts.decrypt(reader.workspaceId(), id, row);
+            return record(read, new Reference(exact, row.id()), visibility, text);
         } catch (SecurityException denied) {
             return new Unread(Gap.REFUSED);
         }
@@ -220,6 +221,13 @@ class ItemEvidence implements WorkReads {
         if (visibility.isEmpty()) return new Unread(Gap.REFUSED);
         var identity = identity(reader, address, visibility.get());
         var text = store.open(workspace, identity, reference.object());
+        return record(read, reference, visibility, text);
+    }
+
+    private Result record(Read read, Reference reference, Optional<String> visibility, String text) {
+        var reader = read.reader();
+        var address = reference.address();
+        long workspace = reader.workspaceId();
         var body = JSON.readValue(text, Body.class);
         if (!address.item().equals(body.content().item())
                 || !address.version().equals(Optional.of(body.content().version()))

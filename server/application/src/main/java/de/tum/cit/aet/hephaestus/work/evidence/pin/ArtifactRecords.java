@@ -63,6 +63,13 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
         return action.get();
     }
 
+    public Optional<Instant> firstWork(
+            long workspaceId, @Nullable Long account, List<Long> users, List<Long> documents, String[] writers) {
+        bind(workspaceId);
+        return rows.firstWork(
+                workspaceId, account, users.toArray(Long[]::new), documents.toArray(Long[]::new), writers);
+    }
+
     @Override
     public Optional<Stored> find(long workspaceId, String request) {
         bind(workspaceId);
@@ -71,7 +78,12 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
 
     private Stored stored(long workspaceId, ArtifactRepository.StoredRow row) {
         return new Stored(
-                row.getId(), row.getExpiresAt(), row.getState(), row.getObjectVersion(), metadata(workspaceId, row));
+                row.getId(),
+                row.getExpiresAt(),
+                row.getState(),
+                row.getObjectVersion(),
+                metadata(workspaceId, row),
+                row.getRetained());
     }
 
     private @Nullable Metadata metadata(long workspaceId, ArtifactRepository.StoredRow row) {
@@ -187,10 +199,7 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
     @Override
     public void release(long workspaceId, String kind, UUID owner) {
         bind(workspaceId);
-        var ids = rows.owned(workspaceId, kind, owner);
-        if (ids.isEmpty()) return;
-        rows.release(workspaceId, kind, owner, ids.toArray(UUID[]::new));
-        rows.unreferenced(workspaceId, ids.toArray(UUID[]::new));
+        if (!rows.release(workspaceId, kind, owner)) throw new IllegalStateException();
     }
 
     @Override

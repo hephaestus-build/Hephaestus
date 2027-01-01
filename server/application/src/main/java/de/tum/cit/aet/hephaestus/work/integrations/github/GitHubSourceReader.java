@@ -102,21 +102,13 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
 
     private Optional<GitHubActivity.Snapshot> load(SourceOperations.Access access, ItemRef item, ItemVersion version) {
         if (!access.isForItsPerson() || access.workspaceId() != item.workspaceId()) return Optional.empty();
-        return activity.read(item, version, access.accountId(), purpose(access));
-    }
-
-    private static SourceUsePurpose purpose(SourceOperations.Access access) {
-        return switch (access.ownerKind()) {
-            case "personal" -> SourceUsePurpose.CONVERSATIONAL_MENTORING;
-            case "review", "run", "case" -> SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
-            default -> throw new IllegalArgumentException("Unknown source owner");
-        };
+        return activity.read(item, version, access.accountId(), SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW);
     }
 
     @Override
     public Optional<SourceOperationManifest.Standing> standing(SourceOperations.Access access, ItemRef item) {
         if (!access.isForItsPerson() || access.workspaceId() != item.workspaceId()) return Optional.empty();
-        return activity.standing(item, access.accountId(), purpose(access));
+        return activity.standing(item, access.accountId(), SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW);
     }
 
     @Override
@@ -129,8 +121,7 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
         var current = load(access, pinned.item(), pinned.version()).orElse(null);
         if (current == null || !current.version().equals(pinned.version())) return List.of();
         var facts = sections(current);
-        if (!(current.detail() instanceof GitHubActivity.Pull pull)
-                || access.ownerKind().equals("personal")) return facts;
+        if (!(current.detail() instanceof GitHubActivity.Pull pull)) return facts;
         var result = new ArrayList<>(facts);
         var check = current.closingCheck();
         var linked = pull.issues();

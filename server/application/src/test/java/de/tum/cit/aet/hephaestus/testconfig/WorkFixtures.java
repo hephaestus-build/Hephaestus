@@ -130,8 +130,8 @@ public final class WorkFixtures {
                 .single();
         // Fixtures that persisted a connection directly skipped server registration at activation.
         jdbc.sql("""
-                INSERT INTO integration_server(organization_id,type,server_url)
-                SELECT w.organization_id,c.kind,coalesce(c.server_url,c.origin)
+                INSERT INTO integration_server(organization_id,type,server_url,outline_origin)
+                SELECT w.organization_id,c.kind,coalesce(c.server_url,c.origin),CASE WHEN c.kind='OUTLINE' THEN c.origin END
                 FROM connection c JOIN workspace w ON w.id=c.workspace_id
                 WHERE c.workspace_id=? AND c.id=? AND c.server_id IS NULL
                 ON CONFLICT (organization_id,workspace_id,type,server_url) DO NOTHING

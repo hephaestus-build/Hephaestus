@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Byline;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Authorized;
@@ -37,6 +38,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
@@ -348,10 +350,30 @@ public class WorkTools {
         answer.put("item", token)
                 .put("state", "opened")
                 .put("evidence", opened.reference().object().toString());
+        return page(
+                answer,
+                opened.content(),
+                opened.image(),
+                opened.gap(),
+                offset,
+                writer -> people.accountFor(writer)
+                        .filter(account -> members.activeRole(reader.workspaceId(), account)
+                                .isPresent())
+                        .map(Object::toString));
+    }
+
+    /** The same part and page boundary produce the same passages when a Review verifies its stored reads. */
+    public static JsonNode page(
+            ObjectNode answer,
+            ItemContent value,
+            Optional<WorkReads.Image> imageBytes,
+            Optional<Gap> gap,
+            int offset,
+            Function<PersonIdentity, Optional<String>> accounts) {
         var content = answer.putArray("content");
         int position = 0;
         int remaining = 32 * 1024;
-        for (var part : opened.content().parts()) {
+        for (var part : value.parts()) {
             var text = part.content();
             int start = 0;
             do {
@@ -366,7 +388,7 @@ public class WorkTools {
                             .put("kind", lower(part.kind()))
                             .put("content", text.substring(start, end));
                     var byline = part.byline();
-                    if (byline != null) byline(reader.workspaceId(), byline, entry.putObject("byline"));
+                    if (byline != null) byline(accounts, byline, entry.putObject("byline"));
                     remaining -= end - start;
                 }
                 start = end;
@@ -375,16 +397,15 @@ public class WorkTools {
         }
         if (offset > 0 && offset >= position) return gap(Gap.UNSUPPORTED);
         if (offset == 0)
-            opened.image()
-                    .ifPresent(image -> answer.putObject("image")
-                            .put("mimeType", image.mimeType())
-                            .put("data", Base64.getEncoder().encodeToString(image.data()))
-                            .put("sha256", image.sha256()));
-        opened.gap().ifPresent(reason -> answer.put("gap", lower(reason)));
+            imageBytes.ifPresent(image -> answer.putObject("image")
+                    .put("mimeType", image.mimeType())
+                    .put("data", Base64.getEncoder().encodeToString(image.data()))
+                    .put("sha256", image.sha256()));
+        gap.ifPresent(reason -> answer.put("gap", lower(reason)));
         return answer;
     }
 
-    private void byline(long workspace, Byline byline, ObjectNode entry) {
+    private static void byline(Function<PersonIdentity, Optional<String>> accounts, Byline byline, ObjectNode entry) {
         var writer = byline.writer();
         entry.put("providerId", Long.toString(writer.providerId()))
                 .put("subject", writer.subject())
@@ -392,9 +413,7 @@ public class WorkTools {
                 .put("version", byline.version());
         if (writer.teamId() != null) entry.put("teamId", writer.teamId());
         if (byline.name() != null) entry.put("name", byline.name());
-        people.accountFor(writer)
-                .filter(account -> members.activeRole(workspace, account).isPresent())
-                .ifPresent(account -> entry.put("accountId", account.toString()));
+        accounts.apply(writer).ifPresent(account -> entry.put("accountId", account));
     }
 
     private static Matches local(Authorized reader, Candidates candidates) {
