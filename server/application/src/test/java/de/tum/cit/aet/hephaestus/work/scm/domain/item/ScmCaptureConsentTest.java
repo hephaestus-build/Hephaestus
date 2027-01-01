@@ -370,6 +370,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
                 consent,
                 preparer,
                 lookup,
+                items,
                 mock(ScmRetainedOccasionEvidence.class),
                 List.of(),
                 Clock.systemUTC());

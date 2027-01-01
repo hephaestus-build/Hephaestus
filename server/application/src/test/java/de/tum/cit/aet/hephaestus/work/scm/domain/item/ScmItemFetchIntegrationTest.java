@@ -350,6 +350,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 new ScmCaptureContributors(users, consent, workPeople, rangeAuthors),
                 preparer,
                 workLookup,
+                items,
                 occasionEvidence,
                 List.of(diffVersions),
                 Clock.systemUTC());

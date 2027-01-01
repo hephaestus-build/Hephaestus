@@ -2587,10 +2587,13 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                         "UPDATE review_occasion SET state='WAITING', reason='BUDGET_EXHAUSTED' WHERE workspace_id=? AND id=?",
                         item.workspaceId(),
                         occasion.getId());
-        long repositoryId = Objects.requireNonNull(
-                itemRows.findByIdAndWorkspaceId(writer.parentId(item).orElseThrow(), item.workspaceId())
-                        .orElseThrow()
-                        .getSourceId());
+        long repositoryId = Objects.requireNonNull(jdbc.queryForObject("""
+                SELECT p.id FROM item i JOIN (
+                    SELECT id,provider_id,native_id,'github.repository' AS kind FROM github.repository
+                    UNION ALL SELECT id,provider_id,native_id,'gitlab.project' FROM gitlab.project
+                ) p ON p.kind=i.kind AND p.provider_id=i.server_id AND CAST(p.native_id AS text)=i.native_id
+                WHERE i.workspace_id=? AND i.id=?
+                """, Long.class, item.workspaceId(), writer.parentId(item).orElseThrow()));
         transactions.executeWithoutResult(ignored -> publisher.publishEvent(
                 new RepositoryWithdrawnFromWorkspaceEvent(item.workspaceId(), List.of(repositoryId))));
         assertThat(itemRows.findByIdAndWorkspaceId(item.itemId(), item.workspaceId())

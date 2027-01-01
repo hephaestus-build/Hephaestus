@@ -141,8 +141,8 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
     }
 
     private void reads(long connectionId, ItemRef item) {
-        when(items.findOnConnection(1L, connectionId, new ItemKind(ItemKind.GITLAB_PROJECT).value(), 4L))
-                .thenReturn(Optional.of(item));
+        when(selections.roots(1L, connectionId, new Long[] {4L}))
+                .thenReturn(List.of(new ScmItemQueryRepository.Selection(1L, connectionId, item.itemId(), item.kind().value())));
     }
 
     @Test
@@ -192,7 +192,7 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
     }
 
     private void stillIndexed() {
-        when(items.isIndexed(1L, new ItemKind(ItemKind.GITLAB_PROJECT).value(), 4L)).thenReturn(true);
+        when(selections.holdsRepository(1L, 4L)).thenReturn(true);
     }
 
     private void sameServer() {
