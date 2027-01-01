@@ -180,7 +180,7 @@ class OutlineParts implements ItemParts<Scope> {
         return new Address(DOCUMENT, Long.toString(item), "body", Optional.empty(), Optional.empty());
     }
 
-    Optional<Target> parse(ItemAccess<Scope> access, OutlineLinks.Destination destination) {
+    public Optional<Target> parse(ItemAccess<Scope> access, OutlineLinks.Destination destination) {
         return grant(access).flatMap(grant -> {
             var rows = entries(access, grant, 0, destination.slug(), null);
             return rows.size() == 1
@@ -190,7 +190,7 @@ class OutlineParts implements ItemParts<Scope> {
         });
     }
 
-    Optional<String> slug(ItemAccess<Scope> access, Address address) {
+    public Optional<String> slug(ItemAccess<Scope> access, Address address) {
         return grant(access).flatMap(g -> one(access, g, address)).map(Entry::slug);
     }
 
@@ -245,7 +245,7 @@ class OutlineParts implements ItemParts<Scope> {
         };
     }
 
-    Optional<ItemContent> document(ItemAccess<Scope> access, String id) {
+    public Optional<ItemContent> document(ItemAccess<Scope> access, String id) {
         var address = new Address(DOCUMENT, id, "body", Optional.empty(), Optional.empty());
         // The shared destination binds this revision before PartReads can open any part of it.
         if (access.parameters().reader().accountId() == 0
@@ -253,7 +253,7 @@ class OutlineParts implements ItemParts<Scope> {
         return selected(access, address) instanceof Content content ? Optional.of(content.value()) : Optional.empty();
     }
 
-    List<ItemContent> list(ItemAccess<Scope> access, int offset, int limit) {
+    public List<ItemContent> list(ItemAccess<Scope> access, int offset, int limit) {
         return matches(access, "")
                 .skip(offset)
                 .limit(limit)
@@ -261,7 +261,7 @@ class OutlineParts implements ItemParts<Scope> {
                 .toList();
     }
 
-    long count(ItemAccess<Scope> access) {
+    public long count(ItemAccess<Scope> access) {
         return matches(access, "").count();
     }
 
