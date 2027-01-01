@@ -7,8 +7,11 @@ import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /** The writes of a sync that one statement must decide. {@link ConnectedProjectSync} is the only caller. */
+@Transactional(readOnly = true)
 interface ConnectedProjectSyncQueries extends Repository<ConnectedProject, Long> {
     @Query("""
             SELECT count(c) > 0 FROM ConnectedProject c
@@ -16,6 +19,7 @@ interface ConnectedProjectSyncQueries extends Repository<ConnectedProject, Long>
             """)
     boolean isUnavailable(@Param("workspaceId") long workspaceId, @Param("id") long id);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("""
             UPDATE ConnectedProject c SET c.unavailableRetryAt = :reservedUntil
@@ -28,6 +32,7 @@ interface ConnectedProjectSyncQueries extends Repository<ConnectedProject, Long>
             @Param("now") Instant now,
             @Param("reservedUntil") Instant reservedUntil);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(
             "UPDATE ConnectedProject c SET c.unavailableRetryAt = NULL WHERE c.workspaceId = :workspaceId AND c.id = :id")
@@ -35,6 +40,7 @@ interface ConnectedProjectSyncQueries extends Repository<ConnectedProject, Long>
 
     // Follow the lock order of connection changes and reader removals. Only the time of the check changes, so NO KEY
     // UPDATE lets review scope inserts take KEY SHARE for their foreign keys in any order.
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
             WITH locked AS MATERIALIZED (
@@ -46,6 +52,7 @@ interface ConnectedProjectSyncQueries extends Repository<ConnectedProject, Long>
             """)
     void checkAllAgain(@Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @NativeQuery("""
             UPDATE gitlab.connected_project SET

@@ -8,8 +8,12 @@ import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 interface GitLabItemRetryRepository extends Repository<GitLabItemRetry, GitLabItemRetry.Key> {
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
             INSERT INTO gitlab.item_retry (workspace_id, connected_project_id, kind, iid, last_attempt_at)
@@ -36,6 +40,7 @@ interface GitLabItemRetryRepository extends Repository<GitLabItemRetry, GitLabIt
             @Param("attemptedBefore") Instant attemptedBefore,
             @Param("pageSize") int pageSize);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("""
             DELETE FROM GitLabItemRetry r
@@ -47,6 +52,7 @@ interface GitLabItemRetryRepository extends Repository<GitLabItemRetry, GitLabIt
             @Param("kind") GitLabItemRetry.Kind kind,
             @Param("numbers") Collection<Integer> numbers);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
             UPDATE gitlab.item_retry SET last_attempt_at = statement_timestamp()

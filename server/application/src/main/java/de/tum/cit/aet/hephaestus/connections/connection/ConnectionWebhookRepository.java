@@ -10,11 +10,14 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The webhook rows. Row security shows them only to a transaction that bound their workspace, so {@link ConnectionWebhooks}
  * is the one caller. {@link #findHolders} is the exception: a delivery names its webhook before its workspace is known.
  */
+@Transactional(readOnly = true)
 interface ConnectionWebhookRepository extends Repository<ConnectionWebhook, UUID> {
     record HookRow(
             UUID registration,
@@ -23,11 +26,12 @@ interface ConnectionWebhookRepository extends Repository<ConnectionWebhook, UUID
             UUID id,
             @Nullable Long projectId,
             String nativeId,
-            @Nullable String ownershipHash) {}
+            @Nullable String ownershipHash,
+            @Nullable String subscription) {}
 
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookRepository$HookRow(
-                r.id, r.target, r.route, h.id, h.projectId, h.nativeId, h.ownershipHash)
+                r.id, r.target, r.route, h.id, h.projectId, h.nativeId, h.ownershipHash, h.subscription)
             FROM ConnectionWebhookRegistration r
             JOIN ConnectionWebhook h ON h.registrationId = r.id AND h.workspaceId = r.workspaceId
             WHERE r.workspaceId = :workspaceId AND r.connectionId = :connectionId
@@ -36,7 +40,7 @@ interface ConnectionWebhookRepository extends Repository<ConnectionWebhook, UUID
 
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookRepository$HookRow(
-                r.id, r.target, r.route, h.id, h.projectId, h.nativeId, h.ownershipHash)
+                r.id, r.target, r.route, h.id, h.projectId, h.nativeId, h.ownershipHash, h.subscription)
             FROM ConnectionWebhookRegistration r
             JOIN ConnectionWebhook h ON h.registrationId = r.id AND h.workspaceId = r.workspaceId
             WHERE r.workspaceId = :workspaceId AND r.connectionId = :connectionId
@@ -49,6 +53,7 @@ interface ConnectionWebhookRepository extends Repository<ConnectionWebhook, UUID
             @Param("hook") UUID hook);
 
     /** The foreign key of the webhooks cascades. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("""
             DELETE FROM ConnectionWebhookRegistration r
@@ -56,6 +61,7 @@ interface ConnectionWebhookRepository extends Repository<ConnectionWebhook, UUID
             """)
     void deleteRegistration(@Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("DELETE FROM ConnectionWebhook h WHERE h.workspaceId = :workspaceId AND h.id IN :hooks")
     void deleteHooks(@Param("workspaceId") long workspaceId, @Param("hooks") Collection<UUID> hooks);

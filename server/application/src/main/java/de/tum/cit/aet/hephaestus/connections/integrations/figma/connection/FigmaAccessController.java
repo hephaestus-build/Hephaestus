@@ -1,0 +1,95 @@
+package de.tum.cit.aet.hephaestus.connections.integrations.figma.connection;
+
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
+import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
+import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
+import io.swagger.v3.oas.annotations.Operation;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import java.net.URI;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.NonNull;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+
+@WorkspaceScopedController
+@TeamOnly
+@ConditionalOnServerRole
+@PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
+@RequestMapping("/connections/{connectionId}/figma/access")
+@RequiredArgsConstructor
+public class FigmaAccessController {
+    private final FigmaMemberAccess access;
+
+    public record FigmaAuthorizationDTO(@NonNull URI url) {
+        @Override
+        public String toString() {
+            return "Figma authorization";
+        }
+    }
+
+    public record FigmaReturnDTO(
+            @NotBlank @Size(max = 4096) String code,
+            @NotBlank @Size(max = 64) String state) {
+        @Override
+        public String toString() {
+            return "Figma authorization result";
+        }
+    }
+
+    public record ConfirmFigmaFileDTO(
+            @NotBlank @Pattern(regexp = "[A-Za-z0-9_-]{1,128}")
+            String fileKey) {}
+
+    @PostMapping
+    @RateLimited(RateLimit.PROVIDER_CALL)
+    @Operation(operationId = "startFigmaAccess", summary = "Request permission to check your access to Figma files")
+    public FigmaAuthorizationDTO start(WorkspaceContext workspace, @PathVariable long connectionId) {
+        return new FigmaAuthorizationDTO(
+                access.start(new Receiver(workspace.id(), connectionId), CurrentAccount.requireId()));
+    }
+
+    @PostMapping("/return")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @RateLimited(RateLimit.PROVIDER_CALL)
+    @Operation(operationId = "finishFigmaAccess", summary = "Verify the Figma account that approved the request")
+    public void finish(
+            WorkspaceContext workspace, @PathVariable long connectionId, @Valid @RequestBody FigmaReturnDTO result) {
+        access.finish(
+                new Receiver(workspace.id(), connectionId), CurrentAccount.requireId(), result.state(), result.code());
+    }
+
+    @PostMapping("/files")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @RateLimited(RateLimit.PROVIDER_CALL)
+    @Operation(operationId = "confirmFigmaFile", summary = "Check your access to a selected file in Figma")
+    public void confirm(
+            WorkspaceContext workspace, @PathVariable long connectionId, @Valid @RequestBody ConfirmFigmaFileDTO file) {
+        if (!access.confirm(
+                new Receiver(workspace.id(), connectionId), CurrentAccount.requireId(), file.fileKey(), true))
+            throw new InvalidInputException("We could not confirm your access to this file in this workspace.");
+    }
+
+    @DeleteMapping
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(
+            operationId = "revokeFigmaAccess",
+            summary = "Remove your file confirmations and the Figma permission from this workspace")
+    public void revoke(WorkspaceContext workspace, @PathVariable long connectionId) {
+        access.revoke(new Receiver(workspace.id(), connectionId), CurrentAccount.requireId());
+    }
+}

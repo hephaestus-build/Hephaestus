@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
  * Captured versions for the jobs and reads that bind no single member. {@link CapturedWorkRepository} holds what one
  * member does with their own work.
  */
+@Transactional(readOnly = true)
 public interface CapturedVersionRepository extends Repository<CapturedVersion, UUID> {
 
     @NativeQuery("""

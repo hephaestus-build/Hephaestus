@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -31,11 +30,8 @@ class ReviewRequestPolicyTest {
     private final ReviewRepository reviews = mock(ReviewRepository.class);
     private final PracticeReviewProperties properties = mock(PracticeReviewProperties.class);
     private final PracticeReviewCoverageService coverage = mock(PracticeReviewCoverageService.class);
-    private final ReviewGate gate = new ReviewGate(
-            mock(ReviewPracticeQueries.class),
-            mock(ItemDescriptorRegistry.class),
-            new JsonMapper(),
-            mock(ClasspathSourceCatalogRegistry.class));
+    private final ReviewGate gate =
+            new ReviewGate(mock(ReviewPracticeQueries.class), mock(ItemDescriptorRegistry.class), new JsonMapper());
     private final ReviewRequestPolicy policy = new ReviewRequestPolicy(
             reviews, properties, coverage, Clock.fixed(Instant.parse("2026-10-16T12:00:00Z"), ZoneOffset.UTC), gate);
     private final Workspace workspace = new Workspace();

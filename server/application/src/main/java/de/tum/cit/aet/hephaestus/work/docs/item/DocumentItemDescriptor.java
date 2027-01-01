@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.docs.item;
 
+import de.tum.cit.aet.hephaestus.work.evidence.ReviewPart;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition;
@@ -101,5 +102,10 @@ public class DocumentItemDescriptor implements ItemDescriptor {
                         Set.of("ACTIVE", "ARCHIVED"))),
                 Set.of(),
                 Set.of());
+    }
+
+    @Override
+    public List<ReviewPart> reviewParts() {
+        return List.of(new ReviewPart(DocumentContentSource.SOURCE, "body", "Document under review", false));
     }
 }

@@ -157,8 +157,7 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private long auditCount(Account account, String type, String result, @Nullable String reason) {
-        return Objects.requireNonNull(
-                jdbc.queryForObject("""
+        return Objects.requireNonNull(jdbc.queryForObject("""
                 SELECT count(*) FROM auth_event
                 WHERE account_id = ? AND event_type = ? AND result = ?
                   AND failure_reason IS NOT DISTINCT FROM ?
@@ -385,6 +384,7 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
     private Account account() {
         var account = new Account("Passkey administrator");
         account.setAppRole(Account.AppRole.APP_ADMIN);
+        account.setOrganizationAdmin(true);
         return accounts.save(account);
     }
 
@@ -464,7 +464,7 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
                 PasskeyTestAuthenticator key, String handle, boolean verified) throws GeneralSecurityException {
             return new PasskeyController.VerifyPasskeyRequestDTO(
                     options.challengeId(),
-                    key.assertCredential(options.optionsJson(), handle, verified, "http://localhost:4200", 0));
+                    key.assertCredential(options.optionsJson(), handle, verified, "https://hephaestus.build", 0));
         }
     }
 
@@ -916,7 +916,7 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
                 .bodyValue(new PasskeyController.VerifyPasskeyRequestDTO(
                         oldChallenge.challengeId(),
                         original.assertCredential(
-                                oldChallenge.optionsJson(), userHandle, true, "http://localhost:4200", 1)))
+                                oldChallenge.optionsJson(), userHandle, true, "https://hephaestus.build", 1)))
                 .exchange()
                 .expectStatus()
                 .isForbidden()
@@ -926,7 +926,7 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
                 .bodyValue(new PasskeyController.VerifyPasskeyRequestDTO(
                         challenge.challengeId(),
                         replacement.assertCredential(
-                                challenge.optionsJson(), userHandle, true, "http://localhost:4200", 1)))
+                                challenge.optionsJson(), userHandle, true, "https://hephaestus.build", 1)))
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -1031,7 +1031,7 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
                 .getPasskeyUserHandle());
         for (boolean verified : new boolean[] {false, true}) {
             var options = verificationOptions(token, csrf);
-            String origin = verified ? "https://attacker.example" : "http://localhost:4200";
+            String origin = verified ? "https://attacker.example" : "https://hephaestus.build";
             post("/user/passkeys/verification", token, csrf)
                     .bodyValue(new PasskeyController.VerifyPasskeyRequestDTO(
                             options.challengeId(),
@@ -1047,7 +1047,7 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
                 .bodyValue(new PasskeyController.VerifyPasskeyRequestDTO(
                         forged.challengeId(),
                         authenticator.assertCredential(
-                                forged.optionsJson(), userHandle, true, "http://localhost:4200", 1, false)))
+                                forged.optionsJson(), userHandle, true, "https://hephaestus.build", 1, false)))
                 .exchange()
                 .expectStatus()
                 .isBadRequest()
@@ -1058,7 +1058,7 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
                 .bodyValue(new PasskeyController.VerifyPasskeyRequestDTO(
                         options.challengeId(),
                         authenticator.assertCredential(
-                                options.optionsJson(), userHandle, true, "http://localhost:4200", 1)))
+                                options.optionsJson(), userHandle, true, "https://hephaestus.build", 1)))
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -1354,7 +1354,7 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
                 .bodyValue(new PasskeyController.VerifyPasskeyRequestDTO(
                         options.challengeId(),
                         authenticator.assertCredential(
-                                options.optionsJson(), userHandle, true, "http://localhost:4200", counter)))
+                                options.optionsJson(), userHandle, true, "https://hephaestus.build", counter)))
                 .exchange()
                 .expectStatus()
                 .isOk()

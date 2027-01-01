@@ -4,11 +4,13 @@ import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
+import de.tum.cit.aet.hephaestus.work.evidence.WorkDeclarations;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -23,7 +25,7 @@ public class PracticeDefinitionValidator {
             "Practice scripts are now workflows. Save a workflow.ts with this practice. The guide \"Practice files\""
                     + " has two examples.";
 
-    private final ClasspathSourceCatalogRegistry sources;
+    private final WorkDeclarations work;
     private final ItemDescriptorRegistry items;
 
     public void validate(PracticeKind kind, PracticeDefinition definition) {
@@ -31,6 +33,35 @@ public class PracticeDefinitionValidator {
         var descriptors = kind.descriptors(items.all());
         if (descriptors.isEmpty()) throw new InvalidInputException("Choose a kind of work that Hephaestus can review.");
         for (var descriptor : descriptors) validate(descriptor, definition);
+    }
+
+    /** A workspace can ask only for parts and destinations offered by its connected readers. */
+    public void validate(long workspaceId, PracticeKind kind, PracticeDefinition definition) {
+        if (definition.script() != null) throw new InvalidInputException(SCRIPT_REFUSED);
+        var descriptors = kind.descriptors(items.all());
+        if (!descriptors.isEmpty()
+                && descriptors.stream().allMatch(item -> item.kind().isCapturedWork())) {
+            validate(kind, definition);
+            return;
+        }
+        var connected = work.connected(workspaceId).stream()
+                .filter(d -> kind.matches(d.kind()))
+                .toList();
+        if (connected.isEmpty()) throw new InvalidInputException("Choose a kind of work from a connected integration.");
+        var requested = definition.reads().sources().stream()
+                .map(PracticeReadSource::source)
+                .collect(Collectors.toSet());
+        for (var declaration : connected) {
+            if (!declaration.sources().containsAll(requested))
+                throw new InvalidInputException("Choose parts that the connected integrations can read.");
+            for (var read : definition.reads().sources()) {
+                if (read.need() == ReadNeed.COMPLETE && !declaration.complete().contains(read.source()))
+                    throw new InvalidInputException("This integration cannot read the whole source.");
+            }
+            if (definition.lineNotes() && !declaration.destinations().contains(CopyCapability.LINE_NOTE))
+                throw new InvalidInputException("This integration cannot send line notes.");
+            validate(items.require(declaration.kind()), definition);
+        }
     }
 
     private void validate(ItemDescriptor descriptor, PracticeDefinition definition) {
@@ -101,14 +132,10 @@ public class PracticeDefinitionValidator {
     }
 
     private void validateReads(ItemKind kind, PracticeReads reads, boolean automated) {
-        var applicable = sources.current().sourcesFor(kind.value());
+        var applicable = items.sourcesFor(kind.value());
         for (var source : reads.sources()) {
             if (!applicable.contains(source.source())) {
                 throw new InvalidInputException("Choose read sources offered for this item kind.");
-            }
-            if (source.need() == ReadNeed.COMPLETE
-                    && !sources.requireSource(source.source()).supportsComplete()) {
-                throw new InvalidInputException("This source cannot provide a complete capture.");
             }
         }
         if (automated && reads.sources().stream().noneMatch(source -> source.need() != ReadNeed.OPTIONAL)) {

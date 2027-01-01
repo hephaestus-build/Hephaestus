@@ -11,8 +11,12 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 public interface WorkspaceLlmConnectionRepository extends JpaRepository<WorkspaceLlmConnection, Long> {
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(flushAutomatically = true)
     @Query("DELETE FROM WorkspaceLlmConnection c WHERE c.workspaceId = :workspaceId")
     int deleteAllByWorkspaceId(@Param("workspaceId") Long workspaceId);
@@ -42,6 +46,7 @@ public interface WorkspaceLlmConnectionRepository extends JpaRepository<Workspac
     boolean existsByIdAndWorkspaceIdAndKeyRefusedAtIsNotNull(Long id, Long workspaceId);
 
     /** Not through the entity: this is no change by an administrator, so {@code updatedAt} stays. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE WorkspaceLlmConnection c SET c.keyRefusedAt = :at WHERE c.id = :id AND c.workspaceId = :workspaceId")
     void setKeyRefusedAt(

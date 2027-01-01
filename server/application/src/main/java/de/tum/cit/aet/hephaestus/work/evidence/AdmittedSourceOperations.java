@@ -52,7 +52,6 @@ class AdmittedSourceOperations implements SourceOperations {
     private final ItemDescriptorRegistry descriptors;
     private final ItemSourceRegistry sources;
     private final List<ItemSourceAccess> permissions;
-    private final ClasspathSourceCatalogRegistry catalog;
     private final Members members;
     private final People people;
     private final Clock clock;
@@ -331,8 +330,7 @@ class AdmittedSourceOperations implements SourceOperations {
                 : SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
         var descriptor = descriptors.descriptorFor(item.kind());
         if (descriptor.isEmpty()) return Optional.empty();
-        var operation =
-                SourceOperation.declare(manifest.get(), descriptor.get(), tool == null, purpose, catalog.current());
+        var operation = SourceOperation.declare(manifest.get(), descriptor.get(), tool == null, purpose);
         if (operation.isEmpty()) return Optional.empty();
         var source = sources.findSource(item);
         if (source.isEmpty()) return Optional.empty();
@@ -415,7 +413,6 @@ class AdmittedSourceOperations implements SourceOperations {
         // in the binding, because both grow while the work goes on.
         var item = read.item();
         var binding = new CanonicalDigest()
-                .add(catalog.catalogDigest())
                 .add(read.operation().key())
                 .add(read.operation().version().value())
                 .add(read.operation().purpose().name())

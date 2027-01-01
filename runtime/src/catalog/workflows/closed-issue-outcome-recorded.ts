@@ -2,14 +2,14 @@ import type { Workflow, Read, Answer, Meta, Page, Quote } from "@hephaestus/work
 
 export const meta = {
 	name: "Record the outcome of a closed issue",
-	inputs: ["record", "discussion", "targets"],
+	inputs: ["description", "discussion", "targets"],
 	roles: {
 		reader: { kind: "language", required: true },
 		judge: { kind: "decision", required: true },
 	},
 } satisfies Meta;
 export default (async (kit) => {
-	const scopes = ["record", "discussion"] as const;
+	const scopes = ["description", "discussion"] as const;
 	const evidence: Read[] = [];
 	const missing: Read["receipt"]["omitted"][number][] = [];
 	for (const scope of scopes) {
@@ -39,8 +39,11 @@ export default (async (kit) => {
 		}
 	}
 
-	const record = evidence[0]?.pages[0];
-	const state = stateOf(record);
+	const record = evidence
+		.filter((r) => r.receipt.scope === "description")
+		.flatMap((r) => r.pages)
+		.find((p) => p.path === "state");
+	const state = record?.text === "OPENED" ? "OPEN" : record?.text;
 	if (!record || state !== "CLOSED") {
 		return kit.each("status", kit.targets, async (): Promise<Answer> => {
 			const [first, ...rest] = missing;
@@ -107,7 +110,8 @@ export default (async (kit) => {
 	const authored = (q: Quote) =>
 		parts.some(
 			({ page, receipt }) =>
-				(receipt.scope === "discussion" || page.path === "item/description.md") && matches(page, q),
+				((receipt.scope === "discussion" && page.path.endsWith(":body")) || page.path === "body") &&
+				matches(page, q),
 		);
 	return kit.each("targets", kit.targets, async (target): Promise<Answer> => {
 		const [first, ...rest] = missing;
@@ -150,19 +154,4 @@ function matches(page: Page, quote: Quote) {
 }
 function cite({ source, revision, from, to, text }: Page): Quote {
 	return { source, revision, from, to, quote: text };
-}
-function object(value: unknown): value is Record<string, unknown> {
-	return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-function parse(text: string) {
-	try {
-		const value: unknown = JSON.parse(text);
-		return object(value) ? value : undefined;
-	} catch {
-		return null;
-	}
-}
-function stateOf(record?: Page) {
-	const state = parse(record?.text ?? "")?.state;
-	return typeof state === "string" ? state : undefined;
 }

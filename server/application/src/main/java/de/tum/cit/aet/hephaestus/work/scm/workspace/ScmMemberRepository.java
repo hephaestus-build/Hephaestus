@@ -6,8 +6,10 @@ import java.util.Set;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 @WorkspaceAgnostic("SCM activity actors are selected through explicit account membership and exact identity")
+@Transactional(readOnly = true)
 public interface ScmMemberRepository extends Repository<User, Long> {
     // A contributor can be hidden without ever having been a current member.
     @Query(value = """

@@ -8,8 +8,12 @@ import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 interface PlanProblemRepository extends Repository<PlanProblem, PlanProblem.Id> {
+    @Transactional
     PlanProblem save(PlanProblem problem);
 
     @Query("""
@@ -19,6 +23,7 @@ interface PlanProblemRepository extends Repository<PlanProblem, PlanProblem.Id> 
     List<PlanProblem> of(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
 
     /** Clears what the row copied out of statements. The rest of the row stays. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
             UPDATE feedback_plan_problem SET places = '{}', names = '{}'

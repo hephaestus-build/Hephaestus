@@ -17,9 +17,12 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /** The issues of one GitLab server. A caller proves its connection before it asks. */
 @WorkspaceAgnostic("Issues are shared by the workspaces of one GitLab server; a caller proves its connection first")
+@Transactional(readOnly = true)
 public interface GitLabIssueRepository extends JpaRepository<GitLabIssue, Long> {
     Optional<GitLabIssue> findByProviderIdAndNativeId(long providerId, long nativeId);
 
@@ -62,6 +65,7 @@ public interface GitLabIssueRepository extends JpaRepository<GitLabIssue, Long> 
      * Records GitLab's count after the last page of notes, with the notes that have no row. The count and the gap must
      * be the ones that the read saw before it began, so it does not overwrite what a webhook recorded meanwhile.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic(
             "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
@@ -79,6 +83,7 @@ public interface GitLabIssueRepository extends JpaRepository<GitLabIssue, Long> 
             @Param("seen") @Nullable UnstoredNotes seen);
 
     /** A webhook can report a gap. Only a whole read can clear it. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic(
             "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
@@ -103,6 +108,7 @@ public interface GitLabIssueRepository extends JpaRepository<GitLabIssue, Long> 
             @Param("nativeId") long nativeId);
 
     /** Two reads can both find an empty number. Only the insert that took it reports a creation. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
             INSERT INTO gitlab.issue (provider_id, native_id, project_id, iid)
@@ -175,6 +181,7 @@ public interface GitLabIssueRepository extends JpaRepository<GitLabIssue, Long> 
             @Param("before") Instant before);
 
     /** Before an issue is erased. Its children stay. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic(
             "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Modifying(flushAutomatically = true, clearAutomatically = true)

@@ -4,6 +4,7 @@ import static java.util.Map.entry;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
 import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
@@ -177,6 +178,35 @@ class OrganizationPolicyDatabaseTest {
             assertThat(jdbc.queryForList("SELECT event_id FROM provider_event_step", Long.class))
                     .isEmpty();
         }
+    }
+
+    @Test
+    void sessionAddressesMatchTheWriters() {
+        var database = TestDatabaseCleanup.createMigratedDatabase("session_addresses");
+        var owner = PostgreSQLTestContainer.ownerJdbc(database);
+        owner.execute("""
+                INSERT INTO organization (id, host, name) VALUES (9, 'example.test', 'Example');
+                INSERT INTO workspace (id, organization_id, display_name, slug, status, created_at)
+                    VALUES (90, 9, 'Example', 'example', 'ACTIVE', now());
+                INSERT INTO account (organization_id, id, display_name) VALUES (9, 41, 'Sam');
+                """);
+        var insert = "INSERT INTO session(address,workspace_id,account_id) VALUES (?,90,?)";
+        owner.update(insert, Sessions.shared(123), null);
+        owner.update(insert, Sessions.personal(90, 41), 41);
+        for (String invalid : List.of(
+                "work:123",
+                "shared:0",
+                "shared:01",
+                "shared:-1",
+                "shared:1a",
+                "shared:10000000000000000000",
+                Sessions.personal(90, 42))) {
+            assertThatThrownBy(() -> owner.update(insert, invalid, null))
+                    .as(invalid)
+                    .hasMessageContaining("ck_session_address");
+        }
+        assertThatThrownBy(() -> owner.update(insert, Sessions.personal(91, 41), 41))
+                .hasMessageContaining("ck_session_address");
     }
 
     private static List<String> unprotected(JdbcTemplate owner) {

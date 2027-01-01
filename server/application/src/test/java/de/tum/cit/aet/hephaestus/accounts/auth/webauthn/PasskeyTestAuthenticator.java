@@ -82,7 +82,7 @@ final class PasskeyTestAuthenticator {
                 encoded(attestation),
                 "clientDataJSON",
                 encoded(clientData(
-                        "webauthn.create", creation.getChallenge().toBase64UrlString(), "http://localhost:4200")),
+                        "webauthn.create", creation.getChallenge().toBase64UrlString(), "https://hephaestus.build")),
                 "transports",
                 new String[] {"internal"}));
     }

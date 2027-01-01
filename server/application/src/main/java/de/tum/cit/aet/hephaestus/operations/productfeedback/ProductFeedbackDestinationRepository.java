@@ -10,8 +10,11 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @WorkspaceAgnostic("The instance's one product feedback destination setting")
+@Transactional(readOnly = true)
 interface ProductFeedbackDestinationRepository extends JpaRepository<ProductFeedbackDestination, Short> {
 
     /** An admin change reads the row it rewrites under a lock, so two changes at once both count. */
@@ -23,6 +26,7 @@ interface ProductFeedbackDestinationRepository extends JpaRepository<ProductFeed
      * Fills in the ID of a row from before the ID was stored, and only while the row still names that repository. A
      * stored ID stays: what the name leads to later can be another repository, and only an admin may choose that one.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
             UPDATE ProductFeedbackDestination d SET d.privateRepositoryNativeId = :nativeId
@@ -38,6 +42,7 @@ interface ProductFeedbackDestinationRepository extends JpaRepository<ProductFeed
      * Writes only the snapshot, and only while {@code publicRepository} is still the public destination: a refresh
      * must not write back an admin's concurrent change to the other columns.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
             UPDATE ProductFeedbackDestination d SET d.snapshot = :snapshot, d.snapshotAt = :snapshotAt

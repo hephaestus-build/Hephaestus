@@ -32,7 +32,9 @@ import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.evidence.WorkDeclarations;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
+import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -67,6 +69,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.MediaType;
@@ -106,6 +109,9 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     @MockitoBean
     EvidenceAuthorization authorization;
 
+    @MockitoBean
+    WorkDeclarations declarations;
+
     @Nullable
     Feedback supportedFeedback;
 
@@ -126,6 +132,9 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         jdbc.update("UPDATE review SET rollout_revision=4 WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
         piece = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
         supportedItem = new ItemRef(workspace.getId(), itemId, new ItemKind("github.pull_request"), null);
+        var selected = Mockito.mock(WorkDeclarations.Declaration.class);
+        when(selected.destinations()).thenReturn(Set.of(CopyCapability.SUMMARY, CopyCapability.PRACTICE_PAGE));
+        when(declarations.selected(eq(workspace.getId()), any())).thenReturn(Map.of(itemId, selected));
     }
 
     private void supportOnWorkFeedback() {

@@ -23,7 +23,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 
-@Transactional
+@Transactional(readOnly = true)
 public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSpecificationExecutor<Feedback> {
 
     /** Workspaces with feedback past the retention: delivered by {@code cutoff}, or undelivered and created by it. */
@@ -227,11 +227,13 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
         """, nativeQuery = true)
     List<UUID> lockCorrectionFamily(@Param("workspaceId") long workspaceId, @Param("id") UUID id);
 
+    @Transactional
     @Modifying(flushAutomatically = true)
     @Query("UPDATE Feedback f SET f.composition=:composition WHERE f.workspaceId=:workspaceId AND f.id=:id")
     int updateComposition(
             @Param("workspaceId") long workspaceId, @Param("id") UUID id, @Param("composition") JsonNode composition);
 
+    @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
         UPDATE Feedback f SET f.state = :state, f.stopReason = :reason,
@@ -244,6 +246,7 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
             @Param("reason") @Nullable FeedbackStopReason reason,
             @Param("deliveredAt") @Nullable Instant deliveredAt);
 
+    @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
         UPDATE Feedback f SET f.state = :delivered, f.deliveredAt = :readAt
@@ -337,12 +340,14 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
             @Param("practiceId") long practiceId,
             @Param("stoppedAt") @Nullable Instant stoppedAt);
 
+    @Transactional
     @WorkspaceAgnostic("Verified account absorption moves the same person across all workspaces")
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE Feedback f SET f.developerId = :claimedAccountId WHERE f.developerId =" + " :unclaimedAccountId")
     int absorbDeveloper(
             @Param("claimedAccountId") long claimedAccountId, @Param("unclaimedAccountId") long unclaimedAccountId);
 
+    @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE Feedback f SET f.checks = :checks WHERE f.id = :id AND f.workspaceId =" + " :workspaceId")
     int updateChecks(
@@ -385,6 +390,7 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
         """, nativeQuery = true)
     List<Long> expiredConversationWorkspaces(@Param("cutoff") Instant cutoff);
 
+    @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
         UPDATE feedback SET state='WITHHELD',stop_reason='CONVERSATION_EXPIRED' WHERE workspace_id=:workspaceId AND id=:id

@@ -3,8 +3,7 @@ export interface Ref {
 	kind: string;
 	id: Id;
 }
-/** A session's address. It never changes: `personal:<workspace>/<person>`, `shared:<item>`, `place:<place>`, `workspace:<workspace>`. */
-export type Address = `${"personal" | "shared" | "place" | "workspace"}:${string}`;
+export type Address = `personal:${string}/${string}` | `shared:${string}`;
 /** The people who may open a text. The tool answers for an item and a place; unknown is no. */
 export type Readers =
 	| { people: Id[] }

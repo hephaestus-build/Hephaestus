@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabActivity.Merge;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
@@ -11,6 +10,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequ
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeDiscussion;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.IssueDetails;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.LinkedIssues;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
@@ -53,7 +53,7 @@ class GitLabChanges {
     private final LinkedIssues linked;
     private final ScmItemService items;
     private final ScmItemSourceAccess permissions;
-    private final ClasspathSourceCatalogRegistry catalog;
+    private final ItemDescriptorRegistry descriptors;
     private final ObjectMapper mapper;
 
     /**
@@ -120,7 +120,7 @@ class GitLabChanges {
         var authors = pinned != null
                         && review
                         && code
-                        && catalog.isSourceUsePermitted(PullRequestContentSource.DIFF, purpose)
+                        && descriptors.isSourceUsePermitted(PullRequestContentSource.DIFF, purpose)
                         && permissions
                                 .partlyWithheld(List.of(item), SourceReadAudience.PROCESSING)
                                 .isEmpty()
@@ -128,11 +128,11 @@ class GitLabChanges {
                 : null;
         return Optional.of(new Merge(
                 discussions.read(item, change, provider, purpose),
-                code && catalog.isSourceUsePermitted(PullRequestContentSource.CHECKS, purpose)
+                code && descriptors.isSourceUsePermitted(PullRequestContentSource.CHECKS, purpose)
                         ? checks(pull, provider.serverUrl())
                         : null,
                 authors,
-                pinned != null && catalog.isSourceUsePermitted(LinkedWorkItemContentSource.KIND, purpose)
+                pinned != null && descriptors.isSourceUsePermitted(LinkedWorkItemContentSource.KIND, purpose)
                         ? linked.read(pinned, change, provider, purpose, issues, authors != null)
                         : null));
     }
@@ -183,7 +183,7 @@ class GitLabChanges {
     }
 
     boolean readsRepository() {
-        return catalog.isSourceUsePermitted(
+        return descriptors.isSourceUsePermitted(
                 RepositoryTreeContentSource.KIND, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW);
     }
 }

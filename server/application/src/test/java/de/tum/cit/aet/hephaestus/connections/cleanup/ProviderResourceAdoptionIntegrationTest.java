@@ -197,7 +197,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#connectable")
+    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#withInstallations")
     void anAcceptedLateRemovalCannotDestroyAnAdmittedReplacement(IntegrationKind kind) {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -232,7 +232,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#connectable")
+    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#withInstallations")
     void aLiveOwnerInAnotherWorkspacePreventsRemoval(IntegrationKind kind) {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -466,7 +466,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#connectable")
+    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#withInstallations")
     void shouldSerializeCrossWorkspaceAdoptionBehindCapturedRemoval(IntegrationKind kind) throws Exception {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -542,7 +542,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#connectable")
+    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#withInstallations")
     void shouldObserveACrossWorkspaceOwnerThatCommitsBeforeRemoval(IntegrationKind kind) throws Exception {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -577,7 +577,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#connectable")
+    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#withInstallations")
     void shouldRetainEveryFenceWhenTheProviderHidesItsTargetBehind404(IntegrationKind kind) {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -592,7 +592,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#connectable")
+    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#withInstallations")
     void shouldResumeEachAdapterAfterACrashBeforeDispatchWithoutLosingItsFence(IntegrationKind kind) {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -612,7 +612,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#connectable")
+    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#withInstallations")
     void shouldRetainEachAdaptersFenceAfterACrashFollowingRemoteDispatch(IntegrationKind kind) {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -909,7 +909,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#connectable")
+    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#withInstallations")
     void shouldTryARemovalAgainAfterAFaultOfHephaestusBeforeItsRequest(IntegrationKind kind) {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -952,7 +952,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#connectable")
+    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#withInstallations")
     void shouldKeepTheOutcomeOpenAfterAFaultOfHephaestusThatFollowsTheRequest(IntegrationKind kind) {
         Wire provider = new Wire(kind);
         Context context = context(provider);

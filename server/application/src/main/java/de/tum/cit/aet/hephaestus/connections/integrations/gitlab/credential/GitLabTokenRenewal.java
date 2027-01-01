@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.integrations.gitlab.credential;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.integrations.TokenRenewal;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
@@ -9,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.credential.GitL
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -62,7 +64,8 @@ public class GitLabTokenRenewal implements TokenRenewal {
     public Renewal renew(Token token, LocalDate expiresAt) {
         try {
             var rotated = client.rotateToken(credentials(token), expiresAt);
-            return new Renewal.Renewed(rotated.token(), rotated.expiresAt());
+            return new Renewal.Renewed(new BearerToken(
+                    rotated.token(), rotated.expiresAt().atStartOfDay().toInstant(ZoneOffset.UTC)));
         } catch (ProviderReply.ThrottleException limited) {
             return new Renewal.Limited();
         } catch (WebClientResponseException failure) {
@@ -87,7 +90,10 @@ public class GitLabTokenRenewal implements TokenRenewal {
 
     private static Credentials credentials(Token token) {
         var config = (GitLabConfig) token.config();
-        return new Credentials(token.workspaceId(), GitLabCalls.serverUrlOf(config.serverUrl()), token.value());
+        return new Credentials(
+                token.workspaceId(),
+                GitLabCalls.serverUrlOf(config.serverUrl()),
+                token.credential().token());
     }
 
     private static NoAnswer noAnswer(WebClientResponseException failure) {

@@ -5,8 +5,10 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import java.util.List;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 /** How much of each project is stored. */
+@Transactional(readOnly = true)
 interface ProjectCountsRepository extends Repository<Project, Long> {
     record Stored(
             long projectId, long issues, long requests, long comments, long reviews, long diffComments, long commits) {}

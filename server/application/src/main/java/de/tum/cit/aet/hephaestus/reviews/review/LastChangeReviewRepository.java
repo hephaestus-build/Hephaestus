@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.repository.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 interface LastChangeReviewRepository extends Repository<ReviewOccasion, UUID> {
     record Decision(
             long itemId,
@@ -20,7 +21,6 @@ interface LastChangeReviewRepository extends Repository<ReviewOccasion, UUID> {
             @Nullable String status) {}
 
     /** A change has one acting connection. The event, its decision and the review must describe the same version. */
-    @Transactional(readOnly = true)
     @NativeQuery("""
         SELECT e.item_id, e.recorded_at, e.name, o.reason, o.state, r.id, r.status
         FROM item_connection c

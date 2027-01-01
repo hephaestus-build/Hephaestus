@@ -7,8 +7,10 @@ import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Each call needs the workspace bound ({@code OwnerScope.ofWorkspaceJob}). Without it, the tables show no row. */
+@Transactional(readOnly = true)
 interface MentoringPlanVersionRepository extends JpaRepository<MentoringPlanVersion, MentoringPlanVersion.Id> {
     /** A version without its document. */
     record Published(int number, Instant publishedAt) {}

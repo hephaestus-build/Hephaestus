@@ -1,12 +1,17 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionValidator;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkDeclarations;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
@@ -28,10 +33,12 @@ class WorkDeclarationTest extends BaseUnitTest {
                 new GitHubIntegration().gitHubWork(read, mock(), new GitHubObservations(), new GitHubActions(subjects));
         var connections = mock(ItemReaders.class);
         var items = mock(WorkItems.class);
+        var descriptors =
+                new ItemDescriptorRegistry(List.of(new PullRequestItemDescriptor(), new IssueItemDescriptor()));
         var declarations = new WorkDeclarations(
                 List.of(integration),
                 new IntegrationManifestRegistry(List.of(new GitHubManifest())),
-                new ItemDescriptorRegistry(List.of(new PullRequestItemDescriptor(), new IssueItemDescriptor())),
+                descriptors,
                 connections,
                 items);
         var pull = new ItemKind(ItemKind.GITHUB_PULL_REQUEST);
@@ -43,6 +50,19 @@ class WorkDeclarationTest extends BaseUnitTest {
                         new WorkItems.Stored(13, ItemKind.GITLAB_MERGE_REQUEST, null, 2L, null, null),
                         new WorkItems.Stored(14, pull.value(), null, 3L, null, null)));
         when(connections.active(1)).thenReturn(Map.of(2L, "github", 3L, "gitlab"));
+        var validator = new PracticeDefinitionValidator(declarations, descriptors);
+        var practice = DefinitionTestFixtures.definition();
+        var changeKind = PracticeKind.of(pull);
+        validator.validate(1L, changeKind, practice);
+        var issue = new ItemKind(ItemKind.GITHUB_ISSUE);
+        var issuePractice = DefinitionTestFixtures.definition(issue, "Read the issue", "Describe the issue.", null);
+        assertThatThrownBy(() -> validator.validate(
+                        1L, PracticeKind.of(issue), DefinitionTestFixtures.withLineNotes(issuePractice, true)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("line notes");
+        assertThatThrownBy(() -> validator.validate(1L, changeKind, issuePractice))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("parts");
         var offered = declarations.connected(1);
         assertThat(offered)
                 .extracting(WorkDeclarations.Declaration::kind)
@@ -51,6 +71,9 @@ class WorkDeclarationTest extends BaseUnitTest {
         assertThat(delivery).containsOnlyKeys(11L, 12L);
         for (var declaration : offered) {
             var change = declaration.kind().equals(pull);
+            assertThat(declaration.sources())
+                    .contains(new SourceKind(change ? "scm.pull-request.core" : "scm.issue.core"));
+            assertThat(declaration.sources()).doesNotContain(new SourceKind("docs.document.core"));
             assertThat(declaration).isEqualTo(delivery.get(change ? 11L : 12L));
             assertThat(declaration.permits(Set.of("change"), CopyCapability.SUMMARY))
                     .isEqualTo(change);
@@ -64,6 +87,9 @@ class WorkDeclarationTest extends BaseUnitTest {
         assertThat(declarations.selected(1, ids)).isEmpty();
         when(connections.active(1)).thenReturn(Map.of());
         assertThat(declarations.connected(1)).isEmpty();
+        assertThatThrownBy(() -> validator.validate(1L, changeKind, practice))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("connected");
         assertThat(declarations.selected(1, ids)).isEmpty();
         assertThat(declarations.connected(2)).isEmpty();
     }

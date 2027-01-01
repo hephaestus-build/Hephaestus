@@ -10,6 +10,7 @@ import { finalServerAnswers } from "./lib/postgres-container.ts";
 import { bounded, howItEnded } from "./lib/process.ts";
 import {
 	conversationBindingsEnabled,
+	organizationsSilent,
 	publicPagesClosed,
 	restoreHolds,
 	seedRestoreProbe,
@@ -275,8 +276,8 @@ try {
 	// The first start must not claim a clone that has no address row.
 	sql(target, "DELETE FROM connection_public_address WHERE id = 1");
 	lockDown();
-	const heldWithoutAddress = `SELECT engaged AND provider_changes_held AND public_address IS NULL
-		FROM silent_mode JOIN connection_public_address USING (id) WHERE id = 1`;
+	const heldWithoutAddress = `SELECT ${organizationsSilent} AND provider_changes_held AND public_address IS NULL
+		FROM connection_public_address WHERE id = 1`;
 	if (sql(target, heldWithoutAddress) !== "t") {
 		throw new Error("the lockdown did not create a held address row");
 	}
@@ -287,7 +288,8 @@ try {
 	if (sql(target, pause) !== "PAUSED:2") {
 		throw new Error("the migration did not keep the pause of the lockdown");
 	}
-	const silent = "SELECT engaged || ':' || reason FROM silent_mode WHERE id = 1";
+	const silent =
+		"SELECT engaged || ':' || reason FROM silent_mode JOIN organization ON organization.id = organization_id WHERE host = 'restore-probe.example.org'";
 	if (sql(target, silent) !== "true:Restore clone: pre-boot safety lock") {
 		throw new Error("the migration did not keep the Silent Mode of the lockdown");
 	}

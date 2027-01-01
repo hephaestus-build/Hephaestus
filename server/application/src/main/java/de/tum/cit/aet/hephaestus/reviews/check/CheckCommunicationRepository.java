@@ -9,7 +9,9 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 public interface CheckCommunicationRepository extends Repository<ReviewCheck, UUID> {
     @Query(value = """
         SELECT DISTINCT f.id,f.destination,f.state,f.delivered_at AS deliveredAt,

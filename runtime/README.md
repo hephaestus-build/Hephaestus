@@ -26,6 +26,11 @@ Use the binding ID as the key for an instance model, such as `instance:17`.
 For a workspace model, prefix the binding ID with the workspace ID and a slash, such as `17/workspace:11`.
 Each value has the upstream `model`, an HTTPS `url` for chat completions and an optional bearer `key`.
 The engine checks the model digest against the grant before dispatch.
+By default, the engine sends text only.
+For a model that accepts images, set `imageTokens` to the provider's maximum charge in input tokens for one image.
+The engine reserves the largest applicable maximum before dispatch.
+It opens the image again and checks its digest. It sends up to 5 MiB of PNG or JPEG data per request.
+If the model cannot read an image, the prompt tells it to report the gap.
 
 If the engine reports `UNCERTAIN`, keep the reservation. Check the provider receipt for that attempt before reconciliation.
 A repeated dispatch cannot authorize a second purchase.

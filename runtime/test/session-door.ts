@@ -101,6 +101,24 @@ const timeline = async (section: string, options: object = {}) =>
 	const work = "shared:pr1" as const;
 	const words = { ...event, to: work };
 	assert.deepEqual(await world.post(work, "event", "door", words, "7"), denied);
+	const batch = { op: "timeline", section: "entries", ids: [randomUUID()] };
+	assert.deepEqual(
+		await world.post(maya, "inspect", "batch", { owner, query: batch }, "8"),
+		denied,
+	);
+	assert.deepEqual(
+		await world.post(work, "inspect", "batch", {
+			owner: { kind: "session", address: work },
+			query: batch,
+		}),
+		denied,
+	);
+	for (const ids of [undefined, [], ["bad"], Array.from({ length: 51 }, () => randomUUID())]) {
+		assert.deepEqual(
+			await world.post(maya, "inspect", "batch", { owner, query: { ...batch, ids } }, "7"),
+			{ ok: false, reason: "invalid" },
+		);
+	}
 	assert.equal(world.prompts.length, 0);
 }
 console.log("ok the door");
@@ -189,6 +207,12 @@ const count = async (n: number, conversation = side) =>
 	const voted = z
 		.object({ position: z.int().gt(answer.position), vote: z.literal("HELPFUL") })
 		.parse(await timeline("entry", { id: answer.id }));
+	const batch = async (ids: string[]) => timeline("entries", { ids });
+	const ids = [answer.id, randomUUID(), asked.id, answer.id];
+	const questionEntry = await timeline("entry", { id: asked.id });
+	const answerEntry = await timeline("entry", { id: answer.id });
+	assert.deepEqual(await batch(ids), { entries: [answerEntry, questionEntry, answerEntry] });
+	assert.deepEqual(await batch(Array.from({ length: 50 }, () => randomUUID())), { entries: [] });
 	assert.deepEqual(await mark(asked.nativeId, "up"), conflict);
 
 	// The work can change or close between the question and the answer. Java says it when the turn starts.
@@ -270,6 +294,7 @@ const count = async (n: number, conversation = side) =>
 	await count(4);
 	world.dieOn("removed", "after");
 	await accepted(mark(request, "erase"));
+	assert.deepEqual(await batch(ids), { entries: [] });
 	const left = await list();
 	assert.deepEqual(
 		left.content.map((one) => [one.text, one.deleted]),
@@ -420,6 +445,9 @@ console.log("ok a stopped answer holds up nothing");
 	await count(2, "main");
 	const [key, text] = [...world.sent][0] ?? [];
 	assert.equal(text, "You said: Did it fail?");
+	const original = await list("main");
+	const answer = z.uuid().parse(original.content[1]?.id);
+	assert.equal(world.deliveries.get(answer), text);
 	const delivery = async () => {
 		const { content } = await list("main");
 		return content[0]?.delivery;
@@ -456,7 +484,20 @@ console.log("ok a stopped answer holds up nothing");
 	assert.deepEqual(await texts(), ["Did it fail?", "You said: Did it fail?"]);
 	await accepted(edit("1700000002.000001", "A correction"));
 	await accepted(edit("1700000001.000001", "A stale edit"));
-	assert.deepEqual(await texts(), ["A correction", "You said: Did it fail?"]);
+	await accepted(edit("Infinity", "An invalid edit"));
+	await world.until("the same answer is corrected", async () => {
+		const all = await texts();
+		return all[1] === "You said: A correction";
+	});
+	assert.deepEqual(await texts(), ["A correction", "You said: A correction"]);
+	const changed = await list("main");
+	assert.deepEqual(
+		changed.content.map((m) => m.id),
+		original.content.map((m) => m.id),
+	);
+	assert.deepEqual([...world.deliveries], [[answer, "You said: A correction"]]);
+	assert.equal(world.sent.size, 2);
+	assert.equal(await delivery(), "PENDING");
 	assert.ok(!world.stored().includes("wrote:\nDid it fail?"), "a transcript keeps the old words");
 	// Its person left. The deletion in the tool still reaches the closed history.
 	const owner = { kind: "session", address: maya };
@@ -467,6 +508,8 @@ console.log("ok a stopped answer holds up nothing");
 	await accepted(edit("1700000003.000001", null));
 	assert.deepEqual(await texts(), [""]);
 	assert.ok(!world.stored().includes("A correction"));
+	await world.until("deleted at the source", () => world.withdrawn.has(answer));
+	assert.equal(world.deliveries.size, 0);
 	await accepted(control("open"));
 	await accepted(world.say("7", "And now?"));
 	await count(3, "main");
@@ -491,8 +534,22 @@ console.log("ok a stopped answer holds up nothing");
 	assert.match(exported, /"links":\[\{"kind":"CHECK","id":"r1"\}\]/u);
 	assert.ok(world.stored().includes("The retry"));
 	assert.doesNotMatch(exported, /The retry/u);
+	await accepted(
+		world.post(
+			maya,
+			"event",
+			"before erase",
+			said("before erase", "Still here?", { surface }),
+			"7",
+		),
+	);
+	await count(5, "main");
+	const beforeErase = await list("main");
+	const last = z.uuid().parse(beforeErase.content.at(-1)?.id);
+	assert.ok(world.deliveries.has(last));
 	await world.holds(["And now?"]);
 	await accepted(control("erase"));
+	assert.ok(world.withdrawn.has(last));
 	assert.deepEqual(await world.say("7", "Again"), gone);
 	await world.forgets(["And now?"]);
 }
@@ -888,7 +945,7 @@ console.log("ok a tool that is disconnected");
 		"the database knows the question and its answer",
 		() => gonePlaces().length === 2,
 	);
-	assert.ok(gonePlaces().some((key) => key.includes("reply:")));
+	assert.ok(gonePlaces().some((key) => [...world.withdrawn].some((id) => key.includes(id))));
 	assert.ok(!world.stored().includes("Said by mistake"));
 
 	// Another source ends while an answer is on its way. The answer still rests on its question, so it

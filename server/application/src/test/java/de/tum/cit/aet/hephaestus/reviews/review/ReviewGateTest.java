@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.practices.version.ReviewedBy;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCaptureFixtures;
@@ -55,11 +54,7 @@ class ReviewGateTest {
     // The registered descriptors: selection reads the same offered events and roles as authoring and capture.
     private final ItemDescriptorRegistry items = new ItemDescriptorRegistry(
             List.of(new PullRequestItemDescriptor(), new PullRequestReviewItemDescriptor(), new IssueItemDescriptor()));
-    private final ReviewGate gate = new ReviewGate(
-            practices,
-            items,
-            new JsonMapper(),
-            new ClasspathSourceCatalogRegistry(JsonMapper.builder().build()));
+    private final ReviewGate gate = new ReviewGate(practices, items, new JsonMapper());
     private final Workspace workspace = workspace();
 
     @ParameterizedTest
@@ -131,7 +126,7 @@ class ReviewGateTest {
     }
 
     @Test
-    void shouldNotSelectAPracticeWhoseReadsTheSourceCatalogCannotCaptureForTheItem() {
+    void shouldSkipAPracticeWhenTheItemDoesNotDeclareARequiredSource() {
         var original = DefinitionTestFixtures.definition();
         var unreadable = new PracticeDefinition(
                 original.name(),

@@ -15,6 +15,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.transaction.annotation.Transactional;
 
 @WorkspaceAgnostic("Unresolved pseudonymous provider identities survive deletion of their former owners")
+@Transactional(readOnly = true)
 public interface ProviderResourceOperationRepository extends JpaRepository<ProviderResourceOperation, UUID> {
 
     /** Takes the maintenance barrier for the transaction; false while a migration runs or waits. Reads no table. */
@@ -36,7 +37,6 @@ public interface ProviderResourceOperationRepository extends JpaRepository<Provi
     List<ProviderResourceOperation> findFirst100ByStateNotAndNextAttemptAtLessThanEqualOrderByNextAttemptAtAsc(
             ProviderResourceOperationState excluded, Instant now);
 
-    @Transactional(readOnly = true)
     @Query(
             "SELECT r.kind AS kind, r.state AS state, count(r) AS amount FROM ProviderResourceOperation r GROUP BY r.kind, r.state")
     List<OpenCount> countOpenByKindAndState();
