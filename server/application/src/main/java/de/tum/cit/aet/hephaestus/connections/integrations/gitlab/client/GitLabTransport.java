@@ -73,6 +73,10 @@ class GitLabTransport implements ProviderTransport {
                 if (operation == GitLabWorkRequests.DIFFS && request instanceof Diffs page)
                     return (R) List.of(Objects.requireNonNull(access.read(TIMEOUT, Diff[].class,
                             page.subject().path() + "/diffs?per_page=100&page={page}", page.page()).getBody()));
+                if (operation == GitLabWorkRequests.JOB_VISIBILITY && request instanceof String path)
+                    return (R) Objects.requireNonNull(access.graphQl(TIMEOUT)
+                            .documentName("GetProjectJobVisibility")
+                            .variable("fullPath", path).execute().block(TIMEOUT));
                 if (operation == GitLabWorkRequests.TESTS && request instanceof Report report) {
                     var query = access.graphQl(TIMEOUT)
                             .documentName(report.build().isPresent() ? "GetMergeRequestTestCases" : "GetMergeRequestTestSuites")

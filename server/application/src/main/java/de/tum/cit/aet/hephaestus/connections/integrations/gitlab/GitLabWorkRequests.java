@@ -18,6 +18,7 @@ public final class GitLabWorkRequests {
     public static final Read<Subject, Revision> REVISION = new Read<>("gitlab.revision");
     public static final Read<Diffs, List<Diff>> DIFFS = new Read<>("gitlab.diffs");
 
+    public static final Read<String, ClientGraphQlResponse> JOB_VISIBILITY = new Read<>("gitlab.job-visibility");
     public static final Read<Report, ClientGraphQlResponse> TESTS = new Read<>("gitlab.tests");
 
     /** A suite page without a build, otherwise the cases of exactly one attempt. */

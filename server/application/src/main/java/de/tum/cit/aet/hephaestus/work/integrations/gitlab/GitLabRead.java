@@ -109,10 +109,13 @@ class GitLabRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
         var kind = KINDS.get(address.kind());
         if (kind == null || !kind.parts().containsKey(address.part())) return Optional.empty();
         // Visibility of a pipeline can be narrower than visibility of a merge request or its files.
-        if (address.part().equals("checks") && !access.parameters().checks()) return Optional.empty();
-        boolean needsFiles = Set.of("commits", "repository", "reviews", "change").contains(address.part());
-        if (!needsFiles && !address.part().equals("discussion") && address.member().isPresent()) return Optional.empty();
-        return selection.one(access, address.item(), needsFiles).filter(row -> row.kind().equals(address.kind()));
+        boolean needsFiles = Set.of("commits", "repository", "reviews", "change", "checks").contains(address.part());
+        if (address.member().isPresent() && Set.of("description", "checks").contains(address.part()))
+            return Optional.empty();
+        return selection.one(access, address.item(), needsFiles)
+                .filter(row -> row.kind().equals(address.kind()))
+                .filter(row -> !address.part().equals("checks") || access.parameters().internalChecks()
+                        || checks.visibleToProjectReaders(row));
     }
 
     @Override
@@ -122,7 +125,7 @@ class GitLabRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
 
     @Override
     public boolean restricted(ItemAccess<Scope> access, Address address) {
-        return address.part().equals("checks");
+        return address.part().equals("checks") && access.parameters().internalChecks();
     }
 
     @Override

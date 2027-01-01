@@ -43,7 +43,7 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
     private final RepositoryReadAccess access;
     private final JdbcClient jdbc;
 
-    record Scope(long workspaceId, long connectionId, boolean system, Map<Source, Set<Feature>> features, URI origin, boolean checks)
+    record Scope(long workspaceId, long connectionId, boolean system, Map<Source, Set<Feature>> features, URI origin, boolean internalChecks)
             implements AccessRule.AccessParameters {
         SqlArrayValue repositories(Feature feature) {
             return new SqlArrayValue("bigint", features.entrySet().stream()
@@ -61,7 +61,7 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
             throw new SecurityException("No GitLab reader");
         return new Scope(reader.workspaceId(), reader.connectionId(), system,
                 system ? Map.of() : access.features(reader.workspaceId(), reader.accountId()), URI.create(reader.origin()),
-                system && !request.purpose().equals("SHARED"));
+                system && request.purpose().equals("WORK"));
     }
 
     record Work(Receiver receiver, String id, String kind, long nativeId, long projectId, String path, int iid, long row,

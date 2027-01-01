@@ -62,6 +62,23 @@ class GitLabChecksTest extends BaseUnitTest {
         when(client.send(GitLabWorkRequests.TESTS, request)).thenReturn(response);
     }
 
+    @Test
+    void checksJobVisibilityAgainAndRejectsAnotherProjectAtTheSamePath() {
+        var visible = ScriptedGraphQlClient.respond(Map.of(
+                "project.id", "gid://gitlab/Project/5", "project.publicJobs", true)).blockOptional().orElseThrow();
+        var hidden = ScriptedGraphQlClient.respond(Map.of(
+                "project.id", "gid://gitlab/Project/5", "project.publicJobs", false)).blockOptional().orElseThrow();
+        var other = ScriptedGraphQlClient.respond(Map.of(
+                "project.id", "gid://gitlab/Project/55", "project.publicJobs", true)).blockOptional().orElseThrow();
+        for (var response : List.of(visible, hidden, other)) when(response.isValid()).thenReturn(true);
+        when(client.send(GitLabWorkRequests.JOB_VISIBILITY, WORK.path()))
+                .thenReturn(visible).thenReturn(hidden).thenReturn(other).thenThrow(new SecurityException());
+        assertThat(checks.visibleToProjectReaders(WORK)).isTrue();
+        assertThat(checks.visibleToProjectReaders(WORK)).isFalse();
+        assertThat(checks.visibleToProjectReaders(WORK)).isFalse();
+        assertThat(checks.visibleToProjectReaders(WORK)).isFalse();
+    }
+
     private static GLPipeline pipeline() {
         var pipeline = new GLPipeline();
         pipeline.setId("gid://gitlab/Ci::Pipeline/99");

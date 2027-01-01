@@ -47,6 +47,18 @@ class GitLabChecks {
         this.clients = clients;
     }
 
+    /** The token's own access to the report says nothing about the readers of the merge request. */
+    boolean visibleToProjectReaders(Work work) {
+        try {
+            var response = clients.open(work.receiver()).send(GitLabWorkRequests.JOB_VISIBILITY, work.path());
+            return response.isValid() && response.getErrors().isEmpty()
+                    && ("gid://gitlab/Project/" + work.projectId()).equals(response.field("project.id").getValue())
+                    && Boolean.TRUE.equals(response.field("project.publicJobs").getValue());
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
+    }
+
     Answer open(Work work, URI origin, Optional<String> version) {
         try {
             return new Read(work, origin, clients.open(work.receiver())).report(version);
