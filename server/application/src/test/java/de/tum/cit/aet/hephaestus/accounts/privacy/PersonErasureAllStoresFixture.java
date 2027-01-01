@@ -36,6 +36,7 @@ final class PersonErasureAllStoresFixture {
     private static final String TEAM_DOCUMENT = "team-document-words";
     static final String OTHER_AUTHORS_MESSAGE = "A message that another author wrote";
     private static final Set<String> OWNER_READ = Set.of(
+            "agreed_moment",
             "artifact",
             "artifact_dependency",
             "review_target",
@@ -458,6 +459,22 @@ final class PersonErasureAllStoresFixture {
                 "confirmed_by_account_id",
                 account);
         var moment = UUID.randomUUID();
+        row(
+                "agreed_moment",
+                "id",
+                UUID.randomUUID(),
+                "workspace_id",
+                workspace,
+                "account_id",
+                account,
+                "destination",
+                "follow-up",
+                "cause_id",
+                "later",
+                "due_at",
+                later,
+                "delivered",
+                false);
         owner.update(
                 "INSERT INTO agreed_moment(id,workspace_id,destination,cause_id,due_at,delivered) VALUES(?,?,'review','schedule',?,false)",
                 moment,
@@ -603,7 +620,8 @@ final class PersonErasureAllStoresFixture {
                     || jsonb_build_object('id', gen_random_uuid(), 'check_id', (SELECT id FROM copied)::text))).*
                   FROM finding s WHERE s.check_id=? AND s.workspace_id=? RETURNING check_id)
                 INSERT INTO evidence SELECT (jsonb_populate_record(NULL::evidence, to_jsonb(e)
-                  || jsonb_build_object('id', gen_random_uuid()::text, 'check_id', (SELECT id FROM copied)::text))).*
+                  || jsonb_build_object('id', gen_random_uuid()::text, 'check_id', (SELECT id FROM copied)::text,
+                                        'writer_account_ids', ARRAY[?::bigint]))).*
                 FROM evidence e WHERE e.check_id=? AND e.workspace_id=?
                 """,
                 priorResult.toString(),
@@ -612,6 +630,7 @@ final class PersonErasureAllStoresFixture {
                 workspace,
                 person.result(),
                 workspace,
+                account,
                 person.result(),
                 workspace);
         seeded.add(new SeededRow("review", Map.of("id", priorReview)));
@@ -1997,6 +2016,7 @@ final class PersonErasureAllStoresFixture {
         for (var row : seeded) {
             var remaining = read(row);
             if (Set.of(
+                            "agreed_moment",
                             "figma.member_grant",
                             "figma.file_access",
                             "outline.document_user",
