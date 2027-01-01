@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersionScheme;
 import de.tum.cit.aet.hephaestus.work.spi.OccasionKind;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewCapabilities;
+import de.tum.cit.aet.hephaestus.work.submission.adapter.CapturedBoardDescriptor;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.util.List;
 import java.util.Set;
@@ -66,7 +67,7 @@ public class FigmaFileDescriptor implements ItemDescriptor {
 
     @Override
     public List<ReviewPart> reviewParts() {
-        return List.of(new ReviewPart(PAGES, "pages", "Design pages and frames", false));
+        return List.of(CapturedBoardDescriptor.CONTENT, new ReviewPart(PAGES, "pages", "Design pages and frames", false));
     }
 
     @Override

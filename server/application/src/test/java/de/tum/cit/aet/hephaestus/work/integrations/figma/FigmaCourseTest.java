@@ -185,6 +185,9 @@ class FigmaCourseTest {
                 {"type":"STICKY","id":"5:6","characters":"Confirm receipt"}]}]}]}}
                 """);
         var parts = FigmaFileContent.pages("11", file).parts();
+        var content = FigmaFileContent.content("11", file);
+        assertThat(content.parts()).extracting(part -> part.place()).containsExactly("2:3", "3:4", "4:5", "5:6");
+        assertThat(content.parts().getFirst().kind()).isEqualTo(Kind.FRAME);
         assertThat(parts)
                 .extracting(part -> part.content().strip())
                 .containsSubsequence("STICKY Wait for delivery", "CONNECTOR 3:4 → 5:6 Then", "STICKY Confirm receipt");

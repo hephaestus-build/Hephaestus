@@ -14,7 +14,7 @@ import java.util.Optional;
 import java.util.Set;
 import tools.jackson.databind.JsonNode;
 
-/** Read the page list at depth two. Only the requested subtree and its component dictionary are opened in detail. */
+/** The page list stops at depth two. A request for content or a specific frame opens the text in detail. */
 final class FigmaFileContent {
     private FigmaFileContent() {}
 
@@ -49,7 +49,7 @@ final class FigmaFileContent {
             parts.add(new Part(
                     requested.id(), Kind.IMAGE, required(document, "type") + " " + text(document, "name"), List.of()));
         } else {
-            describe(document, found.path("components"), parts, 0);
+            describe(document, found.path("components"), parts, 0, false);
         }
         return new ItemParts.Content(new ItemContent(item, requested.version(), parts), Set.of(), Optional.empty());
     }
@@ -64,11 +64,17 @@ final class FigmaFileContent {
 
     static ItemContent pages(String item, JsonNode file) {
         var parts = new ArrayList<Part>();
-        describe(file.path("document"), file.path("components"), parts, 0);
+        describe(file.path("document"), file.path("components"), parts, 0, false);
         return new ItemContent(item, required(file, "version"), parts);
     }
 
-    private static void describe(JsonNode node, JsonNode components, List<Part> parts, int depth) {
+    static ItemContent content(String item, JsonNode file) {
+        var parts = new ArrayList<Part>();
+        describe(file.path("document"), file.path("components"), parts, 0, true);
+        return new ItemContent(item, required(file, "version"), parts);
+    }
+
+    private static void describe(JsonNode node, JsonNode components, List<Part> parts, int depth, boolean contentOnly) {
         if (depth > 100 || parts.size() >= 10000) throw new Failure(FigmaApi.Reason.TOO_LARGE);
         if (!node.path("visible").asBoolean(true)) return;
         String id = required(node, "id");
@@ -90,10 +96,13 @@ final class FigmaFileContent {
             case "TABLE", "TABLE_CELL" -> Kind.TABLE;
             default -> Kind.TEXT;
         };
-        parts.add(new Part(id, kind, "  ".repeat(depth) + type + " " + value, List.of()));
+        if (!contentOnly || (!type.equals("DOCUMENT") && !type.equals("CANVAS"))) {
+            if (kind == Kind.FRAME && !FigmaApi.isNodeId(id)) kind = Kind.TEXT;
+            parts.add(new Part(id, kind, "  ".repeat(depth) + type + " " + value, List.of()));
+        }
         var children = node.path("children");
         if (!children.isMissingNode() && !children.isArray()) throw new Failure(FigmaApi.Reason.UNAVAILABLE);
-        for (var child : children) describe(child, components, parts, depth + 1);
+        for (var child : children) describe(child, components, parts, depth + 1, contentOnly);
     }
 
     private static String endpoint(JsonNode node, String end) {
