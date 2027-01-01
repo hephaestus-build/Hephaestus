@@ -444,7 +444,7 @@ async function course() {
 	await owner.json("PUT", `${endpoint}/reviews`, { enabled: true });
 	assert.deepEqual(await owner.json("GET", `${endpoint}/reviews`), { enabled: true });
 	await configureCourse(owner, place, port, {
-		kind: "github.pull_request",
+		kind: "change",
 		event: "opened",
 		sources: ["scm.pull-request.core", "scm.pull-request.diff", "scm.pull-request.comments"],
 		criteria: "Explain why the code uses this fallback value.",
