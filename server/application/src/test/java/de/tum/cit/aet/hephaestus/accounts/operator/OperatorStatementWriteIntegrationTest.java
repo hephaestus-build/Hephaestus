@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.operator.OperatorStatementAdminController.OperatorStatementSettingsDTO;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -49,6 +50,10 @@ class OperatorStatementWriteIntegrationTest extends AbstractWorkspaceIntegration
     private JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate rows;
+
+    @Autowired
     private TransactionTemplate transactions;
 
     @Autowired
@@ -67,7 +72,7 @@ class OperatorStatementWriteIntegrationTest extends AbstractWorkspaceIntegration
         long memberId = Objects.requireNonNull(persistAccount("Plain member").getId());
         long ownerId = Objects.requireNonNull(persistAccount("Workspace owner").getId());
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("operator-owner"));
-        jdbc.update(
+        rows.update(
                 "INSERT INTO membership (workspace_id, account_id, role, role_source) VALUES (?, ?, 'OWNER', 'PERSON')",
                 workspace.getId(),
                 ownerId);
@@ -86,7 +91,7 @@ class OperatorStatementWriteIntegrationTest extends AbstractWorkspaceIntegration
                     .expectBody(Void.class);
         }
 
-        assertThat(jdbc.queryForObject(
+        assertThat(rows.queryForObject(
                         "SELECT count(*) FROM operator_statement WHERE organization_id = current_organization()",
                         Long.class))
                 .isZero();
@@ -104,7 +109,9 @@ class OperatorStatementWriteIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(saved.name()).isEqualTo("Example University");
         assertThat(saved.etag()).isNotEqualTo(initial.etag());
         assertThat(SilentModeRows.exists(fixtureSql)).isFalse();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM public_usage_policy WHERE id = 1", Long.class))
+        assertThat(rows.queryForObject(
+                        "SELECT count(*) FROM public_usage_policy WHERE organization_id = current_organization()",
+                        Long.class))
                 .isZero();
     }
 
@@ -180,11 +187,11 @@ class OperatorStatementWriteIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldRefuseAFormLoadedFromAChangeThatARestoreTookAway() {
         OperatorStatementSettingsDTO inBackup = save(get().etag(), statement("Example University", null, null));
-        UUID revision = jdbc.queryForObject(
+        UUID revision = rows.queryForObject(
                 "SELECT revision FROM operator_statement WHERE organization_id = current_organization()", UUID.class);
         OperatorStatementSettingsDTO lost = save(inBackup.etag(), statement("Lost University", null, null));
 
-        jdbc.update(
+        rows.update(
                 "UPDATE operator_statement SET name = 'Example University', revision = ? WHERE organization_id = current_organization()",
                 revision);
         save(inBackup.etag(), statement("New University", null, null));
@@ -229,12 +236,13 @@ class OperatorStatementWriteIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldSaveAFormLoadedBeforeAnotherAdminChangedThePublicUsagePage() {
         OperatorStatementSettingsDTO loaded = save(get().etag(), statement("Example University", null, null));
-        jdbc.update("INSERT INTO public_usage_policy (id, public_usage_allowed, version) VALUES (1, TRUE, 3)");
+        rows.update("INSERT INTO public_usage_policy (public_usage_allowed, version) VALUES (TRUE, 3)");
 
         save(loaded.etag(), statement("Other University", null, null));
 
-        assertThat(jdbc.queryForObject(
-                        "SELECT public_usage_allowed AND version = 3 FROM public_usage_policy", Boolean.class))
+        assertThat(rows.queryForObject(
+                        "SELECT public_usage_allowed AND version = 3 FROM public_usage_policy WHERE organization_id = current_organization()",
+                        Boolean.class))
                 .isTrue();
     }
 
@@ -252,7 +260,7 @@ class OperatorStatementWriteIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     private List<@Nullable String> eventsOf(long accountId) {
-        return jdbc.queryForList(
+        return rows.queryForList(
                 "SELECT details FROM auth_event WHERE event_type = 'OPERATOR_STATEMENT_CHANGED'"
                         + " AND acting_account_id = ? AND result = 'SUCCESS' ORDER BY id",
                 String.class,

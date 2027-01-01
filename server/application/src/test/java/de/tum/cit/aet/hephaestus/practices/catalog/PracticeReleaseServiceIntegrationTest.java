@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeService;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.practice.StalePracticesException;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.FolderWorkflow;
@@ -37,6 +38,7 @@ import de.tum.cit.aet.hephaestus.practices.version.Publication.TestState;
 import de.tum.cit.aet.hephaestus.practices.version.StoredScripts;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowPin;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowVersionService;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
@@ -107,7 +109,7 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
                 Long.toString(accountId(owner)), new String[] {"app_admin"}, "mock-jwt-token-for-admin-user"));
         long ws = workspace.getId();
         installer.install(ws);
-        var source = catalog.effectiveCatalog().installablePractices().getFirst();
+        var source = offersForChanges().getFirst();
         var ctx = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
         var practice = service.getPractice(ctx, source.slug());
         var target = target(practice);
@@ -142,7 +144,7 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
                 Long.toString(accountId(owner)), new String[] {"app_admin"}, "mock-jwt-token-for-admin-user"));
         long ws = workspace.getId();
         installer.install(ws);
-        var source = catalog.effectiveCatalog().installablePractices().stream()
+        var source = offersForChanges().stream()
                 .filter(offer -> offer.effective().workflow() == null)
                 .findFirst()
                 .orElseThrow();
@@ -226,7 +228,7 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
         SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
                 Long.toString(accountId(owner)), new String[] {"app_admin"}, "mock-jwt-token-for-admin-user"));
         installer.install(workspace.getId());
-        var source = catalog.effectiveCatalog().installablePractices().getFirst();
+        var source = offersForChanges().getFirst();
         var ctx = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
         var practice = service.setFeedbackMode(ctx, source.slug(), FeedbackMode.OFF, null);
         var pinned = practice.getCurrentVersion();
@@ -291,7 +293,7 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
         SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
                 Long.toString(accountId(owner)), new String[] {"app_admin"}, "mock-jwt-token-for-admin-user"));
         installer.install(workspace.getId());
-        var source = catalog.effectiveCatalog().installablePractices().stream()
+        var source = offersForChanges().stream()
                 .filter(offer -> offer.effective().groupSlug() != null)
                 .findFirst()
                 .orElseThrow();
@@ -354,7 +356,7 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
         signIn(owner);
         installer.install(workspace.getId());
         var ctx = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
-        var source = catalog.effectiveCatalog().installablePractices().getFirst();
+        var source = offersForChanges().getFirst();
         var bundled = source.effective().definition();
         var practice = service.getPractice(ctx, source.slug());
 
@@ -416,7 +418,7 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
         long ws = workspace.getId();
         installer.install(ws);
         var ctx = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
-        var source = catalog.effectiveCatalog().installablePractices().stream()
+        var source = offersForChanges().stream()
                 .filter(offer -> offer.effective().workflow() != null)
                 .findFirst()
                 .orElseThrow();
@@ -497,14 +499,14 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     @WithAdminUser
     void shouldReplaceAStoredScriptOnlyWithTheProposedWorkflow(
-            @Autowired JdbcTemplate jdbc, @Autowired TransactionTemplate transactions) {
+            @Autowired @FixtureSql.Rows JdbcTemplate jdbc, @Autowired TransactionTemplate transactions) {
         var owner = persistUser("admin");
         var workspace = createWorkspace("release-stopped", "Release", "stopped-org", AccountType.ORG, owner);
         WorkFixtures.active(workspace.getId(), new ItemKind("github.pull_request"));
         signIn(owner);
         installer.install(workspace.getId());
         var ctx = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
-        var source = catalog.effectiveCatalog().installablePractices().stream()
+        var source = offersForChanges().stream()
                 .filter(offer -> offer.effective().workflow() != null)
                 .findFirst()
                 .orElseThrow();
@@ -558,14 +560,14 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     @WithAdminUser
     void shouldResumeAStoppedScriptedPracticeAfterAResetToATextOnlyOffer(
-            @Autowired JdbcTemplate jdbc, @Autowired TransactionTemplate transactions) {
+            @Autowired @FixtureSql.Rows JdbcTemplate jdbc, @Autowired TransactionTemplate transactions) {
         var owner = persistUser("admin");
         var workspace = createWorkspace("release-reset", "Release", "reset-org", AccountType.ORG, owner);
         WorkFixtures.active(workspace.getId(), new ItemKind("github.pull_request"));
         signIn(owner);
         installer.install(workspace.getId());
         var ctx = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
-        var source = catalog.effectiveCatalog().installablePractices().stream()
+        var source = offersForChanges().stream()
                 .filter(offer -> offer.effective().workflow() == null)
                 .findFirst()
                 .orElseThrow();
@@ -718,6 +720,13 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
                     .contains(pending.slug())
                     .doesNotContain(same.getSlug(), incompatible.getSlug());
         }
+    }
+
+    /** The workspace connects GitHub only, and the catalog also offers practices for the work of other tools. */
+    private List<CatalogOffer<CatalogPracticeDocument>> offersForChanges() {
+        return catalog.effectiveCatalog().installablePractices().stream()
+                .filter(offer -> offer.effective().kind().equals(new PracticeKind("change")))
+                .toList();
     }
 
     private static PracticeReleaseTargetDTO target(Practice row) {

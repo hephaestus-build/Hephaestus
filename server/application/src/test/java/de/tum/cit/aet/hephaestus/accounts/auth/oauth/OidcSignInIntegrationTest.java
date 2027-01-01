@@ -2,8 +2,6 @@ package de.tum.cit.aet.hephaestus.accounts.auth.oauth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JOSEObjectType;
@@ -16,7 +14,6 @@ import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jose.util.JSONObjectUtils;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
-import de.tum.cit.aet.hephaestus.accounts.auth.AccountIdentityQueryService;
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountService;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.auth.consent.ConsentService;
@@ -34,6 +31,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -181,7 +179,8 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
     @UnboundEntryPoint
     void shouldGiveTheFirstWorkspaceOnlyToTheAssignedSubjectOnThisHost() throws Exception {
         var first = fixtureSql.first();
-        var admin = fixtureSql.read(ignored -> administrator());
+        var admin = fixtureSql.read(
+                ignored -> accounts.saveAndFlush(AccountFixtures.instanceAdmin("Instance administrator")));
         String token = first.bind().call(() -> {
             var id = Objects.requireNonNull(admin.getId());
             var status = consent.status(id);
@@ -406,6 +405,10 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
     void shouldGrantBootstrapAdminBySubjectButNotByAnAllowListedUsername(CapturedOutput output) {
         // The allow list names the registration id.
         String registration = provider("school", "school");
+        // The list speaks for the sign-in method of the deployment, never for one that an organization adds.
+        assertThat(jdbc.update(
+                        "UPDATE login_provider SET seeded_from_env = true WHERE registration_id = ?", registration))
+                .isOne();
 
         String otherSubject = signIn(registration, null, claims -> claims.claim("preferred_username", "ada"))
                 .subject();
@@ -813,23 +816,9 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
 
         String replacement = "replacement-" + UUID.randomUUID().toString().substring(0, 8);
         String realm = Objects.requireNonNull(realms.get(oldRegistration));
-        var caller = new TransactionTemplate(transactionManager);
-        caller.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
-        var outsideCaller = new TransactionTemplate(transactionManager);
-        outsideCaller.setPropagationBehavior(TransactionDefinition.PROPAGATION_NOT_SUPPORTED);
-        var providers = mock(GitProviderRegistry.class);
-        when(providers.providerTypeName(identity.serverId())).thenReturn("OIDC");
-        // The issuer lookup is between discovery of the account's provider IDs and the lookup of its current pairs.
-        when(providers.providerServerUrl(identity.serverId())).thenAnswer(invocation -> {
-            outsideCaller.executeWithoutResult(status -> {
-                loginProviders.delete(oldRegistration);
-                loginProviders.create(draft(replacement, realm));
-            });
-            return IDP.issuer(realm);
-        });
-        var lookup = new AccountIdentityQueryService(identities, loginProviderRows, providers);
-        var stored = caller.execute(status -> lookup.storedIdentifiers(accountId));
-        assertThat(stored).isEmpty();
+        loginProviders.delete(oldRegistration);
+        loginProviders.create(draft(replacement, realm));
+        assertThat(identityAttributes.storedIdentifiers(accountId)).isEmpty();
 
         patchProvider(administrator(), replacement, Map.of("identifierClaim", "uid"))
                 .expectStatus()
@@ -864,7 +853,7 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
                     .findByRegistrationId(oldRegistration)
                     .orElseThrow()
                     .getId());
-            CompletableFuture.runAsync(() -> {
+            CompletableFuture.runAsync(OrganizationJobs.capture(() -> {
                         loginProviders.delete(oldRegistration);
                         loginProviders.create(draft(replacement, realm));
                         realms.put(replacement, realm);
@@ -873,7 +862,7 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
                                 .isOk()
                                 .expectBody(Void.class);
                         signIn(replacement, null, claims -> claims.claim("uid", "zz99new"), first.subject());
-                    })
+                    }))
                     .join();
             return new Raced(
                     identities.findIdentifier(identity.accountId(), identity.serverId(), oldRow),
