@@ -93,11 +93,16 @@ async function question(java: Java, { item, message, version, cause, turn }: Que
 	}
 }
 
-async function reply(java: Java, { cause, message, thread, seen }: Question, text: string) {
+async function reply(
+	java: Java,
+	{ cause, message, thread, seen }: Question,
+	text: string,
+	signal: AbortSignal,
+) {
 	const key = `reply:${cause.id}`;
 	// Pi committed the answer. After a lost acknowledgment the outbox may already own it.
 	const status = await java.call("receipt", { key }, receipt);
-	if (status.state !== "missing") {
+	if (signal.aborted || status.state !== "missing") {
 		return;
 	}
 	await java.together("say", key, {
@@ -186,7 +191,7 @@ export function questions(java: Java) {
 						.trim();
 					if (text) {
 						try {
-							await reply(java, task.input, text);
+							await reply(java, task.input, text, runtime.signal);
 						} catch (error) {
 							if (!(error instanceof RefusedError)) {
 								return runtime.sleepUntil(runtime.now() + 1000, task.state.checkpoint, ctx);

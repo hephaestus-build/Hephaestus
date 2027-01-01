@@ -153,6 +153,9 @@ function answer(raw: string, image: typeof png) {
 	if (content.includes("Why is this empty?") || content.includes("Your answer was empty.")) {
 		return { words: " " };
 	}
+	if (content.includes("Stop before sending.")) {
+		return { words: "Do not send." };
+	}
 	if (content.includes("Check the image.")) {
 		return { name: "open", arguments: { item: "item:42", part: "image" } };
 	}
@@ -215,6 +218,9 @@ async function open(env: Env, key: string, body: z.infer<typeof call>["body"]) {
 		await receiver.record("stopping", z.object({ id: z.uuid() }).parse(body.cause).id, "");
 		await scheduler.wait(1000);
 	}
+	if (input.version === "stop-send") {
+		await receiver.record("cancelReply", z.object({ id: z.uuid() }).parse(body.cause).id, "");
+	}
 	if (input.version === "budget") {
 		await receiver.record("denied", z.object({ id: z.uuid() }).parse(body.cause).id, "");
 	}
@@ -225,6 +231,7 @@ async function open(env: Env, key: string, body: z.infer<typeof call>["body"]) {
 		return ok({ state: "gap", reason: "refused" });
 	}
 	const versions: Record<string, string> = {
+		"stop-send": "Stop before sending.",
 		image: "Check the image.",
 		empty: "Why is this empty?",
 		silent: "No answer needed.",
@@ -277,6 +284,17 @@ async function payment(
 	}
 	return op === "dispatch" ? ok({ state: "send" }) : ok({ recorded: true });
 }
+async function receipt(env: Env, key: string, reply: string | undefined) {
+	const receiver = env.RECEIVER.getByName("test");
+	await record(env, "receipt", key, reply);
+	const records = await receiver.inspect();
+	if (records.cancelReply?.some((row) => reply === `reply:${row.key}`) === true) {
+		await receiver.record("checking", key, "");
+		await scheduler.wait(1000);
+	}
+	const sent = records.reply?.some((row) => row.key === reply);
+	return ok({ state: sent === true ? "pending" : "missing" });
+}
 const worker = {
 	async fetch(request: Request, env: Env) {
 		const receiver = env.RECEIVER.getByName("test");
@@ -317,10 +335,7 @@ const worker = {
 				return open(env, key, body);
 			}
 			if (op === "receipt") {
-				await record(env, op, key, body.key);
-				const records = await receiver.inspect();
-				const sent = records.reply?.some((row) => row.key === body.key);
-				return ok({ state: sent === true ? "pending" : "missing" });
+				return receipt(env, key, body.key);
 			}
 			if (op === "decided") {
 				const state = await receiver.inspect();

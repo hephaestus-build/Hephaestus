@@ -54,6 +54,7 @@ const attempts = z.array(z.object({ details: z.string(), key: z.string() })).def
 const state = z.object({
 	question: attempts,
 	stopping: attempts,
+	checking: attempts,
 	stopConfirm: attempts,
 	reserve: attempts,
 	dispatch: attempts,
@@ -207,6 +208,7 @@ for (const event of [id, ...followUps.map((q) => q.id)]) {
 }
 for (const version of [
 	"stopping",
+	"stop-send",
 	"empty",
 	"silent",
 	"withdrawn",
@@ -225,12 +227,14 @@ for (const version of [
 			body: { ...wake.body, version, effect: "CLARIFY" },
 		}),
 	);
-	if (version === "stopping") {
-		await wait("stopping", 1);
+	if (version === "stopping" || version === "stop-send") {
+		await wait(version === "stopping" ? "stopping" : "checking", 1);
 		const stopped = await fetch(`http://127.0.0.1:${host.port}/`, { method: "DELETE" });
 		assert.ok(stopped.ok);
-		await wait("stopConfirm", 1);
-		await restart();
+		if (version === "stopping") {
+			await wait("stopConfirm", 1);
+			await restart();
+		}
 	}
 	const after = await wait("done", previous.done.length + 1);
 	assert.equal(after.done.at(-1)?.key, next);
@@ -243,6 +247,11 @@ for (const version of [
 			after.stopConfirm.map((row) => row.key),
 			[next, next],
 		);
+	}
+	if (version === "stop-send") {
+		assert.deepEqual(after.reply, previous.reply);
+		assert.equal(after.receipt.length, previous.receipt.length + 1);
+		continue;
 	}
 	if (version === "budget") {
 		assert.equal(after.reserve.at(-1)?.details, next);
