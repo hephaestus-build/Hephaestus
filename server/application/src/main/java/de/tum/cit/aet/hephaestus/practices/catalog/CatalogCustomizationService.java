@@ -23,7 +23,7 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeFiles;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReleaseChoice;
 import de.tum.cit.aet.hephaestus.practices.version.StoredWorkflows;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowComparison;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -114,7 +114,7 @@ public class CatalogCustomizationService {
 
     private CatalogPracticeDocument checked(EffectiveCatalog catalog, String slug, CatalogPracticeUpdateDTO input) {
         var current = catalog.practice(slug);
-        ItemKind kind = new ItemKind(input.kind());
+        PracticeKind kind = new PracticeKind(input.kind());
         if (current.isPresent() && !current.get().effective().kind().equals(kind))
             throw new InvalidInputException("A catalog practice keeps its item kind.");
         if (input.workflow() != null && input.useStandard())

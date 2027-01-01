@@ -51,9 +51,8 @@ class BundledPracticeReadRequirementsTest extends BaseUnitTest {
                 .practices()
                 .forEach(practice -> practice.definition().definition().reads().sources().stream()
                         .filter(need -> need.need() == ReadNeed.COMPLETE)
-                        .forEach(need -> assertThat(registry.requireSource(need.source())
-                                        .completenessPolicy()
-                                        .supportsComplete())
+                        .forEach(need -> assertThat(
+                                        registry.requireSource(need.source()).supportsComplete())
                                 .as("%s requires complete capture of %s", practice.slug(), need.source())
                                 .isTrue()));
     }

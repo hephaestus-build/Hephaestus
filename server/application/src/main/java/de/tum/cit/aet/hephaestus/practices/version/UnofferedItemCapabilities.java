@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.version;
 
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
-import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -14,7 +13,7 @@ import org.springframework.modulith.NamedInterface;
  */
 @NamedInterface(name = "version", propagate = false)
 public record UnofferedItemCapabilities(
-        List<ItemEventName> events, @Nullable AboutRole about) {
+        List<String> events, @Nullable AboutRole about) {
     public UnofferedItemCapabilities {
         events = List.copyOf(events);
     }
@@ -23,7 +22,7 @@ public record UnofferedItemCapabilities(
     public static @Nullable UnofferedItemCapabilities of(ItemDescriptor descriptor, PracticeDefinition definition) {
         var events = definition.reviewOn().events().stream()
                 .filter(event -> descriptor.events().stream()
-                        .noneMatch(option -> option.name().equals(event)))
+                        .noneMatch(option -> option.name().common().equals(event)))
                 .toList();
         var about = definition.about();
         var unofferedAbout = about == null || descriptor.roles().contains(about) ? null : about;

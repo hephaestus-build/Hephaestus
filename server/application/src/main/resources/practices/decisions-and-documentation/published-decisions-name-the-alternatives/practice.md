@@ -1,12 +1,12 @@
 ---
 format: hephaestus.practice/1
 name: Say what else you considered
-kind: docs.document
+kind: document
 group: decisions-and-documentation
 reviewOn:
   events:
-    - docs.document.published
-    - docs.document.updated
+    - published
+    - new_version
   state: {}
 about: AUTHOR
 reads:

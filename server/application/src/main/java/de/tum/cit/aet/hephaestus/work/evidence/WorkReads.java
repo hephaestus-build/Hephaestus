@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.evidence;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders.Purpose;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
@@ -45,7 +47,15 @@ public interface WorkReads {
 
     record Unread(Gap reason) implements Result {}
 
-    record Opened(Reference reference, ItemContent content, Optional<Gap> gap) implements Result {
+    record Opened(
+            Reference reference,
+            ItemContent content,
+            Optional<Gap> gap,
+            @JsonIgnore List<PersonIdentity> writers) implements Result {
+        public Opened {
+            writers = List.copyOf(writers);
+        }
+
         public boolean verifies(String place, String quote) {
             return !quote.isBlank()
                     && content.parts().stream()
@@ -72,6 +82,9 @@ public interface WorkReads {
     Result open(Read read, Address address);
 
     Result open(Read read, Reference reference);
+
+    /** Return the version first opened for this part. Refuse if its access has changed. */
+    Optional<Reference> previous(Read read, Address address);
 
     List<Reference> references(Read read);
 }

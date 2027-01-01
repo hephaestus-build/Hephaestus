@@ -220,14 +220,14 @@ function viewOf(port: WorkPort, people: Readonly<Record<string, string>>) {
 	})();
 	const pr = {
 		get record() {
-			const value = record(records["scm.pull_request"].schema, "author", "author_id");
+			const value = record(records["change"].schema, "author", "author_id");
 			return {
 				...value,
 				state: value.is_merged ? ("MERGED" as const) : value.state,
 				mergedAt: value.merged_at,
 			};
 		},
-		evidence: (field: RecordFields<"scm.pull_request">) => {
+		evidence: (field: RecordFields<"change">) => {
 			const captured = primary();
 			port.mark(captured.path);
 			return quote(captured, undefined, [field]);
@@ -401,9 +401,9 @@ function viewOf(port: WorkPort, people: Readonly<Record<string, string>>) {
 	};
 	const issue = {
 		get record() {
-			return record(records["scm.issue"].schema, "author", "author_id");
+			return record(records["issue"].schema, "author", "author_id");
 		},
-		evidence: (field: RecordFields<"scm.issue">) => {
+		evidence: (field: RecordFields<"issue">) => {
 			const captured = primary();
 			port.mark(captured.path);
 			return quote(captured, undefined, [field]);
@@ -411,7 +411,7 @@ function viewOf(port: WorkPort, people: Readonly<Record<string, string>>) {
 	};
 	const doc = {
 		get record() {
-			return record(records["docs.document"].schema, undefined, "createdByAccountId");
+			return record(records["document"].schema, undefined, "createdByAccountId");
 		},
 		body: async () =>
 			read(async (reader, captured) => {
@@ -423,7 +423,7 @@ function viewOf(port: WorkPort, people: Readonly<Record<string, string>>) {
 	const chat = {
 		get record() {
 			const captured = primary();
-			const value = record(records["chat.thread"].schema);
+			const value = record(records["conversation"].schema);
 			return {
 				...value,
 				messages: value.messages.map((item, index) => {
@@ -451,7 +451,7 @@ function viewOf(port: WorkPort, people: Readonly<Record<string, string>>) {
 	};
 	const board = {
 		get record() {
-			return record(records["design.board"].schema);
+			return record(records["design"].schema);
 		},
 		elements: async () => boardField("elements"),
 		tree: async () => boardField("tree"),
@@ -512,12 +512,12 @@ function viewOf(port: WorkPort, people: Readonly<Record<string, string>>) {
 		));
 
 	return {
-		"scm.pull_request": pr,
-		"scm.pull_request_review": pr,
-		"scm.issue": issue,
-		"docs.document": doc,
-		"chat.thread": chat,
-		"design.board": board,
+		change: pr,
+		review: pr,
+		issue: issue,
+		document: doc,
+		conversation: chat,
+		design: board,
 	} satisfies Record<keyof typeof records, object>;
 }
 

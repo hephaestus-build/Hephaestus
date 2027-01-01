@@ -1,13 +1,13 @@
 ---
 format: hephaestus.practice/1
 name: Keep functions small and single-purpose
-kind: scm.pull_request
+kind: change
 group: code-craftsmanship
 reviewOn:
   events:
-    - scm.pull_request.opened
-    - scm.pull_request.ready
-    - scm.pull_request.synchronized
+    - opened
+    - ready_for_review
+    - new_version
   state: {}
 about: AUTHOR
 reads:

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.ReviewFeedbackDTO;
@@ -293,7 +294,7 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
         return versions.create(new PracticeVersionService.NewPractice(
                 scenario.workspace().getId(),
                 "filtered",
-                scenario.item().getKind(),
+                PracticeKind.of(scenario.item().getKind()),
                 DefinitionTestFixtures.definition(),
                 groups.saveAndFlush(group).getId(),
                 0,

@@ -1,12 +1,12 @@
 ---
 format: hephaestus.practice/1
 name: Record the outcome of a closed issue
-kind: scm.issue
+kind: issue
 group: issue-traceability-and-lifecycle
 reviewOn:
   events:
-    - scm.issue.closed
-    - scm.issue.updated
+    - closed
+    - new_version
   state:
     state:
       - CLOSED

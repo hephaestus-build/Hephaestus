@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -1783,7 +1784,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                         new ReviewOn(List.of(), Map.of())),
                 false);
         var practice = practiceVersions.create(
-                new PracticeVersionService.NewPractice(workspace.getId(), slug, kind, definition, null, 0, accountId));
+                new PracticeVersionService.NewPractice(workspace.getId(), slug, PracticeKind.of(kind), definition, null, 0, accountId));
         return Objects.requireNonNull(practice.getCurrentVersion().getId());
     }
 

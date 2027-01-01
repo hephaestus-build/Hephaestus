@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.practices.version;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.practices.version.dto.DefinitionSlugs;
 import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeFileProblemDTO;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -360,9 +360,9 @@ public class PracticeFiles {
                     PracticeFileProblemDTO.FORMAT_UNSUPPORTED,
                     "Set format to " + FORMAT + ". This server reads no other format."));
         var kindValue = text(front.path("kind"));
-        ItemKind kind = null;
+        PracticeKind kind = null;
         try {
-            if (kindValue != null) kind = new ItemKind(kindValue);
+            if (kindValue != null) kind = new PracticeKind(kindValue);
         } catch (IllegalArgumentException invalid) {
             kind = null;
         }
@@ -370,7 +370,7 @@ public class PracticeFiles {
             problems.add(locations.at(
                     "/kind",
                     PracticeFileProblemDTO.FIELD_INVALID,
-                    "Set kind to the item kind that the practice reviews, such as scm.pull_request."));
+                    "Set kind to the item kind that the practice reviews, such as change."));
         var group = text(front.path("group"));
         if (front.has("group") && (group == null || !group.matches(DefinitionSlugs.DEFINITION_PATTERN)))
             problems.add(locations.at(

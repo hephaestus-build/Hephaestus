@@ -75,7 +75,7 @@ const practices: CatalogPractice[] = [
 	}),
 	catalogPractice({
 		slug: "link-the-issue",
-		kind: "scm.issue",
+		kind: "issue",
 		definition: catalogPracticeDefinition({
 			name: "Link the issue the change closes",
 			...mockIssueReviewFields,
@@ -257,7 +257,7 @@ function FilterTransition(props: ComponentProps<typeof CatalogPage>) {
 }
 
 export const FilteringOpensMatchingGroups = meta.story({
-	args: { itemTypes: [{ kind: "docs.document" }] },
+	args: { itemTypes: [{ kind: "document" }] },
 	render: (args) => <FilterTransition {...args} />,
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ canvas }) => {

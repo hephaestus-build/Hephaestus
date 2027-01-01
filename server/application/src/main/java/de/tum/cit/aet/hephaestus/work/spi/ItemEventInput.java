@@ -135,7 +135,7 @@ public record ItemEventInput(
 
     /**
      * The evidence of an occasion whose record is not kept, stating why: it holds no words and names no person. Core
-     * writes it when evidence expires, is erased or its item is removed; a source writes it when it could not keep the
+     * writes it when evidence is erased or its item is removed; a source writes it when it could not keep the
      * record, for example {@code SIZE_LIMIT}.
      */
     public static String unretained(String reason) {
@@ -145,9 +145,6 @@ public record ItemEventInput(
 
     /** The one key of {@link #unretained} evidence. */
     public static final String UNRETAINED = "unretained";
-
-    /** The reasons core states: the record passed its expiry, was erased, or its item left the source. */
-    public static final String EXPIRED = "EXPIRED";
 
     public static final String ERASED = "ERASED";
     public static final String REMOVED = "REMOVED";

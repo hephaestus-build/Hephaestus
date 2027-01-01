@@ -389,7 +389,7 @@ export async function openCapture(folder: string) {
 		}
 
 		const hasChatMessages =
-			kind === "chat.thread" &&
+			kind === "conversation" &&
 			allowed.some((entry) => /conversation_thread\.json#\/messages\/\d+\/text$/u.test(entry.path));
 		const canonical = allowed
 			.filter((entry) => {
@@ -514,7 +514,7 @@ export async function openCapture(folder: string) {
 				if (
 					primary !== undefined &&
 					primaryText !== undefined &&
-					(kind === "scm.pull_request" || kind === "scm.issue")
+					(kind === "change" || kind === "issue")
 				) {
 					const description = allowed.find(
 						(entry) =>

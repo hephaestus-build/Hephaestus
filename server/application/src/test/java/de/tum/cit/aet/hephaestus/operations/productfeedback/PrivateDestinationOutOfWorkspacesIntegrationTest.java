@@ -297,8 +297,8 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 .itemId();
         jdbc.update(
                 "INSERT INTO item_event(id, workspace_id, item_id, name, occurred_at, found_by, item_version,"
-                        + " evidence, evidence_expires_at) VALUES (?, ?, ?, 'github.issue.opened', now(), 'WEBHOOK',"
-                        + " 'v1', '{\"body\":\"The words\"}'::jsonb, now() + interval '1 day')",
+                        + " evidence) VALUES (?, ?, ?, 'github.issue.opened', now(), 'WEBHOOK',"
+                        + " 'v1', '{\"body\":\"The words\"}'::jsonb)",
                 UUID.randomUUID(),
                 holder.getId(),
                 item);

@@ -50,7 +50,7 @@ class EvidenceServiceTest {
     private final AtomicReference<byte[]> bytes = new AtomicReference<>(new byte[0]);
     private final Instant now = Instant.parse("2026-01-01T00:00:00Z");
     private final EvidenceService evidence = new EvidenceService(
-            sources, index, objects, fence, Clock.fixed(now, ZoneOffset.UTC), new Retention(24, 90));
+            sources, index, objects, fence, Clock.fixed(now, ZoneOffset.UTC), new Retention(24, 90), mock());
 
     private JsonNode capture() {
         prepare(owner);
@@ -193,7 +193,8 @@ class EvidenceServiceTest {
                 objects,
                 fence,
                 Clock.fixed(now.plus(Duration.ofDays(31)), ZoneOffset.UTC),
-                new Retention(24, 90));
+                new Retention(24, 90),
+                mock());
         var query = body(pin).required("query");
         assertThat(later.readCase(admin, review, pin, query).at("/pages/0/text").asString())
                 .isEqualTo("old");
@@ -210,6 +211,7 @@ class EvidenceServiceTest {
         stored.set(Optional.empty());
         evidence.removeCase(7, review, 4);
         verify(index).retireRequests(7, List.of(EvidenceKeys.request(review, 4)));
+        verify(index).release(7, "CASE", review);
     }
 
     @Test

@@ -20,7 +20,7 @@ export const documentOption = {
 	name: { one: "document", many: "documents" },
 	part: { one: "section", many: "sections" },
 	roles: ["AUTHOR"],
-	events: [{ key: "docs.document.published", label: "Published", versionScheme: "CONTENT_DIGEST" }],
+	events: [{ key: "published", label: "Published", versionScheme: "CONTENT_DIGEST" }],
 	peopleRoles: [],
 	onWork: [],
 } satisfies WorkOption;
@@ -104,7 +104,7 @@ export const adaAccount: AccountRef = {
 export function reviewSchedule(overrides: Partial<ReviewSchedule> = {}): ReviewSchedule {
 	return {
 		id: "22222222-2222-2222-2222-222222222222",
-		itemKind: "scm.pull_request",
+		itemKind: "change",
 		cadence: "DAILY",
 		lookbackDays: 2,
 		enabled: true,
@@ -122,7 +122,7 @@ export function reviewBatch(overrides: Partial<ReviewBatch> = {}): ReviewBatch {
 	return {
 		id: "11111111-1111-1111-1111-111111111111",
 		origin: "BACKFILL",
-		itemKind: "scm.pull_request",
+		itemKind: "change",
 		from: new Date("2026-07-08T00:00:00Z"),
 		to: new Date("2026-08-07T00:00:00Z"),
 		status: "AWAITING_CONFIRMATION",

@@ -82,45 +82,6 @@ class SourceContractValueTest {
                 .isNotNull();
     }
 
-    /**
-     * A demand the source can never meet is a refusal written as a requirement: every review that
-     * required the source would be refused forever, for a reason no operator could act on.
-     */
-    @Test
-    void aSourceCannotDemandAQualityItCanNeverReport() {
-        assertThatIllegalArgumentException()
-                .isThrownBy(() -> source(RequiredCaptureQuality.COMPLETE, false, true))
-                .withMessageContaining("cannot report COMPLETE cannot demand it");
-        assertThatIllegalArgumentException()
-                .isThrownBy(() -> source(RequiredCaptureQuality.COMPLETE_AND_NON_EMPTY, true, false))
-                .withMessageContaining("cannot demand non-emptiness");
-
-        assertThat(source(RequiredCaptureQuality.ANY_CAPTURE, false, false)).isNotNull();
-        assertThat(source(RequiredCaptureQuality.COMPLETE_AND_NON_EMPTY, true, true))
-                .isNotNull();
-    }
-
-    private static SourceContract source(
-            RequiredCaptureQuality requiredQuality, boolean supportsComplete, boolean supportsEmpty) {
-        return new SourceContract(
-                new SourceKind("scm.example.source"),
-                "Example",
-                "An example source.",
-                "Everything in scope.",
-                Set.of("scm.pull_request"),
-                true,
-                supportsComplete ? SourceAuthority.SYNCHRONIZED_MIRROR : SourceAuthority.LOSSY_DERIVATION,
-                new IdentityPolicy(IdentityMode.NOT_APPLICABLE),
-                new CompletenessPolicy(supportsComplete, true, supportsEmpty),
-                requiredQuality,
-                PrivacyClass.INTERNAL,
-                Set.of(SourceAbsenceState.NOT_COLLECTED),
-                RetentionPolicy.AGENT_EVIDENCE_RETENTION,
-                ErasurePolicy.WORKSPACE_AND_PERSON_ERASURE,
-                List.of(SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW),
-                new CitationCapabilities(CitationRequirement.FORBIDDEN, CitationRequirement.FORBIDDEN));
-    }
-
     private static SourceContract source(SourceAuthority authority, IdentityMode freshness, boolean supportsComplete) {
         return new SourceContract(
                 new SourceKind("scm.example.source"),
@@ -131,8 +92,8 @@ class SourceContractValueTest {
                 true,
                 authority,
                 new IdentityPolicy(freshness),
-                new CompletenessPolicy(supportsComplete, true, true),
-                RequiredCaptureQuality.ANY_CAPTURE,
+                supportsComplete,
+                true,
                 PrivacyClass.INTERNAL,
                 Set.of(SourceAbsenceState.NOT_COLLECTED),
                 RetentionPolicy.AGENT_EVIDENCE_RETENTION,

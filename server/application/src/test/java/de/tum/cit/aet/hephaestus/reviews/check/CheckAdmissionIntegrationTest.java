@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.check;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
@@ -361,7 +362,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var pending = admissions.pending(thread, Instant.now(), alice);
         var review = pending.review().getId();
         var other = practiceVersions.create(
-                new PracticeVersionService.NewPractice(ws, "keep-context", kind, definition, null, 0, alice));
+                new PracticeVersionService.NewPractice(ws, "keep-context", PracticeKind.of(kind), definition, null, 0, alice));
         var second = practices.findById(other.getId()).orElseThrow();
         admissions.assigned(pending, second);
         data.freeze(pending.review(), bob, thread.practice());
@@ -1219,7 +1220,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var delivering = practiceVersions.create(new PracticeVersionService.NewPractice(
                 scenario.workspace().getId(),
                 "delivers-" + UUID.randomUUID().toString().substring(0, 8),
-                scenario.item().getKind(),
+                PracticeKind.of(scenario.item().getKind()),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,

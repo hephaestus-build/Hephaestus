@@ -23,12 +23,10 @@ import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestReviewItemDescriptor;
-import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -206,22 +204,22 @@ class MemberReviewReadinessServiceTest extends BaseUnitTest {
                 1,
                 withEvents(
                         DefinitionTestFixtures.definition(),
-                        "scm.pull_request.synchronized",
-                        "scm.pull_request.opened")));
+                        "new_version",
+                        "opened")));
         stored.add(practice(
                 2,
-                withEvents(DefinitionTestFixtures.definition(), "scm.pull_request.ready", "scm.pull_request.opened")));
+                withEvents(DefinitionTestFixtures.definition(), "ready_for_review", "opened")));
         // About nobody, reviewed by people, or bound to an event its item kind does not raise: none reviews the member.
         stored.add(practice(
                 3,
                 withEvents(
                         DefinitionTestFixtures.withAbout(DefinitionTestFixtures.definition(), null),
-                        "scm.pull_request.merged")));
-        stored.add(practice(4, withEvents(reviewedBy(ReviewedByKind.PEOPLE), "scm.pull_request.closed")));
-        stored.add(practice(5, withEvents(DefinitionTestFixtures.definition(), "scm.pull_request_review.submitted")));
+                        "merged")));
+        stored.add(practice(4, withEvents(reviewedBy(ReviewedByKind.PEOPLE), "closed")));
+        stored.add(practice(5, withEvents(DefinitionTestFixtures.definition(), "submitted")));
 
         assertThat(service.readiness(WORKSPACE, ACCOUNT).events())
-                .containsExactly("scm.pull_request.opened", "scm.pull_request.ready", "scm.pull_request.synchronized");
+                .containsExactly("new_version", "opened", "ready_for_review");
     }
 
     private @Nullable ReviewReadinessBlocker blocker() {
@@ -245,7 +243,7 @@ class MemberReviewReadinessServiceTest extends BaseUnitTest {
     private static PracticeDefinition withEvents(PracticeDefinition definition, String... events) {
         return DefinitionTestFixtures.withReviewOn(
                 definition,
-                new ReviewOn(Arrays.stream(events).map(ItemEventName::new).toList(), Map.of()));
+                new ReviewOn(List.of(events), Map.of()));
     }
 
     private static PracticeDefinition reviewedBy(ReviewedByKind by) {

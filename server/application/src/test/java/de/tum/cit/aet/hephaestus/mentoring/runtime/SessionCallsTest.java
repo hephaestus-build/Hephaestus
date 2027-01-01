@@ -45,7 +45,6 @@ class SessionCallsTest {
 
     private final JsonMapper json = new JsonMapper();
     private final TogetherCalls together = mock(TogetherCalls.class);
-    private final SessionRetention retention = mock(SessionRetention.class);
     private final Members members = mock(Members.class);
     private final FeedbackPractices practices = mock(FeedbackPractices.class);
     private final Workspaces workspaces = mock(Workspaces.class);
@@ -60,7 +59,6 @@ class SessionCallsTest {
             new SessionCalls(
                     new TransactionTemplate(mock(PlatformTransactionManager.class)),
                     models,
-                    retention,
                     together,
                     practices,
                     workspaces,
@@ -224,13 +222,5 @@ class SessionCallsTest {
         when(together.call(eq(11L), eq("shared:5"), eq(end), eq("one"), any(), isNull()))
                 .thenReturn(json.createObjectNode());
         assertThat(work.invoke(WORK, "together", call(end)).isObject()).isTrue();
-    }
-
-    @Test
-    void shouldEraseByAgeAlsoWhenTheSessionMayNotGoOn() {
-        when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Ended(ServingAnswer.EndReason.SWITCHED_OFF));
-        var due = json.createObjectNode().put("messages", "2026-01-01T00:00:00Z");
-        when(retention.answer(11)).thenReturn(due);
-        assertThat(work.invoke(WORK, "retention", json.createObjectNode())).isEqualTo(due);
     }
 }
