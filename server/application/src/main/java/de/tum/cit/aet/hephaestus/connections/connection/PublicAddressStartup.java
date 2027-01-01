@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationJob;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,6 +24,7 @@ class PublicAddressStartup {
 
     private final PublicAddressService addresses;
 
+    @InstallationJob("The installation registers its public callback address.")
     @EventListener(ApplicationReadyEvent.class)
     public void storeAddress() {
         if (addresses.storeIfMissing()) {

@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
@@ -45,6 +46,7 @@ class RuntimeStarts {
     private final RuntimeStartBody bodies;
     private final Clock clock;
 
+    @OrganizationJob
     @Scheduled(fixedDelay = 2000)
     @SchedulerLock(name = "runtime-review-starts", lockAtMostFor = "PT2M", lockAtLeastFor = "PT1S")
     @WorkspaceAgnostic("Finds the workspaces with a review to start; each run is read and started in its own")

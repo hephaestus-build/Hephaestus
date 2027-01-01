@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.actions.spi.ProductFeedbackIssueUpdates;
 import de.tum.cit.aet.hephaestus.actions.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.ProductFeedbackCleanupActionDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Clock;
 import java.util.List;
@@ -308,6 +309,7 @@ class IssueRemoval {
      * Announces every step that now waits for an instance admin in one email. The removals of one erasure end together,
      * so they arrive in one list.
      */
+    @OrganizationJob
     @Scheduled(fixedDelayString = "PT1M", initialDelayString = "PT2M")
     @SchedulerLock(name = "product-feedback-cleanup", lockAtMostFor = "PT2M", lockAtLeastFor = "PT30S")
     @Transactional

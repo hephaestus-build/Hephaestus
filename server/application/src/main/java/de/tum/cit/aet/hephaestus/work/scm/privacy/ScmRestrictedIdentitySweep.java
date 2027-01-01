@@ -9,6 +9,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestrictedRowRepair;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.StillMatchingErasure;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ScmPersonWriteListener;
@@ -152,6 +154,7 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
                 .register(meters);
     }
 
+    @OrganizationJob(OrganizationJob.Scope.INCLUDING_SUSPENDED)
     @Scheduled(cron = "${hephaestus.privacy.restricted-sweep.cron:0 */15 * * * *}")
     @SchedulerLock(name = "scmRestrictedIdentitySweep", lockAtMostFor = "PT10M", lockAtLeastFor = "PT1S")
     public void scheduled() {
@@ -166,7 +169,7 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
     public void writeAdmitted() {
         if (!pending.compareAndSet(false, true)) return;
         try {
-            wakeups.execute(this::runPending);
+            wakeups.execute(OrganizationJobs.capture(this::runPending));
         } catch (RejectedExecutionException stopping) {
             // The server is stopping: the schedule of the next server that runs repairs what this pass would have.
             pending.set(false);

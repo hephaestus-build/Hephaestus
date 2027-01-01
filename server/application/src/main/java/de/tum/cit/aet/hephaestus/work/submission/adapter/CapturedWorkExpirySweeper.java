@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.submission.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CleanupRuns;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.submission.capture.CapturedVersionRepository;
 import java.time.Clock;
@@ -40,6 +41,7 @@ class CapturedWorkExpirySweeper {
         this.clock = clock;
     }
 
+    @OrganizationJob(OrganizationJob.Scope.INCLUDING_SUSPENDED)
     @Scheduled(cron = "0 25 * * * *")
     @SchedulerLock(name = "captured-work-expiry-sweep", lockAtMostFor = "PT5M", lockAtLeastFor = "PT30S")
     public void sweep() {

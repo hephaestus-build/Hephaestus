@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.AppInstallation
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.InstallationHistory;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaceErasure;
@@ -50,6 +51,7 @@ public class GitHubClosedWorkspaceErasure {
         this.organizations = organizations;
     }
 
+    @OrganizationJob(OrganizationJob.Scope.INCLUDING_SUSPENDED)
     @Scheduled(cron = "0 15 4 * * *")
     @SchedulerLock(name = "github-closed-workspace-erasure", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
     public void eraseDue() {

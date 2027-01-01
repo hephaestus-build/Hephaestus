@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.platform.security;
 import static de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks.afterCommit;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.List;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -33,6 +34,7 @@ public class SystemKeyRotation {
         this.secrets = secrets;
     }
 
+    @OrganizationJob(OrganizationJob.Scope.INCLUDING_SUSPENDED)
     @Scheduled(
             initialDelayString = "${hephaestus.security.encryption-rotation-delay:PT1M}",
             fixedDelayString = "${hephaestus.security.encryption-rotation-delay:PT1M}")

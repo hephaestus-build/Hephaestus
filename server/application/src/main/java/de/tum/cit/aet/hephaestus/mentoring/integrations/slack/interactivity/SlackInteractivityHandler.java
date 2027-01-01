@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.onboarding.SlackAp
 import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import jakarta.annotation.PreDestroy;
 import java.time.Duration;
 import java.time.Instant;
@@ -278,7 +279,7 @@ public class SlackInteractivityHandler implements EventAdmission {
     }
 
     private void afterCommit(Runnable followUp) {
-        TransactionCallbacks.afterCommit(() -> followUpExecutor.execute(followUp));
+        TransactionCallbacks.afterCommit(() -> followUpExecutor.execute(OrganizationJobs.capture(followUp)));
     }
 
     /** Drain in-flight Slack follow-ups (ephemeral confirmations, App Home refreshes) on shutdown. */
