@@ -46,6 +46,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Ent
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Failed;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Part;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Text;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineWebhookEvents;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.connections.inbox.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
@@ -54,6 +55,8 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.OutlineClientFixture;
@@ -96,6 +99,7 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRequests;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRuns;
+import de.tum.cit.aet.hephaestus.work.sync.SyncTestSchedules;
 import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
@@ -189,7 +193,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     private SyncRequests syncRequests;
 
     @Autowired
-    private OutlineIntegrationSyncRunner runner;
+    private Integration<?, ?, OutlineWebhookEvents.Payload, ?> outline;
 
     @Autowired
     private OutlineDocumentRepository documentRepository;
@@ -1918,7 +1922,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                         syncRequests,
                         transactions,
                         new TaskExecutorAdapter(Runnable::run),
-                        List.of(runner),
+                        SyncTestSchedules.of(syncConnections, Map.of(IntegrationKind.OUTLINE, outline.read())),
                         new SimpleMeterRegistry())
                 .request(fullSync(), null);
         assertThat(jobs())
@@ -1979,14 +1983,16 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReadACollectionWhoseReadFailedOnlyInAJobThatAnotherCauseStarts() {
-        assertThat(runner.sourcesWait(workspaceId, connectionId)).isTrue();
+        assertThat(outline.read().sourcesWait(new Receiver(workspaceId, connectionId)))
+                .isTrue();
         when(outlineApiClient.text(any(), eq(Part.DOCUMENTS), eq(COLLECTION_ID), any()))
                 .thenReturn(new Failed("Outline /api/documents.list failed (HTTP 500)", true));
 
         runSync();
 
         assertThat(onlyCollection().getSyncStatus()).isEqualTo(SyncStatus.PENDING);
-        assertThat(runner.sourcesWait(workspaceId, connectionId)).isFalse();
+        assertThat(outline.read().sourcesWait(new Receiver(workspaceId, connectionId)))
+                .isFalse();
 
         doReturn(new OutlineContent.Listing(List.of()))
                 .when(outlineApiClient)
