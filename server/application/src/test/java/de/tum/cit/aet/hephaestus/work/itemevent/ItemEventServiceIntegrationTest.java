@@ -57,6 +57,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -586,59 +587,50 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
         });
     }
 
-    @Test
-    void shouldKeepOneEventOfANamePerVersionWhenTwoDeliveriesCarryOtherSourceKeys() {
-        var base = pullRequest();
-        UUID first = writer.record(keyed(base, "gitlab.merge_request.edited", "edit-1"));
+    @ParameterizedTest
+    @ValueSource(strings = {ItemKind.GITHUB_PULL_REQUEST, ItemKind.GITLAB_MERGE_REQUEST})
+    void shouldKeepOneEditWhenTwoDeliveriesAndSyncReportTheSameVersion(String kind) {
+        var item = imported(kind);
+        UUID first = writer.record(keyed(item, "edited", FoundBy.WEBHOOK, "edit-1"));
 
-        assertThat(writer.record(keyed(base, "gitlab.merge_request.edited", "edit-2")))
+        assertThat(writer.record(keyed(item, "edited", FoundBy.WEBHOOK, "edit-2")))
                 .isEqualTo(first);
-        assertThat(rows(base, "gitlab.merge_request.edited")).isEqualTo(1);
+        assertThat(writer.record(keyed(item, "edited", FoundBy.SYNC, "sync"))).isEqualTo(first);
+        assertThat(rows(item, "edited")).isEqualTo(1);
     }
 
     @Test
     void shouldRecordOneChecksEventForEachSettledRunSetAtOneVersion() {
-        var base = pullRequest();
-        UUID first = writer.record(keyed(base, "gitlab.merge_request.checks_completed", "checks-a"));
-        UUID second = writer.record(keyed(base, "gitlab.merge_request.checks_completed", "checks-b"));
+        var item = imported(ItemKind.GITHUB_PULL_REQUEST);
+        UUID first = writer.record(keyed(item, "checks_completed", FoundBy.WEBHOOK, "checks-a"));
+        UUID second = writer.record(keyed(item, "checks_completed", FoundBy.WEBHOOK, "checks-b"));
 
         assertThat(second).isNotEqualTo(first);
-        assertThat(writer.record(keyed(base, "gitlab.merge_request.checks_completed", "checks-a")))
+        assertThat(writer.record(keyed(item, "checks_completed", FoundBy.SYNC, "checks-a")))
                 .isEqualTo(first);
-        assertThat(rows(base, "gitlab.merge_request.checks_completed")).isEqualTo(2);
+        assertThat(rows(item, "checks_completed")).isEqualTo(2);
     }
 
     private ItemRef imported(String kind) {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("event-" + UUID.randomUUID()));
-        WorkspaceTestFixtures.connectGitLab(connections, workspace, "https://gitlab.example.com");
+        if (kind.equals(ItemKind.GITHUB_PULL_REQUEST)) {
+            WorkspaceTestFixtures.connectGitHubApp(connections, workspace, workspace.getId());
+        } else {
+            WorkspaceTestFixtures.connectGitLab(connections, workspace, "https://gitlab.example.com");
+        }
         return WorkFixtures.supply(
                 workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), new ItemKind(kind), "1", null);
     }
 
-    /** A pull request item at one version, as the base of the keyed deliveries below. */
-    private ItemEventInput pullRequest() {
-        var item = imported("gitlab.merge_request");
-        long workspace = item.workspaceId();
+    private static ItemEventInput keyed(ItemRef item, String name, FoundBy foundBy, String sourceKey) {
         return new ItemEventInput(
-                workspace,
+                item.workspaceId(),
                 item.itemId(),
-                new ItemEventName("gitlab.merge_request.edited"),
+                new ItemEventName(item.kind().value() + "." + name),
                 "test-version",
+                null,
                 Instant.parse("2026-10-14T10:00:00Z"),
-                FoundBy.WEBHOOK,
-                null,
-                null);
-    }
-
-    private static ItemEventInput keyed(ItemEventInput base, String name, String sourceKey) {
-        return new ItemEventInput(
-                base.workspaceId(),
-                base.itemId(),
-                new ItemEventName(name),
-                base.itemVersion(),
-                null,
-                base.occurredAt(),
-                FoundBy.WEBHOOK,
+                foundBy,
                 null,
                 null,
                 null,
@@ -646,12 +638,15 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
                 null);
     }
 
-    private long rows(ItemEventInput base, String name) {
-        return events.findAll().stream()
-                .filter(event -> event.getWorkspaceId() == base.workspaceId()
-                        && event.getItemId() == base.itemId()
-                        && name.equals(event.getName()))
-                .count();
+    private int rows(ItemRef item, String name) {
+        return fixtureRows
+                .queryForList(
+                        "SELECT id FROM item_event WHERE workspace_id=? AND item_id=? AND name=?",
+                        UUID.class,
+                        item.workspaceId(),
+                        item.itemId(),
+                        item.kind().value() + "." + name)
+                .size();
     }
 
     private ItemEventInput input() {

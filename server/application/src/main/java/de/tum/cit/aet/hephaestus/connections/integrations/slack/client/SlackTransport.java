@@ -51,10 +51,12 @@ final class SlackTransport {
             "conversations.members",
             "conversations.replies",
             "users.conversations",
+            "users.list",
             "users.info");
 
     /** The methods that leave only under an admission. */
-    private static final Set<String> ADMITTED = Set.of("chat.postMessage", "chat.update", "chat.delete");
+    private static final Set<String> ADMITTED =
+            Set.of("chat.postMessage", "chat.update", "chat.delete", "reactions.add", "reactions.remove");
 
     private SlackTransport() {}
 

@@ -2,7 +2,8 @@ package de.tum.cit.aet.hephaestus.mentoring.runtime;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.OpenBoardFeedback;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.OverdueFeedback;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
+import org.springframework.scheduling.annotation.Scheduled;
 import de.tum.cit.aet.hephaestus.mentoring.relationship.MentoringLog;
 import de.tum.cit.aet.hephaestus.mentoring.relationship.MentoringLogEvent;
 import de.tum.cit.aet.hephaestus.mentoring.relationship.MentoringLogField;
@@ -26,7 +27,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @OwnerScope.StoredOwnerOperation
-class BoardFeedbackOverdue implements OverdueFeedback {
+class BoardFeedbackOverdue {
     private static final MentoringLog LOG = MentoringLog.of(BoardFeedbackOverdue.class);
 
     /** The session tries again after a failure, so this is longer than a few turns. */
@@ -41,7 +42,8 @@ class BoardFeedbackOverdue implements OverdueFeedback {
     private final Clock clock;
 
     /** The lock on the review lets one server end a wait, once. */
-    @Override
+    @OrganizationJob(OrganizationJob.Scope.INCLUDING_SUSPENDED)
+    @Scheduled(fixedDelayString = "PT1H")
     @WorkspaceAgnostic("Feedback is overdue by the clock in every workspace; each ends inside its own workspace")
     public void end() {
         var before = clock.instant().minus(OVERDUE);

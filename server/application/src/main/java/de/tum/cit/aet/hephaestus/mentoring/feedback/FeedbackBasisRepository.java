@@ -19,16 +19,6 @@ import org.springframework.transaction.annotation.Transactional;
 public interface FeedbackBasisRepository extends JpaRepository<TextSource, UUID> {
 
     @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackBasisRepository$ReadRow(
-            b.feedbackId, b.checkId, b.problemId, b.ordinal)
-        FROM TextSource b WHERE b.workspaceId = :workspaceId AND b.feedbackId IN :feedbackIds
-        ORDER BY b.feedbackId, b.ordinal, b.id
-        """)
-    List<ReadRow> findReadRows(long workspaceId, Collection<UUID> feedbackIds);
-
-    record ReadRow(UUID feedbackId, UUID checkId, @Nullable UUID problemId, int ordinal) {}
-
-    @Query("""
         SELECT DISTINCT s.problemId FROM TextSource b
         JOIN Finding s ON s.checkId = b.checkId AND s.workspaceId = b.workspaceId AND s.problemId IS NOT NULL
             AND (b.problemId IS NULL OR b.problemId = s.problemId)

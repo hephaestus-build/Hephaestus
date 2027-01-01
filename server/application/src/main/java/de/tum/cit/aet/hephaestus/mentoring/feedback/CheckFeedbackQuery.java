@@ -1,9 +1,14 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
+import de.tum.cit.aet.hephaestus.reviews.check.QuoteAccess;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.reviews.check.QuotesInText;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.response.FeedbackResponses;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.response.FeedbackResponse;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.response.FeedbackResponseRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckComment;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckFeedback;
-import de.tum.cit.aet.hephaestus.reviews.feedback.dto.FeedbackResponseDTO;
-import de.tum.cit.aet.hephaestus.reviews.feedback.dto.OwnFeedbackCopyRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.OwnFeedbackRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import java.util.ArrayList;
@@ -12,58 +17,76 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/** Answers the {@link CheckFeedback} of Reviews from the personal's feedback. */
+/** The same confirmed message backs the author's card, Check and evidence preview. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class CheckFeedbackQuery implements CheckFeedback {
-    private final CheckFeedbackRepository feedback;
-    private final FeedbackVisibilityService visibility;
+class CheckFeedbackQuery implements CheckFeedback, CheckComment {
+    private final DeliveredFeedback delivered;
+    private final FeedbackResponseRepository responses;
+    private final QuotesInText quotes;
 
     @Override
     public Map<UUID, List<OwnFeedbackRefDTO>> own(long workspaceId, long developerId, Collection<UUID> checkIds) {
+        if (checkIds.isEmpty()) return Map.of();
+        var cards = delivered.read(workspaceId, developerId).stream()
+                .filter(card -> checkIds.contains(card.check().id()))
+                .toList();
+        if (cards.isEmpty()) return Map.of();
+        var latest = responses.findCurrentForFeedbackIds(
+                        workspaceId, cards.stream().map(DeliveredFeedback.Card::id).toList())
+                .stream()
+                .collect(Collectors.toMap(FeedbackResponse::getFeedbackId, FeedbackResponses::dto));
         Map<UUID, List<OwnFeedbackRefDTO>> byCheck = new HashMap<>();
-        var rows = feedback.ownFeedback(workspaceId, developerId, checkIds).stream()
-                .filter(row -> FeedbackState.VISIBLE_TO_DEVELOPER.contains(row.getState()))
-                .toList();
-        if (rows.isEmpty()) return byCheck;
-        var feedbackIds = rows.stream()
-                .map(CheckFeedbackRepository.OwnFeedback::getId)
-                .distinct()
-                .toList();
-        var withdrawn = visibility.withdrawnAt(workspaceId, feedbackIds);
-        var copies = feedback.ownCopies(workspaceId, feedbackIds).stream()
-                .collect(Collectors.groupingBy(
-                        CheckFeedbackRepository.OwnCopy::getFeedbackId,
-                        Collectors.mapping(
-                                row -> new OwnFeedbackCopyRefDTO(
-                                        row.getId(), row.getKind(), row.getExternalUrl(), row.getPostedAt()),
-                                Collectors.toList())));
-        rows.stream().filter(row -> !withdrawn.containsKey(row.getId())).forEach(row -> {
-            var responded = row.getRespondedAt();
-            var response = responded == null
-                    ? null
-                    : FeedbackResponseDTO.stored(
-                            Objects.requireNonNull(row.getResponseId()),
-                            row.getResolution(),
-                            row.getUsefulness(),
-                            row.getComment(),
-                            row.getAdminsMayRead(),
-                            responded);
-            byCheck.computeIfAbsent(row.getCheckId(), ignored -> new ArrayList<>())
+        for (var card : cards) {
+            byCheck.computeIfAbsent(card.check().id(), ignored -> new ArrayList<>())
                     .add(new OwnFeedbackRefDTO(
-                            row.getId(),
-                            row.getDestination(),
-                            row.getState(),
-                            row.getDeliveredAt(),
-                            response,
-                            copies.getOrDefault(row.getId(), List.of())));
-        });
+                            card.id(),
+                            card.onWork() ? FeedbackDestination.ON_WORK : FeedbackDestination.CONVERSATION,
+                            FeedbackState.DELIVERED,
+                            card.at(),
+                            latest.get(card.id()),
+                            card.onWork() ? List.of(card.copy()) : List.of()));
+        }
         return byCheck;
+    }
+
+    @Override
+    public Optional<Summary> summary(long workspaceId, long developerId, UUID reviewId, long itemId, UUID checkId) {
+        return delivered.read(workspaceId, developerId).stream()
+                .filter(DeliveredFeedback.Card::onWork)
+                .filter(card -> card.check().id().equals(checkId)
+                        && card.check().reviewId().equals(reviewId)
+                        && card.check().itemId() == itemId)
+                .filter(card -> !card.text().isBlank() && card.text().length() <= 8192)
+                .map(card -> new Summary(card.text(), card.check().recordedAt(), card.at()))
+                .findFirst();
+    }
+
+    @Override
+    public Map<UUID, String> guidance(long workspaceId, long developerId, Set<UUID> ids, QuoteAccess access) {
+        if (ids.isEmpty()) return Map.of();
+        var cards = delivered.read(workspaceId, developerId);
+        var basis = cards.stream().collect(Collectors.groupingBy(
+                card -> card.delivery().receipt(),
+                Collectors.mapping(card -> card.check().id(), Collectors.toList())));
+        var newest = new HashMap<UUID, DeliveredFeedback.Card>();
+        for (var card : cards) {
+            var id = card.check().id();
+            if (ids.contains(id)) newest.putIfAbsent(id, card);
+        }
+        var words = quotes.of(workspaceId, newest.entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, row -> basis.get(row.getValue().delivery().receipt()))),
+                access);
+        return newest.entrySet().stream().collect(Collectors.toMap(
+                Map.Entry::getKey,
+                row -> Objects.requireNonNull(words.get(row.getKey())).shown(row.getValue().text())));
     }
 }

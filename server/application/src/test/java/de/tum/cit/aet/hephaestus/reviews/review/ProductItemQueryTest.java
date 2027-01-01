@@ -75,7 +75,7 @@ class ProductItemQueryTest extends BaseUnitTest {
         var proxy = new ProxyFactory(source);
         proxy.addAdvice(transactions);
         var reader = (ItemSource) proxy.getProxy();
-        var item = new ItemRef(1, 2, new ItemKind("docs.document"), null);
+        var item = new ItemRef(1, 2, new ItemKind("outline.document"), null);
         var version = new ItemVersion("42", null);
         var pinned = mock(ItemSnapshot.class);
         when(source.supports(item)).thenReturn(true);
@@ -103,7 +103,7 @@ class ProductItemQueryTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"github.repository", "github.pull_request_review", "chat.thread", "outline.document"})
+    @ValueSource(strings = {"github.repository", "github.pull_request_review", "slack.thread", "outline.document"})
     void shouldNotReadTheSourceWhenTheKindHasNoComparableWorkVersion(String kind) {
         stored(kind, null);
 
@@ -140,7 +140,7 @@ class ProductItemQueryTest extends BaseUnitTest {
 
     @Test
     void shouldAskOnlyTheSourceOfTheItemWhetherItsToolRefusesTheServer() {
-        var item = new ItemRef(1, 2, new ItemKind("chat.thread"), null);
+        var item = new ItemRef(1, 2, new ItemKind("slack.thread"), null);
         when(source.refusedForNow(item)).thenReturn(true);
         assertThat(query.refusedForNow(item)).isFalse();
 

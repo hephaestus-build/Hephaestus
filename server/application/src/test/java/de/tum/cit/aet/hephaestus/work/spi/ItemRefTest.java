@@ -15,7 +15,7 @@ class ItemRefTest extends BaseUnitTest {
         "GITHUB,github.pull_request",
         "GITLAB,gitlab.work_item",
         "GITLAB,gitlab.merge_request",
-        "SLACK,chat.thread",
+        "SLACK,slack.thread",
         "OUTLINE,outline.document"
     })
     void shouldKeepTheSelectedConnectionAndDeriveTheToolFromTheKind(String tool, String name) {
@@ -35,7 +35,7 @@ class ItemRefTest extends BaseUnitTest {
         "gitlab.merge_request,change",
         "github.pull_request_review,review",
         "outline.document,document",
-        "chat.thread,conversation",
+        "slack.thread,conversation",
         "design.board,design"
     })
     void shouldSelectPracticesByCommonKindAndKeepTheNativeKind(String nativeKind, String common) {

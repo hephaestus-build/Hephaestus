@@ -61,7 +61,7 @@ public interface IdentityProviderRepository extends JpaRepository<IdentityProvid
     @Query(value = """
             INSERT INTO integration_server(type,server_url,outline_origin,created_at)
             VALUES (:type,:serverUrl,:outlineOrigin,now())
-            ON CONFLICT(organization_id,workspace_id,type,server_url) DO NOTHING
+            ON CONFLICT ON CONSTRAINT uq_integration_server DO NOTHING
             """, nativeQuery = true)
     void insertSourceInstance(String type, String serverUrl, @Nullable String outlineOrigin);
 }

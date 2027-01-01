@@ -196,8 +196,8 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
                     .opens(anyLong(), any(), anyLong());
             // The steps of a personal review show to nobody, so these reviews are for staff.
             // A thread has no repository that could refuse the reader first.
-            var workA = modelFixtures.work(workspaceA, "steps-a", "chat.thread", 2L, ReviewAudience.OPERATIONAL);
-            var workB = modelFixtures.work(workspaceB, "steps-b", "chat.thread", 2L, ReviewAudience.OPERATIONAL);
+            var workA = modelFixtures.work(workspaceA, "steps-a", "slack.thread", 2L, ReviewAudience.OPERATIONAL);
+            var workB = modelFixtures.work(workspaceB, "steps-b", "slack.thread", 2L, ReviewAudience.OPERATIONAL);
             UUID reviewA = workA.review().getId();
             UUID reviewB = workB.review().getId();
             UUID callA = call(workA);
@@ -274,7 +274,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
 
         private Run recordRun(Workspace workspace, TenantData tenant) {
             var ws = workspace.getId();
-            var work = modelFixtures.work(workspace, "check-" + ws, "chat.thread", 2L, ReviewAudience.OPERATIONAL);
+            var work = modelFixtures.work(workspace, "check-" + ws, "slack.thread", 2L, ReviewAudience.OPERATIONAL);
             var review = work.review().getId();
             var run = new Run(
                     UUID.randomUUID(),

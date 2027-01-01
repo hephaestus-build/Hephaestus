@@ -27,11 +27,17 @@ export function codeReference({
 	host: string;
 	path: string;
 	id: string;
-	kind: "scm.pull_request" | "scm.issue";
+	kind: "github.pull_request" | "github.issue" | "gitlab.merge_request" | "gitlab.work_item";
 	nativeLabel: string;
 	title: string;
 	url?: string;
 }): VisibleReference {
-	const place = exampleReference({ provider, host, kind: "scm.repository", id: "repo-1", path });
+	const place = exampleReference({
+		provider,
+		host,
+		kind: provider === "GITLAB" ? "gitlab.project" : "github.repository",
+		id: "repo-1",
+		path,
+	});
 	return exampleWireReference({ provider, host, id, kind, nativeLabel, title, url, place });
 }

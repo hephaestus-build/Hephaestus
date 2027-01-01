@@ -25,8 +25,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.DiscussionRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.ApprovalRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.GitLabDeletedItem;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.GitLabDeletedItems;
@@ -84,12 +82,6 @@ class GitLabDeletedIssuesTest extends BaseUnitTest {
 
     @Mock
     private MergeRequestRepository mergeRequests;
-
-    @Mock
-    private ApprovalRepository approvals;
-
-    @Mock
-    private DiscussionRepository discussions;
 
     @Mock
     private GitLabDeletedItems deletedItems;
@@ -411,8 +403,6 @@ class GitLabDeletedIssuesTest extends BaseUnitTest {
                 properties,
                 issues,
                 mergeRequests,
-                approvals,
-                discussions,
                 deletedItems,
                 events,
                 admission,

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.testconfig;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
@@ -104,7 +105,12 @@ public final class ToolRows {
     }
 
     public long gitLabGroup(long workspace, long connection, long provider, @Nullable Long parent, String path) {
-        return insert(
+        return gitLabGroup(workspace, connection, provider, parent, path, nativeId());
+    }
+
+    public long gitLabGroup(
+            long workspace, long connection, long provider, @Nullable Long parent, String path, long nativeId) {
+        return OrganizationJobs.workspace(workspace).call(() -> insert(
                 """
                 INSERT INTO gitlab."group" (workspace_id, connection_id, provider_id, native_id, parent_group_id, full_path, name, web_url)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
@@ -112,22 +118,22 @@ public final class ToolRows {
                 workspace,
                 connection,
                 provider,
-                nativeId(),
+                nativeId,
                 parent,
                 path,
                 last(path),
-                "https://gitlab.com/" + path);
+                "https://gitlab.com/" + path));
     }
 
     /**
      * @param origin {@code DIRECT}, {@code INHERITED}, {@code INVITED} or {@code UNKNOWN}
      * @param from the stored group that gives the membership; null if GitLab did not say it
      */
-    public void gitLabMember(long group, User user, String level, String origin, @Nullable Long from) {
-        jdbc.update("""
+    public void gitLabMember(long workspace, long group, User user, String level, String origin, @Nullable Long from) {
+        OrganizationJobs.workspace(workspace).run(() -> jdbc.update("""
                 INSERT INTO gitlab.group_member (group_id, user_id, origin, access_level, from_group_native_id)
                 VALUES (?, ?, ?, ?, (SELECT native_id FROM gitlab."group" WHERE id = ?))
-                """, group, user.getId(), origin, level, from);
+                """, group, user.getId(), origin, level, from));
     }
 
     public void gitLabHides(long workspace, long group, boolean hidden) {

@@ -1,10 +1,5 @@
 import { lazy } from "react";
-import {
-	nativeViews,
-	type Glyph,
-	type NativeActivity,
-	type Artwork,
-} from "@/integrations/define-integration";
+import type { Glyph, NativeActivity, Artwork } from "@/integrations/define-integration";
 import { nativeState } from "@/integrations/figma/components/states";
 import { glyph, type SymbolName } from "@/integrations/figma/foundations/glyphs";
 import { tool } from "./tool";
@@ -60,7 +55,6 @@ export const adapter = {
 	}),
 	...tool,
 	activity: (kind: string) => activities.get(kind),
-	...nativeViews(async () => import("@/integrations/figma/items/board/Preview")),
 
 	kind: (kind: string) => glyphs.get(kind),
 	state(kind: string, code: string) {

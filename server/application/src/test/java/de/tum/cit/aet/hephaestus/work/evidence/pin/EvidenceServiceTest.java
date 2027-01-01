@@ -6,12 +6,14 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
@@ -30,6 +32,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -48,6 +52,7 @@ class EvidenceServiceTest {
     private final SourceOperations sources = mock(SourceOperations.class);
     private final PersonDataCopyFence fence = mock(PersonDataCopyFence.class);
     private final AtomicReference<Optional<ArtifactIndex.Stored>> stored = new AtomicReference<>(Optional.empty());
+    private final HashMap<String, ArtifactIndex.Stored> copies = new HashMap<>();
     private final AtomicReference<byte[]> bytes = new AtomicReference<>(new byte[0]);
     private final Instant now = Instant.parse("2026-01-01T00:00:00Z");
     private final WorkTools tools = mock(WorkTools.class);
@@ -91,10 +96,30 @@ class EvidenceServiceTest {
         when(sources.capture(access.authority(), "4", "a")).thenReturn(Optional.of(snapshot));
         when(sources.captureCase(access.authority(), "4", "a")).thenReturn(Optional.of(snapshot));
         when(sources.permits(any(), eq("4"), eq("a"), eq(List.of("origin")))).thenReturn(true);
-        when(index.find(eq(7L), anyString())).thenAnswer(_ -> stored.get());
+        when(index.find(eq(7L), anyString())).thenAnswer(call -> {
+            String key = call.getArgument(1);
+            return EvidenceKeys.request(review, 4).equals(key) ? stored.get() : Optional.ofNullable(copies.get(key));
+        });
+        when(index.requestFor(eq(7L), any()))
+                .thenAnswer(call -> copies.keySet().stream()
+                        .filter(key ->
+                                Objects.requireNonNull(copies.get(key)).id().equals(call.getArgument(1)))
+                        .findFirst());
+        when(index.version(eq(7L), anyString()))
+                .thenAnswer(call -> copies.values().stream()
+                        .filter(row -> Objects.requireNonNull(row.metadata())
+                                .pin()
+                                .path("identity")
+                                .asString("")
+                                .equals(call.getArgument(1)))
+                        .map(ArtifactIndex.Stored::id)
+                        .findFirst());
+        when(index.hold(eq(7L), any())).thenReturn(true);
         when(index.begin(eq(7L), anyString(), any(), any(), any())).thenAnswer(call -> {
-            stored.set(Optional.of(new ArtifactIndex.Stored(
-                    call.getArgument(2), call.getArgument(3), "ready", "ver", call.getArgument(4))));
+            var row = new ArtifactIndex.Stored(
+                    call.getArgument(2), call.getArgument(3), "ready", "ver", call.getArgument(4), true);
+            if (EvidenceKeys.request(review, 4).equals(call.getArgument(1))) stored.set(Optional.of(row));
+            else copies.put(call.getArgument(1), row);
             return true;
         });
         when(index.publish(eq(7L), any(), eq("ver"))).thenReturn(true);
@@ -148,7 +173,7 @@ class EvidenceServiceTest {
             rows.put(
                     call.getArgument(1),
                     new ArtifactIndex.Stored(
-                            call.getArgument(2), call.getArgument(3), "ready", "ver", call.getArgument(4)));
+                            call.getArgument(2), call.getArgument(3), "ready", "ver", call.getArgument(4), true));
             return true;
         });
         when(objects.put(eq(7L), any(), any())).thenAnswer(call -> {
@@ -217,12 +242,11 @@ class EvidenceServiceTest {
     @Test
     void removingASavedCaseRetiresItsRequestAndReleasesItsReferences() {
         var rows = mock(ArtifactRepository.class);
-        var records = new ArtifactRecords(rows, mock(), JSON, mock(), mock(), mock());
-        var copy = UUID.randomUUID();
-        when(rows.owned(7, "CASE", review)).thenReturn(List.of(copy));
+        var records = new ArtifactRecords(rows, mock(), JSON, mock(), mock(), mock(), List.of());
+        when(rows.release(7, "CASE", review)).thenReturn(true);
         records.removeCase(7, review, 4);
         verify(rows).ofRequests(7, new String[] {EvidenceKeys.request(review, 4)});
-        verify(rows).release(7, "CASE", review, new UUID[] {copy});
+        verify(rows).release(7, "CASE", review);
     }
 
     @Test
@@ -249,14 +273,87 @@ class EvidenceServiceTest {
         }
     }
 
+    private UUID part(List<ItemContent.Part> content) {
+        var body = new ItemEvidence.Body(
+                new ItemContent("4", "a", content), Optional.empty(), List.of(), Optional.empty());
+        return new SharedParts(index, objects, Clock.fixed(now, ZoneOffset.UTC))
+                .keep(
+                        7,
+                        UUID.randomUUID().toString(),
+                        EvidenceService.JSON.writeValueAsString(body),
+                        true,
+                        List.of("origin"),
+                        List.of(),
+                        () -> true)
+                .id();
+    }
+
     private void openedRecord() {
         var result = JSON.readTree("""
-                {"state":"opened","item":"4","part":"record","version":"a",
-                 "content":[{"kind":"text","place":"item/description.md","content":"old"}]}
+                {"state":"opened","item":"4","part":"record","version":"a","title":"A private title",
+                 "content":[{"place":"item/description.md","placeName":"An admitted name","kind":"text","content":"old"}]}
                 """);
+        var id = part(List.of(new ItemContent.Part("item/description.md", ItemContent.Kind.TEXT, "old", List.of())));
         when(tools.pinned(any(), eq(review), eq(4L), eq(new ItemVersion("a", null)), eq("open"), eq(RECORD)))
-                .thenReturn(new WorkTools.Answer(
-                        result, List.of(), new SourceKind("scm.record"), Optional.of(UUID.randomUUID())));
+                .thenReturn(new WorkTools.Answer(result, List.of(), new SourceKind("scm.record"), Optional.of(id)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"find", "open", "search", "follow"})
+    void verifiesStoredReceiptsWithoutAskingTheProviderAgain(String operation) {
+        var pin = capture();
+        if (operation.equals("open")) openedRecord();
+        else {
+            var result = JSON.createObjectNode().put("state", "candidates").put("completeAt", "a");
+            result.putArray("items");
+            when(tools.pinned(reader, review, 4, new ItemVersion("a", null), operation, RECORD))
+                    .thenReturn(new WorkTools.Answer(result, List.of()));
+        }
+        var response = evidence.read(reader, review, run, operation, pin, RECORD);
+        assertThat(response.at("/receipt/status").asString()).isEqualTo("complete");
+        if (operation.equals("open")) {
+            assertThat(response.at("/result/title").asString()).isEqualTo("A private title");
+            var proof = copies.values().stream()
+                    .filter(row ->
+                            Objects.requireNonNull(row.metadata()).authority().equals("receipt"))
+                    .findFirst()
+                    .orElseThrow();
+            var identity = Objects.requireNonNull(proof.metadata())
+                    .pin()
+                    .required("identity")
+                    .asString();
+            assertThat(new SharedParts(index, objects, Clock.fixed(now, ZoneOffset.UTC), "receipt")
+                            .decrypt(7, identity, proof))
+                    .doesNotContain("A private title", "An admitted name", "old");
+        }
+        when(tools.pinned(reader, review, 4, new ItemVersion("a", null), operation, RECORD))
+                .thenThrow(new AssertionError("The provider is offline"));
+        var closure = JSON.createObjectNode()
+                .put("review", review.toString())
+                .put("run", run.toString())
+                .put("kind", "unchecked");
+        closure.set("pin", pin);
+        var step = closure.putArray("coverage").addObject().put("step", "inspect");
+        for (String section : List.of("read", "presented", "omitted")) step.putArray(section);
+        step.putArray("receipts").add(response.required("receipt"));
+        assertThat(evidence.verified(reader, review, run, closure)).isPresent();
+        var query = (ObjectNode) step.at("/receipts/0/query");
+        query.put("cursor", "99");
+        assertThat(evidence.verified(reader, review, run, closure)).isEmpty();
+        query.remove("cursor");
+        copies.clear();
+        assertThat(evidence.verified(reader, review, run, closure)).isEmpty();
+    }
+
+    @Test
+    void refusesToReturnPassagesWithoutStoredBytes() {
+        var pin = capture();
+        openedRecord();
+        copies.clear();
+        var result = evidence.read(reader, review, run, "open", pin, RECORD);
+        assertThat(result.at("/result/state").asString()).isEqualTo("gap");
+        assertThat(result.at("/receipt/status").asString()).isEqualTo("unavailable");
+        assertThat(result.path("pages")).isEmpty();
     }
 
     private String storedText(JsonNode pin) {
@@ -274,6 +371,28 @@ class EvidenceServiceTest {
                 .entries()
                 .getFirst()
                 .text();
+    }
+
+    @Test
+    void recoversACompleteManifestAfterTheBucketLostItsReply() {
+        var pin = capture();
+        var row = stored.get().orElseThrow();
+        stored.set(Optional.of(new ArtifactIndex.Stored(row.id(), null, "pending", null, row.metadata(), false)));
+        when(objects.recover(7L, row.id())).thenReturn(Optional.of("ver"));
+
+        when(sources.permits(any(), eq("4"), eq("a"), eq(List.of("origin")))).thenReturn(false);
+        assertThatThrownBy(() -> evidence.pin(owner, review, 4, "a")).isInstanceOf(SecurityException.class);
+        verify(objects, never()).recover(7L, row.id());
+
+        when(sources.permits(any(), eq("4"), eq("a"), eq(List.of("origin")))).thenReturn(true);
+        bytes.get()[0]++;
+        assertThatThrownBy(() -> evidence.pin(owner, review, 4, "a")).isInstanceOf(IllegalStateException.class);
+        verify(index).publish(7L, row.id(), "ver");
+        bytes.get()[0]--;
+        assertThat(evidence.pin(owner, review, 4, "a")).isEqualTo(pin);
+        verify(index, times(2)).publish(7L, row.id(), "ver");
+        verify(objects).put(eq(7L), eq(row.id()), any());
+        verify(sources).capture(owner.authority(), "4", "a");
     }
 
     @Test
@@ -349,8 +468,9 @@ class EvidenceServiceTest {
         assertThat(evidence.verified(reader, review, run, closure)).isEmpty();
         var file = ((ObjectNode) member).deepCopy().put("state", "opened");
         file.putArray("content");
+        var memberId = part(List.of());
         when(tools.pinned(reader, review, 4, new ItemVersion("a", null), "open", member))
-                .thenReturn(new WorkTools.Answer(file, List.of()));
+                .thenReturn(new WorkTools.Answer(file, List.of(), new SourceKind("work.part"), Optional.of(memberId)));
         receipts.add(evidence.read(reader, review, run, "open", pin, member).path("receipt"));
         assertThat(evidence.verified(reader, review, run, closure)).isPresent();
 
@@ -404,6 +524,30 @@ class EvidenceServiceTest {
                 runAccess, review, run, "open", pin, input.deepCopy().put("cursor", "25"));
         assertThat(last.at("/pages/0/text").asString()).isEqualTo("Note 26");
         assertThat(last.at("/receipt/status").asString()).isEqualTo("complete");
+        var closure = JSON.createObjectNode()
+                .put("review", review.toString())
+                .put("run", run.toString())
+                .put("kind", "checked");
+        closure.set("pin", pin);
+        var step = closure.putArray("coverage").addObject().put("step", "design");
+        step.putArray("receipts").add(opened.path("receipt")).add(last.path("receipt"));
+        step.set("omitted", opened.at("/receipt/omitted"));
+        var span = JSON.createObjectNode()
+                .put("source", last.at("/pages/0/source").asString())
+                .put("revision", "a")
+                .put("from", 1)
+                .put("to", 1);
+        step.putArray("read").add(span.deepCopy());
+        step.putArray("presented").add(span.deepCopy());
+        var quote = span.put("quote", "Note 26");
+        closure.putArray("evidence")
+                .addObject()
+                .put("kind", "observed")
+                .putArray("quotes")
+                .add(quote);
+        assertThat(evidence.verified(runAccess, review, run, closure)).isPresent();
+        quote.put("quote", "Note 25");
+        assertThat(evidence.verified(runAccess, review, run, closure)).isEmpty();
         var detail = SubmittedBoard.open(
                 runAccess,
                 new PinnedRead(pin, "binding", snapshot),
@@ -527,7 +671,7 @@ class EvidenceServiceTest {
                 .doesNotContain("acme/api#1", "PROVIDER_ERROR");
 
         var row = stored.get().orElseThrow();
-        stored.set(Optional.of(new ArtifactIndex.Stored(row.id(), now, "deleted", null, null)));
+        stored.set(Optional.of(new ArtifactIndex.Stored(row.id(), now, "deleted", null, null, false)));
         assertThatThrownBy(() -> evidence.unread(reader, review, run, pin, "issues"))
                 .isInstanceOf(SecurityException.class);
 
@@ -554,10 +698,15 @@ class EvidenceServiceTest {
             assertThat(evidence.availability(reader, review, run, pin, 5)).isEqualTo("unavailable");
             assertThat(evidence.availability(reader, review, run, pin, 3)).isEqualTo("available");
             var row = stored.get().orElseThrow();
-            stored.set(Optional.of(new ArtifactIndex.Stored(row.id(), now, "ready", row.version(), row.metadata())));
+            stored.set(Optional.of(
+                    new ArtifactIndex.Stored(row.id(), null, "ready", row.version(), row.metadata(), false)));
             assertThat(evidence.availability(reader, review, run, pin, 3)).isEqualTo("expired");
             assertThat(evidence.resultAccounts(reader, review, run, pin)).isEmpty();
-            stored.set(Optional.of(new ArtifactIndex.Stored(row.id(), now, "deleted", null, null)));
+            stored.set(
+                    Optional.of(new ArtifactIndex.Stored(row.id(), now, "ready", row.version(), row.metadata(), true)));
+            assertThat(evidence.availability(reader, review, run, pin, 3)).isEqualTo("expired");
+            assertThat(evidence.resultAccounts(reader, review, run, pin)).isEmpty();
+            stored.set(Optional.of(new ArtifactIndex.Stored(row.id(), now, "deleted", null, null, false)));
             assertThat(evidence.availability(reader, review, run, pin, 3)).isEqualTo("deleted");
         } finally {
             TransactionSynchronizationManager.setActualTransactionActive(false);

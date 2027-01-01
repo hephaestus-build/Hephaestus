@@ -29,7 +29,7 @@ const SOURCE_TAB = 10;
 const WINDOW_TAB = 20;
 const REFERENCE = codeReference({
 	id: "mirror-5",
-	kind: "scm.pull_request",
+	kind: "github.pull_request",
 	provider: "GITHUB",
 	host: "github.com",
 	nativeLabel: "#1",
@@ -37,7 +37,7 @@ const REFERENCE = codeReference({
 	url: PAGE,
 	path: "acme/project",
 });
-const ITEM: ItemRef = { id: "16", kind: "scm.pull_request", reference: REFERENCE };
+const ITEM: ItemRef = { id: "16", kind: "github.pull_request", reference: REFERENCE };
 const OTHER_ITEM: ItemRef = { ...ITEM, id: "99" };
 const ANSWER: ReviewContextDTO = {
 	workspaceId: "1001",
@@ -461,7 +461,7 @@ describe("what an intent is bound to", () => {
 	it.each([
 		{ ...REFERENCE, origin: { ...REFERENCE.origin, sourceKey: "replacement" } },
 		{ ...REFERENCE, id: "mirror-6" },
-		{ ...REFERENCE, kind: "scm.issue" },
+		{ ...REFERENCE, kind: "github.issue" },
 		{ ...REFERENCE, availability: "REMOVED" as const, url: undefined },
 		{ availability: "UNAVAILABLE" as const },
 	])(

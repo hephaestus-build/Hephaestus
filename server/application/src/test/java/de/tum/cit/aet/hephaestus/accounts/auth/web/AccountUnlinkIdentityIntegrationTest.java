@@ -23,7 +23,12 @@ import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.workspaces.Membership;
+import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
@@ -112,29 +117,56 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    void unlinkSecondaryIdentityDisablesItAndKeepsTheRest() {
-        Account account = accountRepository.save(new Account("Two-provider User"));
-        Identity github = seedLink(account, IdentityProviderType.GITHUB, "https://github.com", "gh-1");
-        Identity gitlab = seedLink(account, IdentityProviderType.GITLAB, "https://gitlab.com", "gl-1");
-        String token = tokenFor(account);
-
+    @UnboundEntryPoint
+    void unlinkSecondaryIdentityDisablesItAndKeepsTheRest(
+            @Autowired WorkspaceRepository workspaces, @Autowired MembershipRepository memberships) {
+        record Member(long account, long github, long gitlab, String token) {}
+        var member = fixtureSql.first().bind().call(() -> {
+            Account account = accountRepository.save(new Account("Two-provider User"));
+            Identity github = seedLink(account, IdentityProviderType.GITHUB, "https://github.com", "gh-1");
+            Identity gitlab = seedLink(account, IdentityProviderType.GITLAB, "https://gitlab.com", "gl-1");
+            var workspace = WorkspaceTestFixtures.saveWithSettings(
+                    workspaces, fixtureSql, WorkspaceTestFixtures.activeWorkspace("open-team"));
+            var membership = new Membership();
+            membership.setId(new Membership.Id(workspace.getId(), account.getId()));
+            membership.setWorkspace(workspace);
+            membership.setRole(Membership.WorkspaceRole.MEMBER);
+            memberships.saveAndFlush(membership);
+            return new Member(
+                    persistedId(account.getId()),
+                    persistedId(github.getId()),
+                    persistedId(gitlab.getId()),
+                    tokenFor(account));
+        });
+        webTestClient
+                .get()
+                .uri("/workspaces/open-team/members/me")
+                .headers(h -> h.setBearerAuth(member.token()))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
         webTestClient
                 .delete()
-                .uri("/user/identities/{id}", persistedId(github.getId()))
-                .headers(h -> h.setBearerAuth(token))
+                .uri("/user/identities/{id}", member.github())
+                .headers(h -> {
+                    h.setBearerAuth(member.token());
+                    h.set("Referer", "https://hephaestus.build/w/open-team");
+                })
                 .exchange()
                 .expectStatus()
                 .isNoContent()
                 .expectBody(Void.class);
-
-        assertThat(identityRepository
-                        .findById(persistedId(github.getId()))
-                        .orElseThrow()
-                        .getDisabledAt())
-                .isNotNull();
-        assertThat(identityRepository.findActiveByAccountId(persistedId(account.getId())))
-                .extracting(Identity::getId)
-                .containsExactly(persistedId(gitlab.getId()));
+        fixtureSql.first().bind().run(() -> {
+            assertThat(identityRepository
+                            .findById(member.github())
+                            .orElseThrow()
+                            .getDisabledAt())
+                    .isNotNull();
+            assertThat(identityRepository.findActiveByAccountId(member.account()))
+                    .extracting(Identity::getId)
+                    .containsExactly(member.gitlab());
+        });
     }
 
     @Test

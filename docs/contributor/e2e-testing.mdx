@@ -305,7 +305,8 @@ Give both the `HEPHAESTUS_EVIDENCE_*` values of the workflow.
 Give the tests the same `HEPHAESTUS_RUNTIME_PORT` and `HEPHAESTUS_RUNTIME_TOKEN` as the server.
 On the server, set `HEPHAESTUS_MCP_ENABLED` to `true`.
 Give the server a `HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY` of at least 32 characters.
-Give the server and the tests the same `GITHUB_WEBHOOK_SECRET`, `SLACK_SIGNING_SECRET` and `SPRING_MAIL_PORT`.
+Give the server and the tests the same `GITHUB_WEBHOOK_SECRET` and `SPRING_MAIL_PORT`.
+Each Slack test registers an app with its own signing secret.
 Turn Slack and email on for the server with the other `SLACK_*`, `SPRING_MAIL_*` and `HEPHAESTUS_EMAIL_FROM` values of the job.
 
 Set the `PG*` variables for the database, then run the two commands of the job.

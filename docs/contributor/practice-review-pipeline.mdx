@@ -309,7 +309,7 @@ Each capture decision retains the fingerprints of the sources that decide its pr
 These are the sources that the practice declares, the sources that decide whether it applies, the item's record, the change and the checkout.
 A change to another captured source, such as a bot's comment for a practice that does not read the discussion, ends no Check.
 Selection, admission, delivery, and Check presentation compare these fingerprints with the current source records.
-Record comparisons use the capture renderer and omit the observation basis.
+Record comparisons use the capture renderer.
 
 Each comparison reads a source as the capture read it.
 The capture of an event review reads the record that its occasion kept, so the comparison reads that occasion too.
@@ -958,6 +958,11 @@ An hourly job ends a record that has been open for an hour as `SILENT` with `TIM
 `review_feedback` records what Hephaestus did after a review.
 The audiences are readers of the work, one person and readers of a board.
 The record names the outcome for the audience. It contains no feedback text.
+
+`ReviewFeedbackRead` checks the receipt before it reports delivery.
+The receipt identifies the Finding that the session used. A later Check of the same problem does not take its place.
+The shared summary excludes personal answers. The personal summary can include an answer for the reader.
+A withdrawn comment no longer counts as a current delivery.
 
 ### Placement and support
 

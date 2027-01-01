@@ -572,13 +572,13 @@ const orbitTools: Tool[] = [
 			{
 				...activityOnly,
 				key: "slack.thread",
-				kind: "chat.thread",
+				kind: "slack.thread",
 				name: { one: "thread", many: "threads" },
 				part: { one: "message", many: "messages" },
 				group: "Work",
 				events: [
 					{
-						key: "chat.thread.settled",
+						key: "slack.thread.settled",
 						label: "Discussion settled",
 						versionScheme: "CONTENT_DIGEST",
 					},

@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.mentoring.feedback;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendState;
-import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCheck;
-import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
@@ -12,9 +10,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
-import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -38,7 +34,6 @@ public class FeedbackStoreService {
     }
 
     private final FeedbackRepository feedback;
-    private final FeedbackOutcomes outcomes;
     private final FeedbackCopyRepository copies;
     private final MarkedComments markedComments;
     private final FeedbackResponseService responses;
@@ -103,16 +98,6 @@ public class FeedbackStoreService {
         if (children.stream().noneMatch(FeedbackCopy::removalRetryable))
             throw conflict("No withdrawn copy can be retried.");
         sendQueue.queue(row, FeedbackSendAction.RETRACT, FeedbackSendState.PENDING);
-    }
-
-    /** Records the developer's first read of ready practice-page feedback, which delivers it. */
-    public boolean recordFirstRead(Feedback row, long developerId, Instant readAt) {
-        return outcomes.firstRead(row, developerId, readAt);
-    }
-
-    /** Whether each piece of one workspace may be shown now, keyed by feedback id. */
-    public Map<UUID, FeedbackCheck> checkAll(long workspaceId, List<Feedback> rows) {
-        return policy.checkAll(workspaceId, rows, FeedbackCheckStage.EGRESS);
     }
 
     public Feedback lock(long workspaceId, UUID id) {

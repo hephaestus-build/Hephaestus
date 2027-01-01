@@ -38,7 +38,7 @@ class ErasureMarksIntegrationTest implements IdempotentListenerIntegrationTest<E
     private final Set<Withdrawn> withdrawn = new HashSet<>();
     private long subject;
 
-    /** The workspace has one Mentor, whose person has a ready export. */
+    /** The workspace has one personal session, whose person has a ready export. */
     private ErasureMarks marks(long workspace) {
         var sessions = mock(SessionRecordRepository.class);
         when(sessions.findAddresses(anyLong())).thenReturn(List.of("personal:" + workspace + "/7"));

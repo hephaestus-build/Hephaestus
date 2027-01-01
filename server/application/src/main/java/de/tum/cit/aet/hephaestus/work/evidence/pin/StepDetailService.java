@@ -141,6 +141,7 @@ class StepDetailService implements StepDetails {
     private List<ArtifactIndex.Stored> continued(long workspace, List<KeptDetail> texts) {
         return texts.stream()
                 .map(text -> index.find(workspace, EvidenceKeys.detailKey(text.runId(), text.id(), 1))
+                        .filter(ArtifactIndex.Stored::retained)
                         .filter(row -> row.metadata() != null && row.state().equals("ready"))
                         .filter(row -> !row.expired(clock.instant()))
                         .orElseThrow(() -> new IllegalArgumentException("gone")))
@@ -167,7 +168,7 @@ class StepDetailService implements StepDetails {
                         .orElse(null);
                 if (row == null) return new Detail("unavailable", null);
                 if (row.state().equals("deleted")) return new Detail("deleted", null);
-                if (row.state().equals("expired") || row.expired(clock.instant())) return new Detail("expired", null);
+                if (row.expiredForRead(clock.instant())) return new Detail("expired", null);
                 var metadata = row.metadata();
                 String version = row.version();
                 if (metadata == null

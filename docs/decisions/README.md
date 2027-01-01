@@ -111,6 +111,7 @@ For a proposal with an implementation, the entry covers the part in use. The pro
 
 - [0204](0204-each-code-import-belongs-to-one-connection.md) Each code import belongs to one connection.
 - [0205](0205-work-shows-the-work-and-puts-no-number-beside-a-person.md) Work shows the work and puts no number beside a person.
+- [0206](0206-the-application-connection-checks-sql-and-postgresql-enforces-row-scope.md) The application connection checks SQL and PostgreSQL enforces row scope.
 - [0207](0207-figma-connects-to-a-workspace.md) Figma connects to a workspace.
 
 ### Not built yet

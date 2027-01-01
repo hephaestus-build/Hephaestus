@@ -1,38 +1,38 @@
 package de.tum.cit.aet.hephaestus.workspaces.context;
 
+import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceDTO.EmergencyVisitDTO;
+import java.util.Optional;
+
 /**
- * The workspace, if any, that the current request reached through instance-admin elevation rather
- * than through membership. {@code WorkspaceContextFilter} sets it on the elevated branch and clears
- * it in the same {@code finally} block that clears the workspace context. A route that only an
- * instance admin may call, such as the appointment of a workspace owner, sets it too: its change
- * rests on that authority even when the instance admin is also a member.
- *
- * <p>Both audit ledgers read the answer from here through {@code ElevatedAccess}. The producer
- * of an audit entry cannot supply its own flag.
- *
- * <p>A plain (non-inheritable) {@code ThreadLocal} on purpose: elevation is a property of one
- * request, so a task handed to an executor must start unelevated. An {@code InheritableThreadLocal}
- * would let a background thread spawned mid-request keep writing "elevated" rows long after the
- * request that earned it ended.
+ * Instance administration uses the exact grant that the request entered with. The filter clears it
+ * on every exit. It must not be inherited by background tasks.
  */
 public final class WorkspaceElevationContext {
+    private record Grant(long workspaceId, EmergencyVisitDTO visit) {}
 
-    private static final ThreadLocal<Long> ELEVATED_WORKSPACE = new ThreadLocal<>();
+    private static final ThreadLocal<Grant> CURRENT = new ThreadLocal<>();
 
     private WorkspaceElevationContext() {}
 
-    /** Marks this request as having reached {@code workspaceId} by instance-admin elevation. */
-    public static void set(long workspaceId) {
-        ELEVATED_WORKSPACE.set(workspaceId);
+    static void set(long workspaceId, EmergencyVisitDTO visit) {
+        CURRENT.set(new Grant(workspaceId, visit));
     }
 
-    /** A request can also change a different workspace, which must not inherit the elevation. */
+    public static Optional<EmergencyVisitDTO> visit(long workspaceId) {
+        return Optional.ofNullable(CURRENT.get())
+                .filter(g -> g.workspaceId == workspaceId)
+                .map(Grant::visit);
+    }
+
+    public static Optional<Long> grant(long workspaceId) {
+        return visit(workspaceId).map(EmergencyVisitDTO::grantId);
+    }
+
     public static boolean isElevated(long workspaceId) {
-        Long elevated = ELEVATED_WORKSPACE.get();
-        return elevated != null && elevated == workspaceId;
+        return grant(workspaceId).isPresent();
     }
 
     static void clear() {
-        ELEVATED_WORKSPACE.remove();
+        CURRENT.remove();
     }
 }

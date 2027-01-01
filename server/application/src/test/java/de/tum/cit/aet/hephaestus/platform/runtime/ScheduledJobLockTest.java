@@ -74,7 +74,7 @@ class ScheduledJobLockTest {
             Map.entry("SyncJobService#refreshLeases", "LOCAL"),
             Map.entry("SyncJobService#flushBufferedProgress", "LOCAL"),
             Map.entry("SyncRuns#tick", "ROW"),
-            Map.entry("ConversationFeedbackTtlSweeper#sweep", "ROW"),
+            Map.entry("BoardFeedbackOverdue#end", "ROW"),
             Map.entry("FilingService#fileDue", "ROW"),
             Map.entry("FilingService#measureWaiting", "LOCAL"),
             Map.entry("RoutingService#routeAnswered", "ROW"),

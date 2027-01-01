@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.work.evidence.ArtifactsRetiring;
 import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
@@ -313,7 +314,7 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
         UUID owner = UUID.randomUUID();
         var address =
                 JsonNodeFactory.instance.objectNode().put("connectionId", 2).put("identity", "note-v1");
-        address.putObject("address").put("item", "3").put("version", "v1");
+        address.putObject("address").put("item", "3").put("version", "v1").put("member", "docs/@author/README");
         address.putArray("targets").add("4/7");
         var metadata = new ArtifactIndex.Metadata("input", "part", address, 42, List.of(), List.of("source"), null);
         try {
@@ -343,6 +344,9 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
                         .satisfies(
                                 row -> assertThat(row.path("object").asString()).isEqualTo(object.toString()));
             }
+            assertThat(records.page(workspace, after, new String[] {"other"}, false))
+                    .singleElement()
+                    .satisfies(copy -> assertThat(copy.members()).containsExactly("docs/@author/README"));
             assertThat(records.opened(workspace, "TRACE", owner)).containsExactly(object);
             assertThat(records.opened(workspace, "TRACE", UUID.randomUUID())).isEmpty();
             assertThat(records.projections(workspace, Set.of(object)))
@@ -353,7 +357,10 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
                         assertThat(input.path("connectionId").asLong()).isEqualTo(2);
                     });
             var changed = address.deepCopy();
-            var revised = changed.putObject("address").put("item", "3").put("version", "v2");
+            var revised = changed.putObject("address")
+                    .put("item", "3")
+                    .put("version", "v2")
+                    .put("member", "docs/@author/README");
             var second = UUID.randomUUID();
             assertThat(records.begin(workspace, "other", second, null, metadata))
                     .isTrue();
@@ -374,15 +381,11 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
             records.release(workspace, "TRACE", owner);
             assertThat(records.reads(workspace, "TRACE")).isEmpty();
             assertThat(records.reads(workspace, "CASE")).hasSize(1);
-            assertThat(records.inWorkspace(
-                            workspace,
-                            () -> jdbc.queryForObject(
-                                    "SELECT unreferenced_at IS NULL FROM artifact WHERE workspace_id=? AND id=?",
-                                    Boolean.class,
-                                    workspace,
-                                    object)))
+            assertThat(records.find(workspace, "request").orElseThrow().retained())
                     .isTrue();
             records.release(workspace, "CASE", owner);
+            assertThat(records.find(workspace, "request").orElseThrow().retained())
+                    .isFalse();
             assertThat(records.projections(workspace, Set.of(object))).isEmpty();
             assertThat(records.version(workspace, "note-v1")).isEmpty();
             assertThat(records.due(workspace, 10)).isEmpty();
@@ -403,6 +406,7 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    @UnboundEntryPoint
     void traceExpiryKeepsOnlyTheInputsOfTheFinding(
             @Autowired ReviewIntegrationData data,
             @Autowired ReviewAdmissionData admissions,
@@ -466,17 +470,44 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
                 .isZero();
         assertThat(records.opened(workspace, "FINDING", finding)).containsExactly(cited);
         assertThat(store.recover(workspace, unused)).isPresent();
-        records.inWorkspace(
-                workspace,
-                () -> jdbc.update(
-                        "UPDATE artifact SET unreferenced_at=now()-interval '25 hours' WHERE workspace_id=? AND unreferenced_at IS NOT NULL",
-                        workspace));
+        afterGracePeriod(workspace);
         expiry.sweep();
         assertThat(store.recover(workspace, unused)).isEmpty();
         assertThat(store.recover(workspace, conversation)).isEmpty();
         assertThat(store.recover(workspace, manifest)).isPresent();
         assertThat(store.recover(workspace, cited)).isPresent();
         assertThat(records.hold(workspace, cited)).isTrue();
+
+        var following = UUID.randomUUID();
+        var reference = JsonNodeFactory.instance.objectNode();
+        reference.putObject("address").put("item", "3").put("part", "cited").put("version", "v1");
+        records.recordRead(workspace, cited, "TRACE", following, "follow-up", reference, null);
+        // The check restricts deletion of its Review. Its removal cascades to the Finding.
+        assertThat(records.inWorkspace(workspace, () -> {
+                    assertThat(jdbc.update("DELETE FROM review_check WHERE workspace_id=? AND id=?", workspace, check))
+                            .isOne();
+                    return jdbc.update("DELETE FROM review WHERE workspace_id=? AND id=?", workspace, review);
+                }))
+                .isOne();
+        assertThat(records.opened(workspace, "FINDING", finding)).isEmpty();
+        assertThat(records.opened(workspace, "TRACE", following)).containsExactly(cited);
+        afterGracePeriod(workspace);
+        expiry.sweep();
+        assertThat(store.recover(workspace, manifest)).isEmpty();
+        assertThat(store.recover(workspace, cited)).isPresent();
+
+        records.release(workspace, "TRACE", following);
+        afterGracePeriod(workspace);
+        expiry.sweep();
+        assertThat(store.recover(workspace, cited)).isEmpty();
+    }
+
+    private void afterGracePeriod(long workspace) {
+        records.inWorkspace(
+                workspace,
+                () -> jdbc.update(
+                        "UPDATE artifact SET unreferenced_at=now()-interval '25 hours' WHERE workspace_id=? AND unreferenced_at IS NOT NULL",
+                        workspace));
     }
 
     private UUID retained(long workspace, InMemoryEvidenceObjects store, UUID cause, String name) {

@@ -2,16 +2,18 @@ package de.tum.cit.aet.hephaestus.work.conformance;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
+import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 
 class SlackInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     private static final String SIGNATURE = "X-Slack-Signature";
@@ -19,11 +21,12 @@ class SlackInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     @Autowired
     private SlackMonitoredChannelRepository channels;
 
-    @Value("${hephaestus.integration.slack.signing-secret}")
-    private String presentKey;
+    @Autowired
+    private SystemSecrets signingKeys;
 
-    @Value("${hephaestus.integration.slack.signing-secret-previous}")
-    private String retiredKey;
+    private static final String presentKey = "test-key";
+    private static final String retiredKey = "test-old-key";
+    private WorkFixtures.@Nullable SlackApp app;
 
     @Override
     IntegrationKind kind() {
@@ -33,7 +36,10 @@ class SlackInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     @Override
     Connection connection(Workspace workspace) {
         String team = "TINBOUND" + workspace.getId();
-        return connection(workspace, new SlackConfig(team, null, null));
+        var connection = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(team, null, null));
+        app = WorkFixtures.slackApp(workspace.getId());
+        app.signWith(signingKeys, presentKey);
+        return connection;
     }
 
     @Override
@@ -100,13 +106,14 @@ class SlackInboundDeliveryIntegrationTest extends InboundDeliveryContract {
         return "Hephaestus stores no time of a channel name; the nightly channel check reads the current name";
     }
 
-    private static Delivery signed(String key, Connection connection, String id, String event) {
+    private Delivery signed(String key, Connection connection, String id, String event) {
+        var registration = Objects.requireNonNull(app);
         String body = """
-                {"type":"event_callback","team_id":"%s","event_id":"%s","event":%s}
-                """.formatted(connection.getProviderAccountId(), id, event);
+                {"api_app_id":"%s","type":"event_callback","team_id":"%s","event_id":"%s","event":%s}
+                """.formatted(registration.nativeId(), connection.getProviderAccountId(), id, event);
         String time = Long.toString(Instant.now().getEpochSecond());
         return new Delivery(
-                "/webhooks/slack",
+                registration.path(),
                 Map.of("X-Slack-Request-Timestamp", time, SIGNATURE, "v0=" + hmac(key, "v0:" + time + ":" + body)),
                 body);
     }

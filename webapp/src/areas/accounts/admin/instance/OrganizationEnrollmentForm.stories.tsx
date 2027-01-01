@@ -12,6 +12,7 @@ const assignment = {
 		host: "north.example.org",
 		state: "ACTIVE",
 		first: false,
+		version: 0,
 	},
 	server: { type: "GITLAB", baseUrl: "https://gitlab.example.org" },
 	onAssign: fn(),

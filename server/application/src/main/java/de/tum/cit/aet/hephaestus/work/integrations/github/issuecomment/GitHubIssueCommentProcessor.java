@@ -313,26 +313,32 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
      * Deletes the comment, and remembers its ID, so that no later delivery stores the comment again.
      *
      * @param dto the deleted comment from the event
+     * @param issue the issue or pull request in this delivery
      * @param context processing context
      */
     @Transactional
-    public void delete(GitHubCommentDTO dto, ProcessingContext context) {
+    public void delete(GitHubCommentDTO dto, GitHubIssueDTO issue, ProcessingContext context) {
         Long commentId = dto.id();
         if (commentId == null) {
             return;
         }
 
-        deletedItems.add(
-                Objects.requireNonNull(context.repository()).getId(), DeletedItemKind.COMMENT, List.of(commentId));
-        commentRepository
-                .findByNativeIdAndProviderId(commentId, Objects.requireNonNull(context.providerId()))
-                .ifPresent(comment -> {
-                    Long workId = comment.getWork().getId();
-                    commentRepository.delete(comment);
-                    eventPublisher.publishEvent(
-                            new ScmDomainEvent.CommentDeleted(commentId, workId, dto.nodeId(), context.event()));
-                    log.info("Deleted comment: commentId={}", commentId);
-                });
+        var repository = Objects.requireNonNull(context.repository());
+        deletedItems.add(repository.getId(), DeletedItemKind.COMMENT, List.of(commentId));
+        var parent = findParent(repository, issue.number());
+        if (parent == null || parent.isPullRequest() != issue.isPullRequest()) return;
+        // For a pull request the payload carries the issue id, not the pull request id.
+        if (!issue.isPullRequest() && !Objects.equals(parent.getNativeId(), issue.getDatabaseId())) return;
+        var stored = commentRepository.findForUpdateByNativeIdAndProviderId(
+                commentId, Objects.requireNonNull(context.providerId()));
+        if (stored.isPresent()) {
+            var comment = stored.get();
+            if (!Objects.equals(comment.getWork().getId(), parent.getId())) return;
+            commentRepository.delete(comment);
+        }
+        // Another workspace may already have removed the shared row.
+        eventPublisher.publishEvent(
+                new ScmDomainEvent.CommentDeleted(commentId, parent.getId(), dto.nodeId(), context.event()));
     }
 
     /** GitHub numbers issues and pull requests in one series, so a number names one of them. */

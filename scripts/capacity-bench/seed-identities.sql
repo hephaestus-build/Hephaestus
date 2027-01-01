@@ -21,7 +21,7 @@ DO $$ BEGIN
 END $$;
 INSERT INTO integration_server (type, server_url)
 VALUES ('GITLAB', 'http://127.0.0.1:18080')
-ON CONFLICT (organization_id, workspace_id, type, server_url) DO NOTHING;
+ON CONFLICT ON CONSTRAINT uq_integration_server DO NOTHING;
 INSERT INTO membership (workspace_id, account_id, role, role_source, hidden, review_selected, onboarding_seen_revision, joined_at)
 SELECT 986600, id, CASE WHEN app_role = 'APP_ADMIN' THEN 'OWNER' ELSE 'MEMBER' END, 'PERSON', false, true, 0, now()
 FROM account WHERE display_name ~ '^capacity-bench-[0-9]{3}$'

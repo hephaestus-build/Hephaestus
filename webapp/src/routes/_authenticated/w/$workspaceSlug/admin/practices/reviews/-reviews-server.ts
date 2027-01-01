@@ -18,7 +18,6 @@ import { reviewCallsHandler } from "@/mocks/handlers";
 
 import {
 	busyReviewQueue,
-	feedbackDecisions,
 	feedbackDetail,
 	feedbackIdsFrom,
 	feedbackPracticeSlugs,
@@ -39,7 +38,6 @@ import {
 	reviewDetail,
 	reviewDetailCompleted,
 	reviewFeedback,
-	reviewFeedbackChecksOf,
 	reviewProblems,
 	reviewChecks,
 	reviews,
@@ -428,8 +426,7 @@ function resultHandlers(rows: readonly ReviewCheck[], requireCheckSort: string |
 }
 
 /**
- * The feedback list, its counts by location and by reason, and one piece's detail, decisions and
- * retry. The counts come before the detail, whose path would take them too.
+ * The feedback list, its counts by location and by reason, and one piece's detail. The counts come before the detail because their paths overlap.
  */
 export function feedbackHandlers(rows: readonly ReviewFeedback[] = reviewFeedback) {
 	return [
@@ -442,14 +439,6 @@ export function feedbackHandlers(rows: readonly ReviewFeedback[] = reviewFeedbac
 		...feedbackCountHandlers(rows),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback/:feedbackId", ({ params }) =>
 			HttpResponse.json(feedbackDetail(String(params.feedbackId))),
-		),
-		http.get(
-			"*/workspaces/:workspaceSlug/practices/reviews/feedback/:feedbackId/decisions",
-			({ params }) => HttpResponse.json(feedbackDecisions(String(params.feedbackId))),
-		),
-		http.post(
-			"*/workspaces/:workspaceSlug/practices/reviews/feedback/:feedbackId/retry",
-			({ params }) => HttpResponse.json(feedbackDetail(String(params.feedbackId)), { status: 202 }),
 		),
 	];
 }
@@ -487,11 +476,6 @@ function reviewDetailHandlers() {
 				reviewTraceOf(known ? reviewDetail(id) : { ...reviewDetailCompleted, id }),
 			);
 		}),
-		http.get(
-			"*/workspaces/:workspaceSlug/practices/reviews/:reviewId/feedback-checks",
-			({ params }) =>
-				HttpResponse.json(reviewFeedbackChecksOf(reviewDetail(String(params.reviewId)))),
-		),
 		http.post("*/workspaces/:workspaceSlug/practices/reviews/:reviewId/cancel", ({ params }) => {
 			const review = reviewDetail(String(params.reviewId));
 			const active = review.status === "QUEUED" || review.status === "RUNNING";

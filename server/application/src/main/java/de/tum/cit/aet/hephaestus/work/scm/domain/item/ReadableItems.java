@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Source;
 import java.util.Map;
 import java.util.Set;
-import org.hibernate.query.NativeQuery;
 
 /**
  * The listed issues, pull requests and merge requests that one reader may open, as text for a native query. Which
@@ -143,13 +142,6 @@ public final class ReadableItems {
         private static long level(Set<Feature> grants, Feature feature) {
             if (!grants.contains(feature)) return 0L;
             return grants.contains(Feature.FILES) ? 2L : 1L;
-        }
-
-        /** Sets {@code workspaceId}, {@code repositories}, {@code issues} and {@code changes}. */
-        public <T> NativeQuery<T> bind(NativeQuery<T> query, long workspaceId) {
-            query.setParameter("workspaceId", workspaceId);
-            numbers.forEach((name, value) -> query.setParameter(name, value, Long[].class));
-            return query;
         }
     }
 }

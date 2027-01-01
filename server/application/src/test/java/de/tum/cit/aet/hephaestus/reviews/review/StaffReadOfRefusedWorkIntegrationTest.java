@@ -243,7 +243,7 @@ class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
         jdbc.update("""
                 INSERT INTO item_event (id, workspace_id, item_id, name, item_version, occurred_at,
                   found_by)
-                VALUES (?,?,?,'chat.thread.settled',?,now()-interval '2 hours','WEBHOOK')
+                VALUES (?,?,?,'slack.thread.settled',?,now()-interval '2 hours','WEBHOOK')
                 """, event, workspace, written.itemId(), version);
         listener.on(new ItemEventRecorded(workspace, event, written.itemId()));
         return get(written, "trace");
@@ -368,7 +368,7 @@ class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
         var scenario = scenario(ThreadEvents.THREAD);
         long workspace = scenario.workspace().getId();
         String team = "T" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
-        var connection = new Connection(workspace, IntegrationKind.SLACK, new SlackConfig(team, null, null));
+        var connection = ConnectionFixtures.slack(workspace, new SlackConfig(team, null, null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
         var channel = new SlackMonitoredChannel();

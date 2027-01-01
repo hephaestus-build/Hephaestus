@@ -186,7 +186,7 @@ class ToolWorkTypesTest extends BaseUnitTest {
         assertThat(thread.peopleRoles()).containsExactly("AUTHOR", "PARTICIPANT");
         assertThat(thread.roles()).containsExactly(AboutRole.AUTHOR);
         assertThat(thread.part().many()).isEqualTo("messages");
-        assertThat(thread.events()).extracting(WorkEventDTO::key).containsExactly("chat.thread.settled");
+        assertThat(thread.events()).extracting(WorkEventDTO::key).containsExactly("slack.thread.settled");
         assertThat(thread.onWork()).isEmpty();
     }
 

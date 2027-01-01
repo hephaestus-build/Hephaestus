@@ -11,6 +11,21 @@ export interface PersonalUseControlProps {
 	pending?: boolean;
 }
 
+function description(readiness: PersonalAiState) {
+	switch (readiness) {
+		case "PERSONAL_LIMIT":
+			return "Questions are paused because you reached your monthly limit. An organization administrator can change it.";
+		case "ORGANIZATION_LIMIT":
+			return "Questions are paused because your organization’s monthly limit applies. An organization administrator can check the budget or change the limit.";
+		case "INSTALLATION_LIMIT":
+			return "Questions are paused because the installation’s monthly limit applies. An instance administrator can check the budget or change the limit.";
+		case "CONFIRM_SCOPE":
+			return "Your AI choice covers your work in workspaces. It can also cover the questions you ask outside a workspace.";
+		default:
+			return "Your AI choice also covers the questions you ask outside a workspace.";
+	}
+}
+
 /**
  * Whether the person's AI choice also covers the questions they ask outside a workspace, and the one
  * control that turns it the other way. Readiness checks this before a model or a cap, so a choice
@@ -28,14 +43,7 @@ export function PersonalUseControl({
 	}
 	const confirmed = readiness !== "CONFIRM_SCOPE";
 	return (
-		<SettingsRow
-			label="Questions outside a workspace"
-			description={
-				confirmed
-					? "Your AI choice also covers the questions you ask outside a workspace."
-					: "Your AI choice covers your work in workspaces. It can also cover the questions you ask outside a workspace."
-			}
-		>
+		<SettingsRow label="Questions outside a workspace" description={description(readiness)}>
 			<Button
 				variant={confirmed ? "outline" : "default"}
 				size="sm"

@@ -96,7 +96,6 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "Practice", // has direct Workspace field
             "Result", // direct workspace_id scalar
             "ReviewItemCopiedIdentity", // direct workspace_id scalar
-            "FeedbackCopiedIdentity", // direct workspace_id scalar
             "SessionRecord", // direct workspace_id scalar
             // Through Workspace.organizationId (ID-based relationship via JOIN)
             "OrganizationMembership", // organizationId -> Workspace.organizationId
@@ -185,7 +184,6 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "StoredSystemSecret", // Secrets that the instance generates for itself, sealed by the system key
             "ProvenanceSigningKey", // Instance keys that sign the provenance records of generated text
             "AccountExport", // GDPR Art. 20 self-service export; account-scoped, spans workspaces
-            "ContactSettings", // A person's contact settings: account-owned, with no workspace
             "LoginProvider", // The host selects the organization before sign-in
             "IntegrationApp", // An instance can offer an app before an organization chooses it
             "ConsentDecision", // Account-scoped consent evidence; spans workspaces

@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.testconfig;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.JwtSigningKeyService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.LinkedIntegrationRows;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.check.StoredChecks;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
@@ -60,14 +62,29 @@ public abstract class RealAuthIntegrationTest {
 
     /** A direct service call stands in for its caller. An entry point must select its own organization. */
     public static final class FirstOrganization implements InvocationInterceptor {
-        private static void run(Invocation<@Nullable Void> invocation, ExtensionContext context) throws Throwable {
+        private static void run(Invocation<@Nullable Void> invocation, ExtensionContext context, boolean test)
+                throws Throwable {
+            var instance = context.getRequiredTestInstance();
             if (context.getRequiredTestClass().isAnnotationPresent(UnboundEntryPoint.class)
                     || context.getRequiredTestMethod().isAnnotationPresent(UnboundEntryPoint.class)) {
+                if (instance instanceof ServiceWorkspace)
+                    throw new IllegalStateException(
+                            "@UnboundEntryPoint cannot use ServiceWorkspace. The entry point must select its own workspace.");
                 invocation.proceed();
                 return;
             }
-            var jdbc = SpringExtension.getApplicationContext(context).getBean(JdbcTemplate.class);
-            TestUserConfig.firstOrganization(jdbc).bind().call(invocation::proceed);
+            var organization = OrganizationContext.current().orElseGet(() -> {
+                var jdbc = SpringExtension.getApplicationContext(context).getBean(JdbcTemplate.class);
+                return TestUserConfig.firstOrganization(jdbc);
+            });
+            organization.bind().call(() -> {
+                if (test
+                        && instance instanceof ServiceWorkspace caller
+                        && OrganizationJobs.currentWorkspace().isEmpty())
+                    return OrganizationJobs.workspace(caller.serviceWorkspaceId())
+                            .call(invocation::proceed);
+                return invocation.proceed();
+            });
         }
 
         @Override
@@ -76,7 +93,7 @@ public abstract class RealAuthIntegrationTest {
                 ReflectiveInvocationContext<Method> method,
                 ExtensionContext context)
                 throws Throwable {
-            run(invocation, context);
+            run(invocation, context, false);
         }
 
         @Override
@@ -85,7 +102,7 @@ public abstract class RealAuthIntegrationTest {
                 ReflectiveInvocationContext<Method> method,
                 ExtensionContext context)
                 throws Throwable {
-            run(invocation, context);
+            run(invocation, context, true);
         }
 
         @Override
@@ -94,7 +111,7 @@ public abstract class RealAuthIntegrationTest {
                 ReflectiveInvocationContext<Method> method,
                 ExtensionContext context)
                 throws Throwable {
-            run(invocation, context);
+            run(invocation, context, true);
         }
 
         @Override
@@ -103,7 +120,7 @@ public abstract class RealAuthIntegrationTest {
                 ReflectiveInvocationContext<Method> method,
                 ExtensionContext context)
                 throws Throwable {
-            run(invocation, context);
+            run(invocation, context, false);
         }
     }
 

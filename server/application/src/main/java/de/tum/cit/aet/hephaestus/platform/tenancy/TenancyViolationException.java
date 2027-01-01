@@ -7,9 +7,7 @@ import java.util.Set;
  * Thrown by {@link WorkspaceStatementInspector} when a SQL statement against a workspace-scoped table
  * lacks a {@code workspace_id} predicate, or when the inspector cannot analyze the statement.
  *
- * <p>Maps to HTTP 500 (server bug — never 4xx). The exception message is sanitized for
- * client display: the SQL itself is logged server-side but never echoed in the HTTP
- * response, to avoid leaking schema details.
+ * <p>Maps to HTTP 500 (server bug — never 4xx). The diagnostic omits SQL, which can include personal data.
  */
 public final class TenancyViolationException extends RuntimeException {
 

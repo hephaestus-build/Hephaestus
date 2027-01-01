@@ -15,6 +15,10 @@ class SlackConnectionScopesTest extends BaseUnitTest {
         assertThat(SlackConnectionStrategy.DEFAULT_SCOPES)
                 .containsExactlyInAnyOrder(
                         "chat:write",
+                        "reactions:read",
+                        "reactions:write",
+                        "files:read",
+                        "im:write",
                         "im:history",
                         "channels:history",
                         "groups:history",
@@ -34,7 +38,6 @@ class SlackConnectionScopesTest extends BaseUnitTest {
                         "app_mentions:read",
                         "mpim:read",
                         "mpim:history",
-                        "im:write",
                         "users:read.email");
     }
 }

@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineWebhookEvents.Payload;
-import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationEvents;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionDispatcher;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Location;
@@ -116,13 +115,13 @@ class OutlineConnectionCourseTest extends BaseUnitTest {
         client = connect("team", EnumSet.allOf(Operation.class));
     }
 
-    private UnconfirmedAction<?> action(String name, String key, ActionInput input) {
+    private UnconfirmedAction<ActionHandler.Target> action(String name, String key, ActionInput input) {
         var act = dispatcher.declaration(name);
         var target = act.target(input, new State(new ProviderVersion("1"), "team", "question", "open"));
         return new UnconfirmedAction<>(client.principal(), act.binding().name(), key, key, target);
     }
 
-    private UnconfirmedAction<?> reply() {
+    private UnconfirmedAction<ActionHandler.Target> reply() {
         return action(
                 "reply",
                 KEY,
@@ -130,7 +129,7 @@ class OutlineConnectionCourseTest extends BaseUnitTest {
                         THREAD, "Look at ![x](https://evil.example.test/a.png)\n\n@[Ada](mention://1/user/2)"));
     }
 
-    private Performed send(UnconfirmedAction<?> action) {
+    private Performed send(UnconfirmedAction<ActionHandler.Target> action) {
         var result = (Performed) dispatcher.perform(action, client, operation -> {});
         receipts.put(
                 action.deliveryId(),
@@ -172,7 +171,7 @@ class OutlineConnectionCourseTest extends BaseUnitTest {
         var clients = mock(ConnectionClients.class);
         var receiver = new Receiver(1, 5);
         when(clients.open(receiver)).thenReturn(client);
-        var routing = mock(IntegrationEvents.Routing.class);
+        var routing = mock(EventRouter.Routing.class);
         when(routing.client(receiver)).thenReturn(client);
         when(routing.facts(any(), eq(client.principal()), any()))
                 .thenReturn(new EventRouter.Facts(
@@ -227,16 +226,16 @@ class OutlineConnectionCourseTest extends BaseUnitTest {
         when(steps.claimEvent()).thenReturn(true, false);
         var question =
                 new Event("outline", "document", 1L, Instant.now(), """
-            {"event":"comments.create","payload":{"id":"%s","model":{"documentId":"%s"}}}
-            """.formatted(QUESTION, DOCUMENT), proof, 5L);
+                    {"event":"comments.create","payload":{"id":"%s","model":{"documentId":"%s"}}}
+                    """.formatted(QUESTION, DOCUMENT), proof, 5L);
         handler.handle(question, steps);
         handler.handle(question, steps);
         when(documents.observed(1, 5, DOCUMENT, DOCUMENT))
                 .thenReturn(Optional.of(new OutlineDocumentRepository.Observed(17, 3, PERSON, null, null, null, null)));
         handler.handle(
                 new Event("outline", "document", 1L, Instant.now(), """
-            {"event":"documents.update","payload":{"id":"%s","model":{"revision":2}}}
-            """.formatted(DOCUMENT), proof, 5L),
+                    {"event":"documents.update","payload":{"id":"%s","model":{"revision":2}}}
+                    """.formatted(DOCUMENT), proof, 5L),
                 mock(EventSteps.class));
         var routed = ArgumentCaptor.forClass(EventRouter.Route.class);
         verify(routing).apply(routed.capture(), eq(client.principal()), any());

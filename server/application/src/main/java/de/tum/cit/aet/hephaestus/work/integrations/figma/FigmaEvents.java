@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationEvents;
+import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.MessageId;
@@ -44,7 +45,7 @@ final class FigmaEvents implements EventHandler {
     FigmaEvents(
             Integration<File, List<File>, FigmaEvent, FigmaFileRepository.Access> integration,
             TransactionTemplate transactions,
-            IntegrationEvents.Routing routing,
+            EventRouter.Routing routing,
             FigmaSync sync,
             FigmaSelectionRepository rows,
             ConnectionClients clients,

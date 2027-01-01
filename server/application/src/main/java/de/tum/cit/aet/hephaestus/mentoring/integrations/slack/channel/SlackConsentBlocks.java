@@ -43,13 +43,13 @@ public final class SlackConsentBlocks {
     private static final List<String> READERS = List.of(
             "Members of this Hephaestus workspace can now read this channel’s threads even if they never posted in them. "
                     + "They must link their account from this Slack workspace and must not have opted out.",
-            "Hephaestus shows a thread only if Slack confirms the reader can open this channel. It checks every time, "
+            "Hephaestus checks channel access each time someone opens a thread, "
                     + "including for admins. Guests and anyone reading a private channel must be channel members.",
             "Hephaestus stores channel messages and replies. It may use them in answers for those readers "
                     + "and in reviews for people who wrote in the thread. "
-                    + "It also stores which channel members use Hephaestus and linked their Slack account, "
-                    + "and shows that list to those readers. "
-                    + "It does not reply here.");
+                    + "It stores Slack member IDs and guest status to check access, "
+                    + "and shows linked channel members to those readers. "
+                    + "To ask a question here, start a message with @Hephaestus. The answer appears in the thread.");
 
     /** For a person who joins a channel that did not get the notice about its readers yet. */
     private static final String POSTED_ONLY_LINE =

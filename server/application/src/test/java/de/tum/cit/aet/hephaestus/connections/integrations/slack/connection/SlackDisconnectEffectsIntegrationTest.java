@@ -52,9 +52,6 @@ class SlackDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegration
     private CredentialBundleConverter credentials;
 
     @Autowired
-    private JdbcTemplate jdbc;
-
-    @Autowired
     @FixtureSql.Rows
     private JdbcTemplate fixtureRows;
 
@@ -63,7 +60,7 @@ class SlackDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegration
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("slack-effects"));
         long workspaceId = workspace.getId();
         long person = Objects.requireNonNull(persistAccount("Slack admin").getId());
-        var slack = new Connection(workspaceId, IntegrationKind.SLACK, new SlackConfig(TEAM, null, null));
+        var slack = ConnectionFixtures.slack(workspaceId, new SlackConfig(TEAM, null, null));
         ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         slack.setCredentials(new BearerToken("xoxb-effects", null), credentials);
         Connection connection = connections.saveAndFlush(slack);
@@ -105,7 +102,7 @@ class SlackDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     private void seedChannel(long workspaceId, long connectionId) {
-        var slack = new SlackThreadTestSupport(jdbc, connectionId);
+        var slack = new SlackThreadTestSupport(fixtureRows, connectionId);
         slack.seedChannel(workspaceId, TEAM, CHANNEL, "ACTIVE");
         slack.seedThread(workspaceId, CHANNEL, TS, TS, 1, "{}");
         slack.seedMessage(workspaceId, TEAM, CHANNEL, TS, TS, WORDS);

@@ -90,7 +90,7 @@ public class WorkspaceCreationController {
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_ROLE")
     public ResponseEntity<WorkspaceDTO> createWorkspace(@Valid @RequestBody CreateWorkspaceRequestDTO request) {
         workspaces.requireCreationPasskey();
-        WorkspaceDTO created = workspaceQueryService.createdWorkspace(workspaceCreation.create(request));
+        WorkspaceDTO created = workspaceQueryService.workspaceById(workspaceCreation.create(request));
         return ResponseEntity.created(publicApiUrls.uri("/workspaces/{workspaceSlug}", created.workspaceSlug()))
                 .body(created);
     }

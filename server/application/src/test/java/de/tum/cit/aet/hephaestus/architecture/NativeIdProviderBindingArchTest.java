@@ -75,7 +75,7 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
     // where there is no team, and never one provider. Pin its text so a change to it needs a review of this test.
     private static final String OUTLINE_PERSON_GUARD = normalized(OutlineDocumentRepository.PERSON_PROJECTION_GUARD);
     private static final boolean REVIEWED_OUTLINE_PERSON_GUARD = fingerprint(OUTLINE_PERSON_GUARD)
-            .equals("b1b0b8b44e2c24c44ae2c79c2e4a0539d81d450ec9e2821e6dff6c6ed436c395");
+            .equals("0d8788cc2a62a5aff73d20bb0014c7bbcb98059d41f309725a0b5949bd8bd499");
 
     private record Violation(Path file, long line, String predicate, String statement) {
 
@@ -219,8 +219,16 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
         scan(Path.of("fixture"), 1, query, violations);
         assertThat(violations).isEmpty();
 
-        scan(Path.of("fixture"), 1, query.replace("p.outline_origin=:#{#source.origin()}", "TRUE"), violations);
-        assertThat(violations).isNotEmpty();
+        for (String binding : List.of(
+                "p.outline_origin=:#{#source.origin()}",
+                "p.provider_team_id=:#{#source.providerTeamId()}",
+                "a.workspace_id=d.workspace_id",
+                "a.connection_id=d.connection_id",
+                "a.document_id=d.id")) {
+            violations.clear();
+            scan(Path.of("fixture"), 1, query.replace(binding, "TRUE"), violations);
+            assertThat(violations).as(binding).isNotEmpty();
+        }
     }
 
     private static String normalized(String sql) {

@@ -21,6 +21,8 @@ import org.springframework.test.context.DynamicPropertySource;
         properties = {
             "spring.config.additional-location=classpath:application-test.yml,classpath:application-e2e.yml",
             "hephaestus.background-work.enabled=true",
+            "logging.level.de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabChecks=DEBUG",
+            "logging.level.de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabDiscussionReads=DEBUG",
             "hephaestus.auth.login-providers.gitlab.client-id=course",
             "hephaestus.auth.login-providers.gitlab.client-secret=course-client-secret",
             "hephaestus.workspace.creation-policy=ADMIN_ONLY",

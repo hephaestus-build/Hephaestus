@@ -277,7 +277,8 @@ class ChangeEvidenceTest {
         var provider = new IdentityProviderLookup.Provider(6, type, "https://source.example.org");
         when(providers.findById(6)).thenReturn(Optional.of(provider));
         var kind = Objects.requireNonNull(IntegrationKind.of(type));
-        var item = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 7L);
+        var change = kind.equals(IntegrationKind.GITHUB) ? ScmItemEvents.PULL_REQUEST : ScmItemEvents.MERGE_REQUEST;
+        var item = new ItemRef(1, 2, change, 7L);
         var origin = new ProviderReference.Origin("7", kind.name(), kind.name(), null);
         var place = origin.tool("repo", false);
         var source = new ProviderReference.Visible(

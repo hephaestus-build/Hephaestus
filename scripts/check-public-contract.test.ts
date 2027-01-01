@@ -31,7 +31,7 @@ const ALERTS = "deploy/chart/hephaestus/files/hephaestus-alerts.yml";
 const API_SPEC = "server/openapi.yaml";
 const SHIPPED = "server/application/src/test/resources/practices/shipped-definitions.txt";
 const CATALOG = "server/application/src/main/resources/practices/catalog.yaml";
-const RESULTS = "docker/agents/practice-scripts/lib/review-check.ts";
+const RESULTS = "runtime/src/contract/review.ts";
 const ENTRY = WORKFLOW_ENTRY;
 const PROBLEMS =
 	"server/application/src/main/java/de/tum/cit/aet/hephaestus/platform/errors/ProblemType.java";
@@ -90,13 +90,13 @@ const RELEASE = new Map([
 	],
 	[
 		RESULTS,
-		`export const SEVERITIES = ["MAJOR"] as const;
-export type ReviewCheck = { outcome: "MET"; evidence: string } | { outcome: "NOT_MET"; reason: string };
+		`export type Severity = "MAJOR";
+export type Judgment = { outcome: "MET"; evidence: string } | { outcome: "NOT_MET"; reason: string };
 `,
 	],
 	[
 		ENTRY,
-		'export function agent() {}\nexport { type ReviewCheck, SEVERITIES } from "./review-check.ts";\n',
+		'export function agent() {}\nexport { type Judgment, type Severity } from "./review.ts";\n',
 	],
 	[PROBLEMS, "public enum ProblemType {\n    STEP_UP_REQUIRED,\n    SYNC_NOT_SUPPORTED;\n}\n"],
 	[TEMPLATE, secretEnv("GITHUB_WEBHOOK_SECRET") + secretEnv("GITHUB_CONTRIBUTORS_TOKEN", true)],
@@ -272,7 +272,7 @@ for (const [name, head, expected] of [
 	],
 	[
 		"a new severity",
-		after(RESULTS, (RELEASE.get(RESULTS) ?? "").replace('["MAJOR"]', '["MAJOR", "OTHER"]')),
+		after(RESULTS, (RELEASE.get(RESULTS) ?? "").replace('"MAJOR"', '"MAJOR" | "OTHER"')),
 		/SEVERITIES changed/u,
 	],
 	[
@@ -618,30 +618,42 @@ void test("an export of a workflow implementation file is private unless the ent
 
 void test("the public contract refuses removal of a workflow function and a field from a re-exported author type", async () => {
 	const files = await workflowSources(async (file) => readFile(file, "utf8"));
-	const authorTypes = "docker/agents/practice-scripts/lib/workflow.ts";
+	const authorTypes = "runtime/src/contract/review.ts";
 	const entry = files.get(WORKFLOW_ENTRY);
 	const types = files.get(authorTypes);
-	assert.ok(entry !== undefined && entry.includes("export function judge"));
-	assert.ok(types !== undefined && types.includes("readonly paths: readonly string[];"));
+	assert.ok(entry !== undefined && entry.includes("export type Workflow"));
+	assert.ok(types !== undefined && types.includes("settledBy: string"));
 	const release = new Map([...RELEASE, ...files]);
 	const head = new Map([
 		...release,
-		[WORKFLOW_ENTRY, entry.replace("export function judge", "function judge")],
-		[authorTypes, types.replace("readonly paths: readonly string[];", "")],
+		[WORKFLOW_ENTRY, entry.replace("export type Workflow", "type Workflow")],
+		[authorTypes, types.replace("settledBy: string", "")],
 	]);
 	const lost = findings(release, head);
-	assert.ok(lost.includes("The workflow author API no longer exposes judge"));
-	assert.ok(lost.includes("The workflow author API no longer exposes Part.paths"));
+	assert.ok(lost.includes("The workflow author API no longer exposes Workflow"));
+	assert.ok(
+		lost.includes(
+			"The workflow author API no longer exposes Judgment[COULD_NOT_DETERMINE].settledBy",
+		),
+	);
+
+	const reads = new Map([
+		...release,
+		[
+			"runtime/src/contract/work.ts",
+			(files.get("runtime/src/contract/work.ts") ?? "").replace("follow: obj({", "links: obj({"),
+		],
+	]);
+	assert.ok(
+		findings(release, reads).includes("The workflow author API no longer exposes Kit.follow"),
+	);
 
 	const additions = new Map([
 		...release,
 		[WORKFLOW_ENTRY, `${entry}\nexport function inspect() {}\n`],
 		[
 			authorTypes,
-			types.replace(
-				"readonly paths: readonly string[];",
-				"readonly paths: readonly string[]; readonly sample?: string;",
-			),
+			types.replace("settledBy: string", "settledBy: string; readonly sample?: string;"),
 		],
 	]);
 	assert.deepEqual(findings(release, additions), []);

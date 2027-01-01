@@ -140,7 +140,7 @@ class AdmittedChecks {
         if (view == null || view.erased()) {
             return null;
         }
-        // Somebody who never signed in, or may not, has no Mentor.
+        // Somebody who never signed in, or may not, has no personal session.
         return view.active() ? People.person(view.id()) : People.toolAccount(view.id());
     }
 

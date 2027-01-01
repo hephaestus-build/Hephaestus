@@ -26,7 +26,6 @@ class FeedbackStopReasonSidesTest {
             FeedbackStopReason.REPEATS_DELIVERED_NOTE,
             FeedbackStopReason.REACTED_DISAGREE,
             FeedbackStopReason.REACTED_NOT_APPLICABLE,
-            FeedbackStopReason.CONVERSATION_EXPIRED,
             FeedbackStopReason.DELIVERY_UNCONFIRMED,
             FeedbackStopReason.ITEM_GONE,
             FeedbackStopReason.ITEM_NOT_VISIBLE,
@@ -88,7 +87,7 @@ class FeedbackStopReasonSidesTest {
     @Test
     void shouldMakeEveryReasonChooseWhetherItSaysWhatAPersonAnsweredOrSet() {
         String shared = """
-                VOLUME_CAPPED CONVERSATION_EXPIRED DELIVERY_UNCONFIRMED ITEM_GONE ITEM_NOT_VISIBLE ITEM_CLOSED
+                VOLUME_CAPPED DELIVERY_UNCONFIRMED ITEM_GONE ITEM_NOT_VISIBLE ITEM_CLOSED
                 ITEM_MERGED ITEM_STATE_INELIGIBLE ISSUE_SNAPSHOT_CHANGED PUBLIC_SUBJECT_INELIGIBLE
                 EMPTY_AFTER_SANITIZE INSTANCE_SILENCED FEEDBACK_OFF FEEDBACK_ON_REQUEST WORKSPACE_DISABLED
                 WORKSPACE_DELIVERY_PAUSED STALE_ROLLOUT_REVISION OUTSIDE_CURRENT_SCOPE APPROVAL_STALE

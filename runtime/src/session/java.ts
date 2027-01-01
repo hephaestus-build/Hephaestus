@@ -71,7 +71,9 @@ export class Java {
 	readonly env: Env;
 	readonly address: Address;
 	readonly binding: SessionBinding;
-	constructor(env: Env, workspace: string, address: Address) {
+	private readonly request: typeof javaRequest;
+	constructor(env: Env, workspace: string, address: Address, request = javaRequest) {
+		this.request = request;
 		this.env = env;
 		this.address = address;
 		const { kind, subject } = parts(address);
@@ -95,7 +97,7 @@ export class Java {
 	}
 	async call<T>(op: keyof Wire, input: object, schema: z.ZodType<T>, key?: string) {
 		const body = { owner: this.owner, ...input };
-		const response = await javaRequest(
+		const response = await this.request(
 			this.env,
 			this.binding,
 			op,
@@ -110,7 +112,7 @@ export class Java {
 	// One operation of the database for sessions that work together. Its answer is the
 	// operation's own: Java checked it, and the session gives it to the model as data.
 	async together<K extends keyof Together>(op: K, key: string, request: Together[K]["request"]) {
-		const response = await javaRequest(this.env, this.binding, "together", key, {
+		const response = await this.request(this.env, this.binding, "together", key, {
 			owner: this.owner,
 			op,
 			key,
@@ -125,7 +127,7 @@ export class Java {
 	// A call whose answer was lost, as it was. A refusal is its answer.
 	async again(op: string, key: string, request: object) {
 		const own = single.safeParse(op);
-		const response = await javaRequest(
+		const response = await this.request(
 			this.env,
 			this.binding,
 			own.success ? own.data : "together",

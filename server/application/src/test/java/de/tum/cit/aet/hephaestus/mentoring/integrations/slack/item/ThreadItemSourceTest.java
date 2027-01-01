@@ -74,7 +74,6 @@ class ThreadItemSourceTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         lenient().when(threads.threadId(item)).thenReturn(19L);
-        lenient().when(connections.findWorkspaceId("T1")).thenReturn(Optional.of(7L));
         var projector = new SlackThreadProjector(
                 threads,
                 messages,

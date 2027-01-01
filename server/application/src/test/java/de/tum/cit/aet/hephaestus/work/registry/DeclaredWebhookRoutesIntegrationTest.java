@@ -27,7 +27,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 @TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
 class DeclaredWebhookRoutesIntegrationTest extends BaseIntegrationTest {
     /** A click on a button that Hephaestus sent. */
-    private static final String SLACK_BUTTONS = "/webhooks/slack/interactivity";
+    private static final String SLACK_BUTTONS = "/webhooks/slack/{app}/interactivity";
 
     @Autowired
     private List<WebhookSignatureVerifier> verifiers;
@@ -66,7 +66,7 @@ class DeclaredWebhookRoutesIntegrationTest extends BaseIntegrationTest {
                 .containsExactlyInAnyOrder(
                         "/webhooks/github",
                         "/webhooks/gitlab/connections/**",
-                        "/webhooks/slack",
+                        "/webhooks/slack/{app}",
                         SLACK_BUTTONS,
                         "/webhooks/outline/**");
         assertThat(verifiers)
@@ -76,7 +76,7 @@ class DeclaredWebhookRoutesIntegrationTest extends BaseIntegrationTest {
         for (String address : List.of(
                 "/webhooks/github",
                 "/webhooks/gitlab/connections/1/key/route",
-                "/webhooks/slack",
+                "/webhooks/slack/{app}",
                 SLACK_BUTTONS,
                 "/webhooks/outline/key/route")) {
             assertThat(ingress.matches(new MockHttpServletRequest("POST", address)))
@@ -89,7 +89,7 @@ class DeclaredWebhookRoutesIntegrationTest extends BaseIntegrationTest {
                 "/webhooks/gitlab",
                 "/webhooks/gitlab/other",
                 "/webhooks/github/other",
-                "/webhooks/slack/other",
+                "/webhooks/slack",
                 "/webhooks/slack/interactivity/other")) {
             assertThat(ingress.matches(new MockHttpServletRequest("POST", address)))
                     .as(address)

@@ -24,16 +24,16 @@ export const WorkFilter = meta.story({
 			"Work",
 			[
 				{
-					value: "chat.thread",
+					value: "slack.thread",
 					label: "Threads",
 					content: (
 						<WorkOptionsContext value={kinds.filter((kind) => kind.provider === "SLACK")}>
-							<WorkTypeLabel itemKind="chat.thread" label="Threads" />
+							<WorkTypeLabel itemKind="slack.thread" label="Threads" />
 						</WorkOptionsContext>
 					),
 				},
 			],
-			["chat.thread"],
+			["slack.thread"],
 			onChange,
 		),
 	},

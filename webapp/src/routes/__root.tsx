@@ -84,6 +84,7 @@ import { showConversationUnavailable } from "./-conversation-unavailable";
 import type { GetStartedContainerProps } from "./-GetStartedContainer";
 import { PageSectionContainer } from "./-PageSectionContainer";
 
+const PrivacyOnly = lazy(async () => import("./-PrivacyOnly"));
 const GlobalConversationPanel = lazy(async () => import("./-GlobalConversationPanel"));
 /** The first steps load after the page, for a member. */
 const GetStartedContainer = lazy(async () => import("./-GetStartedContainer"));
@@ -126,6 +127,7 @@ function setupOwed(context: unknown): boolean {
 }
 
 function RootLayout() {
+	const { organizationSuspended } = useAuth();
 	const { pathname } = useLocation();
 	// A step between a sign-in page and the app replaces the main content, which can hold focus.
 	const keepFocusInMain = useFocusOnLeave("main-content");
@@ -149,7 +151,13 @@ function RootLayout() {
 		<>
 			<HeadContent />
 			<SkipToContent />
-			{surface === "auth" || surface === "setup" ? (
+			{organizationSuspended ? (
+				<main ref={keepFocusInMain} id="main-content" tabIndex={-1}>
+					<Suspense fallback={null}>
+						<PrivacyOnly />
+					</Suspense>
+				</main>
+			) : surface === "auth" || surface === "setup" ? (
 				<main ref={keepFocusInMain} id="main-content" tabIndex={-1}>
 					{surface === "setup" ? (
 						<StandardPageSurface>

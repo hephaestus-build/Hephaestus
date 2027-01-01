@@ -10,6 +10,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceApps;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceApps.Registration;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStates;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectFailure;
@@ -30,6 +32,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -37,6 +41,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.springframework.web.util.UriComponentsBuilder;
 
 @Tag("unit")
@@ -51,6 +56,32 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
     private SlackOAuthClient oauthClient;
 
     private SlackConnectionStrategy strategy;
+    private static final Registration APP = new Registration(UUID.randomUUID(), "client-id", "test", "read", "A1");
+    private final WorkspaceApps apps = new WorkspaceApps() {
+        @Override
+        public boolean available(long workspaceId, UUID appId) {
+            return find(workspaceId, IntegrationKind.SLACK, appId).isPresent();
+        }
+
+        @Override
+        public Optional<Long> server(long workspace, IntegrationKind kind, UUID appId, String origin) {
+            return find(workspace, kind, appId)
+                    .filter(app -> origin.equals("https://slack.com"))
+                    .map(app -> 1L);
+        }
+
+        @Override
+        public Optional<Registration> select(long workspace, IntegrationKind kind) {
+            return find(workspace, kind, APP.appId());
+        }
+
+        @Override
+        public Optional<Registration> find(long workspace, IntegrationKind kind, UUID id) {
+            return workspace == 42 && kind.equals(IntegrationKind.SLACK) && id.equals(APP.appId())
+                    ? Optional.of(APP)
+                    : Optional.empty();
+        }
+    };
 
     @BeforeEach
     void setUp() {
@@ -58,12 +89,12 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
                 oauthStates,
                 oauthClient,
                 changesWhen(() -> true),
-                "client-id",
+                apps,
                 new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create("https://app.test"))));
     }
 
     private static ConnectionTarget target() {
-        return new ConnectionTarget(IntegrationKind.SLACK, 42L, null);
+        return new ConnectionTarget(IntegrationKind.SLACK, 42L, null, APP.appId());
     }
 
     @Test
@@ -72,7 +103,7 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
                 oauthStates,
                 oauthClient,
                 changesWhen(() -> false),
-                "client-id",
+                apps,
                 new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create("https://app.test"))));
 
         assertThatThrownBy(() -> held.finalizeConnect(target(), Map.of("code", "c1")))
@@ -84,7 +115,7 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {"invalid_code", "access_denied", "bad_client_secret"})
     void shouldAnswerARefusalOfSlackWithItsOwnSentence(String reason) {
-        when(oauthClient.exchangeCode(eq("c1"), any())).thenThrow(new SlackOAuthException(reason));
+        when(oauthClient.exchangeCode(eq(APP), eq("c1"), any())).thenThrow(new SlackOAuthException(reason));
 
         ConnectFinalization r = strategy.finalizeConnect(target(), Map.of("code", "c1"));
 
@@ -98,7 +129,7 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {"transport_failure", "internal_error", "fatal_error"})
     void shouldNotCallAFaultOfSlackARefusal(String reason) {
-        when(oauthClient.exchangeCode(eq("c1"), any())).thenThrow(new SlackOAuthException(reason));
+        when(oauthClient.exchangeCode(eq(APP), eq("c1"), any())).thenThrow(new SlackOAuthException(reason));
 
         assertThatThrownBy(() -> strategy.finalizeConnect(target(), Map.of("code", "c1")))
                 .isInstanceOf(SlackOAuthException.class);
@@ -106,7 +137,7 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
 
     @Test
     void finalize_rotationFields_rejectsWithExplicitMessage() {
-        when(oauthClient.exchangeCode(eq("c"), any()))
+        when(oauthClient.exchangeCode(eq(APP), eq("c"), any()))
                 .thenReturn(new OAuthV2Access(
                         true,
                         null,
@@ -124,7 +155,7 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
 
     @Test
     void finalize_missingTeam_returnsFailed() {
-        when(oauthClient.exchangeCode(eq("c"), any()))
+        when(oauthClient.exchangeCode(eq(APP), eq("c"), any()))
                 .thenReturn(new OAuthV2Access(true, null, "xoxb", null, null, null));
 
         ConnectFinalization r = strategy.finalizeConnect(target(), Map.of("code", "c"));
@@ -137,9 +168,16 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
     void finalize_happyPath_returnsCompletedWithTeamConfigAndBearerToken() {
         when(oauthClient.botIdentity(eq("xoxb-abc")))
                 .thenReturn(new SlackOAuthClient.BotIdentity(true, "T9", "U123", null, "https://sample.slack.com/"));
-        when(oauthClient.exchangeCode(eq("c"), eq("https://app.test/api/oauth/callback/slack")))
+        when(oauthClient.exchangeCode(eq(APP), eq("c"), eq("https://app.test/api/oauth/callback/slack")))
                 .thenReturn(new OAuthV2Access(
-                        true, null, "xoxb-abc", new OAuthV2Access.Team("T9", "Hephaestus Test"), null, null));
+                        true,
+                        null,
+                        "xoxb-abc",
+                        new OAuthV2Access.Team("T9", "Hephaestus Test"),
+                        null,
+                        null,
+                        null,
+                        "A1"));
 
         ConnectFinalization r = strategy.finalizeConnect(target(), Map.of("code", "c"));
 
@@ -151,12 +189,31 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
         assertThat(((BearerToken) c.credentials()).token()).isEqualTo("xoxb-abc");
         assertThat(c.config()).isInstanceOf(SlackConfig.class);
         SlackConfig cfg = (SlackConfig) c.config();
+        assertThat(cfg.oauthAppId()).isEqualTo(APP.appId());
         assertThat(cfg.teamId()).isEqualTo("T9");
         assertThat(cfg.teamUrl()).isEqualTo("https://sample.slack.com/");
         assertThat(new SlackConfig("T9", null, null, null, null, "https://sample.slack.com.example.org/").teamUrl())
                 .isNull();
         assertThat(cfg.teamName()).isEqualTo("Hephaestus Test");
         assertThat(cfg.botUserId()).isEqualTo("U123");
+    }
+
+    @Test
+    void refusesAReplacedAppBeforeExchangingTheCode() {
+        var other = new ConnectionTarget(IntegrationKind.SLACK, 42L, null, UUID.randomUUID());
+        assertThat(strategy.finalizeConnect(other, Map.of("code", "one")))
+                .isInstanceOf(ConnectFinalization.Failed.class);
+        verifyNoInteractions(oauthClient);
+    }
+
+    @Test
+    void refusesAnotherNativeAppBeforeUsingItsToken() {
+        when(oauthClient.exchangeCode(eq(APP), eq("c"), any()))
+                .thenReturn(new OAuthV2Access(
+                        true, null, "test", new OAuthV2Access.Team("T9", "Team"), null, null, "U1", "A2"));
+        assertThat(strategy.finalizeConnect(target(), Map.of("code", "c")))
+                .isInstanceOf(ConnectFinalization.Failed.class);
+        verify(oauthClient, Mockito.never()).botIdentity(any());
     }
 
     @Test
@@ -183,11 +240,12 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
     void initiate_buildsAuthorizeUrlWithLockedScopes() {
         // The initiating admin's actorRef must be woven into the OAuth state so the post-callback
         // connection audit row attributes the connect to them.
-        when(oauthStates.issue(42L, IntegrationKind.SLACK, 42L)).thenReturn(new SignedState("state-abc", STATE_EXPIRY));
+        when(oauthStates.issue(42L, IntegrationKind.SLACK, 42L, APP.appId()))
+                .thenReturn(new SignedState("state-abc", STATE_EXPIRY));
 
         var redirect = strategy.initiate(new InitiateRequest(42L, IntegrationKind.SLACK, null, null, 42L));
 
-        verify(oauthStates).issue(42L, IntegrationKind.SLACK, 42L);
+        verify(oauthStates).issue(42L, IntegrationKind.SLACK, 42L, APP.appId());
 
         assertThat(redirect.state()).isEqualTo(new SignedState("state-abc", STATE_EXPIRY));
         String url = redirect.vendorUrl().toString();
@@ -208,13 +266,13 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
                 oauthStates,
                 oauthClient,
                 changesWhen(() -> true),
-                "",
+                Mockito.mock(WorkspaceApps.class),
                 new PublicApiUrls(AuthPropertiesFixture.defaults()));
 
         assertThatThrownBy(
                         () -> misconfigured.initiate(new InitiateRequest(42L, IntegrationKind.SLACK, null, null, 42L)))
                 .isInstanceOf(InvalidInputException.class)
-                .hasMessageContaining("Slack is not set up on this instance");
+                .hasMessageContaining("Register a Slack app for this workspace");
     }
 
     @ParameterizedTest
@@ -230,10 +288,11 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
                 oauthStates,
                 oauthClient,
                 changesWhen(() -> true),
-                "client-id",
+                apps,
                 new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create(issuer))));
-        when(oauthStates.issue(42L, IntegrationKind.SLACK, 42L)).thenReturn(new SignedState("state", STATE_EXPIRY));
-        when(oauthClient.exchangeCode("code", expected)).thenThrow(new SlackOAuthException("invalid_code"));
+        when(oauthStates.issue(42L, IntegrationKind.SLACK, 42L, APP.appId()))
+                .thenReturn(new SignedState("state", STATE_EXPIRY));
+        when(oauthClient.exchangeCode(APP, "code", expected)).thenThrow(new SlackOAuthException("invalid_code"));
 
         var redirect = callbackStrategy.initiate(new InitiateRequest(42L, IntegrationKind.SLACK, null, null, 42L));
         String encoded = Objects.requireNonNull(UriComponentsBuilder.fromUri(redirect.vendorUrl())
@@ -243,6 +302,6 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
         assertThat(URLDecoder.decode(encoded, StandardCharsets.UTF_8)).isEqualTo(expected);
         assertThat(callbackStrategy.finalizeConnect(target(), Map.of("code", "code")))
                 .isInstanceOf(ConnectFinalization.Failed.class);
-        verify(oauthClient).exchangeCode("code", expected);
+        verify(oauthClient).exchangeCode(APP, "code", expected);
     }
 }

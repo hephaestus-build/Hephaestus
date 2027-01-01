@@ -36,7 +36,6 @@ class FeedbackDeliveryRoleContextTest {
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withUserConfiguration(CAPTURE_HELPERS.toArray(Class<?>[]::new))
-            .withUserConfiguration(ConversationFeedbackTtlPurger.class)
             .withUserConfiguration(SERVER_READ_HELPERS.toArray(Class<?>[]::new));
 
     @Test
@@ -57,7 +56,6 @@ class FeedbackDeliveryRoleContextTest {
         configured.withPropertyValues(RuntimeRole.SERVER_PROPERTY + "=true").run(context -> {
             assertThat(context).hasNotFailed();
             CAPTURE_HELPERS.forEach(type -> assertThat(context).hasSingleBean(type));
-            assertThat(context).hasSingleBean(ConversationFeedbackTtlPurger.class);
             SERVER_READ_HELPERS.forEach(type -> assertThat(context).hasSingleBean(type));
         });
     }

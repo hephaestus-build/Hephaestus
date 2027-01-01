@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.integrations.VerifiedEvent.Team;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
+import java.util.UUID;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -21,6 +22,7 @@ import tools.jackson.databind.json.JsonMapper;
 class SlackSubjectRoundTripTest extends BaseUnitTest {
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
+    private static final UUID APP = UUID.randomUUID();
     private static final SlackSubjectKeyDeriver DERIVER = new SlackSubjectKeyDeriver();
     private static final SlackSubjectParser PARSER = new SlackSubjectParser();
 
@@ -39,12 +41,13 @@ class SlackSubjectRoundTripTest extends BaseUnitTest {
     @Test
     void shouldNameTheTeamAsSlackWritesIt() {
         var event = DERIVER.read(
+                APP,
                 MAPPER.readTree(
                         "{\"team_id\":\"T.dotted\",\"event\":{\"type\":\"message\",\"channel_type\":\"channel\",\"channel\":\"C1\"}}"));
 
         assertThat(event.subject()).isEqualTo("slack.T~dotted.C1.message");
-        assertThat(event.sender()).isEqualTo(new Team("https://slack.com", "T.dotted"));
-        assertThat(DERIVER.read(MAPPER.readTree("{\"event\":{\"type\":\"message\"}}"))
+        assertThat(event.sender()).isEqualTo(new Team("https://slack.com", "T.dotted", APP));
+        assertThat(DERIVER.read(APP, MAPPER.readTree("{\"event\":{\"type\":\"message\"}}"))
                         .sender())
                 .as("nobody receives an event without a team")
                 .isNull();
@@ -64,9 +67,11 @@ class SlackSubjectRoundTripTest extends BaseUnitTest {
         "channel_left, '', false",
     })
     void shouldSayWhichEventsOnlyRemove(String type, String subtype, boolean expected) {
-        var event = DERIVER.read(MAPPER.readTree(
-                "{\"team_id\":\"T1\",\"event\":{\"type\":\"%s\",\"subtype\":\"%s\",\"channel\":\"app_uninstalled\"}}"
-                        .formatted(type, subtype)));
+        var event = DERIVER.read(
+                APP,
+                MAPPER.readTree(
+                        "{\"team_id\":\"T1\",\"event\":{\"type\":\"%s\",\"subtype\":\"%s\",\"channel\":\"app_uninstalled\"}}"
+                                .formatted(type, subtype)));
 
         assertThat(event.onlyRemoves()).isEqualTo(expected);
     }
@@ -82,9 +87,11 @@ class SlackSubjectRoundTripTest extends BaseUnitTest {
                 "'\"subtype\":\"message_deleted\",\"ts\":\"200.1\"' | "
             })
     void shouldNameTheMessageThatAnEventBringsEditsOrDeletes(String fields, @Nullable String source) {
-        var event = DERIVER.read(MAPPER.readTree(
-                "{\"team_id\":\"T1\",\"event\":{\"type\":\"message\",\"channel_type\":\"im\",\"channel\":\"D9\",%s}}"
-                        .formatted(fields)));
+        var event = DERIVER.read(
+                APP,
+                MAPPER.readTree(
+                        "{\"team_id\":\"T1\",\"event\":{\"type\":\"message\",\"channel_type\":\"im\",\"channel\":\"D9\",%s}}"
+                                .formatted(fields)));
 
         if (source == null) assertThat(event.about()).isEmpty();
         else assertThat(event.about()).containsExactly("message:" + source);

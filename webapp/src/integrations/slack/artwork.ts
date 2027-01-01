@@ -1,11 +1,6 @@
 import { lazy } from "react";
 import type { ProviderPlace } from "@/api/types.gen";
-import {
-	nativeViews,
-	type Glyph,
-	type NativeActivity,
-	type Artwork,
-} from "@/integrations/define-integration";
+import type { Glyph, NativeActivity, Artwork } from "@/integrations/define-integration";
 import { channelState, messageState } from "@/integrations/slack/components/states";
 import {
 	Canvas,
@@ -42,8 +37,8 @@ const activities = new Map<string, NativeActivity>([
 ]);
 
 const kinds = new Map<string, Glyph>([
-	["chat.thread", Thread],
-	["chat.thread.settled", Thread],
+	["slack.thread", Thread],
+	["slack.thread.settled", Thread],
 	["message", Message],
 	["team", Group],
 	["person", Direct],
@@ -91,7 +86,6 @@ export const adapter = {
 	}),
 	...tool,
 	activity: (kind: string) => activities.get(kind),
-	...nativeViews(async () => import("@/integrations/slack/items/thread/Preview")),
 
 	kind(kind: string, traits?: readonly { code: string }[]) {
 		if (kind !== "chat.channel" && kind !== "channel") {

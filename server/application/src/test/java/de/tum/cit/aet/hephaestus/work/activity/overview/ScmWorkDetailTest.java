@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ReviewedDiff;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemTransactions;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ToolWorkRows;
@@ -37,8 +38,10 @@ class ScmWorkDetailTest extends BaseUnitTest {
         when(rows.work(ScmItemEvents.PULL_REQUEST, 61)).thenReturn(Optional.of(row));
         when(diffs.isEnabled()).thenReturn(true);
         when(transactions.snapshot(any())).thenReturn(Optional.empty());
+        var selections = mock(ScmItemAccess.class);
+        when(selections.selectedRow(item)).thenReturn(Optional.of(61L));
         var details = new ScmWorkDetail(
-                mock(), mock(), mock(), List.of(rows), mock(), mock(), diffs, transactions, mock(), mock());
+                mock(), selections, mock(), List.of(rows), mock(), mock(), diffs, transactions, mock(), mock());
 
         assertThat(details.read(item, 1, reference, head)).isEmpty();
 

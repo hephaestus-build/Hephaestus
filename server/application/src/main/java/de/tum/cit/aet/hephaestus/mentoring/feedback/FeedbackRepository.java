@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackChecks;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
@@ -99,21 +98,6 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID> {
 
     Optional<Feedback> findByIdAndWorkspaceId(UUID id, long workspaceId);
 
-    /** Feedback by id, unless no shared page may show it. */
-    default Optional<Feedback> findShown(UUID id, long workspaceId) {
-        return findShownByIds(List.of(id), workspaceId).stream().findFirst();
-    }
-
-    /** {@link #findShown} of many ids in one read. */
-    @Query(value = """
-        SELECT f.* FROM feedback f WHERE f.id IN (:ids) AND f.workspace_id=:workspaceId AND\s""" + FeedbackAudience.SHOWN, nativeQuery = true)
-    List<Feedback> findShownByIds(@Param("ids") Collection<UUID> ids, @Param("workspaceId") long workspaceId);
-
-    /** Feedback by id, as a shared page reads it. */
-    @Query(value = """
-        SELECT f.* FROM feedback f WHERE f.id=:id AND f.workspace_id=:workspaceId AND\s""" + FeedbackAudience.READABLE, nativeQuery = true)
-    Optional<Feedback> findReadable(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
-
     /** Which of {@code ids} a shared page may show. */
     @Query(value = """
         SELECT f.id FROM feedback f WHERE f.workspace_id=:workspaceId AND f.id IN (:ids) AND\s""" + FeedbackAudience.READABLE, nativeQuery = true)
@@ -122,8 +106,6 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID> {
     /** The developer, read without loading the row: a later lock then reads the row as the lock found it. */
     @Query("SELECT f.developerId FROM Feedback f WHERE f.id = :id AND f.workspaceId = :workspaceId")
     Optional<Long> developerOf(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
-
-    List<Feedback> findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc(long workspaceId, UUID reviewId);
 
     /** Accounts whose feedback shares a provider target. Only restore uses this list. */
     @Query("""
@@ -135,21 +117,6 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT f FROM Feedback f WHERE f.id = :id AND f.workspaceId = :workspaceId")
     Optional<Feedback> lockByIdAndWorkspaceId(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
-
-    /** Conflicts with the lock that a withdrawal takes before it records the decision. */
-    @Query(value = """
-        SELECT f.id FROM feedback f WHERE f.workspace_id = :workspaceId AND f.id IN (:ids)
-        ORDER BY f.id FOR SHARE
-        """, nativeQuery = true)
-    List<UUID> shareByIds(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
-
-    /** Locks the rows in one id order, so two readers locking overlapping sets cannot deadlock. */
-    @Query(value = """
-        SELECT f.* FROM feedback f WHERE f.workspace_id = :workspaceId AND f.id IN (:ids)
-        ORDER BY f.id FOR UPDATE
-        """, nativeQuery = true)
-    List<Feedback> lockAllByIdInAndWorkspaceId(
-            @Param("ids") Collection<UUID> ids, @Param("workspaceId") long workspaceId);
 
     List<Feedback> findByWorkspaceIdAndIdIn(long workspaceId, Collection<UUID> ids);
 
@@ -184,22 +151,6 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID> {
             @Param("state") FeedbackState state,
             @Param("reason") @Nullable FeedbackStopReason reason,
             @Param("deliveredAt") @Nullable Instant deliveredAt);
-
-    @Transactional
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("""
-        UPDATE Feedback f SET f.state = :delivered, f.deliveredAt = :readAt
-         WHERE f.id = :id AND f.workspaceId = :workspaceId AND f.developerId = :developerId
-           AND f.destination = :destination AND f.state = :ready AND f.deliveredAt IS NULL
-        """)
-    int recordFirstRead(
-            @Param("workspaceId") long workspaceId,
-            @Param("id") UUID id,
-            @Param("developerId") long developerId,
-            @Param("readAt") Instant readAt,
-            @Param("destination") FeedbackDestination destination,
-            @Param("ready") FeedbackState ready,
-            @Param("delivered") FeedbackState delivered);
 
     @Transactional
     @WorkspaceAgnostic("Verified account absorption moves the same person across all workspaces")
@@ -237,28 +188,4 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID> {
         """, nativeQuery = true)
     @Nullable
     Double oldestWaitingOnWorkSeconds();
-
-    @Query(value = """
-        SELECT f.* FROM feedback f WHERE f.workspace_id=:workspaceId AND f.destination='CONVERSATION' AND f.state='READY' AND f.created_at<:cutoff
-          AND NOT EXISTS(SELECT 1 FROM feedback_copy c WHERE c.workspace_id=f.workspace_id AND c.feedback_id=f.id AND (c.chat_write_started_at IS NOT NULL OR c.chat_posted_at IS NOT NULL))
-        """, nativeQuery = true)
-    List<Feedback> findExpiredConversation(@Param("workspaceId") long workspaceId, @Param("cutoff") Instant cutoff);
-
-    @WorkspaceAgnostic("System-wide expiry discovers workspaces; every mutation remains tenant-scoped")
-    @Query(value = """
-        SELECT DISTINCT f.workspace_id FROM feedback f WHERE f.destination='CONVERSATION' AND f.state='READY' AND f.created_at<:cutoff
-          AND NOT EXISTS(SELECT 1 FROM feedback_copy c WHERE c.workspace_id=f.workspace_id AND c.feedback_id=f.id AND (c.chat_write_started_at IS NOT NULL OR c.chat_posted_at IS NOT NULL))
-        """, nativeQuery = true)
-    List<Long> expiredConversationWorkspaces(@Param("cutoff") Instant cutoff);
-
-    @Transactional
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-        UPDATE feedback SET state='WITHHELD',stop_reason='CONVERSATION_EXPIRED' WHERE workspace_id=:workspaceId AND id=:id
-          AND destination='CONVERSATION' AND state='READY' AND created_at<:cutoff
-          AND NOT EXISTS(SELECT 1 FROM feedback_copy c WHERE c.workspace_id=feedback.workspace_id AND c.feedback_id=feedback.id
-            AND (c.chat_write_started_at IS NOT NULL OR c.chat_posted_at IS NOT NULL))
-        """, nativeQuery = true)
-    int expireConversation(
-            @Param("workspaceId") long workspaceId, @Param("id") UUID id, @Param("cutoff") Instant cutoff);
 }

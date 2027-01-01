@@ -177,16 +177,13 @@ class GitLabStoredDiscussions implements ToolStoredDiscussions {
                         .toList());
     }
 
-    /** Each approval, and each discussion on the changes that somebody other than the author of the merge request began. */
     @Override
     public List<StoredReview> reviewsOf(long changeId) {
-        return Stream.of(
+        return Stream.concat(
                         approvals.findByMergeRequest_Id(changeId).stream().map(GitLabStoredWork::approval),
                         reviewers.findByMergeRequest_Id(changeId).stream()
                                 .filter(reviewer -> reviewer.getState() == Reviewer.State.REQUESTED_CHANGES)
-                                .map(GitLabStoredWork::requestedChanges),
-                        notes.findStartingOn(changeId).stream().map(GitLabStoredWork::remark))
-                .flatMap(Function.identity())
+                                .map(GitLabStoredWork::requestedChanges))
                 .sorted(Comparator.comparing(StoredReview::submittedAt, NEWEST)
                         .thenComparing(StoredReview::nativeId, Comparator.reverseOrder()))
                 .toList();

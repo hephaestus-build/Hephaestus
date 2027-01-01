@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ProviderTable;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -19,7 +20,8 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @PersonDataStores({"github_installation", "github_installation_adopted", "github_installation_decider"})
-public class GitHubInstallationPersonDataCatalog implements PersonDataCatalog.ConnectionStores {
+public class GitHubInstallationPersonDataCatalog
+        implements PersonDataCatalog.ConnectionStores, PersonDataCatalog.ProviderStores {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
 
@@ -36,6 +38,12 @@ public class GitHubInstallationPersonDataCatalog implements PersonDataCatalog.Co
                 ) i
                 WHERE i.provider = 'github' AND i.origin = 'https://github.com' AND i.subject = t.account_id::text)
                 """;
+    }
+
+    @Override
+    public List<ProviderTable> providerTables() {
+        return List.of(new ProviderTable(
+                "github.installation", List.of("installation_id"), List.of("workspace_id", "account_id")));
     }
 
     @Override

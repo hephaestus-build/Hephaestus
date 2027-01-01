@@ -34,6 +34,10 @@ final class PublishedTypes {
             type -> (NAMES.contains(type.getName()) || type.getPackageName().matches(".*\\.spi(\\..*)?"))
                     && isContract(type));
 
+    /** A public contract or value that Modulith exposes, including values nested in a utility class. */
+    static final DescribedPredicate<JavaClass> PUBLISHED_VALUES = DescribedPredicate.describe(
+            "published interfaces and values", type -> NAMES.contains(type.getName()) && isValue(type));
+
     /** The interfaces among them that a module can implement or call. */
     static final DescribedPredicate<JavaClass> PORT_INTERFACES = PORTS.and(
             DescribedPredicate.describe("are no annotations", type -> type.isInterface() && !type.isAnnotation()));

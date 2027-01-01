@@ -27,8 +27,10 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemActions;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource.Preview;
+import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ThreadDiscussion;
+import de.tum.cit.aet.hephaestus.work.spi.WorkDetailReader;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -40,6 +42,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import java.util.stream.LongStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -58,6 +61,7 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
     private final WorkAdmission admission;
     private final List<ItemActions> actions = new ArrayList<>();
     private final AdmittedWorkService work;
+    private final List<WorkDetailReader> details = new ArrayList<>();
 
     private final SystemSecrets secrets =
             new SystemSecrets(new SecurityProperties("k".repeat(32), null, 1, null, null, false, 100, null, false));
@@ -81,7 +85,7 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
                 manifests,
                 List.of(links),
                 outcomes,
-                List.of(),
+                details,
                 List.of(),
                 actions,
                 secrets,
@@ -232,6 +236,34 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
                 .containsExactly(WorkRelationKind.CLOSES, WorkRelationKind.CHILD);
         assertThat(work.detail(4, person, "9").relations()).isEmpty();
         assertThatThrownBy(() -> work.detail(4, person, "9")).isInstanceOf(EntityNotFoundException.class);
+    }
+
+    @Test
+    void historyContinuesPastTheFirstHundredAndChecksTheReaderAgain() {
+        var root = row(9, null);
+        when(index.item(4, person, 9)).thenReturn(Optional.of(root));
+        when(reader.preview(4, 9, List.of(root.ref()))).thenReturn(Map.of(9L, preview(7)));
+        var events = IntStream.range(0, 128)
+                .mapToObj(index ->
+                        new SourceOccurrenceDTO("COMMENTED", Instant.EPOCH.minusSeconds(index), null, "Reply " + index))
+                .toList();
+        details.add((item, account, reference, revision) ->
+                Optional.of(new WorkDetailReader.Detail(events, false, null, null, null)));
+        var preview = work.detail(4, person, "9");
+        assertThat(preview.history()).isEqualTo(events.subList(0, 100));
+        assertThat(preview.earlier()).isTrue();
+        var page = work.history(4, person, "9", "100");
+        assertThat(page.content()).isEqualTo(events.subList(100, 125));
+        assertThat(page.nextCursor()).isEqualTo("125");
+        var last = work.history(4, person, "9", "125");
+        assertThat(last.content()).isEqualTo(events.subList(125, 128));
+        assertThat(last.nextCursor()).isNull();
+        for (var cursor : List.of("-1", "001", "0.5", "1000000000"))
+            assertThatThrownBy(() -> work.history(4, person, "9", cursor)).isInstanceOf(InvalidInputException.class);
+        when(reader.preview(4, 9, List.of(root.ref())))
+                .thenReturn(Map.of(9L, preview(7)))
+                .thenReturn(Map.of());
+        assertThatThrownBy(() -> work.history(4, person, "9", "100")).isInstanceOf(EntityNotFoundException.class);
     }
 
     @Test

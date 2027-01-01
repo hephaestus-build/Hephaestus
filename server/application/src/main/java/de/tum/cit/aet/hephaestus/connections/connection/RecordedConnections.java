@@ -66,12 +66,6 @@ public interface RecordedConnections {
          */
         List<StoredTeam> findStored(long workspaceId);
 
-        /**
-         * The workspace that stores the messages of this team: the one with the only active connection, else the only one
-         * that keeps the messages of a removed connection until their erasure.
-         */
-        Optional<Long> findStoredWorkspaceId(String teamId);
-
         /** Every workspace that has a connected team, or that keeps the messages of a removed one. */
         List<Long> findStoredWorkspaceIds();
 

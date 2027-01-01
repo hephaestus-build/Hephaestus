@@ -6,12 +6,11 @@ import {
 	getReviewOptions,
 	getReviewTabCountsQueryKey,
 	getReviewTraceOptions,
-	listReviewFeedbackChecksOptions,
 	listReviewFeedbackOptions,
 	listReviewsQueryKey,
 	listReviewCallsOptions,
 } from "@/api/@tanstack/react-query.gen";
-import type { FeedbackCheck, ReviewDetail, ReviewCalls, ReviewTrace } from "@/api/types.gen";
+import type { ReviewDetail, ReviewCalls, ReviewTrace } from "@/api/types.gen";
 import {
 	ACTIVE_REVIEW_POLL_MS,
 	PRACTICE_REVIEW_READS,
@@ -40,7 +39,6 @@ export interface ReviewController {
 	review: PanelState<{ review: ReviewDetail }>;
 	/** Set while the connection or the server fails, so the parts that are ready show their last known state. */
 	refreshFailure: RefreshFailure | undefined;
-	feedbackChecks: PanelState<{ checks: FeedbackCheck[] }>;
 	calls: PanelState<{ journal: ReviewCalls }>;
 	/** Absent where the review shows no checks, so there is nothing to add to its list. */
 	trace: PanelState<{ trace: ReviewTrace }> | undefined;
@@ -61,8 +59,6 @@ export function useReviewController(workspaceSlug: string, reviewId: string): Re
 			return feedbackPending(data?.feedbackAfterReview) ? BACKGROUND_POLL_MS : false;
 		},
 	});
-	const checksOptions = listReviewFeedbackChecksOptions({ path: { workspaceSlug, reviewId } });
-	const checksQuery = useQuery({ ...checksOptions, retry: retryQuery });
 	const traceOptions = getReviewTraceOptions({ path: { workspaceSlug, reviewId } });
 	const hasChecks = reviewQuery.data !== undefined && reviewQuery.data.checks !== null;
 	const traceQuery = useQuery({
@@ -94,7 +90,6 @@ export function useReviewController(workspaceSlug: string, reviewId: string): Re
 	// The work's lists include the read of whether a review of it is still active.
 	const settled = reviewQuery.data !== undefined && !isActiveReview(reviewQuery.data.status);
 	useInvalidateOnSettle(reviewId, reviewQuery.data !== undefined && !settled, [
-		checksOptions.queryKey,
 		callsOptions.queryKey,
 		traceOptions.queryKey,
 		onWorkOptions.queryKey,
@@ -104,15 +99,13 @@ export function useReviewController(workspaceSlug: string, reviewId: string): Re
 	]);
 
 	useQueryReadRefusal(reviewOptions.queryKey, reviewQuery.isError, reviewQuery.error);
-	useQueryReadRefusal(checksOptions.queryKey, checksQuery.isError, checksQuery.error);
 	useQueryReadRefusal(traceOptions.queryKey, traceQuery.isError, traceQuery.error);
 	useQueryReadRefusal(callsOptions.queryKey, callsQuery.isError, callsQuery.error);
 	useQueryReadRefusal(onWorkOptions.queryKey, onWorkQuery.isError, onWorkQuery.error);
 
 	// Content can end while the review is open. The parts read before that end must not outlive it.
 	const contentShown = reviewQuery.data?.contentState === "SHOWN";
-	const contentEnded = reviewQuery.data !== undefined && !contentShown;
-	useInvalidateOnSettle(reviewId, contentShown, [checksOptions.queryKey, callsOptions.queryKey]);
+	useInvalidateOnSettle(reviewId, contentShown, [callsOptions.queryKey]);
 
 	// Cancellation returns a summary, so refresh detail rather than treating that answer as complete.
 	const cancelReview = useMutation({
@@ -130,12 +123,8 @@ export function useReviewController(workspaceSlug: string, reviewId: string): Re
 	return {
 		review: lastReadState(reviewQuery, (review) => ({ status: "ready" as const, review })),
 		refreshFailure: combineReadFailures(
-			[reviewQuery, checksQuery, traceQuery, callsQuery].filter(keepsLastRead),
+			[reviewQuery, traceQuery, callsQuery].filter(keepsLastRead),
 		),
-		feedbackChecks: lastReadState(checksQuery, (checks) => ({
-			status: "ready" as const,
-			checks: contentEnded ? [] : checks,
-		})),
 		calls: lastReadState(callsQuery, (journal) => {
 			const reviewContent = reviewQuery.data?.contentState;
 			if (journal.reviewId !== reviewId) {

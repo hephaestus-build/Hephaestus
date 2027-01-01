@@ -41,14 +41,6 @@ public interface FeedbackResponseRepository extends JpaRepository<FeedbackRespon
             @Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
 
     @Query(value = """
-        SELECT * FROM feedback_response
-         WHERE workspace_id = :workspaceId AND feedback_id = :feedbackId AND created_at < :asOf
-         ORDER BY created_at DESC, id::text DESC LIMIT 1
-        """, nativeQuery = true)
-    Optional<FeedbackResponse> findCurrentBefore(
-            @Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId, @Param("asOf") Instant asOf);
-
-    @Query(value = """
         SELECT DISTINCT ON (r.feedback_id) r.* FROM feedback_response r
          WHERE r.workspace_id = :workspaceId AND r.feedback_id IN (:feedbackIds)
          ORDER BY r.feedback_id, r.created_at DESC, r.id::text DESC

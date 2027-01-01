@@ -89,7 +89,7 @@ export interface Together {
 	 */
 	spoken: Pair<
 		{ item: Id; personal: Address; token: string } & (
-			| { outcome: "said"; text: string; receipt?: string }
+			| { outcome: "said"; text: string; receipt?: string; startMessage?: true }
 			| { outcome: "free" }
 		),
 		{ n: number }

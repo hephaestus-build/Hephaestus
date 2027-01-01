@@ -32,6 +32,27 @@ async function wake(world: World, key: string) {
 }
 const calls = (world: World, op: string) => world.calls.filter((one) => one.op === op);
 
+for (const when of ["inbox", "ended"]) {
+	await using world = await open();
+	world.script = () => ({ name: "end", arguments: { reason: "Read the message" } });
+	const arrive = async () => {
+		world.db.reply("pr1", "question", "arrived-late");
+		world.db.takeWakes();
+		await wake(world, "second");
+	};
+	if (when === "inbox") {
+		world.afterInbox = arrive;
+	} else {
+		world.during.set("ended", arrive);
+	}
+	await wake(world, "first");
+	await world.settled(`a wake during ${when}`, work);
+	assert.equal(calls(world, "inbox").length, 2);
+	assert.equal(world.prompts.length, 1);
+	assert.match(world.prompts[0]?.raw ?? "", /thread:arrived-late/u);
+}
+console.log("ok an empty inbox does not consume a later wake");
+
 {
 	await using world = await open();
 	world.refuses.add("model");
@@ -124,7 +145,7 @@ console.log(
 {
 	await using world = await open();
 	world.otherNews = true;
-	// The turn that reads this inbox takes the wake of the request too, before Java answers what was asked.
+	// A second request arrives while Java reads the inbox.
 	world.during.set("inbox", async () => {
 		world.requests.push({ id: "asked:GITHUB:1", offered: true });
 		world.lose("asked");
@@ -205,3 +226,44 @@ console.log("ok a request that arrives while a turn starts");
 	assert.deepEqual(await send({ effect: "NOTE" }), { ok: false, reason: "conflict" });
 	assert.deepEqual(await send({ version: "changed" }), { ok: false, reason: "conflict" });
 }
+
+{
+	await using world = await open();
+	world.hold = (address) => address !== work;
+	world.unbound = "reserve";
+	world.script = () => ({ name: "end", arguments: { reason: "Read the new revision" } });
+	world.db.reviewStarted("pr1", "r1 started");
+	world.db.reviewCompleted("pr1", "r1", "A", [
+		{
+			problem: "p1",
+			people: ["7"],
+			state: "open",
+			text: "The retry has no limit.",
+			names: ["retry"],
+		},
+	]);
+	await world.until("the Review waits", () => calls(world, "reserve").length === 1);
+	await world.settled("the model is not assigned", work);
+	await world.restart();
+	world.db.push("pr1", "push-2", "B");
+	world.db.takeWakes();
+	world.unbound = undefined;
+	await accepted(
+		world.post(work, "control", "resume", {
+			owner: { kind: "session", address: work },
+			op: "resume",
+			generation: 1,
+		}),
+	);
+	await world.until("the old Review ends", () => world.ends.length === 1);
+	await world.settled("the old Review stays quiet", work);
+	assert.equal(world.prompts.length, 0);
+	assert.match(
+		JSON.stringify(await world.inspect(work, { op: "activity", after: 0 })),
+		/The work changed while Hephaestus waited/u,
+	);
+	await wake(world, "push-2");
+	await world.settled("the newer revision is still unread", work);
+	assert.equal(world.prompts.length, 1);
+}
+console.log("ok the work changed while the Review waited for a model");

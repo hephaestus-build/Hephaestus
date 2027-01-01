@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.PlatformTransactionManager;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
@@ -13,7 +15,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFactsQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.spi.ItemMergeTimeQuery;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -139,16 +140,6 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldCountMergeWithholdingInTheFeedbackCreationWindow() {
-        var at = Instant.parse("2026-10-14T07:00:00Z");
-        var check = data.check(scenario, CheckOutcome.MET, at.minusSeconds(3600));
-        withheld(check.getReviewId(), at);
-        withheld(check.getReviewId(), at.minusSeconds(60));
-        var aggregate = facts.facts(check.getWorkspaceId(), List.of(), at, at.plusSeconds(60));
-        assertThat(aggregate.feedbackWithheldAsMerged()).isOne();
-    }
-
-    @Test
     void shouldKeepUnknownEventTimeNullableAndRejectForeignTimelineRows() {
         var check = data.check(scenario, CheckOutcome.MET, Instant.now());
         fixtureRows
@@ -178,32 +169,25 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldUseTheFirstPracticePageDeliveryAndIgnoreEarlierConversationFeedback() {
+    void shouldNotTimeACommentOnAPersonalReview() {
         var at = Instant.parse("2026-10-14T07:00:00Z");
         var check = data.check(scenario, CheckOutcome.NOT_MET, at);
-        var rows = new BoardReviewRows(jdbc);
-        var id = check.getReviewId();
-        rows.feedbackAt(id, check, "CONVERSATION", "DELIVERED", null, true, at);
-        rows.feedbackAt(id, check, "PRACTICE_PAGE", "DELIVERED", null, true, at.plusSeconds(120));
-        rows.feedbackAt(id, check, "PRACTICE_PAGE", "DELIVERED", null, true, at.plusSeconds(60));
-
-        assertThat(facts.timelines(check.getWorkspaceId(), List.of(id))
-                        .getFirst()
-                        .firstReadAt())
-                .isEqualTo(at.plusSeconds(60));
+        data.commentAt(check, at.plusSeconds(10));
+        assertThat(facts.timelines(check.getWorkspaceId(), List.of(check.getReviewId()))
+                        .getFirst().firstAutomaticPostedAt()).isNull();
     }
 
     @Test
-    void shouldKeepTheTimingSnapshotWhenFeedbackArrivesAfterTheReviewRead() {
+    void shouldKeepTheTimingSnapshotWhenFeedbackArrivesAfterTheReviewRead(@Autowired PlatformTransactionManager transactions) {
         var at = Instant.parse("2026-10-14T07:00:00Z");
-        var check = data.check(scenario, CheckOutcome.NOT_MET, at);
+        var check = data.operationalCheck(scenario, CheckOutcome.NOT_MET, at);
         long ws = check.getWorkspaceId();
         var ids = List.of(check.getReviewId());
         // A separate connection commits a post between the review and feedback reads.
         doAnswer(call -> {
-                    var writer = new BoardReviewRows(JdbcClient.create(PostgreSQLTestContainer.ownerJdbc()));
-                    var piece = writer.feedback(check.getReviewId(), check, "ON_WORK", "DELIVERED", null, true);
-                    writer.postedCopy(check, piece);
+                    var writer = new TransactionTemplate(transactions);
+                    writer.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+                    writer.executeWithoutResult(status -> data.commentAt(check, at));
                     return call.callRealMethod();
                 })
                 .doCallRealMethod()
@@ -218,88 +202,4 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
         assertThat(facts.timelines(ws, ids).getFirst().firstAutomaticPostedAt()).isEqualTo(at);
     }
 
-    /** An admin's approval decided when such feedback was posted, so its post is no post of the review on its own. */
-    @Test
-    void shouldLeaveOutFeedbackThatAnAdminApproved() {
-        var at = Instant.parse("2026-10-14T07:00:00Z");
-        var automatic = review(at);
-        posted(automatic, "{}", at.plusSeconds(60));
-        var approved = review(at);
-        posted(approved, """
-                {"APPROVED":{"checks":[{"stage":"APPROVED","allowed":true,"reason":null,
-                 "checkedAt":"2026-10-14T07:00:30Z","facts":{"admittedRolloutRevision":1,"evaluatedRolloutRevision":1,
-                 "inScope":true,"evidenceAllowed":true,"modelAllowed":true,"deliveryEnabled":true,"incorrectBasis":false,
-                 "currentVersion":true,"approvalCurrent":true,"writeStarted":false}}],
-                 "evaluatedAt":"2026-10-14T07:00:30Z"}}""", at.plusSeconds(60));
-        var markedByTheUpgrade = review(at);
-        posted(markedByTheUpgrade, """
-                {"APPROVED":{"checks":[],"evaluatedAt":"2026-10-14T07:00:30.000000Z"}}""", at.plusSeconds(60));
-        var both = review(at);
-        posted(both, """
-                {"APPROVED":{"checks":[],"evaluatedAt":"2026-10-14T07:00:30.000000Z"}}""", at.plusSeconds(60));
-        posted(both, "{}", at.plusSeconds(120));
-
-        assertThat(facts.timelines(
-                        scenario.workspace().getId(), List.of(automatic, approved, markedByTheUpgrade, both)))
-                .extracting(fact -> fact.reviewId(), fact -> fact.firstAutomaticPostedAt())
-                .containsExactlyInAnyOrder(
-                        tuple(automatic, at.plusSeconds(60)),
-                        tuple(approved, null),
-                        tuple(markedByTheUpgrade, null),
-                        tuple(both, at.plusSeconds(120)));
-    }
-
-    private UUID review(Instant at) {
-        return data.check(scenario, CheckOutcome.MET, at).getReviewId();
-    }
-
-    private void posted(UUID reviewId, String checks, Instant at) {
-        var id = UUID.randomUUID();
-        fixtureRows
-                .sql(
-                        "INSERT INTO"
-                                + " feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,checks,created_at,delivered_at)"
-                                + " VALUES(:id,:ws,:review,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:developer,'ON_WORK','DELIVERED',CAST(:checks AS jsonb),:at,:at)")
-                .param("id", id)
-                .param("ws", scenario.workspace().getId())
-                .param("review", reviewId)
-                .param("item", scenario.item().getId())
-                .param("developer", scenario.account().getId())
-                .param("checks", checks)
-                .param("at", Timestamp.from(at))
-                .update();
-        JdbcClient.create(PostgreSQLTestContainer.ownerJdbc())
-                .sql("""
-                WITH sample (id,workspace_id,feedback_id,kind,position,state,write_key,write_started_at,external_ref,posted_at) AS (
-                 VALUES (CAST(:copy AS uuid),:ws,CAST(:id AS uuid),'SUMMARY',0,'POSTED',:key,CAST(:at AS timestamptz),:key,CAST(:at AS timestamptz))
-                ), stored AS (
-                 INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position)
-                 SELECT id,workspace_id,feedback_id,kind,position FROM sample RETURNING id
-                )
-                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,write_key,write_started_at,external_ref,posted_at)
-                SELECT id,workspace_id,feedback_id,'PRESENT','PRESENT',
-                       state,write_key,write_started_at,external_ref,posted_at FROM sample JOIN stored USING(id)
-                """)
-                .param("copy", UUID.randomUUID())
-                .param("ws", scenario.workspace().getId())
-                .param("id", id)
-                .param("key", "copy-" + id)
-                .param("at", Timestamp.from(at))
-                .update();
-    }
-
-    private void withheld(UUID reviewId, Instant at) {
-        fixtureRows
-                .sql(
-                        "INSERT INTO"
-                                + " feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,stop_reason,created_at)"
-                                + " VALUES(:id,:ws,:review,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:developer,'ON_WORK','WITHHELD','ITEM_MERGED',:at)")
-                .param("id", UUID.randomUUID())
-                .param("ws", scenario.workspace().getId())
-                .param("review", reviewId)
-                .param("item", scenario.item().getId())
-                .param("developer", scenario.account().getId())
-                .param("at", Timestamp.from(at))
-                .update();
-    }
 }

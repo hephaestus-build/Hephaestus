@@ -67,6 +67,7 @@ public record NotebookProvider(Map<String, Note> stored)
 
     public static final Requests.Read<Location, Optional<String>> TEXT = new Requests.Read<>("text");
     public static final Requests.Read<String, Optional<Location>> FIND = new Requests.Read<>("find");
+    public static final Requests.Change<ActionInput.DirectMessage, Location> DIRECT = new Requests.Change<>("direct");
     public static final Requests.Change<Write, Location> COMMENT = new Requests.Change<>("comment");
     public static final Requests.Change<Write, Location> REPLY = new Requests.Change<>("reply");
     public static final Requests.Change<Write, Location> EDIT = new Requests.Change<>("edit");
@@ -100,6 +101,18 @@ public record NotebookProvider(Map<String, Note> stored)
         }
     }
 
+    private static final class Direct implements ActionHandler<ActionInput.DirectMessage> {
+        @Override
+        public PerformResult perform(Action<ActionInput.DirectMessage, ActionClient> action) {
+            return new Performed(List.of(action.client().send(DIRECT, action.target())));
+        }
+
+        @Override
+        public FindResult find(Action<ActionInput.DirectMessage, ConnectionClient> action) {
+            return Failure.UNKNOWN;
+        }
+    }
+
     public Integration<Note, List<Note>, String, Visibility> integration() {
         var comment =
                 new ActionHandler.ReversibleAction<>("comment", Message.class, Absence.INCONCLUSIVE, new Post(COMMENT));
@@ -109,6 +122,10 @@ public record NotebookProvider(Map<String, Note> stored)
                 this,
                 this,
                 List.of(
+                        Act.directMessage(
+                                new ActionHandler.Irreversible<>(
+                                        "direct", ActionInput.DirectMessage.class, Absence.INCONCLUSIVE, new Direct()),
+                                Set.of(DIRECT)),
                         new Act<>(
                                 Operation.COMMENT,
                                 comment,
@@ -157,7 +174,13 @@ public record NotebookProvider(Map<String, Note> stored)
                 Optional.of("1"),
                 "bot",
                 Set.of("notes"),
-                Set.of(Operation.COMMENT, Operation.REPLY, Operation.REACT, Operation.RESOLVE, Operation.EDIT));
+                Set.of(
+                        Operation.COMMENT,
+                        Operation.REPLY,
+                        Operation.REACT,
+                        Operation.RESOLVE,
+                        Operation.EDIT,
+                        Operation.DIRECT_MESSAGE));
     }
 
     @Override

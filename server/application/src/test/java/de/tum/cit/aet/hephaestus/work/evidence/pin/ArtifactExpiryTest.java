@@ -57,6 +57,7 @@ class ArtifactExpiryTest {
         doThrow(new IllegalStateException()).doNothing().when(objects).erase(4, address.id());
 
         assertThatThrownBy(expiry::sweep).isInstanceOf(IllegalStateException.class);
+        verify(records).releaseSupersededChanges(3, 20);
         verify(records).releaseEndedTraces(3, Instant.EPOCH.minusSeconds(90 * 86_400L), 500);
         verify(records).due(3, 20);
         verify(records, never()).removed(address);

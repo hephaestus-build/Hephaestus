@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.reviews.review.AgreedMoment;
+import de.tum.cit.aet.hephaestus.reviews.spi.SessionTimers;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import java.time.Clock;
@@ -33,7 +33,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
 public class SessionMoments {
-    private final SessionMomentRepository moments;
+    private final SessionTimers moments;
     private final ApplicationEventPublisher events;
     private final TransactionTemplate transactions;
     private final WorkspaceLocks workspaces;
@@ -55,7 +55,7 @@ public class SessionMoments {
         if (!workspaces.holdActive(ws)
                 || (person != null && members.activeRole(ws, person).isEmpty()))
             throw new SecurityException("No access to the session");
-        var row = AgreedMoment.session(
+        return moments.agree(
                 ws,
                 receiver.connectionId(),
                 item,
@@ -64,7 +64,6 @@ public class SessionMoments {
                 cause,
                 due,
                 event == null ? null : event.name());
-        return moments.save(row).getId();
     }
 
     Set<String> matching(Observed source, long item) {
@@ -83,15 +82,16 @@ public class SessionMoments {
     void observed(Observed source, long item, UUID id) {
         var r = source.cause().receiver();
         var now = clock.instant();
-        moments.lock(r.workspaceId(), id)
-                .filter(m ->
-                        Objects.equals(m.getItemId(), item) && Objects.equals(m.getConnectionId(), r.connectionId()))
-                .filter(m -> m.observe(
-                        source.cause().id(),
-                        source.event().kind().name(),
-                        source.cause().at(),
-                        now))
-                .ifPresent(this::wake);
+        moments.observe(
+                r.workspaceId(),
+                id,
+                r.connectionId(),
+                item,
+                source.cause().id(),
+                source.event().kind().name(),
+                source.cause().at(),
+                now,
+                this::wake);
     }
 
     @OrganizationJob
@@ -115,24 +115,16 @@ public class SessionMoments {
         for (UUID id : due)
             transactions.executeWithoutResult(status -> {
                 owners.ofWorkspaceJob(workspace);
-                if (workspaces.holdActive(workspace))
-                    moments.lock(workspace, id).filter(m -> m.timeout(now)).ifPresent(this::wake);
+                if (workspaces.holdActive(workspace)) moments.timeout(workspace, id, now, this::wake);
             });
     }
 
-    private void wake(AgreedMoment row) {
-        long ws = row.getWorkspaceId();
-        var who = row.getAccountId();
-        if (who != null && members.activeRole(ws, who).isEmpty()) return;
-        String address =
-                who == null ? Sessions.shared(Objects.requireNonNull(row.getItemId())) : Sessions.personal(ws, who);
-        events.publishEvent(new SessionWoken(
-                UUID.fromString(Objects.requireNonNull(row.getStep())),
-                ws,
-                address,
-                Objects.requireNonNull(row.getReachedBy()),
-                clock.instant(),
-                false));
-        row.acknowledge();
+    private boolean wake(SessionTimers.Wake wake) {
+        long ws = wake.workspaceId();
+        var who = wake.account();
+        if (who != null && members.activeRole(ws, who).isEmpty()) return false;
+        String address = who == null ? Sessions.shared(wake.item()) : Sessions.personal(ws, who);
+        events.publishEvent(new SessionWoken(wake.instruction(), ws, address, wake.reason(), clock.instant(), false));
+        return true;
     }
 }

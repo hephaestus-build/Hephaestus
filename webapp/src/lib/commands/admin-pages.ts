@@ -265,6 +265,18 @@ export function organizationEntries(chromeWorkspace?: string): NavigationEntry[]
 					keywords: ["sign-in providers", "login", "authentication", "SSO", "OpenID Connect"],
 				},
 				{
+					id: "organization-apps",
+					tab: "Apps",
+					link: linkOptions({ to: "/admin/integration-apps", search }),
+					keywords: ["integration apps", "credentials", "client secret"],
+				},
+				{
+					id: "organization-personal-ai",
+					tab: "Personal AI",
+					link: linkOptions({ to: "/admin/personal-ai", search }),
+					keywords: ["models", "monthly budget", "personal conversations"],
+				},
+				{
 					id: "instance-audit-log",
 					tab: "Audit log",
 					link: linkOptions({ to: "/admin/audit", search: { ...search, tab: "signins" } }),

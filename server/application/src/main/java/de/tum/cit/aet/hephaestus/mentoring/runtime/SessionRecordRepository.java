@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -35,6 +36,28 @@ interface SessionRecordRepository extends JpaRepository<SessionRecord, String> {
             @Param("accountId") @Nullable Long accountId,
             @Param("createdAt") Instant createdAt);
 
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying
+    @Query("UPDATE SessionRecord s SET s.modelWait = :id WHERE s.workspaceId = :workspaceId AND s.address = :address"
+            + " AND s.state = OPEN")
+    int waitForModel(@Param("workspaceId") long workspaceId, @Param("address") String address, @Param("id") UUID id);
+
+    interface Waiting {
+        String getAddress();
+
+        UUID getModelWait();
+    }
+
+    @Query("SELECT s.address AS address, s.modelWait AS modelWait FROM SessionRecord s WHERE s.workspaceId = :workspaceId"
+            + " AND s.modelWait IS NOT NULL AND s.state = OPEN ORDER BY s.address")
+    List<Waiting> waiting(@Param("workspaceId") long workspaceId);
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying
+    @Query("UPDATE SessionRecord s SET s.modelWait = NULL WHERE s.workspaceId = :workspaceId AND s.address = :address"
+            + " AND s.modelWait = :id")
+    void resumed(@Param("workspaceId") long workspaceId, @Param("address") String address, @Param("id") UUID id);
+
     boolean existsByWorkspaceIdAndAddress(long workspaceId, String address);
 
     @WorkspaceAgnostic("The owner row policy scopes the sessions to their person, in every workspace")
@@ -46,7 +69,7 @@ interface SessionRecordRepository extends JpaRepository<SessionRecord, String> {
     @Query("DELETE FROM SessionRecord s WHERE s.accountId = :accountId")
     void deleteByAccountId(@Param("accountId") long accountId);
 
-    /** The addresses of Hephaestuss, also of the people who left. */
+    /** The addresses of personal sessions, also of the people who left. */
     @Query("SELECT s.address FROM SessionRecord s WHERE s.workspaceId = :workspaceId AND s.accountId IS NOT NULL"
             + " ORDER BY s.address")
     List<String> findPersonalSessions(@Param("workspaceId") long workspaceId);

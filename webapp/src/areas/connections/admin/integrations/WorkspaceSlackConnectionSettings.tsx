@@ -66,6 +66,7 @@ export type WorkspaceSlackConnectionSettingsProps =
 	  }
 	| {
 			state: "connected";
+			appUnavailable?: boolean;
 			problem?: ConnectionProblem;
 			scopeCheck: SlackScopeCheck;
 			/**
@@ -100,9 +101,10 @@ export function WorkspaceSlackConnectionSettings(props: WorkspaceSlackConnection
 				{/* The invitation is for a workspace that has not installed the app. */}
 				{props.state !== "connected" && (
 					<CardDescription>
-						Install Hephaestus in Slack to talk with Hephaestus in direct messages, manage privacy
-						controls in App Home, and monitor channels you choose. Hephaestus stores no channel
-						messages until an admin activates a channel.
+						Direct messages continue your personal conversation in Hephaestus. In channels you
+						activate, start a message with @Hephaestus to get an answer in the thread.{" "}
+						<DocLink doc="slackPermissions">Set up the Slack app for your team</DocLink> before you
+						connect.
 					</CardDescription>
 				)}
 			</CardHeader>
@@ -277,6 +279,7 @@ function MissingScopes({ scopes }: { scopes: readonly string[] }) {
 }
 
 function SlackConnected({
+	appUnavailable,
 	problem,
 	scopeCheck,
 	onReconnect,
@@ -296,19 +299,21 @@ function SlackConnected({
 
 	return (
 		<>
-			<CardContent className="space-y-2">
-				<Badge variant={TOKEN_BADGE[status].variant}>{TOKEN_BADGE[status].label}</Badge>
-				<p className="text-sm text-muted-foreground">
-					{status === "scopes-missing" ? (
-						<MissingScopes scopes={missingScopes} />
-					) : (
-						TOKEN_DESCRIPTION[status]
-					)}
-				</p>
-			</CardContent>
+			{!appUnavailable && (
+				<CardContent className="space-y-2">
+					<Badge variant={TOKEN_BADGE[status].variant}>{TOKEN_BADGE[status].label}</Badge>
+					<p className="text-sm text-muted-foreground">
+						{status === "scopes-missing" ? (
+							<MissingScopes scopes={missingScopes} />
+						) : (
+							TOKEN_DESCRIPTION[status]
+						)}
+					</p>
+				</CardContent>
+			)}
 
 			<CardFooter className="flex-wrap justify-end gap-2">
-				{scopeCheck.status !== "loading" && status !== "unreadable" && (
+				{!appUnavailable && scopeCheck.status !== "loading" && status !== "unreadable" && (
 					<Button
 						pending={scopeCheck.pending}
 						variant="outline"
@@ -318,21 +323,23 @@ function SlackConnected({
 						{scopeCheck.pending ? "Checking…" : "Check connection"}
 					</Button>
 				)}
-				<Button
-					pending={reconnectPending}
-					variant={needsReconnect ? "default" : "outline"}
-					onClick={onReconnect}
-					disabled={reconnectPending || disconnectPending}
-				>
-					{reconnectPending ? (
-						"Redirecting to Slack…"
-					) : (
-						<>
-							Reconnect Slack
-							<ExternalLinkIcon className="size-3.5" />
-						</>
-					)}
-				</Button>
+				{!appUnavailable && (
+					<Button
+						pending={reconnectPending}
+						variant={needsReconnect ? "default" : "outline"}
+						onClick={onReconnect}
+						disabled={reconnectPending || disconnectPending}
+					>
+						{reconnectPending ? (
+							"Redirecting to Slack…"
+						) : (
+							<>
+								Reconnect Slack
+								<ExternalLinkIcon className="size-3.5" />
+							</>
+						)}
+					</Button>
+				)}
 				{disconnectTarget && (
 					<Button
 						ref={keepFocusOnPage}

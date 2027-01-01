@@ -523,8 +523,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         ensureMembership(joined, mentor, Membership.WorkspaceRole.MEMBER);
         connectActivitySource(
                 joined, source == IdentityProviderType.GITHUB ? ensureGitHubProvider() : ensureGitLabProvider());
-        Connection slack =
-                new Connection(joined.getId(), IntegrationKind.SLACK, new SlackConfig("T-answer", "Engineering", null));
+        Connection slack = ConnectionFixtures.slack(joined.getId(), new SlackConfig("T-answer", "Engineering", null));
         ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         connectionRepository.save(slack);
 

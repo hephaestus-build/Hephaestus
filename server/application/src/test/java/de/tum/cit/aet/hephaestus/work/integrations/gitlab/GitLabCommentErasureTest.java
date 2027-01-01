@@ -33,7 +33,7 @@ class GitLabCommentErasureTest extends BaseUnitTest {
 
     @Test
     void withdrawsTheCopyOfADeletedNoteByTheNumberThatGitLabGaveIt() {
-        when(items.commented(40)).thenReturn(List.of(held(1, 8)));
+        when(items.commented(1, 40)).thenReturn(List.of(held(1, 8)));
 
         listener.deleted(new ScmDomainEvent.ReviewCommentDeleted(50L, 40L, "5", from(IdentityProviderType.GITLAB)));
         listener.deleted(new ScmDomainEvent.CommentDeleted(50L, 40L, "6", from(IdentityProviderType.GITLAB)));

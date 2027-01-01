@@ -17,6 +17,7 @@ const requiredJobs = [
 	"Images / linux/arm64",
 	"Server tests / Unit",
 	"Server tests / Architecture",
+	"Server tests / GitHub course",
 	"Server tests / Integration (review)",
 	...Array.from(
 		{ length: shardCount },

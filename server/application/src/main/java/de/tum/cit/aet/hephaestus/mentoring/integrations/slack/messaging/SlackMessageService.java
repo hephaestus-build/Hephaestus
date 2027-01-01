@@ -39,8 +39,10 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
@@ -589,7 +591,43 @@ public class SlackMessageService {
         };
     }
 
-    /** Who the person is in the team now. A guest opens only the channels that they are in. */
+    /** Return a complete directory of active people, keeping only the Slack ID and guest flag. */
+    public Map<String, Boolean> teamMembers(MessageGrant grant, BooleanSupplier cancelled) {
+        var users = new TreeMap<String, Boolean>();
+        var cursors = new HashSet<String>();
+        String cursor = "";
+        do {
+            if (cancelled.getAsBoolean()) return Map.of();
+            var form = new FormBody.Builder().add("limit", "200").add("team_id", grant.teamId());
+            if (!cursor.isEmpty()) form.add("cursor", cursor);
+            JsonNode page;
+            try {
+                page = calls.read(grant, membershipRequest("users.list", form));
+            } catch (IOException | SlackApiException | JacksonException e) {
+                throw new SlackSendException(grant.workspaceId(), grant.teamId(), "unavailable_member_list");
+            }
+            var next = page.path("response_metadata").path("next_cursor");
+            if (!BooleanNode.TRUE.equals(page.path("ok"))
+                    || !page.path("members").isArray()
+                    || !next.isString()) return Map.of();
+            for (var user : page.path("members")) {
+                String id = user.path("id").asString("");
+                if (!id.matches("[UW][A-Z0-9]{1,31}") || grant.isBot(id)) continue;
+                var envelope = MEMBERSHIP_JSON.createObjectNode().put("ok", true);
+                envelope.set("user", user);
+                var status = SlackMembership.status(envelope, grant.teamId(), id);
+                boolean guest = SlackMembership.guest(envelope, grant.teamId());
+                if (status == MembershipStatus.PAYLOAD) return Map.of();
+                if (status == MembershipStatus.CONFIRMED || guest) {
+                    if (users.putIfAbsent(id, guest) != null) return Map.of();
+                }
+            }
+            cursor = next.asString("");
+            if (!cursors.add(cursor) || cursors.size() > 100) return Map.of();
+        } while (!cursor.isEmpty());
+        return users;
+    }
+
     enum Standing {
         MEMBER,
         GUEST,
@@ -618,7 +656,7 @@ public class SlackMessageService {
         }
     }
 
-    enum ChannelAccess {
+    public enum ChannelAccess {
         PUBLIC,
         PRIVATE,
         /** Slack answered: the channel is archived, or the app is not in it. */
@@ -627,7 +665,7 @@ public class SlackMessageService {
     }
 
     /** The SDK maps an absent is_private to false. Only explicit channel flags can grant access. */
-    ChannelAccess channelAccess(MessageGrant grant, String channel) {
+    public ChannelAccess channelAccess(MessageGrant grant, String channel) {
         try {
             var response = calls.read(
                     grant, membershipRequest("conversations.info", new FormBody.Builder().add("channel", channel)));
@@ -902,13 +940,18 @@ public class SlackMessageService {
     }
 
     /** Check the current shares and the scopes on this exact response. Never page or wait for rate limits. */
-    Optional<HistoryPage> currentPage(MessageGrant grant, String channel, String root) {
+    public Optional<HistoryPage> currentPage(
+            MessageGrant grant, String channel, String root, String oldest, String latest) {
         try {
             var response = readOnce(
                     grant,
                     channel,
-                    methods -> methods.conversationsReplies(
-                            req -> req.channel(channel).ts(root).limit(100)));
+                    methods -> methods.conversationsReplies(req -> req.channel(channel)
+                            .ts(root)
+                            .oldest(oldest)
+                            .latest(latest)
+                            .inclusive(true)
+                            .limit(100)));
             if (!response.isOk()
                     || response.getMessages() == null
                     || response.getMessages().size() > 100) return Optional.empty();

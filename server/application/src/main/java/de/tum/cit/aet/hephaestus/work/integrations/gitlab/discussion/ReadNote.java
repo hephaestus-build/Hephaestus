@@ -59,15 +59,7 @@ record ReadNote(
     NoteData data(long id, @Nullable String discussionId, @Nullable NotePosition root) {
         // GraphQL gives the current place, which follows the diff, and not the commit that the note was written on.
         return new NoteData(
-                id,
-                body,
-                webUrl,
-                authorId(),
-                createdAt,
-                updatedAt,
-                discussionId,
-                position != null ? position : root,
-                null);
+                id, body, webUrl, authorId(), createdAt, updatedAt, discussionId, position != null ? position : root);
     }
 
     CommentRead read(@Nullable String head, long connectionId) {

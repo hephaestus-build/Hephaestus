@@ -24,7 +24,7 @@ const PROBLEM_ICON = {
 export interface WorkspaceConnectionStateNoticeProps {
 	/** What the server reports as wrong with an ACTIVE connection. The server sends none for any other state. */
 	problem?: ConnectionProblem;
-	entry: Pick<IntegrationCatalogEntry, "kind" | "displayName"> | undefined;
+	entry: Pick<IntegrationCatalogEntry, "kind" | "displayName" | "noActionReason"> | undefined;
 	/**
 	 * This instance has turned the integration off, so no repair is possible yet. The caller shows who can
 	 * enable it.
@@ -51,7 +51,17 @@ export function WorkspaceConnectionStateNotice({
 		problem && entry && connectionProblemCopy(problem, entry.kind, entry.displayName, notEnabled);
 	return (
 		<AlertRegion className={className}>
-			{problem && problemCopy && (
+			{entry?.noActionReason === "APP_UNAVAILABLE" && (
+				<Alert variant="warning">
+					<PlugZapIcon />
+					<AlertTitle>The {entry.displayName} app is unavailable</AlertTitle>
+					<AlertDescription>
+						This connection has stopped. Ask an admin to enable the app and allow the same app for
+						this organization. The connection resumes if its access is still valid.
+					</AlertDescription>
+				</Alert>
+			)}
+			{entry?.noActionReason !== "APP_UNAVAILABLE" && problem && problemCopy && (
 				<Alert variant="warning">
 					{definitionFor(PROBLEM_ICON, problem.type, <CircleAlertIcon />)}
 					<AlertTitle>{problemCopy.title}</AlertTitle>

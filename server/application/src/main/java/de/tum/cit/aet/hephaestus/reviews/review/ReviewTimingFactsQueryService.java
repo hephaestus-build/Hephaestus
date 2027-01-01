@@ -94,16 +94,13 @@ public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
                 if (fact.startedByMerge()) startedByMerge.add(fact.reviewId());
             }
         }
-        var withheld = feedback.withheldAfterMerge(workspaceId, from, to);
         return new ReviewTimingFacts(
                 asked,
                 askedReviews,
                 finishedAsked,
                 finishedAskedReviews,
                 afterMerge,
-                startedByMerge,
-                withheld.pieces(),
-                withheld.reviews());
+                startedByMerge);
     }
 
     @Override
@@ -150,7 +147,6 @@ public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
                         fact.completedAt(),
                         fact.publicCompletedAt(),
                         fact.firstAutomaticPostedAt(),
-                        fact.firstReadAt(),
                         merged.get(row.item().itemId()),
                         fact.finished(),
                         fact.startedByMerge()));
@@ -179,7 +175,6 @@ public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
                         completed,
                         row.getWorkFeedbackAt(),
                         first == null ? null : first.postedAt(),
-                        first == null ? null : first.readAt(),
                         null,
                         completed != null
                                 && (row.getStatus().equals("COMPLETE")

@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.ai.catalog.LlmModel;
 import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.ai.catalog.WorkspaceLlmModelRepository;
+import de.tum.cit.aet.hephaestus.ai.runtime.SessionWaits;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -34,6 +35,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.springframework.context.ApplicationEventPublisher;
 
 class ModelAssignmentServiceTest extends BaseUnitTest {
 
@@ -55,11 +57,15 @@ class ModelAssignmentServiceTest extends BaseUnitTest {
     @Mock
     private AuditLog configAudit;
 
+    @Mock
+    private ApplicationEventPublisher events;
+
     private ModelAssignmentService service;
 
     @BeforeEach
     void setUp() {
         service = new ModelAssignmentService(
+                events,
                 bindingRepository,
                 WorkspacePortFixtures.queries(workspaceRepository),
                 llmModelRepository,
@@ -147,6 +153,7 @@ class ModelAssignmentServiceTest extends BaseUnitTest {
         WorkspaceModelAssignment saved =
                 service.upsertBinding(context(), ModelPurpose.CONVERSATION, DataHandlingTier.UNDECLARED, request);
 
+        verify(events).publishEvent(new SessionWaits.Changed(1));
         assertThat(saved.getWorkspaceId()).isEqualTo(1L);
         assertThat(saved.getPurpose()).isEqualTo(ModelPurpose.CONVERSATION);
         var instanceModel = saved.getInstanceModel();

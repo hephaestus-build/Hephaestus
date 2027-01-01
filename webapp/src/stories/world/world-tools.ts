@@ -44,7 +44,7 @@ function addThread(draft: Draft, random: Random, week: number): void {
 		: threadOpener(random);
 	const thread = newItem(draft, {
 		tool: "SLACK",
-		kind: "chat.thread",
+		kind: "slack.thread",
 		placeId: channel.id,
 		title,
 		at,

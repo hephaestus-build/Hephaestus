@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabWorkRequests;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabWorkRequests.Report;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.ProviderReadFailure;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSelection.Work;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.graphql.model.GLMergeRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.graphql.model.GLPageInfo;
@@ -32,12 +33,13 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
-import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 /** Read the test report for the current merge request. A job name or exit code cannot identify a failing test. */
+@Slf4j
 @Component
 @ConditionalOnServerRole
 class GitLabChecks {
@@ -65,14 +67,13 @@ class GitLabChecks {
         try {
             return new Read(work, origin, clients.open(work.receiver())).report(version);
         } catch (Stop stop) {
+            log.debug("Stopped reading a GitLab test report: reason={}", stop.gap);
             return stop.gap;
         } catch (RuntimeException failure) {
-            for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
-                if (cause instanceof SecurityException
-                        || cause instanceof WebClientResponseException.Forbidden
-                        || cause instanceof WebClientResponseException.Unauthorized) return REFUSED;
-            }
-            return UNAVAILABLE;
+            log.debug(
+                    "Could not read the GitLab test report: error={}",
+                    failure.getClass().getSimpleName());
+            return ProviderReadFailure.gap(failure);
         }
     }
 

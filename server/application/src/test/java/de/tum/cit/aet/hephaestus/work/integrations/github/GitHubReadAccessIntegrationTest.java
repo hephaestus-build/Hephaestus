@@ -76,9 +76,6 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private ConnectedRepositoryRepository monitors;
 
     @Autowired
-    private JdbcTemplate jdbc;
-
-    @Autowired
     @FixtureSql.Rows
     private JdbcTemplate fixtureRows;
 
@@ -106,9 +103,9 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var repository = repository(Repository.Visibility.PRIVATE);
         monitor(workspace, repository);
         var pull = merged(repository, user("merger"));
-        var issue = StoredWorkFixtures.work(jdbc, pull.place(), false, 17, "The route", "The page is missing");
-        StoredWorkFixtures.change(jdbc, pull, Map.of("node_id", "PR_node"));
-        StoredWorkFixtures.change(jdbc, issue, Map.of("node_id", "I_node"));
+        var issue = StoredWorkFixtures.work(fixtureRows, pull.place(), false, 17, "The route", "The page is missing");
+        StoredWorkFixtures.change(fixtureRows, pull, Map.of("node_id", "PR_node"));
+        StoredWorkFixtures.change(fixtureRows, issue, Map.of("node_id", "I_node"));
         fixtureRows.update(
                 "INSERT INTO github.pull_request_closing_issue(pull_request_id,issue_id) VALUES (?,?)",
                 pull.id(),
@@ -145,20 +142,20 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var repository = repository(Repository.Visibility.PRIVATE);
         monitor(workspace, repository);
         var pull = merged(repository, user("merger"));
-        var issue = StoredWorkFixtures.work(jdbc, pull.place(), false, 17, "The route", "The page is missing");
+        var issue = StoredWorkFixtures.work(fixtureRows, pull.place(), false, 17, "The route", "The page is missing");
         long space = id(workspace);
         long source = WorkspaceTestFixtures.sourceId(space);
         var root = StoredWorkFixtures.selectPlace(space, source, id(repository));
         listed(workspace, repository, reader);
         var view = readers.bind(space, source, accountId(reader), ItemReaders.Purpose.VIEW);
         for (var row : List.of(issue, pull)) {
-            StoredWorkFixtures.change(jdbc, row, Map.of("node_id", "node-" + row.id()));
+            StoredWorkFixtures.change(fixtureRows, row, Map.of("node_id", "node-" + row.id()));
             var item = StoredWorkFixtures.selectWork(space, root.itemId(), row.id());
             var find = new ItemParts.Find(item.kind().value(), "", new ItemParts.Page(0, 10));
             var found = view.find(find).items();
             assertThat(found).hasSize(1);
             assertThat(view.open(found.getFirst())).isInstanceOf(ItemParts.Content.class);
-            StoredWorkFixtures.change(jdbc, row, Map.of("deleted_at", Timestamp.from(Instant.now())));
+            StoredWorkFixtures.change(fixtureRows, row, Map.of("deleted_at", Timestamp.from(Instant.now())));
             assertThat(view.find(find).items()).isEmpty();
             assertThat(view.open(found.getFirst())).isEqualTo(ItemParts.Gap.REFUSED);
         }
@@ -183,7 +180,7 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Repository repository = repository(Repository.Visibility.PRIVATE);
         monitor(workspace, repository);
 
-        WorkspaceTestFixtures.completeListing(jdbc, id(repository), Duration.ZERO, Map.of());
+        WorkspaceTestFixtures.completeListing(fixtureRows, id(repository), Duration.ZERO, Map.of());
         listed(workspace, repository, reader);
 
         assertThat(confirmed()).containsExactly(repository.getId());
@@ -196,7 +193,7 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         monitor(workspace, repository);
 
         WorkspaceTestFixtures.completeListing(
-                jdbc, id(repository), Duration.ZERO, Map.of(id(reader), GHRepositoryPermission.WRITE));
+                fixtureRows, id(repository), Duration.ZERO, Map.of(id(reader), GHRepositoryPermission.WRITE));
         listed(workspace, repository);
 
         assertThat(confirmed()).isEmpty();
@@ -281,10 +278,10 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         record(monitor(workspace, other), new ReaderListing.NotListable());
         record(monitor(workspace, unread), new ReaderListing.NotListable());
         WorkspaceTestFixtures.completeListing(
-                jdbc, id(named), Duration.ZERO, Map.of(id(reader), GHRepositoryPermission.WRITE));
-        WorkspaceTestFixtures.completeListing(jdbc, id(other), Duration.ZERO, Map.of());
+                fixtureRows, id(named), Duration.ZERO, Map.of(id(reader), GHRepositoryPermission.WRITE));
+        WorkspaceTestFixtures.completeListing(fixtureRows, id(other), Duration.ZERO, Map.of());
         WorkspaceTestFixtures.completeListing(
-                jdbc, id(unread), Duration.ZERO, Map.of(id(reader), UnrecognizedRole.UNKNOWN));
+                fixtureRows, id(unread), Duration.ZERO, Map.of(id(reader), UnrecognizedRole.UNKNOWN));
 
         assertThat(confirmed()).containsExactly(named.getId());
 
@@ -333,7 +330,7 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(one.value().earlier()).isFalse();
 
         for (int n = 1; n <= 100; n++)
-            StoredWorkFixtures.message(jdbc, work, id(merger), "Note " + n, MERGED.minus(Duration.ofMinutes(n)));
+            StoredWorkFixtures.message(fixtureRows, work, id(merger), "Note " + n, MERGED.minus(Duration.ofMinutes(n)));
         var many = reads.measure(() -> read(opened));
         assertThat(many.cost().statements()).isEqualTo(one.cost().statements());
         assertThat(many.value().history()).hasSize(100);
@@ -398,7 +395,7 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var work = merged(repo, merger);
         var opened = open(work);
         long source = WorkspaceTestFixtures.sourceId(id(workspace));
-        var rows = new ToolRows(jdbc);
+        var rows = new ToolRows(fixtureRows);
         long organization =
                 rows.gitHubOrganization(id(workspace), source, work.place().providerId(), "readers");
         long team = rows.gitHubTeam(organization, null, "App", "VISIBLE");
@@ -420,13 +417,13 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         // GitHub closes what it merges: that is one event, not two.
         StoredWorkFixtures.change(
-                jdbc, work, Map.of("closed_at", Timestamp.from(MERGED.plusMillis(100)), "closed_by_id", id(merger)));
+                fixtureRows, work, Map.of("closed_at", Timestamp.from(MERGED.plusMillis(100)), "closed_by_id", id(merger)));
         assertThat(kinds(opened)).contains("PULL_REQUEST_MERGED").doesNotContain("PULL_REQUEST_CLOSED");
         fixtureRows.update(
                 "UPDATE github.pull_request SET state='CLOSED', merged=false, merged_at=NULL WHERE id=?", work.id());
         assertThat(kinds(opened)).contains("PULL_REQUEST_CLOSED").doesNotContain("PULL_REQUEST_MERGED");
         // Reopened work shows its present state, also while the row still names the earlier close.
-        StoredWorkFixtures.change(jdbc, work, Map.of("state", "OPEN"));
+        StoredWorkFixtures.change(fixtureRows, work, Map.of("state", "OPEN"));
         assertThat(kinds(opened)).doesNotContain("PULL_REQUEST_CLOSED", "PULL_REQUEST_MERGED");
     }
 
@@ -465,7 +462,7 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 repository.getNameWithOwner(),
                 repository.getHtmlUrl());
         var work = StoredWorkFixtures.work(
-                jdbc,
+                fixtureRows,
                 place,
                 true,
                 42,
@@ -474,7 +471,7 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 id(reader),
                 MERGED.minus(Duration.ofDays(1)));
         StoredWorkFixtures.change(
-                jdbc,
+                fixtureRows,
                 work,
                 Map.of(
                         "state",

@@ -3,10 +3,13 @@ package de.tum.cit.aet.hephaestus.testconfig;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.platform.security.SecretBinding;
+import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.work.api.ItemImports;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -46,14 +49,34 @@ public final class WorkFixtures {
                 }));
     }
 
-    private static long connectSlack(JdbcClient jdbc, long workspaceId) {
+    public record SlackApp(UUID id, long serverId, String nativeId) {
+        public String path() {
+            return "/webhooks/slack/" + id;
+        }
+
+        public void signWith(SystemSecrets secrets, String key) {
+            var sealed = secrets.sealText(key, SecretBinding.of("integration_app.signing_secret", id.toString()));
+            var client =
+                    secrets.sealText("client-test", SecretBinding.of("integration_app.client_secret", id.toString()));
+            int changed =
+                    write(jdbc -> jdbc.sql("UPDATE integration_app SET signing_secret=?,client_secret=? WHERE id=?")
+                            .params(sealed, client, id)
+                            .update());
+            if (changed != 1) throw new IllegalStateException("Missing Slack app");
+        }
+    }
+
+    public static SlackApp slackApp(long workspaceId) {
+        return write(jdbc -> slackApp(jdbc, workspaceId));
+    }
+
+    private static SlackApp slackApp(JdbcClient jdbc, long workspaceId) {
         jdbc.sql("""
                 INSERT INTO integration_server (organization_id,type,server_url)
                 SELECT organization_id,'SLACK','https://slack.com' FROM workspace WHERE id=?
                 ON CONFLICT ON CONSTRAINT uq_integration_server DO NOTHING
                 """).param(workspaceId).update();
         return jdbc.sql("""
-                WITH registration AS (
                     INSERT INTO integration_app (id, organization_id, workspace_id, server_id, native_app_id,
                                                  signing_secret, client_id, client_secret, scopes, version)
                     SELECT gen_random_uuid(), w.organization_id, w.id, s.id, 'A' || s.id || 'W' || w.id,
@@ -61,13 +84,24 @@ public final class WorkFixtures {
                     FROM workspace w JOIN integration_server s ON s.organization_id=w.organization_id
                     WHERE w.id=? AND s.workspace_id IS NULL AND s.type='SLACK' AND s.server_url='https://slack.com'
                     ON CONFLICT ON CONSTRAINT uk_native_app DO UPDATE SET scopes=EXCLUDED.scopes
-                    RETURNING id, workspace_id, server_id
-                )
+                    RETURNING id, server_id, native_app_id
+                """)
+                .param(workspaceId)
+                .query((row, index) -> new SlackApp(row.getObject(1, UUID.class), row.getLong(2), row.getString(3)))
+                .single();
+    }
+
+    private static long connectSlack(JdbcClient jdbc, long workspaceId) {
+        var app = slackApp(jdbc, workspaceId);
+        return jdbc.sql("""
                 INSERT INTO connection (workspace_id,kind,credentials_associated_data,state,config,origin,
                                         server_id,app_id,provider_team_id)
-                SELECT workspace_id,'SLACK',gen_random_uuid()::text,'ACTIVE','{"mode":"SLACK"}','https://slack.com',
-                       server_id,id,'T' || workspace_id FROM registration RETURNING id
-                """).param(workspaceId).query(Long.class).single();
+                VALUES (?,'SLACK',gen_random_uuid()::text,'ACTIVE','{"mode":"SLACK"}','https://slack.com',?,?,?)
+                RETURNING id
+                """)
+                .params(workspaceId, app.serverId(), app.id(), "T" + workspaceId)
+                .query(Long.class)
+                .single();
     }
 
     public static ItemRef supply(
@@ -89,6 +123,11 @@ public final class WorkFixtures {
         return write(jdbc -> new ItemImports(jdbc).withdraw(source(jdbc, workspaceId, connectionId), itemId));
     }
 
+    /** A real sync needs the server before it supplies its first item. */
+    public static void registerServer(long workspaceId, long connectionId) {
+        write(jdbc -> source(jdbc, workspaceId, connectionId));
+    }
+
     private static WorkspaceConnectionRef source(JdbcClient jdbc, long workspaceId, long connectionId) {
         var tool = jdbc.sql("SELECT kind FROM connection WHERE workspace_id=? AND id=?")
                 .params(workspaceId, connectionId)
@@ -100,7 +139,7 @@ public final class WorkFixtures {
                 SELECT w.organization_id,c.kind,coalesce(c.server_url,c.origin),CASE WHEN c.kind='OUTLINE' THEN c.origin END
                 FROM connection c JOIN workspace w ON w.id=c.workspace_id
                 WHERE c.workspace_id=? AND c.id=? AND c.server_id IS NULL
-                ON CONFLICT (organization_id,workspace_id,type,server_url) DO NOTHING
+                ON CONFLICT ON CONSTRAINT uq_integration_server DO NOTHING
                 """).params(workspaceId, connectionId).update();
         jdbc.sql("""
                 UPDATE connection c SET server_id=s.id FROM integration_server s,workspace w

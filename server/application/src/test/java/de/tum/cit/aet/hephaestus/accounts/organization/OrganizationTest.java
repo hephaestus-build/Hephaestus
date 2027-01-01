@@ -17,6 +17,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import tools.jackson.databind.json.JsonMapper;
 
 @Tag("unit")
 class OrganizationTest {
@@ -26,16 +27,17 @@ class OrganizationTest {
 
     @Test
     void enrollmentIsConfinedToASecondOrganizationAndRestoresTheInitiatingHost() {
-        assertThatThrownBy(() -> SECOND.enrollFromFirstHost(OrganizationContext::current))
+        assertThatThrownBy(() -> SECOND.fromFirstHost().call(OrganizationContext::current))
                 .isInstanceOf(IllegalStateException.class);
         SECOND.bind()
-                .run(() -> assertThatThrownBy(() -> FIRST.enrollFromFirstHost(OrganizationContext::current))
+                .run(() -> assertThatThrownBy(() -> FIRST.fromFirstHost().call(OrganizationContext::current))
                         .isInstanceOf(IllegalStateException.class));
         FIRST.bind().run(() -> {
-            assertThatThrownBy(() -> FIRST.enrollFromFirstHost(OrganizationContext::current))
+            assertThatThrownBy(() -> FIRST.fromFirstHost().call(OrganizationContext::current))
                     .isInstanceOf(IllegalStateException.class);
-            assertThat(SECOND.enrollFromFirstHost(OrganizationContext::current)).contains(SECOND);
-            assertThatThrownBy(() -> SECOND.enrollFromFirstHost(() -> {
+            assertThat(SECOND.fromFirstHost().call(OrganizationContext::current))
+                    .contains(SECOND);
+            assertThatThrownBy(() -> SECOND.fromFirstHost().call(() -> {
                         throw new IllegalArgumentException("Invalid registration");
                     }))
                     .isInstanceOf(IllegalArgumentException.class);
@@ -55,8 +57,12 @@ class OrganizationTest {
     void erasureRequiresSuspensionAndCanBeCancelledForThirtyDays() {
         var organization = new Organization("School", SECOND.host(), false);
         assertThatThrownBy(() -> organization.requestErasure(NOW)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(organization::resume).isInstanceOf(IllegalStateException.class);
         organization.suspend();
+        assertThatThrownBy(organization::suspend).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> organization.cancelErasure(NOW)).isInstanceOf(IllegalStateException.class);
         organization.requestErasure(NOW);
+        assertThatThrownBy(organization::suspend).isInstanceOf(IllegalStateException.class);
         var deadline = NOW.plus(Duration.ofDays(30));
         assertThat(organization.getEraseAfter()).isEqualTo(deadline);
         assertThatThrownBy(organization::resume).isInstanceOf(IllegalStateException.class);
@@ -69,6 +75,8 @@ class OrganizationTest {
         organization.requestErasure(deadline);
         assertThatThrownBy(() -> organization.cancelErasure(deadline.plus(Duration.ofDays(30))))
                 .isInstanceOf(IllegalStateException.class);
+        assertThat(organization.getState()).isEqualTo(Organization.State.ERASING);
+        assertThat(organization.getEraseAfter()).isEqualTo(deadline.plus(Duration.ofDays(30)));
     }
 
     @ParameterizedTest
@@ -97,21 +105,71 @@ class OrganizationTest {
         request.setServerName("unknown.example.test");
         request.addHeader("X-Forwarded-Host", FIRST.host());
         var response = new MockHttpServletResponse();
-        new OrganizationFilter(directory).doFilter(request, response, (req, res) -> {
+        new OrganizationFilter(directory, JsonMapper.builder().build()).doFilter(request, response, (req, res) -> {
             throw new AssertionError("Unexpected authentication");
         });
         assertThat(response.getStatus()).isEqualTo(404);
         assertThat(OrganizationContext.current()).isEmpty();
     }
 
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "GET /user",
+                "DELETE /user",
+                "GET /user/exports/12/download",
+                "POST /user/exports",
+                "POST /auth/passkey",
+                "GET /oauth2/authorization/course",
+                "GET /login/oauth2/code/course",
+                "POST /auth/logout"
+            })
+    void allowsPrivacyAndSignInDuringSuspension(String request) throws Exception {
+        assertThat(onSuspendedHost(request)).isEqualTo(204);
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "GET /user/identities",
+                "DELETE /user/identities/1",
+                "GET /workspaces",
+                "GET /admin/users",
+                "POST /workspaces",
+                "POST /user/passkeys",
+                "GET /user/exports/1/private",
+                "POST /auth/dev-login",
+                "GET /user/exports/1/download/more",
+                "GET /user/exports/1/../identities"
+            })
+    void refusesOrdinaryWorkDuringSuspension(String request) throws Exception {
+        assertThat(onSuspendedHost(request)).isEqualTo(404);
+    }
+
+    private int onSuspendedHost(String request) throws Exception {
+        var directory = mock(OrganizationDirectory.class);
+        when(directory.forRequest(SECOND.host()))
+                .thenReturn(Optional.of(new OrganizationContext(SECOND.id(), SECOND.host(), false, true)));
+        var parts = request.split(" ", 2);
+        var http = new MockHttpServletRequest(parts[0], "/api" + parts[1]);
+        http.setServerName(SECOND.host());
+        var response = new MockHttpServletResponse();
+        new OrganizationFilter(directory, JsonMapper.builder().build()).doFilter(http, response, (req, res) -> {
+            assertThat(OrganizationContext.privacyOnly()).isTrue();
+            response.setStatus(204);
+        });
+        assertThat(OrganizationContext.current()).isEmpty();
+        return response.getStatus();
+    }
+
     @Test
     void usesTheStoredHostAndReleasesItOnFailure() {
         var directory = mock(OrganizationDirectory.class);
-        when(directory.active(SECOND.host())).thenReturn(Optional.of(SECOND));
+        when(directory.forRequest(SECOND.host())).thenReturn(Optional.of(SECOND));
         var request = new MockHttpServletRequest();
         request.setServerName("TWO.example.test");
         request.setServerPort(8000);
-        var filter = new OrganizationFilter(directory);
+        var filter = new OrganizationFilter(directory, JsonMapper.builder().build());
         assertThatThrownBy(() -> filter.doFilter(request, new MockHttpServletResponse(), (req, res) -> {
                     var scope = OrganizationContext.current().orElseThrow();
                     assertThat(scope).isEqualTo(SECOND);

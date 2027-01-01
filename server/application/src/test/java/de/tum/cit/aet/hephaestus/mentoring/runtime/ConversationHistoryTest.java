@@ -246,7 +246,7 @@ class ConversationHistoryTest {
                     return json.readTree("{\"ok\":true,\"value\":{\"position\":1}}");
                 });
         assertThat(history.sections(7, json).getFirst().value().size()).isOne();
-        // What another Mentor must delete is not told here.
+        // What another personal session must delete is not told here.
         assertThat(told).containsExactly("uncopy", "erase");
     }
 }

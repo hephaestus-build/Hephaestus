@@ -103,7 +103,7 @@ function servePracticesOff(readerRole: WorkspaceMembership["role"]) {
 	);
 }
 
-const thread = exampleReference({ provider: "SLACK", kind: "chat.thread", id: "301" });
+const thread = exampleReference({ provider: "SLACK", kind: "slack.thread", id: "301" });
 const guide = exampleReference({ provider: "OUTLINE", kind: "outline.document", id: "401" });
 const workSources = [thread, guide];
 const codeSources = [
@@ -1138,12 +1138,12 @@ const SLACK_TOOL = {
 	key: "SLACK",
 	name: "Slack",
 	activities: [
-		word("MESSAGE", "chat.thread", "thread with a new message", "threads with new messages"),
+		word("MESSAGE", "slack.thread", "thread with a new message", "threads with new messages"),
 	],
 	types: GITHUB_TOOL.types.slice(0, 1).map((type) => ({
 		...type,
 		key: "slack.thread",
-		kind: "chat.thread",
+		kind: "slack.thread",
 		name: { one: "thread", many: "threads" },
 		statuses: [],
 	})),

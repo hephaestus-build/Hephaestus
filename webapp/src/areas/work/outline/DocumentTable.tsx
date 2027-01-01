@@ -48,7 +48,7 @@ function EmptyDocuments({
 		return (
 			<EmptyState
 				variant="plain"
-				title="The first Outline sync failed"
+				title="The first document sync failed"
 				description="Check the connection and the selected collections, then try the sync again."
 				action={
 					integrationLink && <InlineLink render={integrationLink}>Open integrations</InlineLink>
@@ -61,7 +61,7 @@ function EmptyDocuments({
 			<EmptyState
 				variant="plain"
 				title="No documents yet"
-				description="The first Outline sync hasn’t finished. A workspace admin can check its status."
+				description="The first document sync hasn’t finished. A workspace admin can check its status."
 			/>
 		);
 	}

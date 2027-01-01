@@ -324,6 +324,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
 
         verify(ingestService)
                 .ingestChannelMessage(
+                        any(),
                         eq(TEAM),
                         eq(CHANNEL),
                         eq(new SlackIngestService.ChannelMessage("1783000001.000100", null, "U1", "hello")),
@@ -494,7 +495,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
         verify(monitoredChannelRepository).advanceHistoryWatermark(eq(WS), eq(CHANNEL), any(), any());
         verify(monitoredChannelRepository)
                 .closeFirstHistoryWindow(eq(WS), eq(CHANNEL), anyString(), eq("1783000001.000100"));
-        verify(ingestService, never()).tombstoneMessage(any(), any(), any(), any());
+        verify(ingestService, never()).tombstoneMessage(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -509,8 +510,8 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
         syncWorkspace();
 
         // Nothing is stored here, so nothing is absent; a message's subtype alone never removes a stored row.
-        verify(ingestService, never()).tombstoneMessage(any(), any(), any(), any());
-        verify(ingestService, never()).ingestChannelMessage(any(), any(), any(), any(), any());
+        verify(ingestService, never()).tombstoneMessage(any(), any(), any(), any(), any());
+        verify(ingestService, never()).ingestChannelMessage(any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -528,8 +529,8 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
 
         syncWorkspace();
 
-        verify(ingestService, never()).ingestChannelMessage(any(), any(), any(), any(), any());
-        verify(ingestService, never()).editMessage(any(), any(), any(), any(), any());
+        verify(ingestService, never()).ingestChannelMessage(any(), any(), any(), any(), any(), any());
+        verify(ingestService, never()).editMessage(any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -547,13 +548,14 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
 
         verify(ingestService)
                 .editMessage(
+                        any(),
                         eq(TEAM),
                         eq(CHANNEL),
                         eq(new SlackIngestService.Edit(
                                 "1783000006.000000", null, "U1", "fixed wording", "1783000016.000000")),
                         any(),
                         any());
-        verify(ingestService, never()).ingestChannelMessage(any(), any(), any(), any(), any());
+        verify(ingestService, never()).ingestChannelMessage(any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -577,6 +579,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
 
         verify(ingestService)
                 .ingestChannelMessage(
+                        any(),
                         eq(TEAM),
                         eq(CHANNEL),
                         eq(new SlackIngestService.ChannelMessage("1783000009.000000", null, "U2", "late reply")),
@@ -585,6 +588,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
         // The parent itself is ingested exactly once (from the history page), not again from the replies echo.
         verify(ingestService)
                 .ingestChannelMessage(
+                        any(),
                         eq(TEAM),
                         eq(CHANNEL),
                         eq(new SlackIngestService.ChannelMessage("1783000007.000000", null, "U1", "root")),
@@ -706,6 +710,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
 
         verify(ingestService)
                 .ingestChannelMessage(
+                        any(),
                         eq(TEAM),
                         eq(CHANNEL),
                         eq(new SlackIngestService.ChannelMessage(member.getTs(), null, "U1", "still here")),
@@ -713,6 +718,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
                         any());
         verify(ingestService, never())
                 .ingestChannelMessage(
+                        any(),
                         any(),
                         any(),
                         argThat(message ->
@@ -739,6 +745,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
 
         verify(ingestService, never())
                 .ingestChannelMessage(
+                        any(),
                         any(),
                         any(),
                         argThat(message ->
@@ -806,6 +813,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
         // Ingest decides about a message without a person; the sync only keeps the people who left out of it.
         verify(ingestService)
                 .ingestChannelMessage(
+                        any(),
                         eq(TEAM),
                         eq(CHANNEL),
                         eq(new SlackIngestService.ChannelMessage(nobody.getTs(), null, null, "no author")),
@@ -813,6 +821,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
                         any());
         verify(ingestService)
                 .ingestChannelMessage(
+                        any(),
                         eq(TEAM),
                         eq(CHANNEL),
                         eq(new SlackIngestService.ChannelMessage(slackbot.getTs(), null, "USLACKBOT", "a reminder")),
@@ -820,7 +829,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
                         any());
         verify(ingestService, never())
                 .ingestChannelMessage(
-                        any(), any(), argThat(message -> bot.getTs().equals(message.ts())), any(), any());
+                        any(), any(), any(), argThat(message -> bot.getTs().equals(message.ts())), any(), any());
         verify(monitoredChannelRepository)
                 .closeFirstHistoryWindow(eq(WS), eq(CHANNEL), anyString(), eq(SlackTs.ofInstant(ANNOUNCED)));
     }
@@ -842,6 +851,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
 
         verify(ingestService)
                 .ingestChannelMessage(
+                        any(),
                         eq(TEAM),
                         eq(CHANNEL),
                         eq(new SlackIngestService.ChannelMessage(later.getTs(), null, "U3", "on page two")),
@@ -849,6 +859,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
                         any());
         verify(ingestService, never())
                 .ingestChannelMessage(
+                        any(),
                         any(),
                         any(),
                         argThat(message ->
@@ -870,6 +881,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
         verify(slackMessageService, never()).fetchMemberPage(any(), any(), any(), anyInt());
         verify(ingestService)
                 .ingestChannelMessage(
+                        any(),
                         eq(TEAM),
                         eq(CHANNEL),
                         eq(new SlackIngestService.ChannelMessage("1783000001.000100", null, "U2", "later")),

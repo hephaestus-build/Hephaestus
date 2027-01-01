@@ -26,6 +26,7 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseEntity;
+import tools.jackson.databind.json.JsonMapper;
 
 class GitHubTransportTest extends BaseUnitTest {
     private static final Requests.Receiver OWNER = new Requests.Receiver(1, 2);
@@ -39,6 +40,17 @@ class GitHubTransportTest extends BaseUnitTest {
     void select() {
         when(calls.ofWorkspace(1, new ConnectionFencingToken(2, IntegrationKind.GITHUB, 4, 5)))
                 .thenReturn(access);
+    }
+
+    @Test
+    void issueRevisionsDoNotIncludePullRequestFlags() {
+        var issue = JsonMapper.builder().build().readValue("""
+                {"node_id":"I_1","state":"open","updated_at":"2026-01-01T10:00:00Z","locked":false}
+                """, GitHubWorkRequests.Revision.class);
+        assertThat(issue.version(false)).contains("2026-01-01T10:00:00Z");
+        assertThat(issue.version(true)).isEmpty();
+        assertThat(issue.draft()).isFalse();
+        assertThat(issue.merged()).isFalse();
     }
 
     private Requests.Transport bind(Optional<CredentialBundle> credential) {
