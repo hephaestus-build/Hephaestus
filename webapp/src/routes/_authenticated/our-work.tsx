@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, retainSearchParams } from "@tanstack/react-router";
 import { lazy, useState } from "react";
 
-import { getMentorProfileOptions, getMentorProfileQueryKey } from "@/api/@tanstack/react-query.gen";
+import { getProfileOptions, getProfileQueryKey } from "@/api/@tanstack/react-query.gen";
 import {
 	addLearningGoal,
 	addOwnNote,
@@ -13,12 +13,9 @@ import {
 	saveLearningGoal,
 	saveOwnNote,
 } from "@/api/sdk.gen";
-import type { LearningGoal, MentorProfile } from "@/api/types.gen";
-import {
-	MentorProfileSettings,
-	type MentorProfileState,
-} from "@/areas/mentoring/profile/MentorProfileSettings";
+import type { LearningGoal, Profile } from "@/api/types.gen";
 import { type ProfileText, type SavedText, wordsOf } from "@/areas/mentoring/profile/profile-text";
+import { ProfileSettings, type ProfileState } from "@/areas/mentoring/profile/ProfileSettings";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { LoadOnOpen } from "@/components/patterns/content/LoadOnOpen";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
@@ -52,16 +49,16 @@ const REMOVAL = {
 
 function GoalsPage() {
 	const queryClient = useQueryClient();
-	const profileQuery = useQuery(getMentorProfileOptions());
+	const profileQuery = useQuery(getProfileOptions());
 	const [writing, setWriting] = useState<ProfileText>();
 	const [removing, setRemoving] = useState<SavedText | null>(null);
 	const [challenge, setChallenge] = useState<StepUpChallenge>();
 	const confirmAccess = useConfirmAccess(challenge !== undefined);
 
-	const show = (profile: MentorProfile) => {
-		queryClient.setQueryData(getMentorProfileQueryKey(), profile);
+	const show = (profile: Profile) => {
+		queryClient.setQueryData(getProfileQueryKey(), profile);
 	};
-	const reload = async () => queryClient.query({ ...getMentorProfileOptions(), staleTime: 0 });
+	const reload = async () => queryClient.query({ ...getProfileOptions(), staleTime: 0 });
 	const write = useMutation({
 		mutationFn: writeText,
 		onSuccess: (profile) => {
@@ -93,7 +90,7 @@ function GoalsPage() {
 		setWriting(text);
 	};
 
-	let state: MentorProfileState;
+	let state: ProfileState;
 	if (profileQuery.isPending) {
 		state = { status: "loading" };
 	} else if (profileQuery.isError) {
@@ -110,7 +107,7 @@ function GoalsPage() {
 	return (
 		<PageLayout>
 			<PageHeader title="Goals and preferences" />
-			<MentorProfileSettings
+			<ProfileSettings
 				state={state}
 				onWrite={open}
 				onRemove={setRemoving}
@@ -191,13 +188,13 @@ async function applyChange(text: SavedText & { next?: LearningGoal["state"] }) {
 	return profileFrom(text.kind === "goal" ? removeLearningGoal(removal) : removeOwnNote(removal));
 }
 
-async function profileFrom(answer: Promise<{ data: MentorProfile }>) {
+async function profileFrom(answer: Promise<{ data: Profile }>) {
 	const { data } = await answer;
 	return data;
 }
 
 /** The same text as it is saved now. Without `saved`, somebody deleted it. */
-function savedNow(text: ProfileText, profile: MentorProfile): ProfileText {
+function savedNow(text: ProfileText, profile: Profile): ProfileText {
 	if (text.kind === "goal") {
 		return { kind: "goal", saved: profile.goals.find((goal) => goal.id === text.saved?.id) };
 	}

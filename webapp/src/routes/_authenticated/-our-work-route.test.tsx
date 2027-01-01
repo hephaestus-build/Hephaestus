@@ -3,12 +3,12 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, expect, it } from "vitest";
 
-import type { MentorProfile } from "@/api/types.gen";
+import type { Profile } from "@/api/types.gen";
 import { problemType } from "@/lib/problem-detail";
 import { server } from "@/mocks/server";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
-const PROFILE = "*/user/mentor-profile";
+const PROFILE = "*/user/profile";
 const goal = {
 	id: "goal",
 	revision: 2,
@@ -16,20 +16,20 @@ const goal = {
 	startedBy: "PERSON",
 	state: "ACTIVE",
 } as const;
-const EMPTY: MentorProfile = { goals: [], preferences: [] };
+const EMPTY: Profile = { goals: [], preferences: [] };
 
-let held: MentorProfile;
+let held: Profile;
 let sent: { method: string; path: string; body: unknown }[];
 
 /** The server takes each change, records it, and answers with `next`. */
-function takes(next: MentorProfile) {
+function takes(next: Profile) {
 	server.use(
 		http.all(`${PROFILE}/*`, async ({ request }) => {
 			const url = new URL(request.url);
 			const text = await request.text();
 			sent.push({
 				method: request.method,
-				path: url.pathname.split("/mentor-profile")[1] + url.search,
+				path: url.pathname.split("/profile")[1] + url.search,
 				body: text === "" ? undefined : JSON.parse(text),
 			});
 			held = next;

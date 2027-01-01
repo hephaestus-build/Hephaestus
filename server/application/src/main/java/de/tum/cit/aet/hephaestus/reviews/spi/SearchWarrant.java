@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
-/** @param hits what the matches of the search are, and why they do not show what the result calls absent */
+/** @param hits what the matches of the search are, and why they do not show what the check calls absent */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record SearchWarrant(
         List<SourceKind> consulted,

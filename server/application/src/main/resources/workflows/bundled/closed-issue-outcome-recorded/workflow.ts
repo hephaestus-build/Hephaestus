@@ -4,7 +4,7 @@ import {
 	judge,
 	parallel,
 	perPerson,
-	result,
+	reviewCheck,
 	work,
 	z,
 	type Workflow,
@@ -58,7 +58,7 @@ export default (async ({ practices }) => {
 				work: parts.length <= 1 ? parts : undefined,
 				data: { state: issue.evidence("state"), notes },
 				phase: "Check the outcome",
-				schema: result,
+				schema: reviewCheck,
 				check: (answer) =>
 					answer.outcome === "MET" &&
 					answer.evidence?.some(

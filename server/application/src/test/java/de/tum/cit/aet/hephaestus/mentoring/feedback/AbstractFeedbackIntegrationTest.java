@@ -16,10 +16,10 @@ import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.handler.AdmittedResultFixtures;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
-import de.tum.cit.aet.hephaestus.reviews.result.StoredResults;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.StoredChecks;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.About;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
@@ -27,9 +27,9 @@ import de.tum.cit.aet.hephaestus.reviews.spi.DutyBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckCandidate;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckEvidence;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
@@ -119,13 +119,13 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
     protected FeedbackDecisionRepository decisions;
 
     @Autowired
-    protected ResultRepository results;
+    protected CheckRepository checks;
 
     @Autowired
-    protected SightingRepository sightings;
+    protected FindingRepository findings;
 
     @Autowired
-    protected StoredResults stored;
+    protected StoredChecks stored;
 
     @Autowired
     protected JsonMapper mapper;
@@ -147,7 +147,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
 
     protected static final Instant AT = Instant.parse("2026-10-14T00:00:00Z");
 
-    /** The provider id of the next work that {@link #laterResult} adds; the fixture's own work has 42. */
+    /** The provider id of the next work that {@link #laterCheck} adds; the fixture's own work has 42. */
     private long nextSourceId = 1000;
 
     @BeforeEach
@@ -261,19 +261,19 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                 .build());
     }
 
-    protected Result result() {
-        return result(ResultOutcome.MET, null, null);
+    protected ReviewCheck check() {
+        return check(CheckOutcome.MET, null, null);
     }
 
-    protected Result negativeResult() {
-        return result(ResultOutcome.NOT_MET, null, null);
+    protected ReviewCheck negativeCheck() {
+        return check(CheckOutcome.NOT_MET, null, null);
     }
 
-    protected Result resultWithStateFilter(String dimension, String value) {
-        return result(ResultOutcome.MET, dimension, value);
+    protected ReviewCheck checkWithStateFilter(String dimension, String value) {
+        return check(CheckOutcome.MET, dimension, value);
     }
 
-    private Result result(ResultOutcome outcome, @Nullable String dimension, @Nullable String value) {
+    private ReviewCheck check(CheckOutcome outcome, @Nullable String dimension, @Nullable String value) {
         doReturn(new ProductItemQuery.FingerprintRead(CURRENT_SOURCES, null))
                 .when(productItems)
                 .read(argThat(item -> item != null && item.itemId() == itemId), any(), any(), any());
@@ -337,19 +337,19 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                     workspace.getId(),
                     workspace.getId());
         });
-        return resultRow(Objects.requireNonNull(practiceId), versionId, outcome, recordedAt());
+        return checkRow(Objects.requireNonNull(practiceId), versionId, outcome, recordedAt());
     }
 
-    /** When a result is recorded. The time that a copy on the work has starts here. */
+    /** When a check is recorded. The time that a copy on the work has starts here. */
     protected Instant recordedAt() {
         return AT;
     }
 
     /**
-     * A result on the practice of {@code sibling}, about new work, from a new review that the work occasioned. The
+     * A check on the practice of {@code sibling}, about new work, from a new review that the work occasioned. The
      * review then becomes {@link #reviewId}, and its work {@link #itemId}.
      */
-    protected Result laterResult(Result sibling, ResultOutcome outcome, Instant recordedAt) {
+    protected ReviewCheck laterCheck(ReviewCheck sibling, CheckOutcome outcome, Instant recordedAt) {
         long work = Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at) VALUES"
                         + " (?,'scm.pull_request','GITHUB',?,?) RETURNING id",
@@ -381,12 +381,12 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                     workspace.getId(),
                     workspace.getId());
         });
-        return resultRow(sibling.getPracticeId(), sibling.getPracticeVersionId(), outcome, recordedAt);
+        return checkRow(sibling.getPracticeId(), sibling.getPracticeVersionId(), outcome, recordedAt);
     }
 
-    private Result resultRow(long practiceId, @Nullable Long versionId, ResultOutcome outcome, Instant recordedAt) {
+    private ReviewCheck checkRow(long practiceId, @Nullable Long versionId, CheckOutcome outcome, Instant recordedAt) {
         var quote = AdmittedResultFixtures.citation("scm.pull-request.core");
-        boolean negative = outcome == ResultOutcome.NOT_MET;
+        boolean negative = outcome == CheckOutcome.NOT_MET;
         var problem = new ProblemCandidate(
                 0,
                 null,
@@ -400,7 +400,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                 workspace.getId(),
                 reviewId,
                 itemKind,
-                new ResultCandidate(
+                new CheckCandidate(
                         practiceId,
                         Objects.requireNonNull(versionId),
                         itemId,
@@ -408,8 +408,8 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                         About.account(developerId, AboutRole.AUTHOR.name()),
                         outcome,
                         negative ? "Cover the failure case." : "The tests cover the failure case.",
-                        "The recorded test coverage supports this result.",
-                        new ResultEvidence(List.of(quote), null, null, List.of()),
+                        "The recorded test coverage supports this check.",
+                        new CheckEvidence(List.of(quote), null, null, List.of()),
                         null,
                         WorkflowFacts.empty(),
                         negative ? List.of(problem) : List.of()),
@@ -417,28 +417,28 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                 recordedAt);
     }
 
-    protected void bind(Feedback parent, Result result) {
+    protected void bind(Feedback parent, ReviewCheck check) {
         basis.saveAndFlush(TextSource.builder()
-                .id(FeedbackIds.basis(parent.getId(), result.getId(), null))
+                .id(FeedbackIds.basis(parent.getId(), check.getId(), null))
                 .workspaceId(workspace.getId())
                 .feedbackId(parent.getId())
-                .resultId(result.getId())
+                .checkId(check.getId())
                 .developerId(developerId)
                 .ordinal(0)
                 .build());
     }
 
-    protected void markIncorrect(UUID resultId) {
+    protected void markIncorrect(UUID checkId) {
         jdbc.update(
-                "INSERT INTO result_mark(id,workspace_id,result_id,kind,reason,created_by_id,created_at)"
+                "INSERT INTO check_mark(id,workspace_id,check_id,kind,reason,created_by_id,created_at)"
                         + " VALUES (?,?,?,'INCORRECT','Review the basis.',?,now())",
                 UUID.randomUUID(),
                 workspace.getId(),
-                resultId,
+                checkId,
                 developerId);
     }
 
-    /** Records the results that composition based each copy of the row on, keyed {@code KIND:position}. */
+    /** Records the checks that composition based each copy of the row on, keyed {@code KIND:position}. */
     protected void trace(Feedback row, Map<String, UUID> basedOn) {
         var traced = basedOn.entrySet().stream()
                 .map(entry -> Map.of(
@@ -447,7 +447,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                         "position",
                         Integer.parseInt(entry.getKey().substring(entry.getKey().indexOf(':') + 1)),
                         "basedOn",
-                        List.of(Map.of("resultId", entry.getValue().toString()))))
+                        List.of(Map.of("checkId", entry.getValue().toString()))))
                 .toList();
         jdbc.update(
                 "UPDATE review SET checks = COALESCE(checks, '{}'::jsonb)"

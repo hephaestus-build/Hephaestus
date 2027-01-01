@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Search;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Selected;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Sources;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -40,11 +41,18 @@ public record OwnedStores(Map<String, PersonDataCatalog.Store> stores) {
 
     public static OwnedStores of(PersonDataCatalog... catalogs) {
         var stores = new HashMap<String, PersonDataCatalog.Store>();
+        var tables = new HashSet<String>();
         for (var catalog : catalogs) {
+            if (catalog instanceof IntegrationTables tool) {
+                for (var table : tool.tables())
+                    if (!tables.add(table.table()))
+                        throw new IllegalStateException("Duplicate tool table " + table.table());
+            }
             var declared = AnnotatedElementUtils.findMergedAnnotation(catalog.getClass(), PersonDataStores.class);
             var contributors = List.copyOf(catalog.contributors());
             if (declared == null
-                    || !Set.of(declared.value())
+                    ? !(catalog instanceof IntegrationTables)
+                    : !Set.of(declared.value())
                             .equals(contributors.stream()
                                     .map(PersonDataContributor::store)
                                     .collect(Collectors.toSet())))

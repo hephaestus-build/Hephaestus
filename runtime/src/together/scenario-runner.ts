@@ -10,11 +10,11 @@ import { mentorOnly, type Seat, together } from "./tools.ts";
 
 const personOf = (session: Address) => session.slice(session.indexOf("/") + 1);
 function readersOf(session: Address): Extract<Source, { readers: unknown }>["readers"] {
-	if (session.startsWith("mentor:")) {
+	if (session.startsWith("personal:")) {
 		return { people: [personOf(session)] };
 	}
 	const subject = session.slice(session.indexOf(":") + 1);
-	return session.startsWith("work:") ? { item: subject } : { workspace: subject };
+	return session.startsWith("shared:") ? { item: subject } : { workspace: subject };
 }
 /** One turn over the tools alone: the inbox, the scripted acts, and `read` at the end. */
 export function overTools(): RunTurn {
@@ -51,7 +51,7 @@ export function overTools(): RunTurn {
 		};
 		const tools = [
 			...Object.values(together(seat)),
-			...(session.startsWith("mentor:") ? Object.values(mentorOnly(seat)) : []),
+			...(session.startsWith("personal:") ? Object.values(mentorOnly(seat)) : []),
 		];
 		for (const [index, act] of step.acts.entries()) {
 			if ("meanwhile" in act) {

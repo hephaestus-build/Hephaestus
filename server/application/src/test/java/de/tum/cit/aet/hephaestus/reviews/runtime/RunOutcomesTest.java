@@ -20,9 +20,9 @@ import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
-import de.tum.cit.aet.hephaestus.reviews.contract.ResultsAdmitted;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmission;
+import de.tum.cit.aet.hephaestus.reviews.contract.ChecksAdmitted;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckAdmission;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewClosure;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
@@ -87,7 +87,7 @@ class RunOutcomesTest {
     private final ReviewRun run =
             new ReviewRun(7, review.getId(), version, json.createArrayNode(), null, Instant.EPOCH);
     private final ReviewTarget target = new ReviewTarget(run, 5, 6, 9, 13L, "AUTHOR");
-    private final ResultAdmission admission = mock(ResultAdmission.class);
+    private final CheckAdmission admission = mock(CheckAdmission.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final ReviewPracticeRepository practices = mock(ReviewPracticeRepository.class);
     private final ReviewItemRepository items = mock(ReviewItemRepository.class);
@@ -151,7 +151,7 @@ class RunOutcomesTest {
 
     private ObjectNode answer() {
         var body = (ObjectNode) json.readTree("""
-            {"kind":"result","coverage":[{"step":"judge","receipts":[]}],
+            {"kind":"check","coverage":[{"step":"judge","receipts":[]}],
              "judgment":{"outcome":"MET","summary":"Confirmed","evidence":[{"kind":"observed","statement":"Exact",
              "quotes":[{"source":"a","revision":"r1","from":1,"to":1,"quote":"exact"}]}]}}
             """);
@@ -164,33 +164,33 @@ class RunOutcomesTest {
         var source = new SourceKind("scm.pull-request.description");
         when(assignment.practice().reads()).thenReturn(List.of(new PinnedPractice.Read(source, ReadNeed.REQUIRED)));
         var judgment = json.readTree("""
-            {"outcome":"NOT_MET","summary":"Two problems","problems":[
+            {"outcome":"NOT_MET","summary":"Two problems","findings":[
              {"kind":"missing","statement":"No reference","severity":"MINOR","scope":"record",
               "expected":"issue reference","search":{"query":{"mode":"issueReference"}},"quotes":[]},
              {"kind":"observed","statement":"An unrelated issue","severity":"MAJOR",
               "quotes":[{"source":"a","revision":"r1","from":1,"to":1,"quote":"exact"}]}]}
             """);
-        var result = evidence.candidate(target, assignment, judgment);
-        var missing = result.problems().getFirst();
+        var check = evidence.candidate(target, assignment, judgment);
+        var missing = check.problems().getFirst();
         assertThat(missing.citations()).isEmpty();
         var basis = json.valueToTree(missing.basis());
         assertThat(basis.path("type").asString()).isEqualTo("state");
         assertThat(basis.at("/search/consulted/0").asString()).isEqualTo(source.value());
         assertThat(basis.at("/search/lookedFor").asString()).isEqualTo("issue reference");
         assertThat(basis.at("/search/boundary").asString()).isEqualTo("Pull request title, description and branch");
-        assertThat(json.valueToTree(result.problems().getLast().basis()).has("search"))
+        assertThat(json.valueToTree(check.problems().getLast().basis()).has("search"))
                 .isFalse();
     }
 
-    private ResultsAdmitted withoutResult(
+    private ChecksAdmitted withoutCheck(
             ReviewTarget closed, long practice, long version, long person, String reason) {
-        return new ResultsAdmitted(
+        return new ChecksAdmitted(
                 7,
                 9,
                 review.getId(),
                 closed.getRunId(),
                 List.of(),
-                List.of(new ResultsAdmitted.WithoutResult(practice, version, person, "AUTHOR", reason)));
+                List.of(new ChecksAdmitted.WithoutCheck(practice, version, person, "AUTHOR", reason)));
     }
 
     @ParameterizedTest
@@ -212,10 +212,10 @@ class RunOutcomesTest {
         }
         assertThat(target.getReason()).isEqualTo(reason);
         assertThat(reviewItem.getAttemptedAt())
-                .as("the practice ended without a result")
+                .as("the practice ended without a check")
                 .isNotNull();
         verifyNoInteractions(admission);
-        verify(events).publishEvent(withoutResult(target, 5, 6, 13L, reason));
+        verify(events).publishEvent(withoutCheck(target, 5, 6, 13L, reason));
         verify(events).publishEvent(new RunUpdates.Change(7, run.getRunId()));
         verifyNoMoreInteractions(events);
     }
@@ -260,15 +260,15 @@ class RunOutcomesTest {
 
     @Test
     void shouldKeepAnOfficialResultAndNotifyItsPersonOnceAcrossReplays() {
-        var result = Result.builder().id(UUID.randomUUID()).build();
+        var check = ReviewCheck.builder().id(UUID.randomUUID()).build();
         when(admission.admit(eq(7L), eq(review), any(), any()))
-                .thenReturn(new ResultAdmission.Admitted(result, null, List.of()));
+                .thenReturn(new CheckAdmission.Admitted(check, null, List.of()));
         var locked = selected();
         var body = answer();
         var first = outcomes.close(locked, body, evidence);
         assertThat(first.path("closure").has("readers")).isFalse();
         assertThat(first.path("closure").path("id").asString())
-                .isEqualTo(result.getId().toString());
+                .isEqualTo(check.getId().toString());
         assertThat(outcomes.close(locked, body, evidence)).isEqualTo(first);
         body.put("kind", "unchecked");
         assertThatThrownBy(() -> outcomes.close(locked, body, evidence)).isInstanceOf(IllegalArgumentException.class);
@@ -287,7 +287,7 @@ class RunOutcomesTest {
         verifyNoMoreInteractions(admission, events);
     }
 
-    /** A result can arrive between the stop of its review and the close of its target. */
+    /** A check can arrive between the stop of its review and the close of its target. */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldStoreNoResultOnceItsReviewIsStoppedOrItsRunEnded(boolean stopped) {
@@ -314,21 +314,21 @@ class RunOutcomesTest {
                 .containsExactlyInAnyOrder("review", "target", "kind", "reason");
         assertThat(first.at("/closure/kind").asString()).isEqualTo("unchecked");
         assertThat(first.at("/closure/reason").asString()).isEqualTo("WITHHELD");
-        assertThat(target.getResultId()).isNull();
+        assertThat(target.getCheckId()).isNull();
         assertThat(target.getReason()).isEqualTo("WITHHELD");
         assertThat(target.getClosure()).isNotNull();
         assertThat(Objects.requireNonNull(target.getClosure()).has("judgment")).isFalse();
         // The person may be reviewed again when the engine repeats its call. The stored end stands.
         assertThat(outcomes.close(selected, body, evidence)).isEqualTo(first);
         verifyNoInteractions(admission);
-        verify(events).publishEvent(withoutResult(target, 5, 6, 13L, "WITHHELD"));
+        verify(events).publishEvent(withoutCheck(target, 5, 6, 13L, "WITHHELD"));
     }
 
     @Test
-    void shouldKeepTheFeedbackModeOfTheFirstResult() {
+    void shouldKeepTheFeedbackModeOfTheFirstCheck() {
         when(admission.admit(eq(7L), eq(review), any(), any()))
-                .thenReturn(new ResultAdmission.Admitted(
-                        Result.builder().id(UUID.randomUUID()).build(), null, List.of()));
+                .thenReturn(new CheckAdmission.Admitted(
+                        ReviewCheck.builder().id(UUID.randomUUID()).build(), null, List.of()));
         var locked = selected();
         var practice = ReviewPractice.builder().practiceId(5).build();
         when(practices.lockAssignments(7, review.getId())).thenReturn(List.of(practice));
@@ -342,8 +342,8 @@ class RunOutcomesTest {
     @Test
     void shouldEndAPracticeOnlyWithItsLastPerson() {
         when(admission.admit(eq(7L), eq(review), any(), any()))
-                .thenReturn(new ResultAdmission.Admitted(
-                        Result.builder().id(UUID.randomUUID()).build(), null, List.of()));
+                .thenReturn(new CheckAdmission.Admitted(
+                        ReviewCheck.builder().id(UUID.randomUUID()).build(), null, List.of()));
         var selected = selected();
         var other = new ReviewTarget(run, 5, 6, 9, 15L, "AUTHOR");
         var otherPractice = new ReviewTarget(run, 8, 10, 9, 15L, "AUTHOR");
@@ -363,25 +363,25 @@ class RunOutcomesTest {
     }
 
     @Test
-    void shouldKeepATrialInItsReportWithoutPublishingOrWritingAResult() {
+    void shouldKeepATrialInItsReportWithoutPublishingOrWritingACheck() {
         review.setKind(ReviewKind.TRIAL);
         review.setOrigin(ReviewOrigin.TRIAL);
         var reply = outcomes.close(selected(), answer(), evidence);
         assertThat(reply.path("kind").asString()).isEqualTo("trial");
         assertThat(review.getReport()).isNotNull();
-        assertThat(target.getResultId()).isNull();
+        assertThat(target.getCheckId()).isNull();
         verifyNoInteractions(admission);
         verify(events).publishEvent(new RunUpdates.Change(7, run.getRunId()));
         verifyNoMoreInteractions(events);
     }
 
     @Test
-    void shouldPinTheBoardWriterWithTheFirstAcceptedResult() {
+    void shouldPinTheBoardWriterWithTheFirstAcceptedCheck() {
         when(reviews.pinBoardFeedback(7, review.getId())).thenReturn(1);
         review.setAudience(ReviewAudience.BOARD);
-        var result = Result.builder().id(UUID.randomUUID()).build();
+        var check = ReviewCheck.builder().id(UUID.randomUUID()).build();
         when(admission.admit(eq(7L), eq(review), any(), any()))
-                .thenReturn(new ResultAdmission.Admitted(result, null, List.of()));
+                .thenReturn(new CheckAdmission.Admitted(check, null, List.of()));
         var locked = selected();
         outcomes.close(locked, answer(), evidence);
         outcomes.close(locked, answer(), evidence);
@@ -410,8 +410,8 @@ class RunOutcomesTest {
                 CapturedTextProbe.NONE);
         var judgment = answer().required("judgment");
         ((ObjectNode) judgment.at("/evidence/0/quotes/0")).put("to", 2).put("quote", "one\ntwo");
-        var result = proof.candidate(target, selected().assignment(target), judgment);
-        assertThat(result.evidence().citations().getFirst().quote()).isEqualTo("one\n    two");
+        var check = proof.candidate(target, selected().assignment(target), judgment);
+        assertThat(check.evidence().citations().getFirst().quote()).isEqualTo("one\n    two");
     }
 
     /** A read of the change gives a file's patch, and the reader sees the lines of the file. */
@@ -508,8 +508,8 @@ class RunOutcomesTest {
                 accounts,
                 sections,
                 CapturedTextProbe.NONE);
-        var result = proof.candidate(target, selected().assignment(target), answer().required("judgment"));
-        assertThat(result.evidence().citations())
+        var check = proof.candidate(target, selected().assignment(target), answer().required("judgment"));
+        assertThat(check.evidence().citations())
                 .singleElement()
                 .extracting(EvidenceCitation::writers)
                 .isEqualTo(new QuoteWriters(
@@ -519,8 +519,8 @@ class RunOutcomesTest {
     @Test
     void shouldCloseAnUnreportedTargetOnceAndLeaveAnAcceptedSiblingIntact() {
         var selected = selected();
-        var result = UUID.randomUUID();
-        target.close("first", answer(), result, null, Instant.EPOCH);
+        var check = UUID.randomUUID();
+        target.close("first", answer(), check, null, Instant.EPOCH);
         var other = new ReviewTarget(run, 5, 6, 9, 15L, "AUTHOR");
         var both = List.of(target, other);
         var locked = new RunAuthority.Locked(review, run, both, selected.assignments(), Set.of(), Set.of());
@@ -537,8 +537,8 @@ class RunOutcomesTest {
         when(runs.digest(7, run.getRunId(), 1)).thenReturn(Optional.of(RuntimeProtocol.digest(end)));
         assertThat(outcomes.record(locked, end)).isEqualTo(reply);
         verify(payments).stopWaiting(7, run.getRunId());
-        assertThat(other.getReason()).isEqualTo("NO_RESULT");
-        assertThat(target.getResultId()).isEqualTo(result);
+        assertThat(other.getReason()).isEqualTo("NO_CHECK");
+        assertThat(target.getCheckId()).isEqualTo(check);
         verify(entityManager).persist(any(RunEvent.class));
         verify(closure)
                 .close(
@@ -548,7 +548,7 @@ class RunOutcomesTest {
                         any(),
                         eq(true));
         verifyNoInteractions(admission);
-        verify(events).publishEvent(withoutResult(other, 5, 6, 15L, "NO_RESULT"));
+        verify(events).publishEvent(withoutCheck(other, 5, 6, 15L, "NO_CHECK"));
         verify(events).publishEvent(new RunUpdates.Change(7, run.getRunId()));
         verifyNoMoreInteractions(events);
     }
@@ -571,10 +571,10 @@ class RunOutcomesTest {
     }
 
     @Test
-    void shouldRecoverAfterLosingTheStartReplyAndThenTheEndEventWithoutLosingAResult() {
+    void shouldRecoverAfterLosingTheStartReplyAndThenTheEndEventWithoutLosingACheck() {
         var selected = selected();
-        var result = UUID.randomUUID();
-        target.close("first", answer(), result, null, Instant.EPOCH);
+        var check = UUID.randomUUID();
+        target.close("first", answer(), check, null, Instant.EPOCH);
         var other = new ReviewTarget(run, 5, 6, 9, 15L, "AUTHOR");
         var both = List.of(target, other);
         var locked = new RunAuthority.Locked(review, run, both, selected.assignments(), Set.of(), Set.of());
@@ -592,7 +592,7 @@ class RunOutcomesTest {
         verify(payments).stopWaiting(7, run.getRunId());
         assertThat(run.getEndedAt()).isNotNull();
         assertThat(other.getReason()).isEqualTo("WORKFLOW_FAILED");
-        assertThat(target.getResultId()).isEqualTo(result);
+        assertThat(target.getCheckId()).isEqualTo(check);
         verify(closure)
                 .close(
                         eq(review),
@@ -601,22 +601,22 @@ class RunOutcomesTest {
                         any(),
                         eq(true));
         verifyNoInteractions(admission);
-        verify(events).publishEvent(withoutResult(other, 5, 6, 15L, "WORKFLOW_FAILED"));
+        verify(events).publishEvent(withoutCheck(other, 5, 6, 15L, "WORKFLOW_FAILED"));
         verify(events).publishEvent(new RunUpdates.Change(7, run.getRunId()));
         verifyNoMoreInteractions(events);
     }
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void shouldEndAllRunsOnReplacementOrCancellationAndKeepAnAcceptedResult(boolean replaced) {
+    void shouldEndAllRunsOnReplacementOrCancellationAndKeepAnAcceptedCheck(boolean replaced) {
         var sibling =
                 new ReviewRun(7, review.getId(), json.createObjectNode(), json.createArrayNode(), null, Instant.EPOCH);
         var other = new ReviewTarget(sibling, 8, 10, 9, 15L, "AUTHOR");
         var open = ReviewItem.builder().practiceId(8).itemId(9).build();
         when(items.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(7, review.getId()))
                 .thenReturn(List.of(open));
-        var result = UUID.randomUUID();
-        if (!replaced) target.close("first", answer(), result, null, Instant.EPOCH);
+        var check = UUID.randomUUID();
+        if (!replaced) target.close("first", answer(), check, null, Instant.EPOCH);
         when(reviews.lockByIdAndWorkspaceId(review.getId(), 7)).thenReturn(Optional.of(review));
         when(runs.findByWorkspaceIdAndReviewId(7, review.getId())).thenReturn(List.of(run, sibling));
         when(targets.findByWorkspaceIdAndReviewIdOrderById(7, review.getId())).thenReturn(List.of(target, other));
@@ -632,12 +632,12 @@ class RunOutcomesTest {
         assertThat(other.getReason()).isEqualTo(replaced ? "SUPERSEDED" : "STOPPED");
         if (replaced) assertThat(target.getReason()).isEqualTo("SUPERSEDED");
         else {
-            assertThat(target.getResultId()).isEqualTo(result);
+            assertThat(target.getCheckId()).isEqualTo(check);
             assertThat(target.getReason()).isNull();
         }
         verifyNoInteractions(admission, closure);
-        verify(events).publishEvent(withoutResult(other, 8, 10, 15L, replaced ? "SUPERSEDED" : "STOPPED"));
-        if (replaced) verify(events).publishEvent(withoutResult(target, 5, 6, 13L, "SUPERSEDED"));
+        verify(events).publishEvent(withoutCheck(other, 8, 10, 15L, replaced ? "SUPERSEDED" : "STOPPED"));
+        if (replaced) verify(events).publishEvent(withoutCheck(target, 5, 6, 13L, "SUPERSEDED"));
         verify(events).publishEvent(new RunUpdates.Change(7, run.getRunId()));
         verify(events).publishEvent(new RunUpdates.Change(7, sibling.getRunId()));
         verifyNoMoreInteractions(events);
@@ -663,7 +663,7 @@ class RunOutcomesTest {
         var item = ReviewItem.builder().practiceId(5).itemId(10).build();
         target.close("checked", json.createObjectNode().put("kind", "checked"), null, null, Instant.EPOCH);
         seal(List.of(target), List.of(item));
-        assertThat(item.getReason()).isEqualTo("NO_RESULT");
+        assertThat(item.getReason()).isEqualTo("NO_CHECK");
         verify(closure)
                 .close(
                         eq(review),
@@ -741,7 +741,7 @@ class RunOutcomesTest {
         verify(payments).stopWaiting(7, run.getRunId());
         verifyNoInteractions(admission);
         verify(events).publishEvent(new RunUpdates.Change(7, run.getRunId()));
-        verify(events).publishEvent(withoutResult(target, 5, 6, 13L, "WITHHELD"));
+        verify(events).publishEvent(withoutCheck(target, 5, 6, 13L, "WITHHELD"));
         verifyNoMoreInteractions(events);
     }
 

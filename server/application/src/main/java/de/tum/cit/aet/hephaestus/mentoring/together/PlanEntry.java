@@ -117,7 +117,7 @@ class PlanEntry {
     }
 
     void closeElsewhere() {
-        close(id.place() == Place.WORK ? "told in private" : "told on the work");
+        close("told on the work");
         elsewhere = true;
     }
 

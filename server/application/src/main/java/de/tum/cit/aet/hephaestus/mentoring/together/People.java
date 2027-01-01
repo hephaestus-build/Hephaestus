@@ -33,6 +33,6 @@ public final class People {
     /** The address of the person's Mentor in the workspace. Null for a tool account without a person. */
     public static @Nullable String mentor(long workspaceId, String person) {
         Long account = account(person);
-        return account == null ? null : Sessions.mentor(workspaceId, account);
+        return account == null ? null : Sessions.personal(workspaceId, account);
     }
 }

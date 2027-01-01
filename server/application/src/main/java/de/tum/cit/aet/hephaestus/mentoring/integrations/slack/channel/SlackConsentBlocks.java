@@ -60,7 +60,7 @@ public final class SlackConsentBlocks {
 
     private static final String ACTIVATION_LINE_2 =
             "Hephaestus may use the messages and thread replies in this channel, including recent ones "
-                    + "from before this notice. It uses them to record observations about software practices, such as "
+                    + "from before this notice. It uses them to record checks about software practices, such as "
                     + "code reviews, tests, issues, questions, and collaboration, on each person's private Practice "
                     + "profile, and to answer that person in the app.";
 
@@ -69,7 +69,7 @@ public final class SlackConsentBlocks {
      * as the note on the sign-in page does.
      */
     private static final String CAN_BE_WRONG_LINE =
-            "AI writes those observations and those answers, and can make mistakes. Check them against your work.";
+            "AI writes those checks and those answers, and can make mistakes. Check them against your work.";
 
     private static String optOutParagraph(String how) {
         return "To opt out, " + how + " or open App Home. Hephaestus deletes the messages it collected from you across "
@@ -87,13 +87,13 @@ public final class SlackConsentBlocks {
 
     private static final String LATE_JOIN_CONTEXT =
             "Hephaestus may use your messages and thread replies in this channel. "
-                    + "It uses them to record observations about software practices on your private Practice profile, "
+                    + "It uses them to record checks about software practices on your private Practice profile, "
                     + "and to answer you in the app.";
 
     /** Ephemeral confirmation shown to a member right after they opt out via the in-message button. */
     private static final String CONFIRMATION_TEXT =
             "Your opt-out was recorded. Hephaestus deleted the messages already collected from you. "
-                    + "It also deletes the observations and feedback about you that came from them.";
+                    + "It also deletes the checks and feedback about you that came from them.";
 
     private SlackConsentBlocks() {}
 
@@ -199,7 +199,7 @@ public final class SlackConsentBlocks {
                 .title(plainText("Stop using your channel messages?"))
                 .text(plainText("Hephaestus stops using your messages in monitored channels. "
                         + "It also deletes the messages already collected from you, "
-                        + "and the observations and feedback about you that came from them. "
+                        + "and the checks and feedback about you that came from them. "
                         + "Your direct messages with Hephaestus stay as they are."))
                 .confirm(plainText("Do not use my messages"))
                 .deny(plainText("Cancel"))

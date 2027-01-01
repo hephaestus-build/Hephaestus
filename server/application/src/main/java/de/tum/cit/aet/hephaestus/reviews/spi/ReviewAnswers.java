@@ -5,10 +5,10 @@ import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
-/** Feedback with a current answer open to staff. An answer can refer to several results. */
+/** Feedback with a current answer open to staff. An answer can refer to several checks. */
 public interface ReviewAnswers {
     interface Link {
-        UUID getResultId();
+        UUID getCheckId();
 
         UUID getFeedbackId();
 
@@ -16,5 +16,5 @@ public interface ReviewAnswers {
         Long getItemId();
     }
 
-    List<Link> matching(long workspaceId, long accountId, Collection<UUID> resultIds, String signal, int limit);
+    List<Link> matching(long workspaceId, long accountId, Collection<UUID> checkIds, String signal, int limit);
 }

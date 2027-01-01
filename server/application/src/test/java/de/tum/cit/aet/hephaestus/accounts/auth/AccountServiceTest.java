@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.event.AccountDeletionRequestedEvent;
 import de.tum.cit.aet.hephaestus.accounts.event.AccountSecurityChangedEvent;
 import de.tum.cit.aet.hephaestus.accounts.event.RoleChangedEvent;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.LinkedIntegrationRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -70,6 +71,7 @@ class AccountServiceTest extends BaseUnitTest {
         service = new AccountService(
                 accountRepository,
                 identityRepository,
+                mock(LinkedIntegrationRows.class),
                 sessionRevocation,
                 new AuthEventLogger(auditWriter, _ -> false),
                 eventPublisher,
@@ -100,7 +102,7 @@ class AccountServiceTest extends BaseUnitTest {
         service.unlinkIdentity(1L, 10L);
 
         assertThat(active.getFirst().getDisabledAt()).isEqualTo(clock.instant());
-        verify(identityRepository).save(active.getFirst());
+        verify(identityRepository).saveAndFlush(active.getFirst());
         verify(eventPublisher)
                 .publishEvent(new AccountSecurityChangedEvent(
                         1L, AccountSecurityChangedEvent.Kind.IDENTITY_UNLINKED, clock.instant()));
@@ -120,7 +122,7 @@ class AccountServiceTest extends BaseUnitTest {
                         ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
 
-        verify(identityRepository, never()).save(any());
+        verify(identityRepository, never()).saveAndFlush(any());
         verifyNoInteractions(auditWriter);
     }
 
@@ -134,7 +136,7 @@ class AccountServiceTest extends BaseUnitTest {
                         ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
 
-        verify(identityRepository, never()).save(any());
+        verify(identityRepository, never()).saveAndFlush(any());
         verifyNoInteractions(auditWriter);
     }
 

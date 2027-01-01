@@ -83,10 +83,10 @@ public interface Removals {
          * A result that the removal deletes, or whose text it clears (#5223). The removal deletes it in a later step
          * than the review items that name whose words it copied, so a read in between cannot check those people.
          */
-        RESULT,
+        CHECK,
         /**
          * Feedback that the removal deletes (#5622). The removal deletes its basis first, so a read through the basis
-         * to {@link #RESULT} cannot find it between those steps.
+         * to {@link #CHECK} cannot find it between those steps.
          */
         FEEDBACK,
         /**

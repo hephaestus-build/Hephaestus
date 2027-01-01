@@ -223,8 +223,8 @@ class RepositoryConnectionMigrationTest {
                 .containsExactly("false", "false", "true", "true", "false", "true", "true");
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT r.item_id || ':' || r.evidence_version || ':' || r.summary || ':' || p.summary || ':' || m.reason
-                FROM result r JOIN problem p ON (r.workspace_id,r.id)=(p.workspace_id,p.result_id)
-                JOIN result_mark m ON (r.workspace_id,r.id)=(m.workspace_id,m.result_id)
+                FROM review_check r JOIN problem p ON (r.workspace_id,r.id)=(p.workspace_id,p.check_id)
+                JOIN check_mark m ON (r.workspace_id,r.id)=(m.workspace_id,m.check_id)
                 WHERE r.workspace_id=981002 AND r.person_account_id=981002 AND r.practice_id=981060 AND m.removed_at IS NULL
                     AND r.recorded_at='2026-01-02T00:00:00Z' AND r.outcome='NOT_MET'
                     AND ((r.item_id=981060 AND r.evidence->'citations'->0->>'quote'='quoted' AND p.basis IS NOT NULL)
@@ -240,8 +240,8 @@ class RepositoryConnectionMigrationTest {
                         "981061:0:Erased text:Erased text:Current decision",
                         "981062:0:Erased text:Erased text:Current decision");
         assertThat(PracticeMigrationFixture.column(owner, """
-                SELECT m.reason || ':' || m.removal_reason FROM result_mark m JOIN result r
-                ON (r.workspace_id,r.id)=(m.workspace_id,m.result_id) WHERE r.item_id=981061 AND m.removed_at IS NOT NULL
+                SELECT m.reason || ':' || m.removal_reason FROM check_mark m JOIN review_check r
+                ON (r.workspace_id,r.id)=(m.workspace_id,m.check_id) WHERE r.item_id=981061 AND m.removed_at IS NOT NULL
                 """)).containsExactly("Initial decision:Reconsidered");
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT r.item_id || ':' || j.processing_status FROM review_job j JOIN review r
@@ -532,21 +532,21 @@ class RepositoryConnectionMigrationTest {
             FROM review WHERE item_id IN (981060,981061,981062);
             INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_version,job_id)
             SELECT id,workspace_id,981060,item_id,item_kind,item_version,id FROM review WHERE item_id IN (981060,981061,981062);
-            INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_version,
+            INSERT INTO review_check(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_version,
                 person_account_id,outcome,summary,explanation,evidence,facts,recorded_at,source_kinds)
             SELECT gen_random_uuid(),workspace_id,id,981060,981060,item_id,item_kind,item_version,
                 981002,'NOT_MET','Quoted text','Explain it','{"citations":[{"quote":"quoted"}]}','{}','2026-01-02T00:00:00Z',
                 CASE WHEN item_id=981062 THEN ARRAY['scm.pull-request.core'] END
             FROM review WHERE item_id IN (981060,981061,981062);
-            INSERT INTO problem(id,workspace_id,result_id,position,severity,summary,explanation,citations,basis,next_step)
+            INSERT INTO problem(id,workspace_id,check_id,position,severity,summary,explanation,citations,basis,next_step)
             SELECT gen_random_uuid(),workspace_id,id,1,'MINOR','Quoted text','Explain it',
                 '[{"sourceKind":"scm.pull-request.core","quote":"quoted"}]','{}','Write a description'
-            FROM result WHERE item_id IN (981060,981061,981062);
-            INSERT INTO result_mark(id,workspace_id,result_id,reason,removed_at,removal_reason)
+            FROM review_check WHERE item_id IN (981060,981061,981062);
+            INSERT INTO check_mark(id,workspace_id,check_id,reason,removed_at,removal_reason)
             SELECT gen_random_uuid(),workspace_id,id,'Initial decision',now(),'Reconsidered'
-            FROM result WHERE item_id=981061;
-            INSERT INTO result_mark(id,workspace_id,result_id,reason)
-            SELECT gen_random_uuid(),workspace_id,id,'Current decision' FROM result WHERE item_id IN (981060,981061,981062);
+            FROM review_check WHERE item_id=981061;
+            INSERT INTO check_mark(id,workspace_id,check_id,reason)
+            SELECT gen_random_uuid(),workspace_id,id,'Current decision' FROM review_check WHERE item_id IN (981060,981061,981062);
             COMMIT;
             """);
     }

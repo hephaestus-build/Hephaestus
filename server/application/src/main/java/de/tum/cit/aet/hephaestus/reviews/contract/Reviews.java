@@ -15,15 +15,15 @@ public interface Reviews {
     Usage usage();
 
     /**
-     * @param workspaces workspaces with at least one result
-     * @param people people with at least one result, each counted once
-     * @param work pieces of work with at least one result
+     * @param workspaces workspaces with at least one check
+     * @param people people with at least one check, each counted once
+     * @param work pieces of work with at least one check
      */
     record Usage(long workspaces, long people, long work) {}
 
     /**
      * The named reviews of this workspace and the practices of each one, for a research export. The caller names only
-     * reviews whose results or feedback it may export. An unknown id and an id of another workspace have no row.
+     * reviews whose checks or feedback it may export. An unknown id and an id of another workspace have no row.
      */
     ForResearch forResearch(long workspaceId, Set<UUID> reviewIds);
 

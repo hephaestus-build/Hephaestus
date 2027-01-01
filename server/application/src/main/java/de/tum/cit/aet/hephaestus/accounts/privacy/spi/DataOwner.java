@@ -141,11 +141,11 @@ public interface DataOwner {
         PASSKEYS,
         FEEDBACK_RECEIVED,
         FEEDBACK_RESPONSES,
-        MENTOR_PROFILE,
+        PROFILE,
         MENTOR_HISTORY,
         SLACK_PERSONAL_CONTEXT,
         CAPTURED_WORK,
-        BOARD_REVIEW_OBSERVATIONS,
+        BOARD_REVIEW_CHECKS,
         MENTORING_PLAN_MILESTONES;
 
         public String key() {

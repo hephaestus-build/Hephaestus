@@ -63,7 +63,7 @@ class PracticeMeaningKeyMigrationTest {
                        (987112, 987001, 987012, 2, '{"name":"No digest","criteria":"Explain the purpose."}'::jsonb || %s);
                 EXECUTE original;
             END $seed$;
-            INSERT INTO result(id, workspace_id, review_id, practice_id, practice_version_id, item_id, item_kind, outcome,
+            INSERT INTO review_check(id, workspace_id, review_id, practice_id, practice_version_id, item_id, item_kind, outcome,
                 evidence_version, recorded_at)
             SELECT gen_random_uuid(), workspace_id, gen_random_uuid(), practice_id, id, id + 1000, 'scm.pull_request', 'MET',
                 0, now()
@@ -73,7 +73,7 @@ class PracticeMeaningKeyMigrationTest {
 
     private static final String CURRENTNESS = """
             SELECT r.practice_version_id || CASE WHEN %s THEN ' current' ELSE ' old' END
-            FROM result r JOIN practice p ON p.workspace_id = r.workspace_id AND p.id = r.practice_id
+            FROM review_check r JOIN practice p ON p.workspace_id = r.workspace_id AND p.id = r.practice_id
             JOIN practice_version pinned ON pinned.workspace_id = r.workspace_id AND pinned.id = r.practice_version_id
             JOIN practice_version latest ON latest.workspace_id = p.workspace_id AND latest.id = p.current_version_id
             WHERE r.workspace_id IN (987001, 987002) ORDER BY r.practice_version_id
@@ -141,7 +141,7 @@ class PracticeMeaningKeyMigrationTest {
 
             // The first version goes, and its key stays. A new version finds the key of its practice, not a given one.
             PracticeMigrationFixture.execute(database, """
-                    DELETE FROM result WHERE practice_version_id = 987101;
+                    DELETE FROM review_check WHERE practice_version_id = 987101;
                     DELETE FROM practice_version WHERE id = 987101;
                     INSERT INTO practice_version(id, workspace_id, practice_id, number, definition, meaning_key)
                     SELECT v.id, v.workspace_id, v.practice_id, 5,

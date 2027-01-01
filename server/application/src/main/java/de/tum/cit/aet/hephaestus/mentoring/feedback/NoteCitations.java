@@ -59,7 +59,7 @@ final class NoteCitations {
             Map<UUID, String> identities) {
         var cites = new LinkedHashMap<Cite, List<UUID>>();
         for (var basis : support(trace, copy)) {
-            var practice = practices.get(basis.resultId());
+            var practice = practices.get(basis.checkId());
             var problem = basis.problemId();
             var identity = problem == null ? null : identities.get(problem);
             if (practice != null && problem != null && identity != null)

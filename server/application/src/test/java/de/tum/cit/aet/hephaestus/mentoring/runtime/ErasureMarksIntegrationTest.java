@@ -8,7 +8,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExportSources;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.reviews.contract.ResultsErased;
+import de.tum.cit.aet.hephaestus.reviews.contract.ChecksErased;
 import de.tum.cit.aet.hephaestus.testconfig.IdempotentListenerIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.evidence.ItemsErased;
 import de.tum.cit.aet.hephaestus.work.evidence.PersonWorkErased;
@@ -41,7 +41,7 @@ class ErasureMarksIntegrationTest implements IdempotentListenerIntegrationTest<E
     /** The workspace has one Mentor, whose person has a ready export. */
     private ErasureMarks marks(long workspace) {
         var sessions = mock(SessionRecordRepository.class);
-        when(sessions.findAddresses(anyLong())).thenReturn(List.of("mentor:" + workspace + "/7"));
+        when(sessions.findAddresses(anyLong())).thenReturn(List.of("personal:" + workspace + "/7"));
         when(sessions.findPeople(anyLong())).thenReturn(List.of(7L));
         doAnswer(call -> marks.add(new Mark(workspace, call.getArgument(2), List.of(call.<Long[]>getArgument(4)))))
                 .when(sessions)
@@ -86,22 +86,22 @@ class ErasureMarksIntegrationTest implements IdempotentListenerIntegrationTest<E
     }
 
     @Nested
-    class Results implements IdempotentListenerIntegrationTest<ErasureMarks, ResultsErased> {
+    class Results implements IdempotentListenerIntegrationTest<ErasureMarks, ChecksErased> {
         @Override
-        public Events<ResultsErased> newEvents() {
+        public Events<ChecksErased> newEvents() {
             subject++;
             return new Events<>(
-                    new ResultsErased(UUID.randomUUID(), subject, Set.of(4L), FIRST),
-                    new ResultsErased(UUID.randomUUID(), subject, Set.of(5L), SECOND));
+                    new ChecksErased(UUID.randomUUID(), subject, Set.of(4L), FIRST),
+                    new ChecksErased(UUID.randomUUID(), subject, Set.of(5L), SECOND));
         }
 
         @Override
-        public void deliver(ResultsErased event) {
+        public void deliver(ChecksErased event) {
             marks(event.workspaceId()).mark(event);
         }
 
         @Override
-        public Object stateAfter(Events<ResultsErased> events) {
+        public Object stateAfter(Events<ChecksErased> events) {
             return stateOf(events.first().workspaceId());
         }
     }

@@ -10,19 +10,19 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRecords;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
-import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
-import de.tum.cit.aet.hephaestus.reviews.result.EvidenceRepository;
-import de.tum.cit.aet.hephaestus.reviews.result.NotReadLines;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultCommunicationRepository;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultFeedback;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkRepository;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultPresentation;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultProofMapper;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.EvidenceRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.NotReadLines;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckCommunicationRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckFeedback;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckFreshness;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckMarkRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckPresentation;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckProofMapper;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckSourceAuthorization;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckViewQuery;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFreshness;
@@ -64,9 +64,9 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
                             MemberReviewScopeAdapter.class,
                             ReviewedMonitorsAdapter.class,
                             ReviewRepositorySelection.class,
-                            ResultViewQuery.class,
-                            ResultPresentation.class,
-                            ResultVisibilityPolicy.class,
+                            CheckViewQuery.class,
+                            CheckPresentation.class,
+                            CheckVisibilityPolicy.class,
                             ProductReferenceQuery.class)
                     .withBean(EntityManagerFactory.class, () -> mock(EntityManagerFactory.class))
                     .withBean(Clock.class, Clock::systemUTC)
@@ -81,22 +81,22 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
             ReviewSettingsRepository.class,
             SharedWorkAiCheck.class,
             ReviewPracticeQueries.class,
-            ResultRepository.class,
-            ResultMarkRepository.class,
+            CheckRepository.class,
+            CheckMarkRepository.class,
             ProblemRepository.class,
             ProblemRecords.class,
-            SightingRepository.class,
+            FindingRepository.class,
             EvidenceRepository.class,
-            ResultProofMapper.class,
+            CheckProofMapper.class,
             EvidenceAuthorization.class,
-            ResultSourceAuthorization.class,
+            CheckSourceAuthorization.class,
             WorkItems.class,
             ReviewMemberRepository.class,
             RegisteredItemLabels.class,
             ItemDescriptorRegistry.class,
             AccountReferenceService.class,
-            ResultCommunicationRepository.class,
-            ResultFeedback.class,
+            CheckCommunicationRepository.class,
+            CheckFeedback.class,
             NotReadLines.class,
             ReviewEnded.class,
             ReviewRepository.class,
@@ -106,7 +106,7 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
             ProductItemQuery.class,
             ReviewFreshness.class,
             ReviewEngines.class,
-            ResultFreshness.class,
+            CheckFreshness.class,
             ReviewOccasions.class,
             SavedTrialInputs.class,
             ItemEventService.class,
@@ -135,9 +135,9 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
             assertThat(app).hasSingleBean(ReviewClosure.class);
             assertThat(app).hasSingleBean(OffPracticeMilestones.class);
             assertThat(app).hasSingleBean(ReviewOutcomeMeters.class);
-            assertThat(app).hasSingleBean(ResultViewQuery.class);
-            assertThat(app).hasSingleBean(ResultPresentation.class);
-            assertThat(app).hasSingleBean(ResultVisibilityPolicy.class);
+            assertThat(app).hasSingleBean(CheckViewQuery.class);
+            assertThat(app).hasSingleBean(CheckPresentation.class);
+            assertThat(app).hasSingleBean(CheckVisibilityPolicy.class);
             assertThat(app).hasSingleBean(ProductReferenceQuery.class);
             assertThat(app).hasSingleBean(PracticeReviewCoverageService.class);
             assertThat(app).hasSingleBean(ReviewedMonitors.class);

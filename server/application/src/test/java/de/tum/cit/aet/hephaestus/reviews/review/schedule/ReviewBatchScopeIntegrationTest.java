@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.time.Instant;
@@ -36,7 +36,7 @@ class ReviewBatchScopeIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void frozenTargetsIgnoreItemsAddedLater() {
-        var r = data.result(scenario, ResultOutcome.MET, Instant.now());
+        var r = data.check(scenario, CheckOutcome.MET, Instant.now());
         var batch = batches.saveAndFlush(ReviewBatch.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(r.getWorkspaceId())

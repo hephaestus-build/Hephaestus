@@ -30,8 +30,8 @@ class MentorAbsorptionTransferIntegrationTest implements IdempotentListenerInteg
     @Override
     public Object stateAfter(Events<Transfer> events) {
         return List.of(
-                requests.takenBy("mentor:11/" + events.first().target()),
-                requests.takenBy("mentor:11/" + events.first().source()),
-                requests.takenBy("mentor:11/" + events.second().source()));
+                requests.takenBy("personal:11/" + events.first().target()),
+                requests.takenBy("personal:11/" + events.first().source()),
+                requests.takenBy("personal:11/" + events.second().source()));
     }
 }

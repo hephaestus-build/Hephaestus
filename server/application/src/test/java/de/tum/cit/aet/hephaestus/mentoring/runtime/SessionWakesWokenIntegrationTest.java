@@ -24,7 +24,7 @@ class SessionWakesWokenIntegrationTest implements IdempotentListenerIntegrationT
     @Override
     public Events<SessionWoken> newEvents() {
         subject++;
-        return new Events<>(new SessionWoken(11, "work:" + subject), new SessionWoken(11, "work:" + subject));
+        return new Events<>(new SessionWoken(11, "shared:" + subject), new SessionWoken(11, "shared:" + subject));
     }
 
     @Override

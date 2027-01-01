@@ -21,7 +21,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** Ends the feedback on a board that no work session decided about in time. For example, the runtime was away. */
+/** Ends the feedback on a board that no shared session decided about in time. For example, the runtime was away. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor

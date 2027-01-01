@@ -26,13 +26,13 @@ public interface ReviewEnded {
     /**
      * How the review ended.
      *
-     * @param forBoard whether the review is of a board, whose results name no person
+     * @param forBoard whether the review is of a board, whose checks name no person
      * @param itemKind the kind of the reviewed item, or null when the item cannot be read any more
-     * @param completedAndSealed the runs of the review ended and gave at least one result, even if some practices had none
+     * @param completedAndSealed the runs of the review ended and gave at least one check, even if some practices had none
      * @param people the accounts that its practices are about, without the practices that name nobody or several people
      *     and those that selection left out
-     * @param notMet the accounts whose results in this review say that a practice was not met
-     * @param resultsOnly whether the review checked earlier work, so nobody gets feedback from its results
+     * @param notMet the accounts whose checks in this review say that a practice was not met
+     * @param resultsOnly whether the review checked earlier work, so nobody gets feedback from its checks
      * @param comment the comment that asked for the review, or null
      */
     record End(

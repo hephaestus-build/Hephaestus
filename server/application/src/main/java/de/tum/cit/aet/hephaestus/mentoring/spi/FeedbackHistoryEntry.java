@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
-import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
+import de.tum.cit.aet.hephaestus.reviews.spi.RawCheckAccess;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -35,7 +35,7 @@ public record FeedbackHistoryEntry(
         @Nullable String body,
         Instant createdAt,
         @Nullable Instant deliveredAt,
-        List<UUID> resultIds,
+        List<UUID> checkIds,
         List<UUID> problemIds,
         List<String> practiceSlugs,
         @Nullable FeedbackResolution resolution,
@@ -48,7 +48,7 @@ public record FeedbackHistoryEntry(
         boolean wordsAllowed,
         boolean copiesRecorded) {
     public FeedbackHistoryEntry {
-        resultIds = List.copyOf(resultIds);
+        checkIds = List.copyOf(checkIds);
         problemIds = List.copyOf(problemIds);
         practiceSlugs = List.copyOf(practiceSlugs);
         sourceJobIds = List.copyOf(sourceJobIds);
@@ -58,7 +58,7 @@ public record FeedbackHistoryEntry(
     }
 
     @Override
-    @RawObservationAccess
+    @RawCheckAccess
     public @Nullable JsonNode publicHistory() {
         return publicHistory == null ? null : publicHistory.deepCopy();
     }

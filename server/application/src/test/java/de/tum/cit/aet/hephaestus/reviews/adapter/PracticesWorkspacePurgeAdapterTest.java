@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.time.Instant;
@@ -36,16 +36,16 @@ class PracticesWorkspacePurgeAdapterTest extends BaseIntegrationTest {
     @Test
     @Transactional
     void purgeDeletesFinalRowsOnlyForItsWorkspace() {
-        var mine = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
-        var other = data.result(data.scenario(), ResultOutcome.MET, Instant.now());
+        var mine = data.check(scenario, CheckOutcome.NOT_MET, Instant.now());
+        var other = data.check(data.scenario(), CheckOutcome.MET, Instant.now());
         purge.deleteWorkspaceData(mine.getWorkspaceId());
-        assertThat(jdbc.sql("SELECT EXISTS(SELECT 1 FROM result WHERE workspace_id=:ws AND id=:id)")
+        assertThat(jdbc.sql("SELECT EXISTS(SELECT 1 FROM review_check WHERE workspace_id=:ws AND id=:id)")
                         .param("ws", mine.getWorkspaceId())
                         .param("id", mine.getId())
                         .query(Boolean.class)
                         .single())
                 .isFalse();
-        assertThat(jdbc.sql("SELECT EXISTS(SELECT 1 FROM result WHERE workspace_id=:ws AND id=:id)")
+        assertThat(jdbc.sql("SELECT EXISTS(SELECT 1 FROM review_check WHERE workspace_id=:ws AND id=:id)")
                         .param("ws", other.getWorkspaceId())
                         .param("id", other.getId())
                         .query(Boolean.class)

@@ -20,7 +20,7 @@ const flow = (quote: typeof first) => ({
 });
 
 void test("two independently confirmed flows survive when the third is refuted", async () => {
-	const { result, calls } = await run({
+	const { reviewCheck, calls } = await run({
 		parts: [{ ...part, sources: [...part.sources], paths: [...part.paths] }],
 		reply(options) {
 			if (options.phase === "Find") {
@@ -40,9 +40,9 @@ void test("two independently confirmed flows survive when the third is refuted",
 			};
 		},
 	});
-	assert.equal(result.outcome, "NOT_MET");
+	assert.equal(reviewCheck.outcome, "NOT_MET");
 	assert.deepEqual(
-		result.problems.map(({ what }) => what),
+		reviewCheck.findings.map(({ what }) => what),
 		[first.quote, second.quote],
 	);
 	assert.deepEqual(
@@ -66,14 +66,14 @@ void test("SAFE, NO_FLOW and an unresolved trace give different outcomes", async
 			outcome: "COULD_NOT_DETERMINE",
 		},
 	] as const) {
-		const { result } = await run({
+		const { reviewCheck } = await run({
 			parts: [part],
 			reply: (options) =>
 				options.phase === "Find" ? { flows: [flow(first)] } : verdicts(options, answer),
 		});
-		assert.equal(result.outcome, outcome);
+		assert.equal(reviewCheck.outcome, outcome);
 	}
 	const empty = await run({ parts: [part], reply: () => ({ flows: [] }) });
-	assert.equal(empty.result.outcome, "DOES_NOT_APPLY");
+	assert.equal(empty.reviewCheck.outcome, "DOES_NOT_APPLY");
 	assert.equal(empty.calls.length, 1);
 });

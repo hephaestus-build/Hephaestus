@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
-import static de.tum.cit.aet.hephaestus.reviews.result.ResultTestFixtures.resultBuilder;
+import static de.tum.cit.aet.hephaestus.reviews.check.CheckTestFixtures.resultBuilder;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
@@ -13,13 +13,13 @@ import de.tum.cit.aet.hephaestus.reviews.context.CitedSourceAccess;
 import de.tum.cit.aet.hephaestus.reviews.handler.AdmittedResultFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.Evidence;
 import de.tum.cit.aet.hephaestus.reviews.model.EvidenceUse;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.EvidenceRepository;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultEvidenceQueryService;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.check.EvidenceRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckEvidenceQueryService;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -44,7 +44,7 @@ class EvidenceDeliveryAuthorizationTest extends BaseUnitTest {
         var access = mock(CitedSourceAccess.class);
         var quotes = mock(EvidenceRepository.class);
         var authorization = new EvidenceDeliveryAuthorization(sources, access, evidence(quotes));
-        var result = Result.builder()
+        var check = ReviewCheck.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(1)
                 .aboutAccountId(2L)
@@ -53,22 +53,22 @@ class EvidenceDeliveryAuthorizationTest extends BaseUnitTest {
                 .build();
         stubQuotes(
                 quotes,
-                result.getId(),
-                row(result.getId(), null, AdmittedResultFixtures.citation("docs.document.core")));
-        when(access.permitsAll(1, List.of(result.facts()), SourceUsePurpose.CONVERSATIONAL_MENTORING))
-                .thenReturn(Set.of(result.getId()));
+                check.getId(),
+                row(check.getId(), null, AdmittedResultFixtures.citation("docs.document.core")));
+        when(access.permitsAll(1, List.of(check.facts()), SourceUsePurpose.CONVERSATIONAL_MENTORING))
+                .thenReturn(Set.of(check.getId()));
         when(sources.isSourceUsePermitted(any(), eq(SourceUsePurpose.CONVERSATIONAL_MENTORING)))
                 .thenReturn(true);
-        assertThat(authorization.permitsForNewDelivery(1, List.of(result), SourceUsePurpose.CONVERSATIONAL_MENTORING))
-                .containsExactly(result.getId());
-        result = resultBuilder(result).evidenceVersion((short) 0).build();
-        assertThat(authorization.permitsForNewDelivery(1, List.of(result), SourceUsePurpose.CONVERSATIONAL_MENTORING))
+        assertThat(authorization.permitsForNewDelivery(1, List.of(check), SourceUsePurpose.CONVERSATIONAL_MENTORING))
+                .containsExactly(check.getId());
+        check = resultBuilder(check).evidenceVersion((short) 0).build();
+        assertThat(authorization.permitsForNewDelivery(1, List.of(check), SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .isEmpty();
-        when(access.permitsAll(1, List.of(result.facts()), SourceUsePurpose.CONVERSATIONAL_MENTORING))
+        when(access.permitsAll(1, List.of(check.facts()), SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .thenReturn(Set.of());
-        assertThat(authorization.permits(1, result, SourceUsePurpose.CONVERSATIONAL_MENTORING))
+        assertThat(authorization.permits(1, check, SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .isFalse();
-        assertThat(authorization.permits(9, result, SourceUsePurpose.CONVERSATIONAL_MENTORING))
+        assertThat(authorization.permits(9, check, SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .isFalse();
     }
 
@@ -77,22 +77,22 @@ class EvidenceDeliveryAuthorizationTest extends BaseUnitTest {
         var access = mock(CitedSourceAccess.class);
         var authorization = new EvidenceDeliveryAuthorization(
                 mock(ClasspathSourceCatalogRegistry.class), access, evidence(mock(EvidenceRepository.class)));
-        var result = Result.builder()
+        var check = ReviewCheck.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(1)
                 .evidenceVersion((short) 0)
                 .build();
-        when(access.permitsAllHistory(1, List.of(result.facts()), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
-                .thenReturn(Set.of(result.getId()));
-        assertThat(authorization.permits(1, result, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
+        when(access.permitsAllHistory(1, List.of(check.facts()), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
+                .thenReturn(Set.of(check.getId()));
+        assertThat(authorization.permits(1, check, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                 .isTrue();
-        assertThat(authorization.permitsForNewDelivery(1, List.of(result), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
+        assertThat(authorization.permitsForNewDelivery(1, List.of(check), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                 .isEmpty();
-        assertThat(authorization.permits(1, result, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
+        assertThat(authorization.permits(1, check, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
                 .isFalse();
-        assertThat(authorization.permits(1, result, SourceUsePurpose.CONVERSATIONAL_MENTORING))
+        assertThat(authorization.permits(1, check, SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .isFalse();
-        assertThat(authorization.permits(2, result, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
+        assertThat(authorization.permits(2, check, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                 .isFalse();
     }
 
@@ -103,37 +103,37 @@ class EvidenceDeliveryAuthorizationTest extends BaseUnitTest {
         var access = mock(CitedSourceAccess.class);
         var quotes = mock(EvidenceRepository.class);
         var authorization = new EvidenceDeliveryAuthorization(sources, access, evidence(quotes));
-        var result = Result.builder()
+        var check = ReviewCheck.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(1)
                 .aboutAccountId(2L)
                 .aboutRole("AUTHOR")
-                .outcome(ResultOutcome.NOT_MET)
+                .outcome(CheckOutcome.NOT_MET)
                 .recordedSourceKinds(new String[] {"scm.pull-request.core"})
                 .build();
         stubQuotes(
                 quotes,
-                result.getId(),
-                row(result.getId(), UUID.randomUUID(), AdmittedResultFixtures.citation("scm.pull-request.core")));
-        when(access.permitsAll(1, List.of(result.facts()), purpose)).thenReturn(Set.of(result.getId()));
+                check.getId(),
+                row(check.getId(), UUID.randomUUID(), AdmittedResultFixtures.citation("scm.pull-request.core")));
+        when(access.permitsAll(1, List.of(check.facts()), purpose)).thenReturn(Set.of(check.getId()));
         when(sources.isSourceUsePermitted(any(), eq(purpose))).thenReturn(true);
 
-        assertThat(authorization.permitsForNewDelivery(1, List.of(result), purpose))
-                .containsExactly(result.getId());
+        assertThat(authorization.permitsForNewDelivery(1, List.of(check), purpose))
+                .containsExactly(check.getId());
         when(sources.isSourceUsePermitted(any(), eq(purpose))).thenReturn(false);
-        assertThat(authorization.permitsForNewDelivery(1, List.of(result), purpose))
+        assertThat(authorization.permitsForNewDelivery(1, List.of(check), purpose))
                 .isEmpty();
         when(sources.isSourceUsePermitted(any(), eq(purpose))).thenReturn(true);
-        assertThat(authorization.permitsForNewDelivery(1, List.of(result), purpose))
-                .containsExactly(result.getId());
-        when(access.permitsAll(1, List.of(result.facts()), purpose)).thenReturn(Set.of());
-        assertThat(authorization.permitsForNewDelivery(1, List.of(result), purpose))
+        assertThat(authorization.permitsForNewDelivery(1, List.of(check), purpose))
+                .containsExactly(check.getId());
+        when(access.permitsAll(1, List.of(check.facts()), purpose)).thenReturn(Set.of());
+        assertThat(authorization.permitsForNewDelivery(1, List.of(check), purpose))
                 .isEmpty();
     }
 
     /**
-     * What a result rests on and whether a decision on it asks the source check. A result whose sources are not all named
-     * and a result that rests on no source are withheld before any source is asked.
+     * What a check rests on and whether a decision on it asks the source check. A check whose sources are not all named
+     * and a check that rests on no source are withheld before any source is asked.
      */
     record ProofCase(String name, @Nullable List<String> sourceKinds, boolean problemCites, boolean asksSources) {
         @Override
@@ -162,12 +162,12 @@ class EvidenceDeliveryAuthorizationTest extends BaseUnitTest {
         var access = mock(CitedSourceAccess.class);
         var quotes = mock(EvidenceRepository.class);
         var authorization = new EvidenceDeliveryAuthorization(sources, access, evidence(quotes));
-        var full = Result.builder()
+        var full = ReviewCheck.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(1)
                 .aboutAccountId(2L)
                 .aboutRole("AUTHOR")
-                .outcome(ResultOutcome.NOT_MET)
+                .outcome(CheckOutcome.NOT_MET)
                 .recordedSourceKinds(
                         proof.sourceKinds() == null ? null : proof.sourceKinds().toArray(String[]::new))
                 .build();
@@ -198,20 +198,20 @@ class EvidenceDeliveryAuthorizationTest extends BaseUnitTest {
         var access = mock(CitedSourceAccess.class);
         var quotes = mock(EvidenceRepository.class);
         var authorization = new EvidenceDeliveryAuthorization(sources, access, evidence(quotes));
-        var result = Result.builder()
+        var check = ReviewCheck.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(1)
-                .outcome(ResultOutcome.NOT_MET)
+                .outcome(CheckOutcome.NOT_MET)
                 .recordedSourceKinds(new String[] {"scm.pull-request.core"})
                 .build();
         // Every source is usable, so only the proof itself can refuse the delivery.
         when(sources.isSourceUsePermitted(any(), eq(purpose))).thenReturn(true);
-        when(access.permitsAll(1, List.of(result.facts()), purpose)).thenReturn(Set.of(result.getId()));
+        when(access.permitsAll(1, List.of(check.facts()), purpose)).thenReturn(Set.of(check.getId()));
         var intact = AdmittedResultFixtures.citation("scm.pull-request.core");
-        var ofResult = row(result.getId(), null, intact);
-        stubQuotes(quotes, result.getId(), ofResult, row(result.getId(), UUID.randomUUID(), intact));
-        assertThat(authorization.permitsForNewDelivery(1, List.of(result), purpose))
-                .containsExactly(result.getId());
+        var ofCheck = row(check.getId(), null, intact);
+        stubQuotes(quotes, check.getId(), ofCheck, row(check.getId(), UUID.randomUUID(), intact));
+        assertThat(authorization.permitsForNewDelivery(1, List.of(check), purpose))
+                .containsExactly(check.getId());
 
         var damaged = new EvidenceCitation(
                 intact.sourceKind(),
@@ -224,8 +224,8 @@ class EvidenceDeliveryAuthorizationTest extends BaseUnitTest {
                 intact.quote(),
                 new CitationProof(CitationVerificationStatus.VERIFIED, "a".repeat(64), "0".repeat(64)),
                 null);
-        stubQuotes(quotes, result.getId(), ofResult, row(result.getId(), UUID.randomUUID(), damaged));
-        assertThat(authorization.permitsForNewDelivery(1, List.of(result), purpose))
+        stubQuotes(quotes, check.getId(), ofCheck, row(check.getId(), UUID.randomUUID(), damaged));
+        assertThat(authorization.permitsForNewDelivery(1, List.of(check), purpose))
                 .isEmpty();
     }
 
@@ -237,23 +237,23 @@ class EvidenceDeliveryAuthorizationTest extends BaseUnitTest {
         var quotes = mock(EvidenceRepository.class);
         var authorization = new EvidenceDeliveryAuthorization(sources, access, evidence(quotes));
         // Recorded kinds that disagree with the citations: only the citations decide a new delivery.
-        var result = Result.builder()
+        var check = ReviewCheck.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(1)
-                .outcome(ResultOutcome.NOT_MET)
+                .outcome(CheckOutcome.NOT_MET)
                 .recordedSourceKinds(new String[] {"docs.document.core"})
                 .build();
         stubQuotes(
                 quotes,
-                result.getId(),
-                row(result.getId(), null, AdmittedResultFixtures.citation("scm.pull-request.core")));
-        when(access.permitsAll(1, List.of(result.facts()), purpose)).thenReturn(Set.of(result.getId()));
+                check.getId(),
+                row(check.getId(), null, AdmittedResultFixtures.citation("scm.pull-request.core")));
+        when(access.permitsAll(1, List.of(check.facts()), purpose)).thenReturn(Set.of(check.getId()));
         when(sources.isSourceUsePermitted(new SourceKind("docs.document.core"), purpose))
                 .thenReturn(true);
 
-        assertThat(authorization.permitsAll(1, List.of(result.facts()), purpose))
-                .containsExactly(result.getId());
-        assertThat(authorization.permitsForNewDelivery(1, List.of(result), purpose))
+        assertThat(authorization.permitsAll(1, List.of(check.facts()), purpose))
+                .containsExactly(check.getId());
+        assertThat(authorization.permitsForNewDelivery(1, List.of(check), purpose))
                 .isEmpty();
     }
 
@@ -264,29 +264,29 @@ class EvidenceDeliveryAuthorizationTest extends BaseUnitTest {
         var access = mock(CitedSourceAccess.class);
         var quotes = mock(EvidenceRepository.class);
         var authorization = new EvidenceDeliveryAuthorization(sources, access, evidence(quotes));
-        var result = Result.builder()
+        var check = ReviewCheck.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(1)
-                .outcome(ResultOutcome.NOT_MET)
+                .outcome(CheckOutcome.NOT_MET)
                 .recordedSourceKinds(new String[] {"scm.pull-request.diff"})
                 .build();
-        when(access.permitsAll(1, List.of(result.facts()), purpose)).thenReturn(Set.of(result.getId()));
+        when(access.permitsAll(1, List.of(check.facts()), purpose)).thenReturn(Set.of(check.getId()));
         when(sources.isSourceUsePermitted(any(), eq(purpose))).thenReturn(true);
 
         // Every source it rests on is usable, so it is shown and may be reused; a new delivery needs citations.
-        assertThat(authorization.permitsAll(1, List.of(result.facts()), purpose))
-                .containsExactly(result.getId());
-        assertThat(authorization.permitsForNewDelivery(1, List.of(result), purpose))
+        assertThat(authorization.permitsAll(1, List.of(check.facts()), purpose))
+                .containsExactly(check.getId());
+        assertThat(authorization.permitsForNewDelivery(1, List.of(check), purpose))
                 .isEmpty();
     }
 
-    /** The stored row of {@code cited}: a quote of the result itself, or of one of its problems. */
-    private static Evidence row(UUID resultId, @Nullable UUID problemId, EvidenceCitation cited) {
+    /** The stored row of {@code cited}: a quote of the check itself, or of one of its problems. */
+    private static Evidence row(UUID checkId, @Nullable UUID problemId, EvidenceCitation cited) {
         var proof = Objects.requireNonNull(cited.verification());
         return Evidence.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(1)
-                .resultId(resultId)
+                .checkId(checkId)
                 .problemId(problemId)
                 .use(EvidenceUse.CLAIM)
                 .source(cited.sourceKind().value())
@@ -300,12 +300,12 @@ class EvidenceDeliveryAuthorizationTest extends BaseUnitTest {
                 .build();
     }
 
-    private static void stubQuotes(EvidenceRepository quotes, UUID resultId, Evidence... rows) {
-        when(quotes.findByWorkspaceIdAndResultIdInOrderByResultIdAscOrdinalAsc(1, List.of(resultId)))
+    private static void stubQuotes(EvidenceRepository quotes, UUID checkId, Evidence... rows) {
+        when(quotes.findByWorkspaceIdAndCheckIdInOrderByCheckIdAscOrdinalAsc(1, List.of(checkId)))
                 .thenReturn(List.of(rows));
     }
 
-    private static ResultEvidenceQueryService evidence(EvidenceRepository quotes) {
-        return new ResultEvidenceQueryService(quotes, new JsonMapper());
+    private static CheckEvidenceQueryService evidence(EvidenceRepository quotes) {
+        return new CheckEvidenceQueryService(quotes, new JsonMapper());
     }
 }

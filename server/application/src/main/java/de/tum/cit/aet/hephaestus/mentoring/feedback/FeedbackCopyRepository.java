@@ -32,7 +32,7 @@ public class FeedbackCopyRepository {
     private final CommentPlacements.Corrections corrections;
     private final Messages.Threads threads;
     static final String SUPPORT_OF_COPY = FeedbackCopyRows.SUPPORT_OF_COPY;
-    static final String RESTS_ON_INCORRECT_RESULT = FeedbackCopyRows.RESTS_ON_INCORRECT_RESULT;
+    static final String RESTS_ON_INCORRECT_CHECK = FeedbackCopyRows.RESTS_ON_INCORRECT_CHECK;
     /**
      * Whether copy {@code c} may still be written: {@link FeedbackCopyCleanupCustody#release} in SQL. A
      * settled conversation copy is resolved, as a posted one is (#5449). So is an edit that names its comment.
@@ -160,7 +160,7 @@ public class FeedbackCopyRepository {
         int changed = 0;
         for (var copy : lockByFeedbackId(workspaceId, feedbackId))
             if (ids.contains(copy.getId()))
-                changed += withholdCopy(workspaceId, feedbackId, copy.getId(), "RESULT_MARKED_INCORRECT");
+                changed += withholdCopy(workspaceId, feedbackId, copy.getId(), "CHECK_MARKED_INCORRECT");
         return changed;
     }
 
@@ -171,7 +171,7 @@ public class FeedbackCopyRepository {
             return marked.isEmpty() ? rows.restoreChat(workspaceId, feedbackId) : 0;
         var ids = held.stream()
                 .filter(c -> c.getState() == FeedbackCopyState.WITHHELD
-                        && c.getStopReason() == FeedbackStopReason.RESULT_MARKED_INCORRECT
+                        && c.getStopReason() == FeedbackStopReason.CHECK_MARKED_INCORRECT
                         && c.getRemovalAskedAt() == null
                         && c.getWriteStartedAt() == null
                         && c.getPostedAt() == null

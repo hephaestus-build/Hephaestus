@@ -45,7 +45,7 @@ class MonotoneCopyTest extends AbstractFeedbackDeliveryIntegrationTest {
         prepare(false);
         var newer = piece(FeedbackDestination.ON_WORK, FeedbackState.READY, null);
         summary(newer, FeedbackCopyState.PLANNED);
-        bind(newer, supportingResult);
+        bind(newer, supportingCheck);
         EarlierFeedback.queuePost(context, newer, null);
 
         sender.run(feedbackId);

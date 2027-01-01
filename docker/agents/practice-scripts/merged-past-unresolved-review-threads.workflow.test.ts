@@ -27,7 +27,7 @@ const records = {
 
 void test("a resolution one minute after merge leaves the old thread open at merge", async () => {
 	for (const answer of outcomes.slice(0, 3)) {
-		const { result } = await run({
+		const { reviewCheck } = await run({
 			records,
 			reply(options) {
 				const expected = z.object({ status: z.string() });
@@ -44,12 +44,12 @@ void test("a resolution one minute after merge leaves the old thread open at mer
 				};
 			},
 		});
-		assert.equal(result.outcome, answer.outcome);
+		assert.equal(reviewCheck.outcome, answer.outcome);
 	}
 });
 
 void test("a current resolution without a date does not establish a closed gate at merge", async () => {
-	const { result } = await run({
+	const { reviewCheck } = await run({
 		records: {
 			...records,
 			"review_threads.json": {
@@ -74,17 +74,17 @@ void test("a current resolution without a date does not establish a closed gate 
 			};
 		},
 	});
-	assert.equal(result.outcome, "COULD_NOT_DETERMINE");
+	assert.equal(reviewCheck.outcome, "COULD_NOT_DETERMINE");
 });
 
 void test("an open change has no merge-time gate", async () => {
-	const { result, calls } = await run({ metadata: { is_merged: false, state: "OPEN" } });
-	assert.equal(result.outcome, "DOES_NOT_APPLY");
+	const { reviewCheck, calls } = await run({ metadata: { is_merged: false, state: "OPEN" } });
+	assert.equal(reviewCheck.outcome, "DOES_NOT_APPLY");
 	assert.equal(calls.length, 0);
 });
 
 void test("only gates proved to follow the merge need no judgment", async () => {
-	const { result, calls } = await run({
+	const { reviewCheck, calls } = await run({
 		records: {
 			"review_threads.json": {
 				threads: [{ id: 2, state: "UNRESOLVED", createdAt: after }],
@@ -95,16 +95,16 @@ void test("only gates proved to follow the merge need no judgment", async () => 
 		},
 	});
 	assert.equal(calls.length, 0);
-	assert.equal(result.outcome, "MET");
+	assert.equal(reviewCheck.outcome, "MET");
 	assert.deepEqual(
-		result.evidence?.map(({ quote }) => quote),
+		reviewCheck.evidence?.map(({ quote }) => quote),
 		[merge, "UNRESOLVED", "CHANGES_REQUESTED"].map((value) => JSON.stringify(value)),
 	);
 });
 
 void test("ties, missing dates and conflicting records reach the judge with the waiver once", async () => {
 	const request = { state: "CHANGES_REQUESTED", author: "Kai" };
-	const { result } = await run({
+	const { reviewCheck } = await run({
 		records: {
 			"review_threads.json": {
 				threads: [
@@ -151,25 +151,25 @@ void test("ties, missing dates and conflicting records reach the judge with the 
 			return verdicts(options, outcomes[2]);
 		},
 	});
-	assert.equal(result.outcome, "COULD_NOT_DETERMINE");
+	assert.equal(reviewCheck.outcome, "COULD_NOT_DETERMINE");
 });
 
 void test("a missing or truncated discussion cannot prove a clear merge", async () => {
 	for (const comments of [undefined, { comments: [], truncated: true }]) {
-		const { results } = await run({
+		const { reviewChecks } = await run({
 			records: {
 				"review_threads.json": { threads: [], reviewDecisions: [] },
 				"comments.json": [],
 				...(comments ? { "general_comments.json": comments } : {}),
 			},
 		});
-		assert.deepEqual(results, []);
+		assert.deepEqual(reviewChecks, []);
 	}
 });
 
 void test("impossible event order stays uncertain even when all dates follow the merge", async () => {
 	const later = "2026-03-01T10:05:00Z";
-	const { result } = await run({
+	const { reviewCheck } = await run({
 		records: {
 			"review_threads.json": {
 				threads: [
@@ -196,5 +196,5 @@ void test("impossible event order stays uncertain even when all dates follow the
 			return verdicts(options, outcomes[2]);
 		},
 	});
-	assert.equal(result.outcome, "COULD_NOT_DETERMINE");
+	assert.equal(reviewCheck.outcome, "COULD_NOT_DETERMINE");
 });

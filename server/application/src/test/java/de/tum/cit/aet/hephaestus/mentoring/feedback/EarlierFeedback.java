@@ -130,10 +130,10 @@ public final class EarlierFeedback {
     private static List<TextSource> sources(FeedbackDraft draft) {
         return draft.basis().stream()
                 .map(input -> TextSource.builder()
-                        .id(FeedbackIds.basis(draft.id(), input.resultId(), input.problemId()))
+                        .id(FeedbackIds.basis(draft.id(), input.checkId(), input.problemId()))
                         .workspaceId(draft.workspaceId())
                         .feedbackId(draft.id())
-                        .resultId(input.resultId())
+                        .checkId(input.checkId())
                         .problemId(input.problemId())
                         .developerId(draft.developerId())
                         .ordinal(input.ordinal())

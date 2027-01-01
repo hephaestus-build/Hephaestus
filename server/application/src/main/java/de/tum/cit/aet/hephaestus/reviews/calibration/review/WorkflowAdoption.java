@@ -56,7 +56,7 @@ class WorkflowAdoption {
         return Objects.requireNonNullElse(state.policyOwner(), 0L);
     }
 
-    private String expected(long ws, long account, CaseDTO c) {
+    private CalibrationTrials.Criterion expected(long ws, long account, CaseDTO c) {
         Instant at;
         try {
             at = Instant.parse(c.expectationVersion());
@@ -68,7 +68,7 @@ class WorkflowAdoption {
     }
 
     private static InvalidInputException unavailable() {
-        return new InvalidInputException("Choose a saved case with a current expected answer.");
+        return new InvalidInputException("Choose a saved case with one expected answer for the work.");
     }
 
     private static @Nullable String paused(State state) {
@@ -210,10 +210,11 @@ class WorkflowAdoption {
                 .required("digest")
                 .asString();
         for (var c : setting.cases()) {
-            var expected = expected(ws, account, c);
+            var criterion = expected(ws, account, c);
+            var expected = criterion.outcome();
             var pair = reports.stream().filter(r -> c.id().equals(r.caseId())).toList();
             var full = mode(pair, "full");
-            if (full == null || !CalibrationProof.passes(full, expected)) return;
+            if (full == null || !criterion.practiceVersion().equals(full.experiment().path("practiceVersion").asString("")) || !CalibrationProof.passes(full, expected)) return;
             proof.add(full);
             if (setting.requireRepair()) {
                 var fault = mode(pair, "fault");

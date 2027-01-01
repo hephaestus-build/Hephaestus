@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.TimeUuidCursor;
 import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.Access;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.work.spi.OpenWork;
 import java.util.List;
@@ -84,15 +83,6 @@ class SavedCasesService implements SavedCases {
     private SavedCaseDTO edited(PersonAct act, long ws, Supplier<CaseAccess.Capture> change) {
         var saved = transactions.write(() -> cases.saved(change.get()).orElseThrow(CaseHold::unknown));
         return shown(act, ws, List.of(saved)).getFirst();
-    }
-
-    @Override
-    public SavedCaseDTO editExpected(PersonAct act, long ws, UUID id, @Nullable ResultOutcome outcome) {
-        return edited(act, ws, () -> {
-            var capture = editable(ws, hold.hold(act, ws), id);
-            rows.editExpected(capture, outcome);
-            return capture;
-        });
     }
 
     private CaseAccess.Capture editable(long ws, long owner, UUID id) {

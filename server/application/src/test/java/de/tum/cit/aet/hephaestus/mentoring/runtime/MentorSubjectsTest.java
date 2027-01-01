@@ -7,10 +7,10 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.ai.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
-import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort.Observation;
+import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort.Check;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort.StoredWorkVersion;
 import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.contract.OpenableItems;
 import java.time.Instant;
@@ -27,7 +27,7 @@ import tools.jackson.databind.json.JsonMapper;
 class MentorSubjectsTest extends BaseUnitTest {
     private static final long WORKSPACE = 4;
     private static final long READER = 9;
-    private static final UUID RESULT = UUID.fromString("26ca21eb-34b3-4668-9816-edc4de0b0dde");
+    private static final UUID CHECK = UUID.fromString("26ca21eb-34b3-4668-9816-edc4de0b0dde");
 
     private final JsonMapper json = new JsonMapper();
     private final OpenableItems work = mock(OpenableItems.class);
@@ -49,8 +49,8 @@ class MentorSubjectsTest extends BaseUnitTest {
         return now(subject).required("state").asString();
     }
 
-    private static String result(String id) {
-        return "{\"item\":\"42\",\"part\":{\"kind\":\"result\",\"id\":\"" + id + "\"}}";
+    private static String check(String id) {
+        return "{\"item\":\"42\",\"part\":{\"kind\":\"check\",\"id\":\"" + id + "\"}}";
     }
 
     @Test
@@ -72,30 +72,30 @@ class MentorSubjectsTest extends BaseUnitTest {
     @Test
     void shouldGiveNoWordsOfWorkThatClosedAfterTheQuestion() {
         open(Set.of());
-        assertThat(now(result(RESULT.toString()))).isEqualTo(json.readTree("{\"state\":\"unavailable\"}"));
+        assertThat(now(check(CHECK.toString()))).isEqualTo(json.readTree("{\"state\":\"unavailable\"}"));
         verifyNoInteractions(assessments);
     }
 
     @Test
-    void shouldGiveTheWordsOfAnObservationThatThisPersonMayReadOnThisItem() {
+    void shouldGiveTheWordsOfAnCheckThatThisPersonMayReadOnThisItem() {
         open(Set.of(42L));
-        when(assessments.quotedObservation(WORKSPACE, READER, RESULT))
-                .thenReturn(Optional.of(observation(42L, null)))
-                .thenReturn(Optional.of(observation(42L, NoLongerHolds.WORK_CHANGED)))
-                .thenReturn(Optional.of(observation(43L, null)))
+        when(assessments.quotedCheck(WORKSPACE, READER, CHECK))
+                .thenReturn(Optional.of(check(42L, null)))
+                .thenReturn(Optional.of(check(42L, NoLongerHolds.WORK_CHANGED)))
+                .thenReturn(Optional.of(check(43L, null)))
                 .thenReturn(Optional.empty());
-        assertThat(now(result(RESULT.toString())).required("words").asString())
+        assertThat(now(check(CHECK.toString())).required("words").asString())
                 .contains("Tests cover the change", "NOT_MET", "No test fails without the change.")
                 .doesNotContain("changed after");
-        assertThat(now(result(RESULT.toString())).required("words").asString())
-                .contains("The work changed after this observation.");
-        for (var id : List.of(RESULT.toString(), RESULT.toString(), "no-uuid"))
-            assertThat(now(result(id))).isEqualTo(json.readTree("{\"state\":\"unavailable\"}"));
+        assertThat(now(check(CHECK.toString())).required("words").asString())
+                .contains("The work changed after this check.");
+        for (var id : List.of(CHECK.toString(), CHECK.toString(), "no-uuid"))
+            assertThat(now(check(id))).isEqualTo(json.readTree("{\"state\":\"unavailable\"}"));
     }
 
-    private static Observation observation(long item, @Nullable NoLongerHolds lapsed) {
-        return new Observation(
-                RESULT,
+    private static Check check(long item, @Nullable NoLongerHolds lapsed) {
+        return new Check(
+                CHECK,
                 UUID.randomUUID(),
                 "tests",
                 "Tests cover the change",
@@ -103,7 +103,7 @@ class MentorSubjectsTest extends BaseUnitTest {
                 item,
                 "code.change",
                 "r1",
-                ResultOutcome.NOT_MET,
+                CheckOutcome.NOT_MET,
                 "No test fails without the change.",
                 Instant.EPOCH,
                 lapsed,

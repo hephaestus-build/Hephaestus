@@ -38,7 +38,7 @@ public interface MentorFigures {
             @Nullable UUID replacesId) {}
 
     record BasisRow(
-            UUID feedbackId, UUID resultId, @Nullable UUID problemId, int ordinal) {}
+            UUID feedbackId, UUID checkId, @Nullable UUID problemId, int ordinal) {}
 
     record DecisionRow(UUID feedbackId, String action, Instant decidedAt) {}
 

@@ -2,12 +2,12 @@ package de.tum.cit.aet.hephaestus.reviews.adapter;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.context.CitedSourceAccess;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.CitationVerification;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidenceQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultProofAccess;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckEvidenceQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckProofAccess;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
@@ -34,29 +34,29 @@ import tools.jackson.databind.node.JsonNodeFactory;
 public class EvidenceDeliveryAuthorization implements EvidenceAuthorization {
     private final ClasspathSourceCatalogRegistry sourceCatalogs;
     private final CitedSourceAccess access;
-    private final ResultEvidenceQuery evidence;
+    private final CheckEvidenceQuery evidence;
 
     @Override
-    public boolean permits(long workspaceId, Result result, SourceUsePurpose purpose) {
-        return result.getId() != null
-                && permitsAll(workspaceId, List.of(result.facts()), purpose).contains(result.getId());
+    public boolean permits(long workspaceId, ReviewCheck check, SourceUsePurpose purpose) {
+        return check.getId() != null
+                && permitsAll(workspaceId, List.of(check.facts()), purpose).contains(check.getId());
     }
 
     @Override
-    public Set<UUID> permitsAll(long workspaceId, Collection<ResultFacts> results, SourceUsePurpose purpose) {
-        return permitted(workspaceId, results, purpose, false, Set::copyOf);
+    public Set<UUID> permitsAll(long workspaceId, Collection<CheckFacts> checks, SourceUsePurpose purpose) {
+        return permitted(workspaceId, checks, purpose, false, Set::copyOf);
     }
 
     /**
-     * A new delivery also verifies the full citations, so it needs each result's whole record. It checks each citation's
+     * A new delivery also verifies the full citations, so it needs each check's whole record. It checks each citation's
      * own source kind as well, so it never rests on recorded kinds alone.
      */
     @Override
-    public Set<UUID> permitsForNewDelivery(long workspaceId, Collection<Result> results, SourceUsePurpose purpose) {
-        Map<UUID, Result> byId = results.stream()
-                .filter(result -> result.getId() != null)
-                .collect(Collectors.toMap(Result::getId, Function.identity(), (first, second) -> first));
-        return permitted(workspaceId, byId.values().stream().map(Result::facts).toList(), purpose, true, proven -> {
+    public Set<UUID> permitsForNewDelivery(long workspaceId, Collection<ReviewCheck> checks, SourceUsePurpose purpose) {
+        Map<UUID, ReviewCheck> byId = checks.stream()
+                .filter(check -> check.getId() != null)
+                .collect(Collectors.toMap(ReviewCheck::getId, Function.identity(), (first, second) -> first));
+        return permitted(workspaceId, byId.values().stream().map(ReviewCheck::facts).toList(), purpose, true, proven -> {
             var citations = evidence.citations(
                     workspaceId,
                     proven.stream()
@@ -73,46 +73,46 @@ public class EvidenceDeliveryAuthorization implements EvidenceAuthorization {
         return access.asOneRead(workspaceId, read);
     }
 
-    /** {@code verified} narrows the live, proven results to those whose citations a new delivery may send. */
+    /** {@code verified} narrows the live, proven checks to those whose citations a new delivery may send. */
     private Set<UUID> permitted(
             long workspaceId,
-            Collection<ResultFacts> results,
+            Collection<CheckFacts> checks,
             SourceUsePurpose purpose,
             boolean newDelivery,
             Function<List<UUID>, Set<UUID>> verified) {
-        var owned = results.stream()
-                .filter(result -> result.workspaceId() == workspaceId)
-                .filter(result -> !newDelivery || !result.migratedHistory())
+        var owned = checks.stream()
+                .filter(check -> check.workspaceId() == workspaceId)
+                .filter(check -> !newDelivery || !check.migratedHistory())
                 .toList();
         Set<UUID> permitted = new HashSet<>(access.permitsAllHistory(
                 workspaceId,
                 owned.stream()
-                        .filter(result -> ResultProofAccess.readsAsHistory(result, purpose))
+                        .filter(check -> CheckProofAccess.readsAsHistory(check, purpose))
                         .toList(),
                 purpose));
         var current = owned.stream()
-                .filter(result -> !ResultProofAccess.readsAsHistory(result, purpose))
+                .filter(check -> !CheckProofAccess.readsAsHistory(check, purpose))
                 .toList();
         var live = access.permitsAll(workspaceId, current, purpose);
         var proven =
-                current.stream().map(ResultFacts::id).filter(live::contains).toList();
+                current.stream().map(CheckFacts::id).filter(live::contains).toList();
         if (proven.isEmpty()) return Set.copyOf(permitted);
         var problemCitations = evidence.problemCitations(workspaceId, proven);
         var deliverable = verified.apply(proven);
-        for (var result : current) {
-            if (deliverable.contains(result.id())
-                    && kindsPermit(result, problemCitations.getOrDefault(result.id(), List.of()), purpose))
-                permitted.add(result.id());
+        for (var check : current) {
+            if (deliverable.contains(check.id())
+                    && kindsPermit(check, problemCitations.getOrDefault(check.id(), List.of()), purpose))
+                permitted.add(check.id());
         }
         return Set.copyOf(permitted);
     }
 
     /**
-     * Every source that the result rests on, cited or consulted, must be usable for the purpose. A result that rests on
+     * Every source that the check rests on, cited or consulted, must be usable for the purpose. A check that rests on
      * no source at all is not permitted, and neither is one whose sources are not all named.
      */
-    private boolean kindsPermit(ResultFacts result, List<JsonNode> problemCitations, SourceUsePurpose purpose) {
-        var own = result.sourceKinds();
+    private boolean kindsPermit(CheckFacts check, List<JsonNode> problemCitations, SourceUsePurpose purpose) {
+        var own = check.sourceKinds();
         if (own == null) return false;
         List<String> kinds = new ArrayList<>(own);
         problemCitations.forEach(

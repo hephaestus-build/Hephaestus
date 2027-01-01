@@ -19,14 +19,14 @@ class ReviewsAdapterTest extends BaseUnitTest {
     /** The person whose setting held a practice back can be one who gave no research consent. */
     @Test
     void shouldNotTellThatAPersonHeldAPracticeBack() {
-        var practices = List.of(ran("CONSENT_WITHHELD"), ran("NO_RECORDED_RESULT"), ran("UNLISTED_CODE"), ran(null));
+        var practices = List.of(ran("CONSENT_WITHHELD"), ran("NO_RECORDED_CHECK"), ran("UNLISTED_CODE"), ran(null));
         when(rows.reviewPractices(eq(7L), any())).thenReturn(practices);
 
         var read = new ReviewsAdapter(mock(UsageRepository.class), rows).forResearch(7L, Set.of());
 
         assertThat(read.practices())
                 .extracting(ReviewPracticeRow::reason)
-                .containsExactly("ROLE_UNAVAILABLE", "NO_RECORDED_RESULT", "UNLISTED_CODE", null);
+                .containsExactly("ROLE_UNAVAILABLE", "NO_RECORDED_CHECK", "UNLISTED_CODE", null);
     }
 
     private static ResearchRowsRepository.ReviewPracticeRow ran(@Nullable String reason) {

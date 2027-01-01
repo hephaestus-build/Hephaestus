@@ -21,11 +21,9 @@ import { quote } from "#src/together/render.ts";
 export const place = `You are this person's Mentor. This conversation is private: only this person reads it.
 Their profile holds their learning goals and how they want feedback. A preference changes how you say a thing, never whether a serious problem is told.
 Before you talk about a problem of an item, take its plan entry with take. If it is refused, do not talk about that problem now.
-results shows what Hephaestus observed in their work. When your answer is about an observation, name it in links of reply with one sentence about it, and never write its id in the text.
+checks show what Hephaestus observed in their work. When your answer is about a check, name it in links of reply with one sentence about it, and never write its id in the text.
 Call reply once for a useful answer. Otherwise call end.`;
 
-export const passOn =
-	"To let something from here reach the work, use brief or send: show the person the exact words first.";
 export const keep =
 	"You cannot pass anything from here on to the work yet. Never promise it. If the person asks for it, say so.";
 
@@ -38,7 +36,7 @@ Call reply once for a useful answer. Otherwise call end.`;
 // The tools of a direct message.
 export const allowed = new Set(["reply", "end", "history", "practices"]);
 
-const observations = z.discriminatedUnion("op", [
+const checks = z.discriminatedUnion("op", [
 	z.strictObject({
 		op: z.literal("list"),
 		since: z.iso.datetime().optional(),
@@ -88,7 +86,7 @@ export function tools(desk: Desk) {
 		defineTool({
 			name: "reply",
 			description:
-				"Answer the person in this conversation. links names the observations that the answer is about: the id from results, and one sentence about it.",
+				"Answer the person in this conversation. links names the checks that the answer is about: the id from checks, and one sentence about it.",
 			parameters: obj({ text: str(), links: opt(arr(obj({ id: str(), text: str() }))) }),
 			replay: "safe",
 			execute: async (a, api) => {
@@ -99,25 +97,25 @@ export function tools(desk: Desk) {
 					return back;
 				}
 				const to = turn.asked?.surface ?? { kind: "app" };
-				// A direct message of a tool shows nothing of the app. One observation has one link.
+				// A direct message of a tool shows nothing of the app. One check has one link.
 				const links = new Map<string, Link>();
 				for (const link of to.kind === "app" ? (a.links ?? []) : []) {
 					const id = link.id.trim();
 					const sentence = link.text.trim();
 					if (id === "" || sentence === "") {
 						return report(
-							"Not sent. A link needs the id of its observation and one sentence about it.",
+							"Not sent. A link needs the id of its check and one sentence about it.",
 						);
 					}
 					if (!links.has(id)) {
-						const { found } = await java.results({ op: "one", id });
+						const { found } = await java.checks({ op: "one", id });
 						if (!found) {
 							return report(
-								`Not sent. No observation has the id ${id}. Use an id from results, or leave the link out.`,
+								`Not sent. No check has the id ${id}. Use an id from checks, or leave the link out.`,
 							);
 						}
 					}
-					links.set(id, { kind: "RESULT", id, text: sentence });
+					links.set(id, { kind: "CHECK", id, text: sentence });
 				}
 				// The conversation can change while Java answers.
 				placed(desk, api);
@@ -162,13 +160,13 @@ export function tools(desk: Desk) {
 			},
 		}),
 		defineTool({
-			name: "results",
+			name: "checks",
 			description:
-				'What Hephaestus observed in this person\'s work. {"op":"list"} lists the observations, newest first; add "since" (a time) or "limit". {"op":"one","id":"..."} shows one in full, with its evidence.',
+				'What Hephaestus observed in this person\'s work. {"op":"list"} lists the checks, newest first; add "since" (a time) or "limit". {"op":"one","id":"..."} shows one in full, with its evidence.',
 			parameters: obj({ request: str() }),
 			replay: "safe",
 			execute: async (a, api) => {
-				const { text, items } = await java.results(observations.parse(JSON.parse(a.request)));
+				const { text, items } = await java.checks(checks.parse(JSON.parse(a.request)));
 				if (items) {
 					desk.showed.set(api.callId, items);
 				}

@@ -54,8 +54,8 @@ class SessionAndProfileMergeDatabaseTest {
                            (2, 'second-org', 'ORG', 'Second', 'second-org', 'ACTIVE');
                     INSERT INTO account (id, display_name, status) VALUES (11, 'Ada', 'ACTIVE'), (12, 'Bo', 'UNCLAIMED');
                     INSERT INTO session (address, workspace_id, account_id, state)
-                    VALUES ('mentor:1/12', 1, 12, 'CLOSED'), ('mentor:2/12', 2, 12, 'OPEN'),
-                           ('mentor:2/11', 2, 11, 'OPEN'), ('work:5', 1, NULL, 'OPEN');
+                    VALUES ('personal:1/12', 1, 12, 'CLOSED'), ('personal:2/12', 2, 12, 'OPEN'),
+                           ('personal:2/11', 2, 11, 'OPEN'), ('shared:5', 1, NULL, 'OPEN');
                     INSERT INTO own_note (id, account_id, text, revision, joined_ids)
                     VALUES ('00000000-0000-0000-0000-00000000a001', 11, 'I lead payments', 1, '{}'),
                            ('00000000-0000-0000-0000-00000000b001', 12, 'I am new to Java', 1,
@@ -91,14 +91,14 @@ class SessionAndProfileMergeDatabaseTest {
             assertThat(app.queryForList(
                             "SELECT address FROM public.take_sessions('ACCOUNT_ABSORB', 12, 11) ORDER BY address",
                             String.class))
-                    .containsExactly("mentor:1/12", "mentor:2/12");
+                    .containsExactly("personal:1/12", "personal:2/12");
             app.queryForObject("SELECT public.person_row_sweep('ACCOUNT_ABSORB', 12, 11, NULL)", Integer.class);
             connection.commit();
         }
         try (var connection = connect(PostgreSQLTestContainer.asOwner(database))) {
             var owner = jdbc(connection);
             assertThat(owner.queryForList("SELECT address || ' ' || state FROM session ORDER BY address", String.class))
-                    .containsExactly("mentor:1/11 CLOSED", "mentor:2/11 OPEN", "work:5 OPEN");
+                    .containsExactly("personal:1/11 CLOSED", "personal:2/11 OPEN", "shared:5 OPEN");
             assertThat(owner.queryForObject("SELECT text FROM own_note", String.class))
                     .isEqualTo("I lead payments\n\nI am new to Java");
             assertThat(owner.queryForList("SELECT id FROM own_note", UUID.class))
@@ -127,46 +127,46 @@ class SessionAndProfileMergeDatabaseTest {
                     SELECT n, 'org-' || n, 'ORG', 'Org', 'org-' || n, 'ACTIVE' FROM generate_series(3, 7) n;
                     INSERT INTO session (address, workspace_id, account_id, copies_gone_from, copies_gone_to,
                         copies_gone_items)
-                    VALUES ('mentor:3/12', 3, 12, '2026-12-02Z', '2026-12-05Z', '{7}'),
-                           ('mentor:3/11', 3, 11, NULL, NULL, NULL),
-                           ('mentor:4/12', 4, 12, NULL, NULL, NULL),
-                           ('mentor:4/11', 4, 11, '2026-12-03Z', '2026-12-06Z', '{8}'),
-                           ('mentor:5/12', 5, 12, '2026-12-02Z', '2026-12-05Z', '{8,9}'),
-                           ('mentor:5/11', 5, 11, '2026-12-03Z', '2026-12-06Z', '{7,8}'),
-                           ('mentor:6/12', 6, 12, '2026-12-02Z', '2026-12-05Z', NULL),
-                           ('mentor:7/12', 7, 12, '2026-12-02Z', '2026-12-05Z', '{7}'),
-                           ('mentor:7/11', 7, 11, '2026-12-03Z', '2026-12-06Z', NULL);
+                    VALUES ('personal:3/12', 3, 12, '2026-12-02Z', '2026-12-05Z', '{7}'),
+                           ('personal:3/11', 3, 11, NULL, NULL, NULL),
+                           ('personal:4/12', 4, 12, NULL, NULL, NULL),
+                           ('personal:4/11', 4, 11, '2026-12-03Z', '2026-12-06Z', '{8}'),
+                           ('personal:5/12', 5, 12, '2026-12-02Z', '2026-12-05Z', '{8,9}'),
+                           ('personal:5/11', 5, 11, '2026-12-03Z', '2026-12-06Z', '{7,8}'),
+                           ('personal:6/12', 6, 12, '2026-12-02Z', '2026-12-05Z', NULL),
+                           ('personal:7/12', 7, 12, '2026-12-02Z', '2026-12-05Z', '{7}'),
+                           ('personal:7/11', 7, 11, '2026-12-03Z', '2026-12-06Z', NULL);
                     """);
         }
         assertThat(absorbSessions(database)).hasSize(7);
         // Workspaces 1 and 2: neither session had something to end, with a new row and with one that was there.
         assertThat(copiesGone(database))
                 .containsExactly(
-                        "mentor:1/11 -",
-                        "mentor:2/11 -",
-                        "mentor:3/11 02-05 {7}",
-                        "mentor:4/11 03-06 {8}",
-                        "mentor:5/11 02-06 {7,8,9}",
-                        "mentor:6/11 02-05",
-                        "mentor:7/11 02-06");
+                        "personal:1/11 -",
+                        "personal:2/11 -",
+                        "personal:3/11 02-05 {7}",
+                        "personal:4/11 03-06 {8}",
+                        "personal:5/11 02-06 {7,8,9}",
+                        "personal:6/11 02-05",
+                        "personal:7/11 02-06");
 
         try (var connection = connect(PostgreSQLTestContainer.asOwner(database))) {
             jdbc(connection)
                     .update(
                             "UPDATE session SET copies_gone_from = NULL, copies_gone_to = NULL, copies_gone_items = NULL"
-                                    + " WHERE address = 'mentor:3/11'");
+                                    + " WHERE address = 'personal:3/11'");
         }
         assertThat(absorbSessions(database)).isEmpty();
         assertThat(copiesGone(database))
                 .as("a session that has confirmed has nothing to end again, and the others keep theirs")
                 .containsExactly(
-                        "mentor:1/11 -",
-                        "mentor:2/11 -",
-                        "mentor:3/11 -",
-                        "mentor:4/11 03-06 {8}",
-                        "mentor:5/11 02-06 {7,8,9}",
-                        "mentor:6/11 02-05",
-                        "mentor:7/11 02-06");
+                        "personal:1/11 -",
+                        "personal:2/11 -",
+                        "personal:3/11 -",
+                        "personal:4/11 03-06 {8}",
+                        "personal:5/11 02-06 {7,8,9}",
+                        "personal:6/11 02-05",
+                        "personal:7/11 02-06");
     }
 
     /** The Mentor that stays has no row in workspace 1 yet, so only the row that goes can hold the erasure. */
@@ -178,7 +178,7 @@ class SessionAndProfileMergeDatabaseTest {
             erasure.setAutoCommit(false);
             jdbc(erasure).update("""
                     UPDATE session SET copies_gone_from = '2026-12-02Z', copies_gone_to = '2026-12-05Z', copies_gone_items = '{7}'
-                    WHERE address = 'mentor:1/12'
+                    WHERE address = 'personal:1/12'
                     """);
             int holder = Objects.requireNonNull(jdbc(erasure).queryForObject("SELECT pg_backend_pid()", Integer.class));
             var merge = CompletableFuture.supplyAsync(() -> {
@@ -204,7 +204,7 @@ class SessionAndProfileMergeDatabaseTest {
             }
             assertThat(merge.get(30, TimeUnit.SECONDS)).hasSize(2);
         }
-        assertThat(copiesGone(database)).containsExactly("mentor:1/11 02-05 {7}", "mentor:2/11 -");
+        assertThat(copiesGone(database)).containsExactly("personal:1/11 02-05 {7}", "personal:2/11 -");
     }
 
     private static List<@Nullable String> absorbSessions(TestDatabase database) throws Exception {
@@ -240,12 +240,12 @@ class SessionAndProfileMergeDatabaseTest {
                             .queryForList(
                                     "SELECT address FROM public.take_sessions('WORKSPACE_PURGE', 1, NULL) ORDER BY 1",
                                     String.class))
-                    .containsExactly("mentor:1/12", "work:5");
+                    .containsExactly("personal:1/12", "shared:5");
             connection.commit();
         }
         try (var connection = connect(PostgreSQLTestContainer.asOwner(database))) {
             assertThat(jdbc(connection).queryForList("SELECT address FROM session ORDER BY address", String.class))
-                    .containsExactly("mentor:2/11", "mentor:2/12");
+                    .containsExactly("personal:2/11", "personal:2/12");
         }
     }
 
@@ -276,7 +276,7 @@ class SessionAndProfileMergeDatabaseTest {
                         .isZero();
             app.queryForObject("SELECT set_config('hephaestus.owner_account', '11', true)", String.class);
             assertThat(app.queryForList("SELECT address FROM session", String.class))
-                    .containsExactly("mentor:2/11");
+                    .containsExactly("personal:2/11");
             assertThat(app.queryForList("SELECT id FROM own_note", UUID.class)).containsExactly(ADA_NOTE);
             assertThat(app.queryForList("SELECT id FROM learning_goal", UUID.class))
                     .isEmpty();

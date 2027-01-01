@@ -5,10 +5,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueJob;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueSnapshot;
@@ -68,30 +68,30 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldCountActualProductRowsWithinTheHalfOpenRangeAndWorkspace() {
-        data.operationalResult(data.onOtherWork(scenario), ResultOutcome.MET, FROM.minusSeconds(1));
+        data.operationalCheck(data.onOtherWork(scenario), CheckOutcome.MET, FROM.minusSeconds(1));
         for (int i = 0; i < 5; i++) {
-            data.operationalResult(data.onOtherWork(scenario), ResultOutcome.MET, FROM.plusSeconds(i));
-            var marked = data.operationalResult(
-                    data.onOtherWork(scenario), ResultOutcome.NOT_MET, FROM.plusSeconds(3600 + i));
-            data.mark(marked, ResultMarkKind.INCORRECT, scenarioAccountId);
+            data.operationalCheck(data.onOtherWork(scenario), CheckOutcome.MET, FROM.plusSeconds(i));
+            var marked = data.operationalCheck(
+                    data.onOtherWork(scenario), CheckOutcome.NOT_MET, FROM.plusSeconds(3600 + i));
+            data.mark(marked, CheckMarkKind.INCORRECT, scenarioAccountId);
         }
-        data.operationalResult(data.onOtherWork(scenario), ResultOutcome.COULD_NOT_DETERMINE, TO);
-        data.operationalResult(data.scenario(), ResultOutcome.DOES_NOT_APPLY, FROM);
+        data.operationalCheck(data.onOtherWork(scenario), CheckOutcome.COULD_NOT_DETERMINE, TO);
+        data.operationalCheck(data.scenario(), CheckOutcome.DOES_NOT_APPLY, FROM);
         get("/overview" + RANGE)
                 .expectStatus()
                 .isOk()
                 .expectBody()
                 .jsonPath("$.reviews.complete")
                 .isEqualTo(10)
-                .jsonPath("$.results.met")
+                .jsonPath("$.checks.met")
                 .isEqualTo(5)
-                .jsonPath("$.results.notMet")
+                .jsonPath("$.checks.notMet")
                 .isEqualTo(5)
-                .jsonPath("$.results.doesNotApply")
+                .jsonPath("$.checks.doesNotApply")
                 .isEqualTo(0)
-                .jsonPath("$.results.couldNotDetermine")
+                .jsonPath("$.checks.couldNotDetermine")
                 .isEqualTo(0)
-                .jsonPath("$.resultsMarkedIncorrect")
+                .jsonPath("$.checksMarkedIncorrect")
                 .isEqualTo(5)
                 .jsonPath("$.practices.length()")
                 .isEqualTo(1)
@@ -102,9 +102,9 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldCountReportedFeedbackStatesOnceAndBindPracticeCounts() {
         for (int i = 0; i < 5; i++) {
-            var result = data.operationalResult(
-                    data.onOtherWork(scenario), ResultOutcome.NOT_MET, FROM.plusSeconds(3600 + i));
-            for (var state : FeedbackState.values()) feedback(result, state);
+            var check = data.operationalCheck(
+                    data.onOtherWork(scenario), CheckOutcome.NOT_MET, FROM.plusSeconds(3600 + i));
+            for (var state : FeedbackState.values()) feedback(check, state);
         }
         get("/overview" + RANGE)
                 .expectStatus()
@@ -134,35 +134,35 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(40);
     }
 
-    private void feedback(Result result, FeedbackState state) {
+    private void feedback(ReviewCheck check, FeedbackState state) {
         var id = UUID.randomUUID();
         jdbc.sql("INSERT INTO"
                         + " feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,delivered_at,stop_reason)"
                         + " VALUES(:id,:ws,:review,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:developer,'PRACTICE_PAGE',:state,'Confirmed practice"
                         + " feedback.',:at,:delivered,:stop)")
                 .param("id", id)
-                .param("ws", result.getWorkspaceId())
-                .param("review", result.getReviewId())
-                .param("item", result.getItemId())
-                .param("developer", result.getAboutAccountId())
+                .param("ws", check.getWorkspaceId())
+                .param("review", check.getReviewId())
+                .param("item", check.getItemId())
+                .param("developer", check.getAboutAccountId())
                 .param("state", state.name())
-                .param("at", Timestamp.from(result.getRecordedAt()))
-                .param("delivered", state == FeedbackState.DELIVERED ? Timestamp.from(result.getRecordedAt()) : null)
+                .param("at", Timestamp.from(check.getRecordedAt()))
+                .param("delivered", state == FeedbackState.DELIVERED ? Timestamp.from(check.getRecordedAt()) : null)
                 .param("stop", state == FeedbackState.WITHHELD ? "COMPOSER_WITHHELD" : null)
                 .update();
-        jdbc.sql("INSERT INTO text_source(id,workspace_id,feedback_id,person_account_id,result_id,ordinal)"
-                        + " VALUES(:id,:ws,:feedback,:developer,:result,0)")
+        jdbc.sql("INSERT INTO text_source(id,workspace_id,feedback_id,person_account_id,check_id,ordinal)"
+                        + " VALUES(:id,:ws,:feedback,:developer,:check,0)")
                 .param("id", UUID.randomUUID())
-                .param("ws", result.getWorkspaceId())
+                .param("ws", check.getWorkspaceId())
                 .param("feedback", id)
-                .param("developer", result.getAboutAccountId())
-                .param("result", result.getId())
+                .param("developer", check.getAboutAccountId())
+                .param("check", check.getId())
                 .update();
     }
 
     @Test
     void shouldExposeRealQueueReferencesAndTheEstablishedCompletionRate() {
-        var result = data.result(scenario, ResultOutcome.MET, FROM, ReviewStatus.RUNNING);
+        var check = data.check(scenario, CheckOutcome.MET, FROM, ReviewStatus.RUNNING);
         var run = UUID.randomUUID();
         when(runtime.queue(eq(scenario.workspace().getId()), any(), eq(5), any()))
                 .thenReturn(new ReviewQueueSnapshot(
@@ -171,7 +171,7 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
                         3,
                         FROM.minusSeconds(20),
                         List.of(new ReviewQueueJob(
-                                run, result.getReviewId(), result.getItemId(), ReviewJobStatus.QUEUED, FROM)),
+                                run, check.getReviewId(), check.getItemId(), ReviewJobStatus.QUEUED, FROM)),
                         4,
                         48));
         get("/queue")
@@ -185,9 +185,9 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.finishedPerHourLastDay")
                 .isEqualTo(2.0)
                 .jsonPath("$.head[0].reviewId")
-                .isEqualTo(result.getReviewId().toString())
+                .isEqualTo(check.getReviewId().toString())
                 .jsonPath("$.head[0].item.id")
-                .isEqualTo(Long.toString(result.getItemId()));
+                .isEqualTo(Long.toString(check.getItemId()));
     }
 
     @Test
@@ -299,7 +299,7 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldStartAnAllTimeTimingAtTheFirstRetainedReviewsUtcDay() {
         var firstDay = FROM.minusSeconds(500L * 86400);
-        data.result(scenario, ResultOutcome.MET, firstDay.plusSeconds(3600));
+        data.check(scenario, CheckOutcome.MET, firstDay.plusSeconds(3600));
         when(runtime.timing(eq(scenario.workspace().getId()), eq(firstDay), eq(TO), any()))
                 .thenReturn(new ReviewTimingSnapshot(Map.of(), null, null, 0, 0, 0, 0, 0, 0, 0));
         get("/timing" + RANGE + "&allTime=true")

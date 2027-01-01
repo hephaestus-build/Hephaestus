@@ -117,7 +117,7 @@ class ConnectionErasuresTest extends BaseUnitTest {
 
         assertThat(effects)
                 .isEqualTo(new DisconnectEffects(
-                        List.of(Erased.DOCUMENTS, Erased.PRACTICE_RESULTS),
+                        List.of(Erased.DOCUMENTS, Erased.PRACTICE_CHECKS),
                         List.of(
                                 Kept.PROVIDER_CONTENT,
                                 Kept.WORKSPACE,
@@ -416,7 +416,7 @@ class ConnectionErasuresTest extends BaseUnitTest {
 
         @Override
         public Set<Erased> erases(IntegrationKind candidate) {
-            return rows == Rows.DERIVED ? Set.of(Erased.PRACTICE_RESULTS) : Set.of(Erased.DOCUMENTS);
+            return rows == Rows.DERIVED ? Set.of(Erased.PRACTICE_CHECKS) : Set.of(Erased.DOCUMENTS);
         }
 
         @Override

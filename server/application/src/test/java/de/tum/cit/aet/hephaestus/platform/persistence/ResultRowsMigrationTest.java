@@ -7,7 +7,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
@@ -33,7 +33,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import tools.jackson.databind.json.JsonMapper;
 
-/** The stored results, problems and quotes of the last release become rows of the new tables. */
+/** The stored checks, problems and quotes of the last release become rows of the new tables. */
 @Tag("database")
 class ResultRowsMigrationTest {
     private static final String CHANGELOG = "-feat-runtime.xml";
@@ -91,11 +91,11 @@ class ResultRowsMigrationTest {
             // Stands for the restored backup, whose earlier release finished the thread.
             execute(database, "UPDATE event_publication SET completion_date=now() WHERE " + WAITS);
             // The last release wrote neither row. Damaged data stops the upgrade and is not lost.
-            damaged(database, "UPDATE result SET severity='MAJOR' WHERE " + UNDECIDED);
+            damaged(database, "UPDATE review_check SET severity='MAJOR' WHERE " + UNDECIDED);
             assertThatThrownBy(() -> liquibase.update(new Contexts("prod")))
                     .hasStackTraceContaining(
-                            "1 results have a severity that none of their problems has. Restore the backup");
-            damaged(database, "UPDATE result SET severity=NULL WHERE " + UNDECIDED);
+                            "1 checks have a severity that none of their problems has. Restore the backup");
+            damaged(database, "UPDATE review_check SET severity=NULL WHERE " + UNDECIDED);
             damaged(
                     database,
                     "UPDATE problem SET citations=replace(citations::text,': 7',': 99999999999')::jsonb WHERE "
@@ -112,12 +112,12 @@ class ResultRowsMigrationTest {
         execute(database, script("expect"));
         assertThat(column(database, "SELECT id::text FROM event_publication WHERE " + WAITS))
                 .isEmpty();
-        // Each of them ended as REPLACED, also the one whose newer result is gone. The one that is left ended as
-        // WORK_CHANGED, which ResultFreshness reads from the work.
+        // Each of them ended as REPLACED, also the one whose newer check is gone. The one that is left ended as
+        // WORK_CHANGED, which CheckFreshness reads from the work.
         assertThat(column(
                         database,
-                        "SELECT right(r.id::text,2) FROM result r JOIN review v ON v.id=r.review_id"
-                                + " WHERE r.workspace_id=981700 AND " + ResultRepository.REPLACED + " ORDER BY r.id"))
+                        "SELECT right(r.id::text,2) FROM review_check r JOIN review v ON v.id=r.review_id"
+                                + " WHERE r.workspace_id=981700 AND " + CheckRepository.REPLACED + " ORDER BY r.id"))
                 .containsExactly("19", "20", "21", "22", "24");
     }
 
@@ -160,14 +160,14 @@ class ResultRowsMigrationTest {
     }
 
     /**
-     * An erasure can be open at the upgrade. The drop takes its frozen jobs, so before its next pass a result must stay
+     * An erasure can be open at the upgrade. The drop takes its frozen jobs, so before its next pass a check must stay
      * held by its own frozen row, or by the erased person whom the copy names.
      */
     @ParameterizedTest
     @ValueSource(strings = {"ERASING", "FAILED"})
     void shouldStillHoldTheResultsOfAnOpenErasureWhenItsJobsAreGone(String state) throws Exception {
         var database = beforeTheDrop();
-        // The request froze the first result with its job. The second result only names the erased person.
+        // The request froze the first check with its job. The second check only names the erased person.
         execute(database, """
                 INSERT INTO identity_provider (type, server_url)
                 SELECT 'GITHUB', 'https://github.com' WHERE NOT EXISTS (
@@ -175,7 +175,7 @@ class ResultRowsMigrationTest {
                 INSERT INTO person_data_request (id, state, created_at, expires_at, version, counts_json, completed_json,
                     selections_json)
                 VALUES ('00000000-0000-4000-8000-000000981796', '%s', now(), now() + interval '1 day', 1, '{}', '{}', '{
-                    "result": {"rows": [{"columns": {"id": "%s", "workspace_id": 981700}}]},
+                    "check": {"rows": [{"columns": {"id": "%s", "workspace_id": 981700}}]},
                     "review_job": {"rows": [{"columns": {"id": "00000000-0000-4000-8000-000000981771"}}]},
                     "person_evidence_copy": {"rows": [{"columns": {"job_id": "00000000-0000-4000-8000-000000981771"}}]}}');
                 INSERT INTO identity_restriction (id, provider_id, provider_user_key, provider_team_id, kind, active_request_id)
@@ -188,10 +188,10 @@ class ResultRowsMigrationTest {
         var source = PracticeMigrationFixture.dataSource(database);
         var removals = new PersonRemovals(
                 new JdbcTemplate(source), JsonMapper.builder().build(), new DataSourceTransactionManager(source));
-        assertThat(removals.held(Removals.Held.RESULT, List.of(FROZEN, NAMES_THE_ERASED_PERSON)))
+        assertThat(removals.held(Removals.Held.CHECK, List.of(FROZEN, NAMES_THE_ERASED_PERSON)))
                 .containsExactly(FROZEN);
         assertThat(column(database, """
-                SELECT r.id::text FROM result r
+                SELECT r.id::text FROM review_check r
                 JOIN review_item_copied_identity c USING (workspace_id, review_id, practice_id, item_id)
                 JOIN identity_provider p ON p.type = c.provider_type AND p.server_url = c.provider_origin
                 WHERE person_identity_erased(p.id, c.subject, COALESCE(c.team_id, '')) ORDER BY r.id
@@ -200,7 +200,7 @@ class ResultRowsMigrationTest {
 
     /**
      * An admin asked for a review of somebody else's work, and nothing of the admin is copied. While their erasure is
-     * open, only the frozen job withholds the result, and the upgrade drops the job.
+     * open, only the frozen job withholds the check, and the upgrade drops the job.
      */
     @Test
     void shouldStopUntilAnErasureIsFinishedThatWithholdsAResultOnlyThroughItsJob() throws Exception {
@@ -224,11 +224,11 @@ class ResultRowsMigrationTest {
         migrate(database);
         assertThat(column(database, "SELECT to_regclass('public.review_job') IS NULL"))
                 .containsExactly("t");
-        assertThat(column(database, "SELECT count(*)::text FROM result WHERE " + UNDECIDED))
+        assertThat(column(database, "SELECT count(*)::text FROM review_check WHERE " + UNDECIDED))
                 .containsExactly("1");
     }
 
-    /** A job that the receipt says was copied, and a job with the id of the review of a migrated result. */
+    /** A job that the receipt says was copied, and a job with the id of the review of a migrated check. */
     @ParameterizedTest
     @ValueSource(
             strings = {
@@ -255,15 +255,15 @@ class ResultRowsMigrationTest {
         assertThatThrownBy(() -> migrate(database)).hasStackTraceContaining("(person_data_request: " + REQUEST + ")");
     }
 
-    /** The server compares the id of a selected result exactly, so a selection in capitals withholds nothing. */
+    /** The server compares the id of a selected check exactly, so a selection in capitals withholds nothing. */
     @Test
     void shouldStopWhenTheErasureSelectedTheResultOnlyInCapitals() throws Exception {
         var database = withAnOpenErasure("ERASING", """
                 {"review_job": {"rows": [{"columns": {"id": "00000000-0000-4000-8000-000000981772"}}]},
-                 "result": {"rows": [{"columns": {"id": "00000000-0000-4000-8000-0000009817AB"}}]}}""");
+                 "check": {"rows": [{"columns": {"id": "00000000-0000-4000-8000-0000009817AB"}}]}}""");
         execute(database, """
                 SET session_replication_role = 'replica';
-                UPDATE result SET id = '00000000-0000-4000-8000-0000009817ab'
+                UPDATE review_check SET id = '00000000-0000-4000-8000-0000009817ab'
                 WHERE id = '00000000-0000-4000-8000-000000981720';
                 SET session_replication_role = 'origin';
                 """);
@@ -285,7 +285,7 @@ class ResultRowsMigrationTest {
 
     private static TestDatabase withAnOpenErasure(String state, String selections) throws Exception {
         var database = copyOf(rowsOfTheLastRelease());
-        // One receipt of the later result is erased, which would withhold the result by itself.
+        // One receipt of the later check is erased, which would withhold the check by itself.
         execute(database, """
                 DELETE FROM person_evidence_copy WHERE id = '00000000-0000-4000-8000-000000981794';
                 INSERT INTO account (id, display_name, status) VALUES (981708, 'Asked', 'DELETING');
@@ -298,7 +298,7 @@ class ResultRowsMigrationTest {
         return database;
     }
 
-    /** The result of review 9 is from before the evidence rules, and the one of review 10 is later. Trial 13 has none. */
+    /** The check of review 9 is from before the evidence rules, and the one of review 10 is later. Trial 13 has none. */
     private static List<Arguments> lostReceipts() {
         String notKept = "1 review items do not keep";
         var notCopied = Stream.of(
@@ -316,10 +316,10 @@ class ResultRowsMigrationTest {
                         personCopiedWrong(OLD_REVIEW, "named", "NEW.made_change := NULL"),
                         // Nobody said it of the writer.
                         personCopiedWrong(OLD_REVIEW, "writer", "NEW.made_change := false"),
-                        // One receipt of the later result is erased, so its words stay refused.
+                        // One receipt of the later check is erased, so its words stay refused.
                         copiedWrong(LATER_REVIEW, set("refused", "false")),
                         personCopiedWrong(LATER_REVIEW, "named", "RETURN NULL"),
-                        // A trial has no result, and its report can quote the people whom only the receipt names.
+                        // A trial has no check, and its report can quote the people whom only the receipt names.
                         copiedWrong(TRIAL, "detail - 'custody'"),
                         copiedWrong(TRIAL, set("refused", "true")),
                         personCopiedWrong(TRIAL, "quoted", "RETURN NULL"),
@@ -343,7 +343,7 @@ class ResultRowsMigrationTest {
         return Stream.concat(notCopied, Stream.of(elsewhere)).toList();
     }
 
-    /** Neither the version of a result nor another field of the item says who recorded the custody. */
+    /** Neither the version of a check nor another field of the item says who recorded the custody. */
     @Test
     void shouldKeepTheCustodyThatAReviewRecordedItselfWhenItNamesFewerPeopleThanTheReceipts() throws Exception {
         var database = beforeTheDrop();
@@ -455,7 +455,7 @@ class ResultRowsMigrationTest {
     }
 
     private static String script(String part) throws Exception {
-        return new ClassPathResource("db/cutover-seeds/result-rows." + part + ".sql")
+        return new ClassPathResource("db/cutover-seeds/check-rows." + part + ".sql")
                 .getContentAsString(StandardCharsets.UTF_8);
     }
 }

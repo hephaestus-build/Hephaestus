@@ -4,8 +4,8 @@ import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.DeliveredWorkFeedbackDTO
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckFactsQuery;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
@@ -29,8 +29,8 @@ public class DeliveredWorkFeedbackService {
     private final DeliveredWorkFeedbackRepository ledger;
     private final Practices practices;
     private final CurrentDeveloperLookup developer;
-    private final ResultFactsQuery results;
-    private final ResultVisibilityPolicy visibility;
+    private final CheckFactsQuery checks;
+    private final CheckVisibilityPolicy visibility;
 
     @Transactional(readOnly = true)
     public DeliveredWorkFeedbackDTO get(long ws, String url) {
@@ -51,19 +51,19 @@ public class DeliveredWorkFeedbackService {
     }
 
     /**
-     * The checked versions behind each piece, for the pieces of which every result may still be shown. The answer of
+     * The checked versions behind each piece, for the pieces of which every check may still be shown. The answer of
      * Practices lists them by slug, so each piece keeps that order.
      */
     private Map<UUID, List<VersionFacts>> shownPractices(long ws, List<UUID> pieces) {
         if (pieces.isEmpty()) return Map.of();
         var basis = ledger.basis(ws, pieces);
         if (basis.isEmpty()) return Map.of();
-        var resultIds = basis.stream()
-                .map(DeliveredWorkFeedbackRepository.BasisRow::getResultId)
+        var checkIds = basis.stream()
+                .map(DeliveredWorkFeedbackRepository.BasisRow::getCheckId)
                 .distinct()
                 .toList();
         var allowed = visibility.permitsHistory(
-                ws, results.facts(ws, resultIds), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
+                ws, checks.facts(ws, checkIds), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
         var versions = practices.versions(
                 ws,
                 basis.stream()
@@ -74,7 +74,7 @@ public class DeliveredWorkFeedbackService {
         basis.stream()
                 .collect(Collectors.groupingBy(DeliveredWorkFeedbackRepository.BasisRow::getFeedbackId))
                 .forEach((feedback, rows) -> {
-                    if (!rows.stream().allMatch(row -> allowed.contains(row.getResultId()))) return;
+                    if (!rows.stream().allMatch(row -> allowed.contains(row.getCheckId()))) return;
                     var checked = rows.stream()
                             .map(DeliveredWorkFeedbackRepository.BasisRow::getVersionId)
                             .filter(Objects::nonNull)

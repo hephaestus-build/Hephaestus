@@ -44,7 +44,7 @@ interface SessionRecordRepository extends JpaRepository<SessionRecord, String> {
     /** The addresses of the Mentors, also of the people who left. */
     @Query("SELECT s.address FROM SessionRecord s WHERE s.workspaceId = :workspaceId AND s.accountId IS NOT NULL"
             + " ORDER BY s.address")
-    List<String> findMentors(@Param("workspaceId") long workspaceId);
+    List<String> findPersonalSessions(@Param("workspaceId") long workspaceId);
 
     /** The addresses of all sessions, also of the people who left. */
     @Query("SELECT s.address FROM SessionRecord s WHERE s.workspaceId = :workspaceId ORDER BY s.address")

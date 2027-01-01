@@ -33,7 +33,7 @@ class PlanLock {
     static final String STARTED_REVIEW = "review started";
     static final String ENDED_REVIEW = "review ended";
     static final String COMPLETED_REVIEW = "completed review";
-    /** They stop no send. The work session and the Mentors of the people with an open private entry learn them. */
+    /** They stop no send. The shared session and the Mentors of the people with an open private entry learn them. */
     private static final Set<String> WAKING = Set.of(STARTED_REVIEW, COMPLETED_REVIEW, ENDED_REVIEW);
 
     private final OwnerScope owners;
@@ -84,21 +84,19 @@ class PlanLock {
 
     static String writerOf(long workspaceId, long itemId, PlanEntry entry) {
         return entry.place() == Place.WORK
-                ? Sessions.work(itemId)
+                ? Sessions.shared(itemId)
                 : Objects.requireNonNull(People.mentor(workspaceId, entry.person()));
     }
 
     static Set<String> touchesOf(Map<EntryKey, PlanEntry> entries, List<EntryKey> covers, List<String> dependsOn) {
         Set<String> touches = new LinkedHashSet<>();
         touches.add(Touch.REVISION);
-        touches.add(Touch.BRIEFING);
         touches.addAll(dependsOn);
         for (EntryKey key : covers) {
             if (entries.containsKey(key)) {
                 touches.add(Touch.entry(key));
-                touches.add(Touch.result(key.problem()));
-                touches.add(Touch.briefing(key.person()));
-                touches.add(Touch.advice(key.person()));
+                touches.add(Touch.problem(key.problem()));
+                touches.add(Touch.quiet(key.person()));
             }
         }
         return touches;
@@ -141,41 +139,41 @@ class PlanLock {
             long n = head.raise();
             newsRows.save(new ItemNews(workspaceId, itemId, n, id, what, touches, stops, by));
             if (stops != Stops.NEVER || WAKING.contains(what)) {
-                wake(what, touches, by);
+                wake(id, what, touches, by);
             }
             return n;
         }
 
-        /** Known only, so it stops no send, and the work session learns it now. */
+        /** Known only, so it stops no send, and the shared session learns it now. */
         long tellWork(String id, String what, List<String> touches) {
             Long known = arrived(id);
             if (known != null) {
                 return known;
             }
             long n = arrive(id, what, touches, Stops.NEVER, null);
-            wake(what, touches, null);
+            wake(id, what, touches, null);
             return n;
         }
 
         /**
          * News that can stop a send, and the start, the results and the end of a review, wake the sessions that they concern. Other news waits
-         * until a session looks, unless {@link #tellWork} brings it. All of it concerns the work session.
+         * until a session looks, unless {@link #tellWork} brings it. All of it concerns the shared session.
          */
-        private void wake(String what, List<String> touches, @Nullable String by) {
+        private void wake(String id, String what, List<String> touches, @Nullable String by) {
             Set<String> sessions = new LinkedHashSet<>();
-            sessions.add(Sessions.work(itemId));
+            sessions.add(Sessions.shared(itemId));
             for (PlanEntry entry : entries.values()) {
                 String mentor = People.mentor(workspaceId, entry.person());
                 boolean concerned = WAKING.contains(what)
                         ? entry.place() == Place.PRIVATE && entry.getState() == Entry.State.PLANNED
-                        : touches.contains(Touch.result(entry.problemId()));
+                        : touches.contains(Touch.problem(entry.problemId()));
                 if (mentor != null && concerned) {
                     sessions.add(mentor);
                 }
             }
             for (String session : sessions) {
                 if (!session.equals(by) && !gone.contains(session) && woken.add(session)) {
-                    events.publishEvent(new SessionWoken(workspaceId, session));
+                    events.publishEvent(SessionWoken.from(workspaceId, session, id));
                 }
             }
         }
@@ -274,7 +272,6 @@ class PlanLock {
             return problem != null && problem.isSerious();
         }
 
-        /** A private telling never closes the entry of a serious problem on the work. */
         boolean staysOnTheWork(PlanEntry entry) {
             return entry.place() == Place.WORK && serious(entry);
         }
@@ -289,10 +286,10 @@ class PlanLock {
                             .isEmpty();
         }
 
-        /** One voice for one point: who takes an entry closes the same point in the other place. */
+        /** A public comment makes an unsolicited private reminder unnecessary. */
         void claim(PlanEntry entry) {
             PlanEntry other = otherPlace(entry);
-            if (other != null && other.getState() == Entry.State.PLANNED && !staysOnTheWork(other)) {
+            if (other != null && other.getState() == Entry.State.PLANNED && other.place() == Place.PRIVATE) {
                 other.closeElsewhere();
             }
         }
@@ -305,7 +302,7 @@ class PlanLock {
                     other != null && (other.getState() == Entry.State.SAYING || other.getState() == Entry.State.SAID);
             if (problem == null || problem.getState() != Problem.State.OPEN) {
                 entry.close(problem == null ? null : name(problem.getState()));
-            } else if (toldThere && !staysOnTheWork(entry)) {
+            } else if (toldThere && entry.place() == Place.PRIVATE) {
                 entry.closeElsewhere();
             } else {
                 entry.plan();
@@ -331,7 +328,7 @@ class PlanLock {
 
         void tell(PlanEntry entry, Intent.Kind kind, String nativeId, long decidedAt) {
             PlanProblem problem = problems.get(entry.problemId());
-            String result = Touch.result(entry.problemId());
+            String result = Touch.problem(entry.problemId());
             // The result changed again after this text was decided: the correction is still owed.
             boolean later = (problem == null || problem.getState() != Problem.State.REPAIRED)
                     && newsRows.after(workspaceId, itemId, decidedAt).stream()

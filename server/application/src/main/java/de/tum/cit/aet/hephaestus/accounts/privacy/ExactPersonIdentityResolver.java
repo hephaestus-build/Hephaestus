@@ -193,7 +193,7 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
                 union(person.scmArtifactIds(), sources.scmArtifactIds()),
                 person.derivedJobIds(),
                 person.names(),
-                person.derivedResultIds());
+                person.derivedCheckIds());
     }
 
     private static <T> List<T> union(List<T> first, List<T> second) {

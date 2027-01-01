@@ -432,6 +432,13 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             """)
     Optional<Long> shareActive(long workspaceId, long connectionId);
 
+    @NativeQuery("""
+        SELECT jsonb_exists(allowed_actions,:operation) FROM connection
+        WHERE workspace_id=:workspaceId AND id=:connectionId AND state='ACTIVE' AND kind=:kind
+        FOR SHARE
+        """)
+    Optional<Boolean> shareAction(long workspaceId, long connectionId, String kind, String operation);
+
     /** Includes ended connections. The caller holds the workspace row. */
     @Modifying
     @NativeQuery("""

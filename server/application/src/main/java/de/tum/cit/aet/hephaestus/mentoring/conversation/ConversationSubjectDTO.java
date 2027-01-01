@@ -19,7 +19,7 @@ public record ConversationSubjectDTO(
         @Schema(
                 description =
                         "The part of the item, as the page addresses it, for example"
-                                + " \"file:src/app.ts:NEW:42\", \"comment:<id>\" or \"result:<id>\". Absent for the whole item.")
+                                + " \"file:src/app.ts:NEW:42\", \"comment:<id>\" or \"check:<id>\". Absent for the whole item.")
         @Nullable
         String part,
 

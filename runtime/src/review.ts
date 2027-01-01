@@ -562,7 +562,7 @@ export async function runReview(host: Host, a: ReviewStart) {
 						detail = await keep(where, c.text);
 					}
 					if (c.op === "wait") {
-						value = await wait(host, where, c.event, async (until) =>
+						value = await wait(host, where, a.cause.id, base.at, c.event, async (until) =>
 							progress({ ...base, state: "waiting", why: "reply", until }),
 						);
 					}

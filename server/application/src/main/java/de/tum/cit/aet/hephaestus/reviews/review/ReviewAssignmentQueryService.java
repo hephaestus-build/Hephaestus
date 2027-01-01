@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckSourceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
@@ -49,7 +49,7 @@ public class ReviewAssignmentQueryService implements ReviewAssignmentQuery {
     private final JsonMapper json;
     private final FeedbackModeQuery feedbackModes;
     private final AccountMembershipQuery memberships;
-    private final ResultSourceAuthorization sourceAccess;
+    private final CheckSourceAuthorization sourceAccess;
 
     @Override
     public List<ReviewAssignmentId> executable(long workspaceId, UUID reviewId, long itemId) {
@@ -95,7 +95,7 @@ public class ReviewAssignmentQueryService implements ReviewAssignmentQuery {
         if (versionIds.isEmpty()) return Map.of();
         var people = holders(workspaceId, List.of(reviewId));
         var byVersion = practices.versions(workspaceId, versionIds);
-        Map<Long, ReviewAssignmentSnapshot> result = new HashMap<>();
+        Map<Long, ReviewAssignmentSnapshot> check = new HashMap<>();
         for (var member : items.findByWorkspaceIdAndReviewIdAndItemIdAndPracticeIdIn(
                 workspaceId, reviewId, itemId, practiceIds)) {
             long practiceId = member.getPracticeId();
@@ -111,9 +111,9 @@ public class ReviewAssignmentQueryService implements ReviewAssignmentQuery {
                             version,
                             item,
                             people.getOrDefault(new Key(reviewId, practiceId), List.of()))
-                    .ifPresent(value -> result.put(practiceId, value));
+                    .ifPresent(value -> check.put(practiceId, value));
         }
-        return Map.copyOf(result);
+        return Map.copyOf(check);
     }
 
     private Optional<ReviewAssignmentSnapshot> snapshot(

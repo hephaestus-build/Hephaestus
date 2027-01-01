@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.calibration.review.dto;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.reviews.calibration.review.TestReading;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import jakarta.validation.Valid;
@@ -134,7 +134,7 @@ public final class CalibrationDTO {
     public record ExpectationRequestDTO(
             @NotNull @Pattern(regexp = ID) String practiceVersion,
             @Nullable @Valid AboutDTO about,
-            @Nullable ResultOutcome expected,
+            @Nullable CheckOutcome expected,
 
             @NotNull @Size(max = 4000) @Pattern(regexp = "[^\\x00]*")
             String why,
@@ -153,7 +153,7 @@ public final class CalibrationDTO {
             @Schema(requiredMode = RequiredMode.REQUIRED) String decidedAtVersion,
             @Schema(requiredMode = RequiredMode.REQUIRED) int decidedAtVersionNumber,
             @Nullable AboutDTO about,
-            @Nullable ResultOutcome expected,
+            @Nullable CheckOutcome expected,
             @Schema(requiredMode = RequiredMode.REQUIRED) String why,
             @Schema(requiredMode = RequiredMode.REQUIRED) long revision,
             @Schema(requiredMode = RequiredMode.REQUIRED) boolean changedByYou,
@@ -198,7 +198,7 @@ public final class CalibrationDTO {
             @Schema(requiredMode = RequiredMode.REQUIRED) Instant startedAt) {}
 
     /**
-     * @param about the target of the result, absent for the work
+     * @param about the target of the check, absent for the work
      * @param expectation the expectation that the target is read against, absent when the case has none for it
      */
     public record TestRowDTO(

@@ -301,8 +301,6 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("repeatMyCheck", "review-request"),
                         Map.entry("savePracticeCase", "start-work"),
                         Map.entry("editPracticeCaseNote", "start-work"),
-                        Map.entry("setPracticeCaseExpected", "start-work"),
-                        Map.entry("clearPracticeCaseExpected", "start-work"),
                         Map.entry("planPracticeComparison", "start-work"),
                         Map.entry("startPracticeComparison", "start-work"),
                         Map.entry("submitInstanceProductFeedback", "start-work"),

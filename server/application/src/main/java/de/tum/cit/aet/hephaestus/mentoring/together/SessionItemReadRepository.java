@@ -24,7 +24,7 @@ interface SessionItemReadRepository extends Repository<SessionItemRead, SessionI
             @Param("itemId") long itemId,
             @Param("n") long n);
 
-    /** The item of a work session, if it has news. */
+    /** The item of a shared session, if it has news. */
     @NativeQuery("""
             SELECT h.item_id, COALESCE(r.n, 0) FROM item_news_head h
             LEFT JOIN session_item_read r ON r.item_id = h.item_id AND r.session = :session

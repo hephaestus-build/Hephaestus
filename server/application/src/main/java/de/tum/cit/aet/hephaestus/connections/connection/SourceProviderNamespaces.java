@@ -4,7 +4,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class SourceProviderNamespaces {
     private final PersonDataCopyFence copies;
     private final IdentityProviderLookup.Registration registration;
+    private final IdentityProviderLookup servers;
 
     /**
      * Waits for the copy fence that {@link #ensure} takes. A caller that may register a namespace, such as a connection
@@ -29,15 +32,17 @@ public class SourceProviderNamespaces {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public void ensure(IntegrationKind kind, ConnectionConfig config) {
+    public @Nullable Long ensure(IntegrationKind kind, ConnectionConfig config) {
         if (kind.providerType() == null) {
             kind.requireDeclared();
             if (config.sourceOrigin(kind).isEmpty())
                 throw new IllegalStateException("An active source requires its exact server");
-            return;
+            return null;
         }
         var namespace = config.sourceNamespace(kind)
                 .orElseThrow(() -> new IllegalStateException("An active source requires its exact provider instance"));
         registration.ensureSource(namespace);
+        return servers.findId(Objects.requireNonNull(kind.providerType()), namespace.serverUrl())
+                .orElseThrow();
     }
 }

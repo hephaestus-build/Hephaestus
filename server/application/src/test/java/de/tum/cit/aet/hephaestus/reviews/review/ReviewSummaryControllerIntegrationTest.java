@@ -6,12 +6,12 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.trace.ItemTraceQueryService;
@@ -95,20 +95,20 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReadAPageOfReviewsAndTheirWorksTraceInAFixedNumberOfStatementsWhateverTheirPracticesAndRuns() {
         var alongside = List.of(practice(), practice());
-        List<Result> recorded = new ArrayList<>();
+        List<ReviewCheck> recorded = new ArrayList<>();
         Map<UUID, UUID> eventOfReview = new HashMap<>();
         IntConsumer reviews = count -> {
             for (int review = 0; review < count; review++) {
                 var at = Instant.now();
-                var result = data.operationalResult(
-                        scenario, recorded.size() % 2 == 0 ? ResultOutcome.MET : ResultOutcome.NOT_MET, at);
+                var check = data.operationalCheck(
+                        scenario, recorded.size() % 2 == 0 ? CheckOutcome.MET : CheckOutcome.NOT_MET, at);
                 // The first reviews pin one practice alongside, the later ones two.
-                pinAlongside(result, recorded.size() < 2 ? alongside.subList(0, 1) : alongside);
-                scriptCall(result);
+                pinAlongside(check, recorded.size() < 2 ? alongside.subList(0, 1) : alongside);
+                scriptCall(check);
                 // Every other review starts from an event of the work; the others keep their requester.
-                if (recorded.size() % 2 == 0) eventOfReview.put(result.getReviewId(), startedByEvent(result));
-                fixtures.feedback(result, FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, "Recorded feedback");
-                recorded.add(result);
+                if (recorded.size() % 2 == 0) eventOfReview.put(check.getReviewId(), startedByEvent(check));
+                fixtures.feedback(check, FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, "Recorded feedback");
+                recorded.add(check);
             }
         };
         long ws = scenario.workspace().getId();
@@ -125,19 +125,19 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
         assertThat(fewList.value().getContent()).hasSize(2);
         assertThat(manyList.value().getContent()).hasSize(10);
         for (int review = 0; review < recorded.size(); review++) {
-            var result = recorded.get(review);
+            var check = recorded.get(review);
             var summary = manyList.value().getContent().stream()
-                    .filter(s -> s.id().equals(result.getReviewId()))
+                    .filter(s -> s.id().equals(check.getReviewId()))
                     .findFirst()
                     .orElseThrow();
-            boolean met = result.getOutcome() == ResultOutcome.MET;
+            boolean met = check.getOutcome() == CheckOutcome.MET;
             assertThat(summary.practices()).hasSize(review < 2 ? 2 : 3);
-            var outcomes = Objects.requireNonNull(summary.results());
+            var outcomes = Objects.requireNonNull(summary.checks());
             assertThat(outcomes.met()).isEqualTo(met ? 1 : 0);
             assertThat(outcomes.notMet()).isEqualTo(met ? 0 : 1);
             assertThat(summary.jobCount()).isEqualTo(1);
             assertThat(summary.feedback().delivered()).isOne();
-            var event = eventOfReview.get(result.getReviewId());
+            var event = eventOfReview.get(check.getReviewId());
             if (event == null) {
                 assertThat(summary.startedBy()).isNull();
             } else {
@@ -148,7 +148,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                             practice.practiceSlug().equals(scenario.practice().getSlug()))
                     .findFirst()
                     .orElseThrow();
-            assertThat(reviewed.results()).isEqualTo(outcomes);
+            assertThat(reviewed.checks()).isEqualTo(outcomes);
         }
         assertThat(manyTrace.value().reviews()).hasSize(10);
         assertThat(manyList.cost().statements()).isEqualTo(fewList.cost().statements());
@@ -167,13 +167,13 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The review also pins {@code practices}, as a review of several practices on one work does. */
-    private void pinAlongside(Result result, List<Practice> practices) {
+    private void pinAlongside(ReviewCheck check, List<Practice> practices) {
         var first = assignments
-                .findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(result.getWorkspaceId(), result.getReviewId())
+                .findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(check.getWorkspaceId(), check.getReviewId())
                 .getFirst();
         practices.forEach(practice -> assignments.saveAndFlush(ReviewPractice.builder()
-                .workspaceId(result.getWorkspaceId())
-                .reviewId(result.getReviewId())
+                .workspaceId(check.getWorkspaceId())
+                .reviewId(check.getReviewId())
                 .practiceId(Objects.requireNonNull(practice.getId()))
                 .practiceVersionId(practice.getCurrentVersion().getId())
                 .status(first.getStatus())
@@ -182,31 +182,31 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 .build()));
     }
 
-    /** The result's review starts from an opened event of its work instead of a request. */
-    private UUID startedByEvent(Result result) {
+    /** The check's review starts from an opened event of its work instead of a request. */
+    private UUID startedByEvent(ReviewCheck check) {
         var event = UUID.randomUUID();
         jdbc.sql("""
             INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by)
             VALUES(:id,:ws,:item,'scm.pull_request.opened',:version,:at,'WEBHOOK')
             """)
                 .param("id", event)
-                .param("ws", result.getWorkspaceId())
-                .param("item", result.getItemId())
-                .param("version", result.getRevision())
-                .param("at", Timestamp.from(result.getRecordedAt()))
+                .param("ws", check.getWorkspaceId())
+                .param("item", check.getItemId())
+                .param("version", check.getRevision())
+                .param("at", Timestamp.from(check.getRecordedAt()))
                 .update();
         OccasionHistory.decide(event, "STARTED", null, null);
         jdbc.sql("UPDATE review SET origin='EVENT',requested_by_id=NULL,event_id=:event WHERE id=:review")
                 .param("event", event)
-                .param("review", result.getReviewId())
+                .param("review", check.getReviewId())
                 .update();
         return event;
     }
 
-    /** A finished run of the result's review whose practice script called one model. */
-    private UUID scriptCall(Result result) {
-        var at = result.getRecordedAt();
-        var run = data.run(result.getWorkspaceId(), result.getReviewId(), at, at, at);
+    /** A finished run of the check's review whose practice script called one model. */
+    private UUID scriptCall(ReviewCheck check) {
+        var at = check.getRecordedAt();
+        var run = data.run(check.getWorkspaceId(), check.getReviewId(), at, at, at);
         jdbc.sql("""
             INSERT INTO llm_usage_event(id,workspace_id,job_type,source_type,source_id,source_attempt,model_kind,
                 practice_id,total_calls,pricing_state,usage_provenance,measurement_verification,started_at,occurred_at)
@@ -214,15 +214,15 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 'UNPRICED','PROXY','VERIFIED',now(),now())
             """)
                 .param("run", run)
-                .param("practice", result.getPracticeId())
-                .param("ws", result.getWorkspaceId())
+                .param("practice", check.getPracticeId())
+                .param("ws", check.getWorkspaceId())
                 .update();
         return run;
     }
 
     @Test
     void summaryUsesDurableReviewIdentity() {
-        var r = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+        var r = data.check(scenario, CheckOutcome.NOT_MET, Instant.now());
         get("/practices/reviews/" + r.getReviewId())
                 .expectStatus()
                 .isOk()
@@ -235,7 +235,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void usageHasAnExplicitEmptyAttemptListAfterRuntimeExpiry() {
-        var r = data.operationalResult(scenario, ResultOutcome.MET, Instant.now());
+        var r = data.operationalCheck(scenario, CheckOutcome.MET, Instant.now());
         get("/practices/reviews/" + r.getReviewId())
                 .expectStatus()
                 .isOk()
@@ -247,7 +247,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     /** A second call or attempt can show that a practice found something, and that stays with the person (ADR 0125). */
     @Test
     void shouldShowOnlyTheCostAndTheStateOfAPersonalReview() {
-        var personal = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+        var personal = data.check(scenario, CheckOutcome.NOT_MET, Instant.now());
         spentOverTwoAttempts(personal);
         jdbc.sql("UPDATE review_practice SET status='WITHHELD',reason='EXECUTION_FAILED' WHERE review_id=:review")
                 .param("review", personal.getReviewId())
@@ -275,7 +275,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldShowTheCallsTokensAndAttemptsOfAnOperationalReview() {
-        var operational = data.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.now());
+        var operational = data.operationalCheck(scenario, CheckOutcome.NOT_MET, Instant.now());
         spentOverTwoAttempts(operational);
 
         var read = detail(operational);
@@ -289,8 +289,8 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
         assertThat(read.path("jobCount").asInt()).isOne();
     }
 
-    private JsonNode detail(Result result) {
-        return Objects.requireNonNull(get("/practices/reviews/" + result.getReviewId())
+    private JsonNode detail(ReviewCheck check) {
+        return Objects.requireNonNull(get("/practices/reviews/" + check.getReviewId())
                 .expectStatus()
                 .isOk()
                 .expectBody(JsonNode.class)
@@ -299,8 +299,8 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The review's run called a model once in its first attempt and twice in its second. */
-    private void spentOverTwoAttempts(Result result) {
-        var run = scriptCall(result);
+    private void spentOverTwoAttempts(ReviewCheck check) {
+        var run = scriptCall(check);
         for (int attempt = 0; attempt < 2; attempt++)
             jdbc.sql("""
                 INSERT INTO llm_usage_event(id,workspace_id,job_type,source_type,source_id,
@@ -312,28 +312,28 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 """)
                     .param("attempt", attempt)
                     .param("calls", attempt + 1)
-                    .param("ws", result.getWorkspaceId())
-                    .param("review", result.getReviewId())
+                    .param("ws", check.getWorkspaceId())
+                    .param("review", check.getReviewId())
                     .param("run", run)
                     .update();
     }
 
     @Test
     void foreignReviewIsNotFound() {
-        var r = data.result(data.scenario(), ResultOutcome.MET, Instant.now());
+        var r = data.check(data.scenario(), CheckOutcome.MET, Instant.now());
         get("/practices/reviews/" + r.getReviewId()).expectStatus().isNotFound().expectBody(Void.class);
     }
 
     @Test
     void shouldNameTheRequesterInTheDetail() {
-        var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+        var check = data.check(scenario, CheckOutcome.NOT_MET, Instant.now());
         long requester = Objects.requireNonNull(scenario.account().getId());
         jdbc.sql("UPDATE review SET requested_by_id=:requester WHERE id=:review")
                 .param("requester", requester)
-                .param("review", result.getReviewId())
+                .param("review", check.getReviewId())
                 .update();
 
-        get("/practices/reviews/" + result.getReviewId())
+        get("/practices/reviews/" + check.getReviewId())
                 .expectStatus()
                 .isOk()
                 .expectBody()
@@ -343,19 +343,19 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRetainPinnedPracticeAndDeveloperFactsAfterRuntimeExpiry() {
-        var result = data.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.now());
+        var check = data.operationalCheck(scenario, CheckOutcome.NOT_MET, Instant.now());
         get("/practices/reviews")
                 .expectStatus()
                 .isOk()
                 .expectBody()
                 .jsonPath("$.content[0].id")
-                .isEqualTo(result.getReviewId().toString())
+                .isEqualTo(check.getReviewId().toString())
                 .jsonPath("$.content[0].origin")
                 .isEqualTo("REQUEST")
                 .jsonPath("$.content[0].practices[0].practiceVersionId")
                 .isEqualTo(Long.toString(Objects.requireNonNull(
                         scenario.practice().getCurrentVersion().getId())))
-                .jsonPath("$.content[0].practices[0].results.notMet")
+                .jsonPath("$.content[0].practices[0].checks.notMet")
                 .isEqualTo(1)
                 .jsonPath("$.content[0].jobCount")
                 .isEqualTo(0);
@@ -364,8 +364,8 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldOrderReviewsCreatedAtTheSameInstantByTheirStableIdentity() {
         var at = Instant.parse("2026-10-13T00:00:00Z");
-        var first = data.result(scenario, ResultOutcome.MET, at);
-        var second = data.result(scenario, ResultOutcome.NOT_MET, at);
+        var first = data.check(scenario, CheckOutcome.MET, at);
+        var second = data.check(scenario, CheckOutcome.NOT_MET, at);
         var ordered = List.of(
                         first.getReviewId().toString(), second.getReviewId().toString())
                 .stream()
@@ -383,8 +383,8 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldListReviewsOldestFirstWhenSortIsOldest() {
-        var older = data.result(scenario, ResultOutcome.MET, Instant.parse("2026-10-12T00:00:00Z"));
-        var newer = data.result(scenario, ResultOutcome.NOT_MET, Instant.parse("2026-10-14T00:00:00Z"));
+        var older = data.check(scenario, CheckOutcome.MET, Instant.parse("2026-10-12T00:00:00Z"));
+        var newer = data.check(scenario, CheckOutcome.NOT_MET, Instant.parse("2026-10-14T00:00:00Z"));
         get("/practices/reviews")
                 .expectStatus()
                 .isOk()
@@ -480,8 +480,8 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReportAFinishedReviewAsReady() {
-        var result = data.result(scenario, ResultOutcome.MET, Instant.parse("2026-10-20T00:00:00Z"));
-        get("/practices/reviews/" + result.getReviewId())
+        var check = data.check(scenario, CheckOutcome.MET, Instant.parse("2026-10-20T00:00:00Z"));
+        get("/practices/reviews/" + check.getReviewId())
                 .expectStatus()
                 .isOk()
                 .expectBody()
@@ -492,14 +492,14 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldNotReportAReviewThatCheckedEveryPracticeAsPartlyChecked() {
         // Settlement closes an admitted review as partial when no attempt confirmed its feedback composition.
-        var result = data.result(
+        var check = data.check(
                 scenario,
-                ResultOutcome.MET,
+                CheckOutcome.MET,
                 Instant.parse("2026-10-20T00:00:00Z"),
                 ReviewStatus.PARTIAL,
                 ReviewStopReason.COMPOSITION_UNCONFIRMED);
 
-        get("/practices/reviews/" + result.getReviewId())
+        get("/practices/reviews/" + check.getReviewId())
                 .expectStatus()
                 .isOk()
                 .expectBody()
@@ -509,15 +509,15 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReportAnEndedReviewThatLeftAPracticeUncheckedAsPartlyChecked() {
-        var result = data.result(
+        var check = data.check(
                 scenario,
-                ResultOutcome.MET,
+                CheckOutcome.MET,
                 Instant.parse("2026-10-20T00:00:00Z"),
                 ReviewStatus.PARTIAL,
                 ReviewStopReason.READINESS_REFUSED);
-        data.withheldAtCreation(scenario, result);
+        data.withheldAtCreation(scenario, check);
 
-        get("/practices/reviews/" + result.getReviewId())
+        get("/practices/reviews/" + check.getReviewId())
                 .expectStatus()
                 .isOk()
                 .expectBody()
@@ -526,11 +526,11 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReportObservationsAsReadyOnlyOnceTheyAreSealed() {
-        // Every practice ended, and none of them has a result.
+    void shouldReportChecksAsReadyOnlyOnceTheyAreSealed() {
+        // Every practice ended, and none of them has a check.
         var staged = data.continuingReview(scenario, scenarioAccountId, 2, 2);
-        var sealed = data.result(
-                scenario, ResultOutcome.MET, Instant.parse("2026-10-20T00:00:00Z"), ReviewStatus.RUNNING, null);
+        var sealed = data.check(
+                scenario, CheckOutcome.MET, Instant.parse("2026-10-20T00:00:00Z"), ReviewStatus.RUNNING, null);
         jdbc.sql("UPDATE review_item SET attempted_at = now() WHERE review_id = :id AND workspace_id = :ws")
                 .param("id", sealed.getReviewId())
                 .param("ws", scenario.workspace().getId())
@@ -547,7 +547,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 .isOk()
                 .expectBody()
                 .jsonPath("$.progress.stage")
-                .isEqualTo("OBSERVATIONS_READY");
+                .isEqualTo("CHECKS_READY");
     }
 
     @Test
@@ -579,33 +579,33 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @EnumSource(names = {"PERSONAL", "OPERATIONAL"})
     void shouldTellAnAdminThatAPersonsSettingStoppedTheReview(ReviewAudience audience) {
-        var result = audience == ReviewAudience.PERSONAL
-                ? data.result(scenario, ResultOutcome.MET, Instant.now())
-                : data.operationalResult(scenario, ResultOutcome.MET, Instant.now());
+        var check = audience == ReviewAudience.PERSONAL
+                ? data.check(scenario, CheckOutcome.MET, Instant.now())
+                : data.operationalCheck(scenario, CheckOutcome.MET, Instant.now());
         var event = UUID.randomUUID();
         jdbc.sql(
                         "INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by) VALUES (:id,:ws,:item,'scm.pull_request.updated','v1',now(),'WEBHOOK')")
                 .param("id", event)
-                .param("ws", result.getWorkspaceId())
-                .param("item", result.getItemId())
+                .param("ws", check.getWorkspaceId())
+                .param("item", check.getItemId())
                 .update();
 
-        var answers = staffAnswers(result, event, "CONSENT_WITHHELD", "MEMBER_AI_DECLINED");
+        var answers = staffAnswers(check, event, "CONSENT_WITHHELD", "MEMBER_AI_DECLINED");
 
         assertThat(answers).allSatisfy(answer -> assertThat(answer).contains("CONSENT_WITHHELD"));
         assertThat(answers.getLast()).contains("MEMBER_AI_DECLINED");
     }
 
-    private List<String> staffAnswers(Result result, UUID event, String practiceReason, String eventReason) {
+    private List<String> staffAnswers(ReviewCheck check, UUID event, String practiceReason, String eventReason) {
         jdbc.sql("UPDATE review_practice SET status='WITHHELD', reason=:reason WHERE review_id=:review")
                 .param("reason", practiceReason)
-                .param("review", result.getReviewId())
+                .param("review", check.getReviewId())
                 .update();
         OccasionHistory.decide(event, "WITHHELD", eventReason, null);
         return Stream.of(
                         "/practices/reviews",
-                        "/practices/reviews/" + result.getReviewId(),
-                        "/practices/items/" + result.getItemId() + "/trace")
+                        "/practices/reviews/" + check.getReviewId(),
+                        "/practices/items/" + check.getItemId() + "/trace")
                 .map(path -> Objects.requireNonNull(get(path)
                         .expectStatus()
                         .isOk()
@@ -618,11 +618,11 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldListOnlyReviewsWhoseRunIsInTheQueueStateAsTheQueueCountsIt() {
         var at = Instant.parse("2026-10-20T00:00:00Z");
-        var waiting = data.result(scenario, ResultOutcome.MET, at);
+        var waiting = data.check(scenario, CheckOutcome.MET, at);
         data.run(waiting.getWorkspaceId(), waiting.getReviewId(), at, null, null);
-        var running = data.result(scenario, ResultOutcome.MET, at.plusSeconds(120));
+        var running = data.check(scenario, CheckOutcome.MET, at.plusSeconds(120));
         data.run(running.getWorkspaceId(), running.getReviewId(), at, at, null);
-        var finished = data.result(scenario, ResultOutcome.MET, at.plusSeconds(180));
+        var finished = data.check(scenario, CheckOutcome.MET, at.plusSeconds(180));
         data.run(finished.getWorkspaceId(), finished.getReviewId(), at, at, at);
         get("/practices/reviews/queue")
                 .expectStatus()
@@ -649,16 +649,16 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @EnumSource(ReviewStatus.class)
     void shouldExposeEachPersistedStateInReviewDetailListAndCounts(ReviewStatus status) {
-        var result = data.result(scenario, ResultOutcome.MET, Instant.now(), status);
+        var check = data.check(scenario, CheckOutcome.MET, Instant.now(), status);
         if (!status.isTerminal())
             data.run(
-                    result.getWorkspaceId(),
-                    result.getReviewId(),
-                    result.getRecordedAt(),
-                    status == ReviewStatus.RUNNING ? result.getRecordedAt() : null,
+                    check.getWorkspaceId(),
+                    check.getReviewId(),
+                    check.getRecordedAt(),
+                    status == ReviewStatus.RUNNING ? check.getRecordedAt() : null,
                     null);
 
-        get("/practices/reviews/" + result.getReviewId())
+        get("/practices/reviews/" + check.getReviewId())
                 .expectStatus()
                 .isOk()
                 .expectBody()
@@ -671,7 +671,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.totalElements")
                 .isEqualTo(1)
                 .jsonPath("$.content[0].id")
-                .isEqualTo(result.getReviewId().toString())
+                .isEqualTo(check.getReviewId().toString())
                 .jsonPath("$.content[0].status")
                 .isEqualTo(status.name());
         get("/practices/reviews/overview?allTime=true")
@@ -689,9 +689,9 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldFindAReviewByItsPracticeWhetherOrNotAPersonalObservationIsMarkedIncorrect() {
-        var result = data.result(scenario, ResultOutcome.MET, Instant.now());
-        data.mark(result, ResultMarkKind.INCORRECT, scenarioAccountId);
+    void shouldFindAReviewByItsPracticeWhetherOrNotAPersonalCheckIsMarkedIncorrect() {
+        var check = data.check(scenario, CheckOutcome.MET, Instant.now());
+        data.mark(check, CheckMarkKind.INCORRECT, scenarioAccountId);
         get("/practices/reviews?practiceSlug=" + scenario.practice().getSlug())
                 .expectStatus()
                 .isOk()
@@ -699,13 +699,13 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.totalElements")
                 .isEqualTo(1)
                 .jsonPath("$.content[0].id")
-                .isEqualTo(result.getReviewId().toString());
+                .isEqualTo(check.getReviewId().toString());
     }
 
     @Test
     void listIsScopedToWorkspace() {
-        data.result(scenario, ResultOutcome.MET, Instant.now());
-        data.result(data.scenario(), ResultOutcome.NOT_MET, Instant.now());
+        data.check(scenario, CheckOutcome.MET, Instant.now());
+        data.check(data.scenario(), CheckOutcome.NOT_MET, Instant.now());
         get("/practices/reviews")
                 .expectStatus()
                 .isOk()

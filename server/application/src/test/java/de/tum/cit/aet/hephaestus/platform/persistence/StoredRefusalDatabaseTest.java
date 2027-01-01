@@ -195,10 +195,10 @@ class StoredRefusalDatabaseTest {
                     instanceEmail("second"),
                     "uk_agent_action_delivery_key"),
             new Refusal(
-                    "a result that changes what it says",
+                    "a review_check that changes what it says",
                     "",
-                    "UPDATE result SET summary='other' WHERE id='" + RESULT + "'",
-                    "result facts are immutable"),
+                    "UPDATE review_check SET summary='other' WHERE id='" + RESULT + "'",
+                    "review_check facts are immutable"),
             new Refusal(
                     "a GitLab approval without its reviewer",
                     GITLAB_APPROVAL,

@@ -92,7 +92,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
         long account =
                 Objects.requireNonNull(persistAccount("Goal journal requester").getId());
         String token = "mock-jwt-member-" + account;
-        String path = "/user/mentor-profile/goals";
+        String path = "/user/profile/goals";
         client.post()
                 .uri(path)
                 .headers(headers -> headers.setBearerAuth(token))
@@ -111,7 +111,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
         when(bucket.store(any(), any())).thenReturn(false);
         expectJournalPending(deleteGoal(goal, token));
         client.get()
-                .uri("/user/mentor-profile")
+                .uri("/user/profile")
                 .headers(headers -> headers.setBearerAuth(token))
                 .exchange()
                 .expectStatus()
@@ -160,7 +160,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     private WebTestClient.ResponseSpec deleteNote(long account, UUID id) {
         return client.delete()
-                .uri("/user/mentor-profile/notes/" + id + "?revision=1")
+                .uri("/user/profile/notes/" + id + "?revision=1")
                 .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + account))
                 .exchange();
     }
@@ -195,7 +195,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     private WebTestClient.ResponseSpec deleteGoal(UUID goal, String token) {
         return client.delete()
-                .uri("/user/mentor-profile/goals/{id}?revision=1", goal)
+                .uri("/user/profile/goals/{id}?revision=1", goal)
                 .headers(headers -> headers.setBearerAuth(token))
                 .exchange();
     }

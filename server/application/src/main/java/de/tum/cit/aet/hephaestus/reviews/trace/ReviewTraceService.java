@@ -2,29 +2,29 @@ package de.tum.cit.aet.hephaestus.reviews.trace;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultQueryFilter;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultReaders;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
-import de.tum.cit.aet.hephaestus.reviews.result.dto.EvidenceCitationDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckQueryFilter;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckReaders;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.dto.EvidenceCitationDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfChecks;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewContentStates;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewDetailQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDetailDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewResultQueryService;
-import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewResultDTO;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidenceQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultSort;
+import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewCheckQueryService;
+import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewCheckDTO;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckEvidenceQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckSort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.EvidencePlaceDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewTraceContentDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewTraceDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewTraceFeedbackDTO;
-import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewTraceResultDTO;
-import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewTraceResultsDTO;
+import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewTraceCheckDTO;
+import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewTraceChecksDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -49,33 +49,33 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 @ConditionalOnServerRole
 public class ReviewTraceService {
-    static final int RESULT_LIMIT = 200;
+    static final int CHECK_LIMIT = 200;
     private static final Logger log = LoggerFactory.getLogger(ReviewTraceService.class);
 
     private final ReviewSummaryQueryService reviews;
     private final ReviewDetailQueryService details;
-    private final ReviewResultQueryService results;
-    private final ResultRepository resultRows;
-    private final ResultEvidenceQuery evidence;
-    private final FeedbackOfResults feedback;
-    private final ResultReaders readers;
+    private final ReviewCheckQueryService checks;
+    private final CheckRepository checkRows;
+    private final CheckEvidenceQuery evidence;
+    private final FeedbackOfChecks feedback;
+    private final CheckReaders readers;
     private final JsonMapper json;
     private final Counter feedbackFailures;
 
     ReviewTraceService(
             ReviewSummaryQueryService reviews,
             ReviewDetailQueryService details,
-            ReviewResultQueryService results,
-            ResultRepository resultRows,
-            ResultEvidenceQuery evidence,
-            FeedbackOfResults feedback,
-            ResultReaders readers,
+            ReviewCheckQueryService checks,
+            CheckRepository checkRows,
+            CheckEvidenceQuery evidence,
+            FeedbackOfChecks feedback,
+            CheckReaders readers,
             JsonMapper json,
             MeterRegistry meters) {
         this.reviews = reviews;
         this.details = details;
-        this.results = results;
-        this.resultRows = resultRows;
+        this.checks = checks;
+        this.checkRows = checkRows;
         this.evidence = evidence;
         this.feedback = feedback;
         this.readers = readers;
@@ -89,7 +89,7 @@ public class ReviewTraceService {
         // The work of a person is theirs. Staff learn that a review ran, and nothing that it found (ADR 0125).
         if (review.getAudience() != ReviewAudience.OPERATIONAL)
             return trace(review, review.getStatus(), ReviewContentState.HIDDEN, null);
-        var recorded = results(workspaceId, reviewId);
+        var recorded = checks(workspaceId, reviewId);
         var given = feedback(workspaceId, reviewId, readerAccountId, recorded);
         var detail = details.detailForRequester(workspaceId, reviewId, readerAccountId);
         return trace(
@@ -111,7 +111,7 @@ public class ReviewTraceService {
     }
 
     private static ReviewTraceContentDTO content(
-            ReviewDetailDTO detail, ReviewTraceResultsDTO results, ReviewTraceFeedbackDTO feedback) {
+            ReviewDetailDTO detail, ReviewTraceChecksDTO checks, ReviewTraceFeedbackDTO feedback) {
         return new ReviewTraceContentDTO(
                 detail.item(),
                 detail.itemVersion(),
@@ -124,42 +124,42 @@ public class ReviewTraceService {
                 detail.model(),
                 detail.cost(),
                 detail.usage(),
-                results,
+                checks,
                 detail.feedbackAfterReview(),
                 feedback);
     }
 
-    private ReviewTraceResultsDTO results(long workspaceId, UUID reviewId) {
+    private ReviewTraceChecksDTO checks(long workspaceId, UUID reviewId) {
         var ofReview =
-                new ResultQueryFilter(reviewId, null, null, null, null, null, null, null, null, null, null, null, null);
-        var page = results.list(workspaceId, ofReview, ResultSort.ACTIONABILITY, PageRequest.ofSize(RESULT_LIMIT));
+                new CheckQueryFilter(reviewId, null, null, null, null, null, null, null, null, null, null, null, null);
+        var page = checks.list(workspaceId, ofReview, CheckSort.ACTIONABILITY, PageRequest.ofSize(CHECK_LIMIT));
         var open = page.getContent().stream()
-                .filter(result -> !result.withheld())
-                .map(ReviewResultDTO::id)
+                .filter(check -> !check.withheld())
+                .map(ReviewCheckDTO::id)
                 .toList();
-        List<Result> cited = open.isEmpty() ? List.of() : resultRows.findByWorkspaceIdAndIdIn(workspaceId, open);
-        // A result of migrated history can leave a source unnamed. Then ResultPresentation withholds its evidence.
+        List<ReviewCheck> cited = open.isEmpty() ? List.of() : checkRows.findByWorkspaceIdAndIdIn(workspaceId, open);
+        // A check of migrated history can leave a source unnamed. Then CheckPresentation withholds its evidence.
         Map<UUID, List<JsonNode>> citations = evidence.citations(
                 workspaceId,
                 cited.stream().filter(row -> row.sourceKinds() != null).toList());
-        return new ReviewTraceResultsDTO(
+        return new ReviewTraceChecksDTO(
                 page.getContent().stream()
-                        .map(result -> result(result, citations.getOrDefault(result.id(), List.of())))
+                        .map(check -> check(check, citations.getOrDefault(check.id(), List.of())))
                         .toList(),
                 page.getTotalElements());
     }
 
-    private ReviewTraceResultDTO result(ReviewResultDTO result, List<JsonNode> citations) {
-        return new ReviewTraceResultDTO(
-                result.id(),
-                result.practiceSlug(),
-                result.item(),
-                result.outcome(),
-                result.severity(),
-                result.summary(),
-                result.withheld(),
-                result.recordedAt(),
-                result.problems(),
+    private ReviewTraceCheckDTO check(ReviewCheckDTO check, List<JsonNode> citations) {
+        return new ReviewTraceCheckDTO(
+                check.id(),
+                check.practiceSlug(),
+                check.item(),
+                check.outcome(),
+                check.severity(),
+                check.summary(),
+                check.withheld(),
+                check.recordedAt(),
+                check.problems(),
                 places(citations));
     }
 
@@ -177,9 +177,9 @@ public class ReviewTraceService {
     }
 
     private ReviewTraceFeedbackDTO feedback(
-            long workspaceId, UUID reviewId, long reader, ReviewTraceResultsDTO results) {
-        var shown = results.shown().stream().map(ReviewTraceResultDTO::id).toList();
-        List<FeedbackOfResults.Piece> pieces;
+            long workspaceId, UUID reviewId, long reader, ReviewTraceChecksDTO checks) {
+        var shown = checks.shown().stream().map(ReviewTraceCheckDTO::id).toList();
+        List<FeedbackOfChecks.Piece> pieces;
         try {
             pieces = readers.withQuotes(workspaceId, reader, access -> feedback.forStaff(workspaceId, shown, access));
         } catch (RuntimeException failure) {
@@ -198,18 +198,18 @@ public class ReviewTraceService {
         var onPracticePage = new ArrayList<ReviewTraceFeedbackDTO.OnPracticePage>();
         for (var piece : pieces) {
             switch (piece) {
-                case FeedbackOfResults.OnWork work -> onWork.add(onWork(work));
-                case FeedbackOfResults.OnPracticePage page ->
-                    onPracticePage.add(new ReviewTraceFeedbackDTO.OnPracticePage(page.feedbackId(), page.resultIds()));
+                case FeedbackOfChecks.OnWork work -> onWork.add(onWork(work));
+                case FeedbackOfChecks.OnPracticePage page ->
+                    onPracticePage.add(new ReviewTraceFeedbackDTO.OnPracticePage(page.feedbackId(), page.checkIds()));
             }
         }
         return new ReviewTraceFeedbackDTO(true, onWork, onPracticePage);
     }
 
-    private static ReviewTraceFeedbackDTO.OnWork onWork(FeedbackOfResults.OnWork work) {
+    private static ReviewTraceFeedbackDTO.OnWork onWork(FeedbackOfChecks.OnWork work) {
         return new ReviewTraceFeedbackDTO.OnWork(
                 work.feedbackId(),
-                work.resultIds(),
+                work.checkIds(),
                 work.state(),
                 work.deliveredAt(),
                 work.text(),

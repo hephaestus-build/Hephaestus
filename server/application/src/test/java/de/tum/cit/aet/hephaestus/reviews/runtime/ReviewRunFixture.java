@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewDetailQueryService;
-import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewResultDetails;
+import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewCheckDetails;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -23,7 +23,7 @@ final class ReviewRunFixture {
     static UUID export(
             JsonMapper json,
             ReviewDetailQueryService details,
-            ReviewResultDetails resultDetails,
+            ReviewCheckDetails checkDetails,
             RunHistory history,
             long workspace,
             long author,
@@ -35,7 +35,7 @@ final class ReviewRunFixture {
         var detail = details.detailForRequester(workspace, review, author);
         var runs = history.list(workspace, author, review, 0, 10);
         assertThat(runs.content()).containsExactlyElementsOf(detail.runs()).hasSize(1);
-        assertThat(detail.outcomes()).extracting(RunOutcomeDTO::state).containsExactlyInAnyOrder("result", "unchecked");
+        assertThat(detail.outcomes()).extracting(RunOutcomeDTO::state).containsExactlyInAnyOrder("check", "unchecked");
         var events = new ArrayList<RunEventDTO>();
         var steps = new LinkedHashMap<String, RunDetailDTO>();
         var evidence = new LinkedHashMap<UUID, RunDetailDTO>();
@@ -63,18 +63,18 @@ final class ReviewRunFixture {
         for (var outcome : detail.outcomes()) {
             var found = history.evidence(reader, run, outcome.target());
             assertThat(found.state()).isEqualTo("available");
-            if (outcome.resultId() != null) {
+            if (outcome.checkId() != null) {
                 assertThat(outcome.verdict()).isEqualTo("MET");
                 assertThat(found.value()).contains("scripts/check-story-plays.ts");
             }
             evidence.put(outcome.target(), found);
         }
         var accepted = detail.outcomes().stream()
-                .map(RunOutcomeDTO::resultId)
+                .map(RunOutcomeDTO::checkId)
                 .filter(Objects::nonNull)
                 .findFirst()
                 .orElseThrow();
-        var result = resultDetails.result(workspace, accepted, reader.account());
+        var result = checkDetails.check(workspace, accepted, reader.account());
         assertThat(result.evidenceHidden()).isFalse();
         assertThat(result.evidence()).isNotNull();
         assertThat(result.summary()).isEqualTo("The change includes a test for a late read.");
@@ -84,7 +84,7 @@ final class ReviewRunFixture {
                 file,
                 json.writerWithDefaultPrettyPrinter()
                         .writeValueAsString(Map.of(
-                                "result",
+                                "check",
                                 result,
                                 "graph",
                                 graph,

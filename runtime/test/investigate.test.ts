@@ -473,7 +473,7 @@ void test("a malformed judgment gets a field-specific correction without copying
 			requests.push(messages.at(-1)?.content ?? "");
 			if (index === 0) {
 				return say({
-					kind: "result",
+					kind: "check",
 					judgment: { outcome: "MET", extra: "untrusted draft" },
 				});
 			}
@@ -509,7 +509,7 @@ void test("a malformed judgment gets a field-specific correction without copying
 void test("a summary holds 255 characters and the correction names the field and the limit", async () => {
 	const summary = "a".repeat(255);
 	const judgment = { outcome: "MET", summary, evidence: good.evidence };
-	const valid = { kind: "result", judgment };
+	const valid = { kind: "check", judgment };
 	const session = conversation();
 	const result = await investigate(
 		options,
@@ -536,11 +536,11 @@ void test("a summary holds 255 characters and the correction names the field and
 	assert.ok(!accepted([{ ...claim, statement: "bad\0text" }]));
 	const problem = (statement: string) =>
 		answer.safeParse({
-			kind: "result",
+			kind: "check",
 			judgment: {
 				outcome: "NOT_MET",
 				summary,
-				problems: [{ ...claim, statement, severity: "MAJOR" }],
+				findings: [{ ...claim, statement, severity: "MAJOR" }],
 			},
 		}).success;
 	assert.ok(problem(summary));
@@ -697,7 +697,7 @@ void test("a complete change asks for a verdict with single-line observations an
 		session,
 	);
 	assert.deepEqual(result.value, {
-		kind: "result",
+		kind: "check",
 		judgment: {
 			outcome: "MET",
 			summary: "It has a test.",
@@ -740,8 +740,8 @@ void test("a change asks for severity on each problem and repairs a missing one"
 		changeTarget,
 	);
 	const parsed = answer.parse(result.value);
-	assert.ok(parsed.kind === "result" && parsed.judgment.outcome === "NOT_MET");
-	assert.equal(parsed.judgment.problems[0].severity, "MINOR");
+	assert.ok(parsed.kind === "check" && parsed.judgment.outcome === "NOT_MET");
+	assert.equal(parsed.judgment.findings[0].severity, "MINOR");
 });
 
 void test("a Met observation drops an extra severity and an unknown key without a correction on either answer format", async () => {
@@ -768,7 +768,7 @@ void test("a Met observation drops an extra severity and an unknown key without 
 						},
 					],
 				}
-			: { kind: "result", judgment: { outcome: "MET", summary: "Checked.", evidence: [evidence] } };
+			: { kind: "check", judgment: { outcome: "MET", summary: "Checked.", evidence: [evidence] } };
 		const result = await investigate(
 			{ ...options, tools: false },
 			[compact ? change : original],
@@ -866,7 +866,7 @@ void test("a complete change and record distinguish an empty list of issues from
 		},
 		about,
 	);
-	assert.equal(answer.parse(result.value).kind, "result");
+	assert.equal(answer.parse(result.value).kind, "check");
 });
 
 void test("one encoded judgment is parsed and still needs verified quotes", async () => {
@@ -883,12 +883,12 @@ void test("one encoded judgment is parsed and still needs verified quotes", asyn
 			[original],
 			async () => assert.fail(),
 			async (_messages, index) =>
-				index === 0 ? say({ kind: "result", judgment: text }) : say(good),
+				index === 0 ? say({ kind: "check", judgment: text }) : say(good),
 			undefined,
 			session,
 		);
 		if (text === JSON.stringify(judgment)) {
-			assert.deepEqual(result.value, { kind: "result", judgment });
+			assert.deepEqual(result.value, { kind: "check", judgment });
 			assert.equal(session.calls, 1);
 		} else {
 			assert.equal(session.calls, 2);
@@ -923,8 +923,8 @@ void test("a missing reference cites the verified empty search without an unrela
 		changeTarget,
 	);
 	const value = answer.parse(result.value);
-	assert.ok(value.kind === "result" && value.judgment.outcome === "NOT_MET");
-	assert.deepEqual(value.judgment.problems[0], {
+	assert.ok(value.kind === "check" && value.judgment.outcome === "NOT_MET");
+	assert.deepEqual(value.judgment.findings[0], {
 		kind: "missing",
 		expected: "issue reference",
 		scope: "record",
@@ -967,7 +967,7 @@ void test("a short citation selects only the numbered page, even with repeated p
 		{ attempt: 1, reason: "BAD_QUOTE", field: "observations.0.quote" },
 	]);
 	const accepted = answer.parse(result.value);
-	assert.ok(accepted.kind === "result" && accepted.judgment.outcome === "MET");
+	assert.ok(accepted.kind === "check" && accepted.judgment.outcome === "MET");
 	assert.deepEqual(accepted.judgment.evidence[0].quotes, [
 		{ source: "second", revision: "r", from: 55, to: 55, quote: "separate line" },
 	]);
@@ -1002,7 +1002,7 @@ void test("an encoded array still needs valid JSON and a checked citation", asyn
 		);
 		assert.equal(session.calls, first === encoded ? 1 : 2);
 		assert.doesNotMatch(JSON.stringify(result.value), /invented/u);
-		assert.equal(answer.parse(result.value).kind, "result");
+		assert.equal(answer.parse(result.value).kind, "check");
 		if (first.includes("invented")) {
 			assert.equal(session.rejections[0]?.reason, "BAD_QUOTE");
 		}
@@ -1027,9 +1027,9 @@ void test("a problem statement of 168 characters and a summary of 200 characters
 	assert.equal(session.calls, 1);
 	assert.deepEqual(session.rejections, []);
 	const parsed = answer.parse(result.value);
-	assert.ok(parsed.kind === "result" && parsed.judgment.outcome === "NOT_MET");
+	assert.ok(parsed.kind === "check" && parsed.judgment.outcome === "NOT_MET");
 	assert.equal(parsed.judgment.summary.length, 200);
-	assert.equal(parsed.judgment.problems[0].statement.length, 168);
+	assert.equal(parsed.judgment.findings[0].statement.length, 168);
 });
 const tooLongOnce = (index: number, short: string) => (index === 0 ? "x".repeat(300) : short);
 void test("a correction names the field, the limit and the actual length, then the shorter text is accepted", async () => {
@@ -1133,7 +1133,7 @@ void test("a decision with keys of another outcome is accepted and the extra key
 		assert.equal(session.calls, 1);
 		assert.deepEqual(session.rejections, []);
 		const parsed = answer.parse(result.value);
-		assert.ok(parsed.kind === "result" && parsed.judgment.outcome === stored.outcome);
+		assert.ok(parsed.kind === "check" && parsed.judgment.outcome === stored.outcome);
 		assert.ok(!("question" in parsed.judgment) && !("settledBy" in parsed.judgment));
 		assert.ok("evidence" in parsed.judgment);
 		assert.deepEqual(
@@ -1177,7 +1177,7 @@ void test("a decision keeps the observation with an exact quote and never the on
 	]);
 	assert.ok(!JSON.stringify(result.value).includes(invented));
 	const parsed = answer.parse(result.value);
-	assert.ok(parsed.kind === "result" && parsed.judgment.outcome === "DOES_NOT_APPLY");
+	assert.ok(parsed.kind === "check" && parsed.judgment.outcome === "DOES_NOT_APPLY");
 	assert.deepEqual(parsed.judgment.evidence, [
 		{
 			kind: "observed",

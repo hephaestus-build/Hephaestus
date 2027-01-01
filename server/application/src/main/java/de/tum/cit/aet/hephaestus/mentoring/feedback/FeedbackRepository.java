@@ -77,23 +77,23 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
         """, nativeQuery = true)
     List<UUID> lockIds(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
 
-    /** The named feedback and the feedback whose basis cites one of these results now. */
+    /** The named feedback and the feedback whose basis cites one of these checks now. */
     @Query(value = """
         SELECT f.id FROM feedback f WHERE f.workspace_id = :workspaceId
         AND (f.id = ANY(CAST(:ids AS uuid[]))
             OR EXISTS(SELECT 1 FROM text_source b WHERE b.workspace_id = f.workspace_id AND b.feedback_id = f.id
-                AND b.result_id = ANY(CAST(:resultIds AS uuid[]))))
+                AND b.check_id = ANY(CAST(:checkIds AS uuid[]))))
         ORDER BY f.id
         """, nativeQuery = true)
-    List<UUID> namedOrCitingResults(
-            @Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids, @Param("resultIds") UUID[] resultIds);
+    List<UUID> namedOrCitingChecks(
+            @Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids, @Param("checkIds") UUID[] checkIds);
 
-    /** The feedback whose basis cites one of these results. */
+    /** The feedback whose basis cites one of these checks. */
     @Query(value = """
         SELECT DISTINCT f.id FROM feedback f JOIN text_source b ON b.feedback_id = f.id AND b.workspace_id = f.workspace_id
-        WHERE f.workspace_id = :workspaceId AND b.result_id = ANY(CAST(:resultIds AS uuid[]))
+        WHERE f.workspace_id = :workspaceId AND b.check_id = ANY(CAST(:checkIds AS uuid[]))
         """, nativeQuery = true)
-    List<UUID> idsBasedOn(@Param("workspaceId") long workspaceId, @Param("resultIds") UUID[] resultIds);
+    List<UUID> idsBasedOn(@Param("workspaceId") long workspaceId, @Param("checkIds") UUID[] checkIds);
 
     @Query(value = "SELECT id FROM feedback WHERE workspace_id = :workspaceId ORDER BY id", nativeQuery = true)
     List<UUID> idsOfWorkspace(@Param("workspaceId") long workspaceId);
@@ -325,7 +325,7 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
     @Query(value = """
         SELECT f.* FROM feedback f WHERE f.workspace_id = :workspaceId AND f.person_account_id = :developerId
           AND f.destination = 'PRACTICE_PAGE' AND f.state IN ('READY','DELIVERED')
-          AND EXISTS(SELECT 1 FROM text_source b JOIN result r ON r.id = b.result_id AND r.workspace_id = b.workspace_id
+          AND EXISTS(SELECT 1 FROM text_source b JOIN review_check r ON r.id = b.check_id AND r.workspace_id = b.workspace_id
             WHERE b.feedback_id = f.id AND b.workspace_id = f.workspace_id AND r.practice_id = :practiceId
               AND (f.delivered_at IS NOT NULL OR CAST(:stoppedAt AS timestamptz) IS NULL OR f.created_at > :stoppedAt))
           AND\s""" + FeedbackAudience.SHOWN + """

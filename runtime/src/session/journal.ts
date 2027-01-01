@@ -111,7 +111,7 @@ export const longest = 3_600_000;
 // So many turns for the same news may fail because a call threw. The waits between them add up to
 // half an hour, so the news outlives a short failure of the provider.
 export const failures = 4;
-// After a release of the emergency stop, a work session goes on within this time.
+// After a release of the emergency stop, a shared session goes on within this time.
 const pause = 300_000;
 const limits = { steps: "The turn used too many steps.", time: "The turn took too long." };
 // The model answered and called no tool that ends a turn. Another turn would do the same again.
@@ -123,12 +123,12 @@ function requireState(ok: unknown): asserts ok {
 		throw rejected;
 	}
 }
-// The ids in news that the model has read: `result:<problem>`, `thread:<id>`, `entry:<key>`.
+// The ids in news that the model has read: `problem:<problem>`, `thread:<id>`, `entry:<key>`.
 export function learn(turn: Turn, news: readonly { touches: readonly string[] }[]) {
 	const ids = news.flatMap(({ touches }) =>
 		touches.flatMap((touch) => {
 			const at = touch.indexOf(":");
-			return ["result", "thread", "entry"].includes(touch.slice(0, at))
+			return ["problem", "thread", "entry"].includes(touch.slice(0, at))
 				? [touch.slice(at + 1)]
 				: [];
 		}),
@@ -285,7 +285,7 @@ export class Journal {
 			this.save({ ...turn, used: { ...turn.used, steps: turn.used.steps - 1 } });
 		}
 		this.finish(turn, { state: "stopped", reason: paused });
-		if (turn.woke > 0 && turn.asked === undefined && !this.address.startsWith("mentor:")) {
+		if (turn.woke > 0 && turn.asked === undefined && !this.address.startsWith("personal:")) {
 			this.kv.put("retry", { at: Date.now() + pause, paused });
 		} else if (turn.woke > 0) {
 			this.park();

@@ -16,8 +16,8 @@ import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch;
 import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch.ResearchPractice;
 import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch.ResearchVersion;
 import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch.ShippedDefinition;
-import de.tum.cit.aet.hephaestus.reviews.contract.ResearchResults.ProblemRow;
-import de.tum.cit.aet.hephaestus.reviews.contract.ResearchResults.ResultRow;
+import de.tum.cit.aet.hephaestus.reviews.contract.ResearchChecks.ProblemRow;
+import de.tum.cit.aet.hephaestus.reviews.contract.ResearchChecks.CheckRow;
 import de.tum.cit.aet.hephaestus.reviews.contract.Reviews.ReviewPracticeRow;
 import de.tum.cit.aet.hephaestus.reviews.contract.Reviews.ReviewRow;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -167,7 +167,7 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                         "practiceVersions",
                         "items",
                         "reviews",
-                        "results",
+                        "checks",
                         "problems",
                         "feedback");
         assertThat(assemble(key(1)).dataset().limitations())
@@ -242,9 +242,9 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                 new ResearchQuestion("2026-10-04", "AET"),
                 Map.of(PARTICIPANT, 77_001L, SECOND, 77_003L),
                 ResearchRows.NONE
-                        .withResults(List.of(
+                        .withChecks(List.of(
                                 // Migrated: retains its practice version and an end marker, but no capture contract.
-                                new ResultRow(
+                                new CheckRow(
                                         legacy,
                                         legacyReview,
                                         11L,
@@ -261,7 +261,7 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                                         AT.plusSeconds(60),
                                         "WORK_CHANGED",
                                         null),
-                                new ResultRow(
+                                new CheckRow(
                                         bound,
                                         review,
                                         11L,
@@ -279,7 +279,7 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                                         null,
                                         "INCORRECT"),
                                 // A current-contract number without the identities it should carry.
-                                new ResultRow(
+                                new CheckRow(
                                         incomplete,
                                         review,
                                         12L,
@@ -296,7 +296,7 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                                         null,
                                         null,
                                         null),
-                                new ResultRow(
+                                new CheckRow(
                                         mixed,
                                         mixedReview,
                                         12L,
@@ -313,7 +313,7 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                                         null,
                                         null,
                                         null),
-                                new ResultRow(
+                                new CheckRow(
                                         outsiderResult,
                                         mixedReview,
                                         12L,
@@ -339,7 +339,7 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                                 new ReviewPracticeRow(review, 11L, 31L, "DONE", null),
                                 new ReviewPracticeRow(mixedReview, 12L, 32L, "WITHHELD", "free text, not a code"),
                                 new ReviewPracticeRow(mixedReview, 11L, 31L, "WITHHELD", "ROLE_UNAVAILABLE"),
-                                new ReviewPracticeRow(legacyReview, 11L, 31L, "WITHHELD", "NO_RECORDED_RESULT")))
+                                new ReviewPracticeRow(legacyReview, 11L, 31L, "WITHHELD", "NO_RECORDED_CHECK")))
                         .withItems(List.of(new ItemRow(21L, "scm.pull_request"), new ItemRow(22L, "scm.pull_request")))
                         .withBundle(new BundleMatch(
                                 List.of(
@@ -459,8 +459,8 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
     void shouldKeepLegacyResultsAndDeriveProofFromRecordedIdentitiesNotTheVersionNumber() {
         var dataset = assemble(key(1)).dataset();
 
-        assertThat(dataset.results()).hasSize(4);
-        var legacyRecord = dataset.results().stream()
+        assertThat(dataset.checks()).hasSize(4);
+        var legacyRecord = dataset.checks().stream()
                 .filter(r -> r.evidenceVersion() == 0)
                 .findFirst()
                 .orElseThrow();
@@ -470,17 +470,17 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                 .isNotNull();
         assertThat(legacyRecord.currentness()).isEqualTo("ENDED");
         assertThat(legacyRecord.endReason()).isEqualTo("WORK_CHANGED");
-        assertThat(legacyRecord.resultCoverageRecord()).isEqualTo("NOT_RECORDED");
+        assertThat(legacyRecord.checkCoverageRecord()).isEqualTo("NOT_RECORDED");
         assertThat(dataset.problems())
                 .singleElement()
-                .satisfies(p -> assertThat(p.result()).isEqualTo(legacyRecord.key()));
-        assertThat(dataset.results())
+                .satisfies(p -> assertThat(p.check()).isEqualTo(legacyRecord.key()));
+        assertThat(dataset.checks())
                 .filteredOn(r -> r.evidenceVersion() == 1)
-                .extracting(ResearchDataset.Result::proof)
+                .extracting(ResearchDataset.Check::proof)
                 .containsExactlyInAnyOrder(
                         "VERSION_IDENTITIES_RECORDED", "VERSION_IDENTITIES_INCOMPLETE", "VERSION_IDENTITIES_RECORDED");
         assertThat(dataset.limitations())
-                .contains("LEGACY_RESULTS_CAPTURE_CONTRACT_NOT_ESTABLISHED", "RESULT_COVERAGE_IS_PER_RESULT_MARKER")
+                .contains("LEGACY_CHECKS_CAPTURE_CONTRACT_NOT_ESTABLISHED", "CHECK_COVERAGE_IS_PER_CHECK_MARKER")
                 .doesNotContain("MODEL_USAGE_NOT_EXPORTED");
     }
 
@@ -489,14 +489,14 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
         var keys = key(1);
         var dataset = assemble(keys, snapshot(List.of(), "NOTHING_NEW", true)).dataset();
 
-        assertThat(dataset.results())
-                .filteredOn(result -> result.key().equals(keys.key(Kind.RESULT, legacy)))
+        assertThat(dataset.checks())
+                .filteredOn(check -> check.key().equals(keys.key(Kind.CHECK, legacy)))
                 .singleElement()
-                .satisfies(result -> {
-                    assertThat(result.evidenceVersion()).isZero();
-                    assertThat(result.practiceVersion()).isNotNull();
-                    assertThat(result.itemVersionRecorded()).isTrue();
-                    assertThat(result.proof()).isEqualTo("LEGACY_CAPTURE_CONTRACT_NOT_ESTABLISHED");
+                .satisfies(check -> {
+                    assertThat(check.evidenceVersion()).isZero();
+                    assertThat(check.practiceVersion()).isNotNull();
+                    assertThat(check.itemVersionRecorded()).isTrue();
+                    assertThat(check.proof()).isEqualTo("LEGACY_CAPTURE_CONTRACT_NOT_ESTABLISHED");
                 });
     }
 
@@ -603,7 +603,7 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
     void shouldExportOnlyRecordedCodes() {
         assertThat(assemble(key(1)).dataset().reviews().stream().flatMap(reviewRow -> reviewRow.practices().stream()))
                 .extracting(ResearchDataset.ReviewPractice::reason)
-                .containsExactlyInAnyOrder(null, "UNLISTED_CODE", "ROLE_UNAVAILABLE", "NO_RECORDED_RESULT");
+                .containsExactlyInAnyOrder(null, "UNLISTED_CODE", "ROLE_UNAVAILABLE", "NO_RECORDED_CHECK");
     }
 
     @Test

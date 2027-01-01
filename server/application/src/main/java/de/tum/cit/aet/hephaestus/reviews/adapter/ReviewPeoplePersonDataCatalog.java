@@ -26,7 +26,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * The reviews that are about a person, with the person's role in the reviewed work, and what results quote from the
+ * The reviews that are about a person, with the person's role in the reviewed work, and what checks quote from the
  * person. An erasure deletes the rows about the person, and the text of the quotes.
  */
 @Component
@@ -70,7 +70,7 @@ public class ReviewPeoplePersonDataCatalog implements PersonDataCatalog {
     }
 
     /**
-     * The text of a quote goes with each person who wrote a part of it, also in a result about somebody else. The row
+     * The text of a quote goes with each person who wrote a part of it, also in a check about somebody else. The row
      * and its digests stay. The person's key finds a quote from before they had an account, and after they unlinked it.
      */
     private PersonDataContributor quotes() {
@@ -80,7 +80,7 @@ public class ReviewPeoplePersonDataCatalog implements PersonDataCatalog {
                 "evidence_author",
                 "evidence",
                 "t.writer_account_ids @> ARRAY[:account] OR t.writer_keys && :writers",
-                "id,workspace_id,result_id,item_id,revision,source,path,quote",
+                "id,workspace_id,check_id,item_id,revision,source,path,quote",
                 "id,workspace_id",
                 "quote=NULL,writer_keys=NULL,writer_account_ids=NULL") {
             @Override
@@ -105,7 +105,7 @@ public class ReviewPeoplePersonDataCatalog implements PersonDataCatalog {
                 "review_target",
                 "review_target",
                 "t.workspace_id=public.current_owner_workspace() AND t.person_account_id=:account",
-                "workspace_id,id,review_id,run_id,practice_version_id,item_id,person_account_id,role,result_id,reason,closed_at",
+                "workspace_id,id,review_id,run_id,practice_version_id,item_id,person_account_id,role,check_id,reason,closed_at",
                 "workspace_id,review_id,run_id,id",
                 "") {
             private boolean authorized(PersonScope scope) {
@@ -166,7 +166,7 @@ public class ReviewPeoplePersonDataCatalog implements PersonDataCatalog {
 
             @Override
             protected String eraseStatement(String where) {
-                // A journal can contain the words of several people. Keep each peer's own result and status.
+                // A journal can contain the words of several people. Keep each peer's own check and status.
                 return "WITH selected AS (SELECT workspace_id,run_id,id FROM review_target t WHERE " + where + """
                      ),
                     events AS (DELETE FROM run_event e USING selected d

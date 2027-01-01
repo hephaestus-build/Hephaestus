@@ -28,7 +28,7 @@ class MentorSubjects {
         var opening = work.open(workspace, account, List.of(item));
         if (!opening.items().contains(item)) return unavailable();
         var part = subject.path("part");
-        if (part.path("kind").asString("").equals("result")) {
+        if (part.path("kind").asString("").equals("check")) {
             var words = words(workspace, account, item, SessionCalls.text(part, "id"));
             return words == null ? unavailable() : state("open").put("words", words);
         }
@@ -44,18 +44,18 @@ class MentorSubjects {
         return JsonNodeFactory.instance.objectNode().put("state", state);
     }
 
-    /** No other call gives the Mentor a result by its id, so its words come with the question. */
+    /** No other call gives the Mentor a check by its id, so its words come with the question. */
     private @Nullable String words(long workspace, long account, long item, String id) {
-        UUID result;
+        UUID checkId;
         try {
-            result = UUID.fromString(id);
+            checkId = UUID.fromString(id);
         } catch (IllegalArgumentException invalid) {
             return null;
         }
         return assessments
-                .quotedObservation(workspace, account, result)
-                .filter(observation -> observation.itemId() != null && observation.itemId() == item)
-                .map(MentorResults::words)
+                .quotedCheck(workspace, account, checkId)
+                .filter(check -> check.itemId() != null && check.itemId() == item)
+                .map(MentorChecks::words)
                 .orElse(null);
     }
 }

@@ -26,12 +26,12 @@ import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrationTest;
+import de.tum.cit.aet.hephaestus.reviews.review.AbstractCheckAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.runtime.RunStatistics;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Duration;
@@ -49,8 +49,8 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** A disconnect is never refused because a review runs, and the review stores no result after it. */
-class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionIntegrationTest {
+/** A disconnect is never refused because a review runs, and the review stores no check after it. */
+class ReviewDuringDisconnectIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
     @Autowired
     private ReviewIntegrationData data;
 
@@ -104,8 +104,8 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionInteg
         var early = running(workOf(kind));
         var late = running(workOf(kind));
         var other = running(workOfAnotherTool(kind));
-        storeResult(early);
-        assertThat(results(early)).isOne();
+        storeCheck(early);
+        assertThat(checks(early)).isOne();
 
         ConnectionFixtures.disconnect(lifecycle, erasures, connection(), byAnAdmin(), anyStrategy());
 
@@ -113,9 +113,9 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionInteg
         assertThat(connection().getEraseAfter()).isNull();
         assertThat(state(early)).isEqualTo(tuple("CANCELLED", true));
         assertThat(state(late)).isEqualTo(tuple("CANCELLED", true));
-        assertThatThrownBy(() -> storeResult(late)).isInstanceOf(IllegalArgumentException.class);
-        assertThat(results(early)).isZero();
-        assertThat(results(late)).isZero();
+        assertThatThrownBy(() -> storeCheck(late)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(checks(early)).isZero();
+        assertThat(checks(late)).isZero();
         assertGoesOn(other);
     }
 
@@ -141,8 +141,8 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionInteg
 
         assertThat(connection().getState()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(connection().getEraseAfter()).as("the erasure waits").isNotNull();
-        var refusal = catchThrowable(() -> storeResult(late));
-        assertThat(results(late)).as("results stored after the access ended").isZero();
+        var refusal = catchThrowable(() -> storeCheck(late));
+        assertThat(checks(late)).as("checks stored after the access ended").isZero();
         assertThat(refusal).isInstanceOf(IllegalArgumentException.class);
         assertGoesOn(other);
     }
@@ -168,8 +168,8 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionInteg
         sql.sql("UPDATE workspace SET status='ACTIVE',closing_at=NULL WHERE id=:id")
                 .param("id", workspace)
                 .update();
-        assertThatThrownBy(() -> storeResult(late)).isInstanceOf(IllegalArgumentException.class);
-        assertThat(results(late)).isZero();
+        assertThatThrownBy(() -> storeCheck(late)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(checks(late)).isZero();
         assertGoesOn(other);
     }
 
@@ -215,8 +215,8 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionInteg
 
     private void assertGoesOn(ReviewAdmissionData.Pending review) {
         assertThat(state(review)).isEqualTo(tuple("RUNNING", false));
-        storeResult(review);
-        assertThat(results(review)).isOne();
+        storeCheck(review);
+        assertThat(checks(review)).isOne();
     }
 
     private void connect(IntegrationKind kind) {
@@ -287,13 +287,13 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionInteg
         return pending;
     }
 
-    /** Stores a result as the run of the review does. */
-    private void storeResult(ReviewAdmissionData.Pending pending) {
-        admissions.admit(pending, admissions.candidate(pending, ResultOutcome.NOT_MET));
+    /** Stores a check as the run of the review does. */
+    private void storeCheck(ReviewAdmissionData.Pending pending) {
+        admissions.admit(pending, admissions.candidate(pending, CheckOutcome.NOT_MET));
     }
 
-    private int results(ReviewAdmissionData.Pending pending) {
-        return sql.sql("SELECT COUNT(*) FROM result WHERE review_id=:id")
+    private int checks(ReviewAdmissionData.Pending pending) {
+        return sql.sql("SELECT COUNT(*) FROM review_check WHERE review_id=:id")
                 .param("id", pending.review().getId())
                 .query(Integer.class)
                 .single();

@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
  *
  * <p>Shared feedback reads also exclude private conversations before selecting or counting pieces. The fragments are
  * constants, so a {@code @Query} can concatenate them. A correlated subquery has to name the row it guards, so
- * {@link #RESULT} reads result alias {@code r}; a statement with another alias renames it. The correlated {@code NOT EXISTS} reads one review by its key;
+ * {@link #CHECK} reads result alias {@code r}; a statement with another alias renames it. The correlated {@code NOT EXISTS} reads one review by its key;
  * {@code review_id NOT IN (SELECT ...)} would scan every review, which has no index on its audience.
  */
 public final class BoardAudience {
@@ -46,7 +46,7 @@ public final class BoardAudience {
             + " AND " + REVIEW_LISTED_AT + ">=:from AND " + REVIEW_LISTED_AT + "<:to";
 
     /** Native SQL on result alias {@code r}: it is not the result of a board review. */
-    public static final String RESULT = "NOT EXISTS (SELECT 1 FROM review board_review"
+    public static final String CHECK = "NOT EXISTS (SELECT 1 FROM review board_review"
             + " WHERE board_review.id = r.review_id AND board_review.workspace_id = r.workspace_id"
             + " AND board_review.audience = 'BOARD')";
 
@@ -54,7 +54,7 @@ public final class BoardAudience {
      * Findings in ordinary Practice reviews (ADR 0125, amendment of 6 December, item 5). A staff role grants no
      * access to personal findings.
      */
-    public static final String STAFF_RESULT = "EXISTS (SELECT 1 FROM review staff_review"
+    public static final String STAFF_CHECK = "EXISTS (SELECT 1 FROM review staff_review"
             + " WHERE staff_review.id = r.review_id AND staff_review.workspace_id = r.workspace_id"
             + " AND staff_review.audience = 'OPERATIONAL')";
 

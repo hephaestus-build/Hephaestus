@@ -1,0 +1,113 @@
+package de.tum.cit.aet.hephaestus.connections.integrations;
+
+import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.AccessParameters;
+import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Request;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Answer;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Candidates;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Content;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Find;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Follow;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Kind;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Query;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Search;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.springframework.modulith.NamedInterface;
+
+/** One instance per authenticated binding. Never take the connection or audience from a tool argument. */
+@NamedInterface(name = "integrations", propagate = false)
+public final class PartReads<A extends AccessParameters> {
+    private final ItemReads<ItemContent, ItemContent, A> reads;
+    private final ItemParts<A> source;
+    private final Map<String, Kind> kinds;
+    private final String purpose;
+
+    public PartReads(Integration<?, ?, ?, A> integration, ItemReads.Grants grants, String purpose) {
+        reads = new ItemReads<>(grants, integration.access(), integration.read());
+        source = integration.read().parts();
+        kinds = Map.copyOf(source.kinds());
+        this.purpose = purpose;
+    }
+
+    public Map<String, Kind> kinds() {
+        return kinds;
+    }
+
+    private boolean declared(Address address) {
+        var kind = kinds.get(address.kind());
+        return kind != null && kind.parts().contains(address.part());
+    }
+
+    private Request request(Address address) {
+        return new Request(purpose, Set.of(address.part()));
+    }
+
+    public Optional<String> visibility(Address address) {
+        if (!declared(address)) return Optional.empty();
+        return reads.read(request(address), access -> {
+            if (access.permitted().filter(ids -> !ids.contains(address.item())).isPresent()) return Optional.empty();
+            return source.visibility(access, address).filter(value -> !value.isBlank());
+        });
+    }
+
+    public Answer open(Address address) {
+        if (!declared(address)) return Gap.UNSUPPORTED;
+        var before = visibility(address);
+        if (before.isEmpty()) return Gap.REFUSED;
+        var answer = reads.read(request(address), access -> source.open(access, address));
+        if (answer instanceof Content content) {
+            var value = content.value();
+            if (!address.item().equals(value.item())
+                    || address.version().filter(v -> !v.equals(value.version())).isPresent()) return Gap.UNAVAILABLE;
+            if (!before.equals(visibility(address.at(value.version())))) return Gap.REFUSED;
+        }
+        return answer;
+    }
+
+    public Candidates find(Find find) {
+        if (!kinds.containsKey(find.kind())) return gap(Gap.UNSUPPORTED);
+        return candidates(find, new Request(purpose, Set.of()));
+    }
+
+    public Candidates search(Search search) {
+        return from(search.root(), search);
+    }
+
+    public Candidates follow(Follow follow) {
+        var kind = kinds.get(follow.root().kind());
+        if (kind == null || !kind.relations().contains(follow.relation())) return gap(Gap.UNSUPPORTED);
+        return from(follow.root(), follow);
+    }
+
+    private Candidates from(Address root, Query query) {
+        if (!declared(root)) return gap(Gap.UNSUPPORTED);
+        var before = visibility(root);
+        if (before.isEmpty()) return gap(Gap.REFUSED);
+        var page = candidates(query, request(root));
+        return before.equals(visibility(root)) ? page : gap(Gap.REFUSED);
+    }
+
+    private Candidates candidates(Query query, Request request) {
+        var page = reads.read(request, access -> source.query(access, query));
+        if (page.items().size() > query.page().limit()) throw new IllegalStateException("Oversized result");
+        for (var item : page.items()) {
+            if (query instanceof Find find && !find.kind().equals(item.kind())) return gap(Gap.UNAVAILABLE);
+            if (query instanceof Search search
+                    && (!search.root().item().equals(item.item())
+                            || !search.root().kind().equals(item.kind())
+                            || !search.root().part().equals(item.part())
+                            || (search.root().version().isPresent()
+                                    && !search.root().version().equals(item.version())))) return gap(Gap.UNAVAILABLE);
+            if (visibility(item).isEmpty()) return gap(Gap.REFUSED);
+        }
+        return page;
+    }
+
+    private static Candidates gap(Gap gap) {
+        return new Candidates(List.of(), Optional.of(gap));
+    }
+}

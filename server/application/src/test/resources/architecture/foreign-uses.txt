@@ -1,5 +1,5 @@
 # debt: shrink-only
 # A module still uses a hidden type, entity or repository of another module.
-mentoring -> de.tum.cit.aet.hephaestus.reviews.model.Result
-mentoring -> de.tum.cit.aet.hephaestus.reviews.result.ResultRepository
+mentoring -> de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck
+mentoring -> de.tum.cit.aet.hephaestus.reviews.check.CheckRepository
 work -> de.tum.cit.aet.hephaestus.workspaces.Workspace

@@ -39,12 +39,12 @@ final class EvidenceCoverage {
             if (!work.pin().equals(closure.path("pin")) || !coverage.isArray() || coverage.isEmpty()) return false;
             for (var step : coverage) checkStep(step);
             return switch (EvidenceQuery.text(closure, "kind")) {
-                case "result" -> {
+                case "check" -> {
                     var judgment = closure.path("judgment");
                     yield checkClaims(
                                     judgment.path(
                                             judgment.path("outcome").asString().equals("NOT_MET")
-                                                    ? "problems"
+                                                    ? "findings"
                                                     : "evidence"),
                                     "NOT_MET".equals(judgment.path("outcome").asString()))
                             && (!judgment.has("example") || quote(judgment.path("example")));

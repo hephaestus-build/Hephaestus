@@ -30,7 +30,7 @@ const reason = {
 };
 
 void test("the reason for an alternative can occur in a different section", async () => {
-	const { result } = await run({
+	const { reviewCheck } = await run({
 		primary,
 		parts,
 		reply(options) {
@@ -44,15 +44,15 @@ void test("the reason for an alternative can occur in a different section", asyn
 			return { ...met, evidence: [option, reason] };
 		},
 	});
-	assert.equal(result.outcome, "MET");
-	assert.deepEqual(result.evidence, [option, reason]);
+	assert.equal(reviewCheck.outcome, "MET");
+	assert.deepEqual(reviewCheck.evidence, [option, reason]);
 });
 
 void test("an unread section cannot support an omission, and a title cannot replace body evidence", async () => {
 	const title = { path: "context/document.json", quote: "Choose storage" };
 	for (const verdict of [{ ...met, evidence: [title] }, outcomes[1]]) {
-		const { results, corrections } = await run({ primary, parts: [part], reply: () => verdict });
-		assert.deepEqual(results, []);
+		const { reviewChecks, corrections } = await run({ primary, parts: [part], reply: () => verdict });
+		assert.deepEqual(reviewChecks, []);
 		assert.match(corrections[0] ?? "", /document body/u);
 	}
 	await assert.rejects(

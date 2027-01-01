@@ -11,7 +11,7 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.ColumnDefault;
 import org.jspecify.annotations.Nullable;
 
-/** The event owns the version and evidence. An observation without an event only checks current results. */
+/** The event owns the version and evidence. A check without an event only checks current results. */
 @Entity
 @Table(name = "review_occasion")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)

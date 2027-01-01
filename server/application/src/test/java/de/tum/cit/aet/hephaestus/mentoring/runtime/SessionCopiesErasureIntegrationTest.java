@@ -29,10 +29,10 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
-import de.tum.cit.aet.hephaestus.reviews.contract.ResultsErased;
+import de.tum.cit.aet.hephaestus.reviews.contract.ChecksErased;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.DuePublications;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
@@ -182,10 +182,10 @@ class SessionCopiesErasureIntegrationTest extends BaseIntegrationTest {
                 modules.forEach(module -> module.erase(workspace, item.getKind(), source, Reason.REMOVED_HERE)));
     }
 
-    /** The colleague is not the person whom the result is about. Their session read it as well. */
+    /** The colleague is not the person whom the check is about. Their session read it as well. */
     @Test
-    void shouldEndTheAnswersOfOtherPeopleThatRepeatAnErasedResult() {
-        data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+    void shouldEndTheAnswersOfOtherPeopleThatRepeatAnErasedCheck() {
+        data.check(scenario, CheckOutcome.NOT_MET, Instant.now());
         everybodyRepeatsThem();
         stores.alsoSaidOf(
                 workspace,
@@ -340,7 +340,7 @@ class SessionCopiesErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private enum Source {
-        RESULT,
+        CHECK,
         DOCUMENT
     }
 
@@ -361,7 +361,7 @@ class SessionCopiesErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(exported(elsewhere)).contains(REPEATED, UNRELATED);
 
         stores.pause(false);
-        DuePublications.age(jdbcTemplate, source == Source.RESULT ? ResultsErased.class : ItemsErased.class);
+        DuePublications.age(jdbcTemplate, source == Source.CHECK ? ChecksErased.class : ItemsErased.class);
         failed.resubmit(ResubmissionOptions.defaults());
 
         assertOnlyThisWorkspaceForgot();
@@ -391,8 +391,8 @@ class SessionCopiesErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private Runnable erasureOf(Source source) {
-        if (source == Source.RESULT) {
-            data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+        if (source == Source.CHECK) {
+            data.check(scenario, CheckOutcome.NOT_MET, Instant.now());
             return this::eraseTheReviewedWork;
         }
         var outline = OutlineTestFixtures.connection(connections, scenario.workspace());

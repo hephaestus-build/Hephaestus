@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.together;
 
 import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 /**
@@ -9,10 +10,15 @@ import java.util.UUID;
  * inbox itself, so two wakes before it has read cost one turn.
  *
  * @param id names this wake. The runtime takes a repeated delivery once.
- * @param session {@code mentor:<workspace>/<account>} or {@code work:<item>}
+ * @param session {@code personal:<workspace>/<account>} or {@code shared:<item>}
  */
 public record SessionWoken(
         UUID id, long workspaceId, @ContentFree String session) {
+    public static SessionWoken from(long workspace, String session, String cause) {
+        String delivery = workspace + "/" + session + "/" + cause;
+        return new SessionWoken(UUID.nameUUIDFromBytes(delivery.getBytes(StandardCharsets.UTF_8)), workspace, session);
+    }
+
     public SessionWoken(long workspaceId, String session) {
         this(UUID.randomUUID(), workspaceId, session);
     }

@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.ReviewFeedbackDTO;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.ReviewFeedbackDetailDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultReaders;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckReaders;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReasonCountDTO;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceAdminMembership;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
@@ -51,7 +51,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 public class FeedbackReviewController {
     private final FeedbackReadService reader;
     private final FeedbackStoreService store;
-    private final ResultReaders readers;
+    private final CheckReaders readers;
 
     private ReviewFeedbackDetailDTO read(long workspaceId, UUID feedbackId) {
         return readers.withQuotes(workspaceId, account(), access -> reader.detail(workspaceId, feedbackId, access));

@@ -33,7 +33,7 @@ import tools.jackson.databind.node.JsonNodeFactory;
 @RequiredArgsConstructor
 class WorkCallbacks implements SessionCallbacks {
     private static final String OWNER = "session:";
-    private static final String ITEM = "work:";
+    private static final String ITEM = "shared:";
 
     private final Members members;
     private final WorkspaceLocks workspaces;
@@ -48,7 +48,7 @@ class WorkCallbacks implements SessionCallbacks {
 
     @Override
     public String kind() {
-        return "work";
+        return "shared";
     }
 
     /** @param requester whom a board is reviewed for; null for every other item */
@@ -166,7 +166,7 @@ class WorkCallbacks implements SessionCallbacks {
     /** Only the address of the session names its item. */
     private JsonNode review(long workspace, String session, JsonNode body) {
         String item = SessionCalls.text(body, "item");
-        if (!session.equals("work:" + item)) throw new SecurityException();
+        if (!session.equals("shared:" + item)) throw new SecurityException();
         var cause = body.path("cause");
         // The id of a person is no root: the act of the person is.
         boolean first =

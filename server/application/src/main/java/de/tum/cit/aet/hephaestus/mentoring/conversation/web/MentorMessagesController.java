@@ -95,7 +95,7 @@ public class MentorMessagesController {
                         schema = @Schema(type = "integer", format = "int64")),
                 @Header(
                         name = ConversationScopeEpoch.POSITION_HEADER,
-                        description = "The Mentor session position at which the server read this page",
+                        description = "The Personal session position at which the server read this page",
                         schema = @Schema(type = "integer", format = "int64"))
             })
     public ResponseEntity<CursorPageDTO<ConversationEntryDTO>> listConversationEntries(
@@ -119,7 +119,7 @@ public class MentorMessagesController {
                         schema = @Schema(type = "integer", format = "int64")),
                 @Header(
                         name = ConversationScopeEpoch.POSITION_HEADER,
-                        description = "The Mentor session position at which the server read this page",
+                        description = "The Personal session position at which the server read this page",
                         schema = @Schema(type = "integer", format = "int64"))
             })
     public ResponseEntity<ConversationThreadDTO> getConversationThread(

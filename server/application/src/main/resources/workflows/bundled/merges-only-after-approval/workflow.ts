@@ -1,4 +1,4 @@
-import { perPerson, type Result, type Workflow, type WorkViews, work } from "@hephaestus/workflow";
+import { perPerson, type ReviewCheck, type Workflow, type WorkViews, work } from "@hephaestus/workflow";
 
 export const meta = {
 	name: "Merge only after someone else approved",
@@ -66,7 +66,7 @@ function standing(decisions: Decision[], mergeTime: number) {
 	};
 }
 
-async function check(): Promise<Result> {
+async function check(): Promise<ReviewCheck> {
 	const pr = work.as("scm.pull_request");
 	const { state, mergedAt, merged_by, author, author_id } = pr.record;
 	if (state !== "MERGED") {
@@ -108,7 +108,7 @@ async function check(): Promise<Result> {
 		return {
 			outcome: "NOT_MET",
 			reason: "A request for changes still stood at the merge.",
-			problems: [
+			findings: [
 				{
 					evidence: [blocked.evidence, ...merge],
 					what: "The change merged with a standing request for changes.",
@@ -158,7 +158,7 @@ async function check(): Promise<Result> {
 	return {
 		outcome: "NOT_MET",
 		reason: "The change merged without another person’s approval.",
-		problems: [
+		findings: [
 			{
 				evidence: merge,
 				what: "No approval by another person stood at the merge.",

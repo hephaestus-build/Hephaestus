@@ -30,7 +30,7 @@ class ReviewUnmeasuredReasonTest {
                         Stream.of(
                                 "COPY_AUTHORITY_UNAVAILABLE",
                                 "inadmissible_results",
-                                "LEGACY_AMBIGUOUS_RESULTS",
+                                "LEGACY_AMBIGUOUS_CHECKS",
                                 "LEGACY_REUSE_UNBOUND"))
                 .flatMap(reasons -> reasons);
     }

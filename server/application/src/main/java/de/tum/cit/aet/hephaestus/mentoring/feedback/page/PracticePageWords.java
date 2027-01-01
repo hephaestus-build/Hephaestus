@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPlaces;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
-import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import java.util.Collection;
 import java.util.List;
@@ -40,7 +40,7 @@ public class PracticePageWords {
     private final FeedbackStoreService store;
 
     /** Feedback whose words the page shows: the evidence it shows with them, the practice, and an admin's withdrawal. */
-    record Worded(Feedback feedback, List<ResultFacts> evidence, PresentPractice practice, boolean withdrawn) {}
+    record Worded(Feedback feedback, List<CheckFacts> evidence, PresentPractice practice, boolean withdrawn) {}
 
     /** The IDs of these practice-page feedback whose words the page shows. It records nothing. */
     public Set<UUID> withWords(long workspaceId, List<Feedback> pieces) {

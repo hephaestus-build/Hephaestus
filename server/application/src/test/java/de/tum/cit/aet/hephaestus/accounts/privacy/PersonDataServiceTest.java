@@ -205,6 +205,6 @@ class PersonDataServiceTest extends BaseUnitTest {
         var scope = mapper.readValue(Objects.requireNonNull(preview.request().getScopeJson()), PersonScope.class);
         assertThat(scope.accountId()).isNull();
         assertThat(scope.derivedJobIds()).containsExactly(retainedJob, copiedJob);
-        assertThat(scope.derivedResultIds()).containsExactly(result);
+        assertThat(scope.derivedCheckIds()).containsExactly(result);
     }
 }

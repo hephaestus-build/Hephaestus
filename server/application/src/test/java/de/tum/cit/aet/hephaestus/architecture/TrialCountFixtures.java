@@ -34,7 +34,7 @@ final class TrialCountFixtures {
         @Query("SELECT count(r) FROM Review r WHERE r.kind <> 'TRIAL'")
         long decided();
 
-        @Query(value = "SELECT count(*) FROM result r WHERE " + BoardAudience.RESULT, nativeQuery = true)
+        @Query(value = "SELECT count(*) FROM review_check r WHERE " + BoardAudience.CHECK, nativeQuery = true)
         long guardedResults();
 
         @Query(value = "SELECT id FROM review", nativeQuery = true)
