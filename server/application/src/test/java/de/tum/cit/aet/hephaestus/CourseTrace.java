@@ -17,11 +17,17 @@ import org.springframework.util.FileSystemUtils;
 import org.springframework.web.util.ContentCachingResponseWrapper;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Keeps the failed recording, never the request headers, request bodies or model text. */
+/** Only status and identifier snapshots go to CI. The failed workerd recording stays on the test host. */
 final class CourseTrace {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final ConcurrentLinkedQueue<String> calls = new ConcurrentLinkedQueue<>();
     private static final Map<String, String> SNAPSHOTS = Map.of(
+            "deliveries",
+                    "SELECT id,workspace_id,connection_id,state,attempt,received_at,available_at,leased_until,ended_at,error_class FROM provider_event",
+            "events",
+                    "SELECT id,workspace_id,item_id,name,occurred_at,recorded_at,pin_due_at,stop_reason FROM item_event",
+            "assignments",
+                    "SELECT workspace_id,review_id,run_id,queued_at,last_start_attempt_at,start_ack_at,ended_at,outcome FROM review_assignment",
             "moments",
                     "SELECT id,workspace_id,run_id,destination,cause_id,due_at,item_id,workflow_id,step,reached_by,delivered FROM agreed_moment",
             "plan",
@@ -32,8 +38,10 @@ final class CourseTrace {
                     "SELECT workspace_id,item_id,intent_key,by_session,kind,state,reason,settled_at FROM send_intent",
             "news",
                     "SELECT workspace_id,item_id,n,news_id,delivery_id,delivery->>'effect' AS effect,decided_at FROM item_news",
-            "reviews", "SELECT id,workspace_id,status FROM review",
-            "occasions", "SELECT workspace_id,name,state,reason FROM review_occasion");
+            "reviews",
+                    "SELECT r.id,r.workspace_id,r.status,t.run_id,t.reason,t.closed_at FROM review r LEFT JOIN review_target t ON t.workspace_id=r.workspace_id AND t.review_id=r.id",
+            "occasions",
+                    "SELECT workspace_id,item_id,event_id,name,state,reason,decided_at,last_attempted_at,retry_at FROM review_occasion");
 
     FilterRegistrationBean<Filter> callbacks() {
         Filter filter = (request, response, chain) -> {
