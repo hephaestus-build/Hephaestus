@@ -29,6 +29,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -141,7 +142,7 @@ class SessionComments {
         var at = now;
         String cause = send.key();
         for (var entry : send.covers()) {
-            var said = held.allowed().get(entry).said();
+            var said = Objects.requireNonNull(held.allowed().get(entry)).said();
             var target = reviews.target(ws, said.reviewId()).orElse(null);
             if (target == null
                     || target.itemId() != item
@@ -158,7 +159,7 @@ class SessionComments {
         }
         IntegrationActions.Original original = null;
         if (offer.operation() == Operation.EDIT) {
-            var key = inputs.get("originalKey");
+            var key = Objects.requireNonNull(inputs.get("originalKey"));
             original = actions.confirmedMessage(current.owner(), Long.toString(item), name, key)
                     .orElse(null);
             if (original == null
@@ -189,7 +190,7 @@ class SessionComments {
                     item,
                     current.owner().connection(),
                     event,
-                    inputs.get("message"),
+                    Objects.requireNonNull(inputs.get("message")),
                     current.thread().orElseThrow(),
                     current.seen().version());
             if (question.isEmpty()) return refuse(ws, item, send);
