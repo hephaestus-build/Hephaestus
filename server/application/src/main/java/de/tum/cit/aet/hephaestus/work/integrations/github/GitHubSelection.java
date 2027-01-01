@@ -33,10 +33,12 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
+@Transactional(readOnly = true)
 class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
     private final RepositoryReadAccess access;
     private final JdbcClient jdbc;
