@@ -14,10 +14,12 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Who has a role on GitHub's issues and pull requests. */
 @Component
 @RequiredArgsConstructor
+@Transactional(readOnly = true)
 class GitHubWorkPeople implements ToolWorkPeople {
     private static final Map<Part, String> ROLES = Map.of(
             Part.AUTHOR,

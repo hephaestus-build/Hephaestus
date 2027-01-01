@@ -13,10 +13,12 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Who has a role on GitLab's issues and merge requests. */
 @Component
 @RequiredArgsConstructor
+@Transactional(readOnly = true)
 class GitLabWorkPeople implements ToolWorkPeople {
     private static final String ON_CHANGES = "COALESCE(n.new_path,n.old_path) IS NOT NULL";
 
