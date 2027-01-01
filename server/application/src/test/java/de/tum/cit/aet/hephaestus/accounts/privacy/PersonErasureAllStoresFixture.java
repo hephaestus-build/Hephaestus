@@ -460,7 +460,7 @@ final class PersonErasureAllStoresFixture {
                 "confirmed_by_account_id",
                 account);
         var moment = UUID.randomUUID();
-        jdbc.update(
+        owner.update(
                 "INSERT INTO agreed_moment(id,workspace_id,destination,cause_id,due_at,delivered) VALUES(?,?,'review','schedule',?,false)",
                 moment,
                 workspace,
