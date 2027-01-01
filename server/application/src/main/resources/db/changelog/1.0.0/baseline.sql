@@ -6597,7 +6597,6 @@ CREATE TABLE public.item_event (
     requested_by_id bigint,
     pending_fence character varying(1024),
     evidence jsonb,
-    evidence_expires_at timestamp(6) with time zone,
     source_key character varying(512),
     stop_reason character varying(24),
     pin_due_at timestamp with time zone,
@@ -7729,6 +7728,9 @@ CREATE TABLE public.review_assignment (
     ended_at timestamp(6) with time zone,
     last_position bigint NOT NULL,
     earlier_run_id uuid,
+    signals jsonb,
+    start_digest character varying(64),
+    outcome text,
     CONSTRAINT ck_review_assignment_dependencies CHECK ((jsonb_typeof(dependencies) = 'array'::text)),
     CONSTRAINT ck_review_assignment_history CHECK (((job_id IS NULL) OR (ended_at IS NOT NULL))),
     CONSTRAINT ck_review_assignment_workflow_version CHECK ((jsonb_typeof(workflow_version) = 'object'::text))
@@ -10200,8 +10202,6 @@ CREATE INDEX idx_identity_active_identifier ON public.identity USING btree (prov
 CREATE INDEX idx_item_event_actor_user_id ON public.item_event USING btree (actor_user_id);
 
 CREATE INDEX idx_item_event_age ON public.item_event USING btree (occurred_at, id);
-
-CREATE INDEX idx_item_event_evidence_expiry ON public.item_event USING btree (evidence_expires_at);
 
 CREATE INDEX idx_item_event_pin ON public.item_event USING btree (pin_due_at, id) WHERE (pin_due_at IS NOT NULL);
 
