@@ -790,6 +790,41 @@ export const AllowPublicSchema = {
 	required: ["allowPublic"],
 } as const;
 
+export const AnswerEndSchema = {
+	type: "string",
+	enum: ["REPLACED", "CORRECTED", "SUBJECT_CHANGED", "NO_LONGER_ASKED"],
+} as const;
+
+export const AnswerFormSchema = {
+	type: "string",
+	enum: ["DECISION", "RUBRIC", "CATEGORY", "MEASUREMENT"],
+} as const;
+
+export const AnswerOptionSchema = {
+	type: "object",
+	properties: {
+		description: {
+			type: "string",
+		},
+		interpretation: {
+			$ref: "#/components/schemas/Interpretation",
+			description: "How the answer stands to the expectation",
+		},
+		key: {
+			type: "string",
+		},
+		label: {
+			type: "string",
+		},
+	},
+	required: ["description", "key", "label"],
+} as const;
+
+export const AnswerStatusSchema = {
+	type: "string",
+	enum: ["ANSWERED", "NOT_APPLICABLE", "INCONCLUSIVE"],
+} as const;
+
 export const AppConnectionSchema = {
 	type: "object",
 	properties: {
@@ -989,6 +1024,63 @@ export const AskedSchema = {
 		},
 	},
 	required: ["args", "data", "parts", "people", "practices", "prompt", "truncated", "workflow"],
+} as const;
+
+export const AskedCriterionSchema = {
+	type: "object",
+	description:
+		"One question of the workflow version that the review used, with its words at that time.",
+	properties: {
+		appliesWhen: {
+			type: "string",
+		},
+		checks: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/RecordedCheck",
+			},
+		},
+		complete: {
+			type: "boolean",
+			description: "Whether the review could list every subject",
+		},
+		expectation: {
+			type: "string",
+			description: "What the workspace wants to see. Without it the question only informs.",
+		},
+		form: {
+			$ref: "#/components/schemas/AnswerForm",
+		},
+		key: {
+			type: "string",
+		},
+		notChecked: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/NotChecked",
+			},
+		},
+		options: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/AnswerOption",
+			},
+		},
+		question: {
+			type: "string",
+		},
+		responsibleRole: {
+			type: "string",
+		},
+		subjectType: {
+			type: "string",
+			description: "The type of the parts that it asks about. Without it: the whole work.",
+		},
+		unit: {
+			type: "string",
+		},
+	},
+	required: ["checks", "complete", "form", "key", "notChecked", "options", "question"],
 } as const;
 
 export const AuthAuditAccountSchema = {
@@ -3045,6 +3137,30 @@ export const CompleteLlmModelPriceRequestSchema = {
 	},
 } as const;
 
+export const ConcernedPersonSchema = {
+	type: "object",
+	properties: {
+		avatarUrl: {
+			type: "string",
+		},
+		id: {
+			type: "integer",
+			format: "int64",
+			description:
+				"names the person in a correction. It is absent for work that was made in Hephaestus",
+		},
+		login: {
+			type: "string",
+		},
+		name: {
+			type: "string",
+		},
+		url: {
+			type: "string",
+		},
+	},
+} as const;
+
 export const ConfigAuditActionSchema = {
 	type: "string",
 	enum: ["CREATED", "UPDATED", "DELETED"],
@@ -5021,6 +5137,28 @@ export const CopyWordsSchema = {
 	required: ["notes"],
 } as const;
 
+export const CorrectAnswerSchema = {
+	type: "object",
+	description: "Exactly one of option and value when it is answered, and neither otherwise.",
+	properties: {
+		optionKey: {
+			type: "string",
+		},
+		status: {
+			$ref: "#/components/schemas/AnswerStatus",
+		},
+		total: {
+			type: "number",
+			format: "decimal",
+		},
+		value: {
+			type: "number",
+			format: "decimal",
+		},
+	},
+	required: ["status"],
+} as const;
+
 export const CreateCheckMarkRequestSchema = {
 	type: "object",
 	properties: {
@@ -6410,6 +6548,127 @@ export const DismissRestoreNoticeRequestSchema = {
 	required: ["restoredAt"],
 } as const;
 
+export const DisputeSchema = {
+	type: "object",
+	properties: {
+		about: {
+			$ref: "#/components/schemas/DisputeAbout",
+		},
+		author: {
+			type: "string",
+			description: "Only for the admins of the workspace",
+		},
+		createdAt: {
+			type: "string",
+			format: "date-time",
+		},
+		decidedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		decision: {
+			$ref: "#/components/schemas/DisputeDecision",
+		},
+		decisionReason: {
+			type: "string",
+		},
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		own: {
+			type: "boolean",
+			description: "Whether the reader wrote it",
+		},
+		reason: {
+			type: "string",
+			description: "Only for the person who wrote it and for the admins of the workspace",
+		},
+	},
+	required: ["about", "createdAt", "id", "own"],
+} as const;
+
+export const DisputeAboutSchema = {
+	type: "string",
+	enum: ["ANSWER", "CRITERION", "COVERAGE", "PERSON", "CLAIM", "EVIDENCE"],
+} as const;
+
+export const DisputeDecisionSchema = {
+	type: "string",
+	enum: ["CORRECTED", "STANDS", "CRITERION_UNCLEAR", "WITHDRAWN"],
+} as const;
+
+export const DisputeDecisionRequestSchema = {
+	type: "object",
+	description:
+		"The decision about what a reader said. CORRECTED needs what is right instead, and nothing else has it.",
+	properties: {
+		answer: {
+			$ref: "#/components/schemas/CorrectAnswer",
+			description: "The right answer, for a check",
+		},
+		decision: {
+			$ref: "#/components/schemas/DisputeDecision",
+		},
+		people: {
+			type: "array",
+			description:
+				"Whom the answer is about, out of the people that it names, when only they were wrong",
+			items: {
+				type: "integer",
+				format: "int64",
+			},
+			maxItems: 100,
+			minItems: 0,
+		},
+		reason: {
+			type: "string",
+			maxLength: 4000,
+			minLength: 0,
+		},
+		statement: {
+			type: "string",
+			description: "The right sentence, for a finding",
+			maxLength: 255,
+			minLength: 0,
+		},
+		withdrawnFindings: {
+			type: "array",
+			description:
+				"The version of each finding that explained the corrected answer and is wrong too",
+			items: {
+				type: "string",
+				format: "uuid",
+			},
+			maxItems: 100,
+			minItems: 0,
+		},
+	},
+	required: ["decision", "reason"],
+} as const;
+
+export const DisputeRequestSchema = {
+	type: "object",
+	description: "What a reader says against one answer or against one version of a finding.",
+	properties: {
+		about: {
+			$ref: "#/components/schemas/DisputeAbout",
+			description: "CLAIM and EVIDENCE are about a finding, the others about a check",
+		},
+		reason: {
+			type: "string",
+			maxLength: 4000,
+			minLength: 0,
+		},
+		target: {
+			type: "string",
+			format: "uuid",
+			description: "The id of the check, or the version id of the finding",
+		},
+	},
+	required: ["about", "reason", "target"],
+} as const;
+
 export const DutyBasisSchema = {
 	allOf: [
 		{
@@ -6431,6 +6690,30 @@ export const DutyBasisSchema = {
 			},
 		},
 	],
+} as const;
+
+export const EarlierAnswerSchema = {
+	type: "object",
+	properties: {
+		endReason: {
+			$ref: "#/components/schemas/AnswerEnd",
+		},
+		optionKey: {
+			type: "string",
+		},
+		status: {
+			$ref: "#/components/schemas/AnswerStatus",
+		},
+		total: {
+			type: "number",
+			format: "decimal",
+		},
+		value: {
+			type: "number",
+			format: "decimal",
+		},
+	},
+	required: ["status"],
 } as const;
 
 export const EditSchema = {
@@ -6889,6 +7172,11 @@ export const EvidenceDiffSchema = {
 		"source",
 		"startLine",
 	],
+} as const;
+
+export const EvidenceFormSchema = {
+	type: "string",
+	enum: ["LOCATION", "SEARCH"],
 } as const;
 
 export const EvidenceHeaderSchema = {
@@ -9267,6 +9555,21 @@ export const FilingRepositoryCheckSchema = {
 	],
 } as const;
 
+export const FindingKindSchema = {
+	type: "string",
+	enum: ["POSITIVE", "NEGATIVE"],
+} as const;
+
+export const FindingSeveritySchema = {
+	type: "string",
+	enum: ["CRITICAL", "MAJOR", "MINOR"],
+} as const;
+
+export const FindingStateSchema = {
+	type: "string",
+	enum: ["ACTIVE", "RESOLVED", "WITHDRAWN"],
+} as const;
+
 export const FirstAdminCandidateSchema = {
 	type: "object",
 	properties: {
@@ -11494,6 +11797,11 @@ export const IncompleteToolSchema = {
 	required: ["tool"],
 } as const;
 
+export const InconclusiveReasonSchema = {
+	type: "string",
+	enum: ["NOT_ENOUGH_EVIDENCE", "EVALUATORS_DISAGREE", "BELOW_THRESHOLD", "REFUSED"],
+} as const;
+
 export const InstallationAppSchema = {
 	type: "object",
 	properties: {
@@ -11785,6 +12093,11 @@ export const IntegrationNoActionReasonSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
 	examples: ["ERASING", "OTHER_CONNECTED", "NOT_ENABLED", "APP_UNAVAILABLE", "PROBLEM"],
+} as const;
+
+export const InterpretationSchema = {
+	type: "string",
+	enum: ["MET", "PARTLY_MET", "NOT_MET"],
 } as const;
 
 export const IntroducedBasisSchema = {
@@ -13773,6 +14086,19 @@ export const MyReviewSchema = {
 	required: ["createdAt", "itemId", "reference", "reviewId", "status"],
 } as const;
 
+export const NamedPracticeSchema = {
+	type: "object",
+	properties: {
+		name: {
+			type: "string",
+		},
+		slug: {
+			type: "string",
+		},
+	},
+	required: ["name", "slug"],
+} as const;
+
 export const NarrowResearchReservedDaysSchema = {
 	type: "object",
 	properties: {
@@ -13830,6 +14156,36 @@ export const NoCopyCardSchema = {
 		},
 	},
 	required: ["copyState", "item"],
+} as const;
+
+export const NotCheckedSchema = {
+	type: "object",
+	description:
+		"How many subjects have no answer, by reason. A reason that would tell something about a person is NOT_REVIEWED.",
+	properties: {
+		count: {
+			type: "integer",
+			format: "int32",
+		},
+		reason: {
+			$ref: "#/components/schemas/NotCheckedReason",
+		},
+	},
+	required: ["count", "reason"],
+} as const;
+
+export const NotCheckedReasonSchema = {
+	type: "string",
+	enum: [
+		"NOT_SELECTED",
+		"TOO_LARGE",
+		"UNREADABLE",
+		"NO_ACCESS",
+		"LIMIT",
+		"FAILED",
+		"CORRECTION_STANDS",
+		"NOT_REVIEWED",
+	],
 } as const;
 
 export const NotificationPreferencesSchema = {
@@ -19725,6 +20081,86 @@ export const RecordResearchRemovalsSchema = {
 	required: ["participantKeys"],
 } as const;
 
+export const RecordedCheckSchema = {
+	type: "object",
+	description:
+		"One answer about one piece of work. Exactly one of option and value is set when it is answered.",
+	properties: {
+		before: {
+			$ref: "#/components/schemas/EarlierAnswer",
+			description: "The answer that this one took the place of",
+		},
+		disputes: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/Dispute",
+			},
+		},
+		endReason: {
+			$ref: "#/components/schemas/AnswerEnd",
+		},
+		endedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		evidence: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkEvidence",
+			},
+		},
+		explanation: {
+			type: "string",
+		},
+		fromPerson: {
+			type: "boolean",
+			description: "Whether a person gave this answer",
+		},
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		inconclusiveReason: {
+			$ref: "#/components/schemas/InconclusiveReason",
+		},
+		optionKey: {
+			type: "string",
+		},
+		partKey: {
+			type: "string",
+		},
+		partType: {
+			type: "string",
+		},
+		people: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ConcernedPerson",
+			},
+		},
+		recordedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		requirement: {
+			type: "string",
+			description: "The words that the answer is measured against",
+		},
+		status: {
+			$ref: "#/components/schemas/AnswerStatus",
+		},
+		total: {
+			type: "number",
+			format: "decimal",
+		},
+		value: {
+			type: "number",
+			format: "decimal",
+		},
+	},
+	required: ["disputes", "evidence", "fromPerson", "id", "people", "recordedAt", "status"],
+} as const;
+
 export const RecoverPasskeyRequestSchema = {
 	type: "object",
 	properties: {
@@ -20577,6 +21013,26 @@ export const ReviewSchema = {
 		"status",
 		"stopReason",
 	],
+} as const;
+
+export const ReviewAnswersSchema = {
+	type: "object",
+	description: "The questions of a review with their answers, and the findings of the review",
+	properties: {
+		criteria: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/AskedCriterion",
+			},
+		},
+		findings: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkFinding",
+			},
+		},
+	},
+	required: ["criteria", "findings"],
 } as const;
 
 export const ReviewAudienceSchema = {
@@ -29040,6 +29496,49 @@ export const WorkEventSchema = {
 	required: ["key", "label", "versionScheme"],
 } as const;
 
+export const WorkEvidenceSchema = {
+	type: "object",
+	description:
+		"A place without its words is in work that the reader cannot open now, or its words were erased.",
+	properties: {
+		endLine: {
+			type: "integer",
+			format: "int32",
+		},
+		kind: {
+			$ref: "#/components/schemas/EvidenceForm",
+		},
+		open: {
+			type: "boolean",
+			description: "Whether the reader can open the source now",
+		},
+		partKey: {
+			type: "string",
+		},
+		partType: {
+			type: "string",
+		},
+		quote: {
+			type: "string",
+		},
+		searchedCount: {
+			type: "integer",
+			format: "int32",
+		},
+		searchedFor: {
+			type: "string",
+		},
+		startLine: {
+			type: "integer",
+			format: "int32",
+		},
+		url: {
+			type: "string",
+		},
+	},
+	required: ["kind", "open"],
+} as const;
+
 export const WorkFileSchema = {
 	type: "object",
 	properties: {
@@ -29088,6 +29587,88 @@ export const WorkFileSchema = {
 		},
 	},
 	required: ["lines", "partial", "path", "status"],
+} as const;
+
+export const WorkFindingSchema = {
+	type: "object",
+	description:
+		"A conclusion about the work. It can explain answers of this review, and it can stand alone.",
+	properties: {
+		basis: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/NamedPractice",
+			},
+		},
+		disputes: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/Dispute",
+			},
+		},
+		evidence: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkEvidence",
+			},
+		},
+		explains: {
+			type: "array",
+			description:
+				"The checks that it explains, and for a withdrawn finding also their corrected answers",
+			items: {
+				type: "string",
+				format: "uuid",
+			},
+		},
+		explanation: {
+			type: "string",
+		},
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		kind: {
+			$ref: "#/components/schemas/FindingKind",
+		},
+		learning: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/NamedPractice",
+			},
+		},
+		partKey: {
+			type: "string",
+		},
+		partType: {
+			type: "string",
+		},
+		severity: {
+			$ref: "#/components/schemas/FindingSeverity",
+		},
+		state: {
+			$ref: "#/components/schemas/FindingState",
+		},
+		statement: {
+			type: "string",
+		},
+		versionId: {
+			type: "string",
+			format: "uuid",
+		},
+	},
+	required: [
+		"basis",
+		"disputes",
+		"evidence",
+		"explains",
+		"id",
+		"kind",
+		"learning",
+		"state",
+		"statement",
+		"versionId",
+	],
 } as const;
 
 export const WorkHunkSchema = {

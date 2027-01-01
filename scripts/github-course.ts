@@ -14,6 +14,7 @@ import {
 	checkPrivateReviews,
 } from "./lib/application-course.ts";
 import { asArray, asRecord, asString, parseJson } from "./lib/json.ts";
+import { reviewTheComments } from "./lib/review-comments-course.ts";
 import { Person, SERVER_URL, eventually } from "./promises/server.ts";
 
 const port = Number(process.env.GITHUB_RECORDING_PORT);
@@ -32,6 +33,15 @@ const author = {
 	type: "User",
 	avatar_url: "https://avatars.githubusercontent.com/u/42",
 	html_url: "https://github.com/writer",
+};
+const reviewer = {
+	...author,
+	id: 43,
+	node_id: "U_reviewer",
+	login: "reviewer",
+	name: "Reviewer",
+	avatar_url: "https://avatars.githubusercontent.com/u/43",
+	html_url: "https://github.com/reviewer",
 };
 const bot = { ...author, id: 5, node_id: "B_course", login: "course[bot]", type: "Bot" };
 const installation = {
@@ -114,6 +124,8 @@ const courseModel = new CourseModel({
 });
 const comments: Record<string, unknown>[] = [];
 const edits: string[] = [];
+const pushes = asString(process.env.COURSE_GIT_PUSHES, "recorded pushes").split(",");
+const heads = [pull.head.sha];
 const unknown = new Set<string>();
 let checkedHead: string | undefined;
 
@@ -141,7 +153,7 @@ function commitMetadata(query: string) {
 	)) {
 		const alias = asString(match.groups?.alias, "commit alias");
 		const oid = asString(match.groups?.oid, "commit id");
-		const changed = oid === pull.head.sha;
+		const changed = heads.includes(oid);
 		assert.ok(changed || oid === pull.base.sha);
 		commits[alias] = {
 			oid,
@@ -313,18 +325,20 @@ function graph(raw: string): unknown {
 		}
 		case "PullRequestCommits": {
 			const person = { email: "writer@example.org", user: { databaseId: writer.databaseId } };
-			const commit = {
-				oid: pull.head.sha,
-				url: `${repository.html_url}/commit/${pull.head.sha}`,
-				authoredDate: now,
-				committedDate: now,
-				author: person,
-				committer: person,
-			};
+			const nodes = heads.map((oid) => ({
+				commit: {
+					oid,
+					url: `${repository.html_url}/commit/${oid}`,
+					authoredDate: now,
+					committedDate: now,
+					author: person,
+					committer: person,
+				},
+			}));
 			const pr12 = {
 				headRefOid: pull.head.sha,
 				baseRefName: pull.base.ref,
-				commits: { totalCount: 1, nodes: [{ commit }], pageInfo: empty.pageInfo },
+				commits: { totalCount: nodes.length, nodes, pageInfo: empty.pageInfo },
 			};
 			return { data: { rateLimit, repository: { pr12 } } };
 		}
@@ -352,7 +366,7 @@ function graph(raw: string): unknown {
 				mergeable: "MERGEABLE",
 				maintainerCanModify: true,
 				commits: {
-					totalCount: 1,
+					totalCount: heads.length,
 					nodes: [{ commit: { oid: pull.head.sha, statusCheckRollup: null } }],
 				},
 				repository: project,
@@ -603,6 +617,43 @@ async function review(owner: Person, place: string, connectionId: string) {
 	await checkPrivateReviews(owner, place, reviewId);
 	assert.equal(comments.length, 2, "One comment and one objection");
 	assert.equal(edits.length, 1, "One correction despite the repeated delivery");
+	return reviewId;
+}
+
+async function comment(body: string) {
+	const id = 900 + comments.length;
+	const written = {
+		...asRecord(comments[0], "original"),
+		id,
+		node_id: `PRRC_${id}`,
+		html_url: `${pull.html_url}#discussion_r${id}`,
+		body,
+		user: reviewer,
+		created_at: new Date().toISOString(),
+		updated_at: new Date().toISOString(),
+	};
+	comments.push(written);
+	await webhook("pull_request_review_comment", {
+		action: "created",
+		sender: reviewer,
+		pull_request: pull,
+		comment: written,
+	});
+}
+
+async function push() {
+	const before = pull.head.sha;
+	const after = asString(pushes.shift(), "the next push");
+	heads.push(after);
+	pull.head.sha = after;
+	pull.updated_at = new Date().toISOString();
+	await webhook("pull_request", {
+		action: "synchronize",
+		number: pull.number,
+		pull_request: pull,
+		before,
+		after,
+	});
 }
 
 async function course() {
@@ -651,7 +702,7 @@ async function course() {
 		criteria: "Explain why the code uses this fallback value.",
 	});
 	await prefer(owner, place);
-	await review(owner, place, String(connection.id));
+	const reviewed = await review(owner, place, String(connection.id));
 	await webhook("status", { sha: pull.head.sha, state: "failure", context: "Queue compatibility" });
 	await eventually(
 		"the check runs of the selected head",
@@ -676,6 +727,7 @@ async function course() {
 		courseModel.expectQuestion(checks);
 		await askCourseQuestion(owner, place, checks);
 	}
+	await reviewTheComments(owner, place, String(connection.id), reviewed, { comment, push });
 }
 
 const server = createServer((request, response) => {

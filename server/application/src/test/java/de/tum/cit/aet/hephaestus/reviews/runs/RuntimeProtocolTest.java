@@ -22,7 +22,7 @@ class RuntimeProtocolTest {
 
     @Test
     void shouldDistinguishForgottenTargetsFromFailuresAndCancellations() {
-        assertThat(RuntimeProtocol.gap("finished", "")).isEqualTo("NO_CHECK");
+        assertThat(RuntimeProtocol.gap("finished", "")).isEqualTo("NO_RESULT");
         assertThat(RuntimeProtocol.gap("failed", "")).isEqualTo("WORKFLOW_FAILED");
         assertThat(RuntimeProtocol.gap("canceled", "")).isEqualTo("STOPPED");
         assertThat(RuntimeProtocol.gap("failed", "WITHHELD")).isEqualTo("WITHHELD");
@@ -63,6 +63,61 @@ class RuntimeProtocolTest {
         first.remove("observations");
         first.putArray("checks");
         assertThatThrownBy(() -> RuntimeProtocol.closure(body)).hasMessage("invalid");
+    }
+
+    @Test
+    void shouldRequireEvidenceForEachAnswerWhateverItSays() {
+        var body = (ObjectNode) json.readTree("""
+                {"scopes":[{"criterion":"clarity","complete":true,"notChecked":[]}],"findings":[],
+                 "coverage":[{"step":"check","receipts":[],"read":[],"presented":[],"omitted":[]}],
+                 "checks":[{"n":1,"criterion":"clarity","subject":{"partType":"comment","partKey":"1",
+                   "version":"v"},"status":"ANSWERED","answer":"clear","quotes":[],"searched":[{"id":"r"}],"findings":[],
+                   "outputs":[{"step":"check","by":"MODEL","status":"ANSWERED","answer":"clear"}]}]}
+                """);
+        RuntimeProtocol.result(body);
+        var check = (ObjectNode) body.at("/checks/0");
+        check.putArray("searched");
+        assertThatThrownBy(() -> RuntimeProtocol.result(body)).hasMessage("invalid");
+        // Two looks that disagree leave no answer, so nothing has to be shown.
+        check.remove("answer");
+        check.put("status", "INCONCLUSIVE").put("reason", "EVALUATORS_DISAGREE").put("explanation", "They differ.");
+        RuntimeProtocol.result(body);
+        check.put("answer", "clear");
+        assertThatThrownBy(() -> RuntimeProtocol.result(body)).hasMessage("invalid");
+    }
+
+    @Test
+    void shouldRequireAReasonForEachFindingAndASeverityExactlyForANegativeOne() {
+        var body = (ObjectNode) json.readTree("""
+                {"scopes":[{"criterion":"clarity","complete":true,"notChecked":[]}],"checks":[],
+                 "coverage":[{"step":"check","receipts":[],"read":[],"presented":[],"omitted":[]}],
+                 "findings":[{"n":1,"kind":"NEGATIVE","state":"ACTIVE","subject":{"id":"item","version":"v"},
+                   "statement":"Nobody tested it.","severity":"MAJOR","basis":["tested-change"],"quotes":[],
+                   "searched":[{"id":"r"}]}]}
+                """);
+        RuntimeProtocol.result(body);
+        var finding = (ObjectNode) body.at("/findings/0");
+        finding.put("kind", "POSITIVE");
+        assertThatThrownBy(() -> RuntimeProtocol.result(body)).hasMessage("invalid");
+        finding.remove("severity");
+        RuntimeProtocol.result(body);
+        finding.remove("basis");
+        assertThatThrownBy(() -> RuntimeProtocol.result(body)).hasMessage("invalid");
+        finding.put("explanation", "It can break unnoticed.");
+        RuntimeProtocol.result(body);
+    }
+
+    @Test
+    void shouldRequireAReasonForEachSubjectThatACompleteListingLeavesOut() {
+        var body = (ObjectNode) json.readTree("""
+                {"scopes":[{"criterion":"clarity","complete":true,"notChecked":[{"reason":"INCOMPLETE"}]}],"findings":[],
+                 "checks":[],"coverage":[{"step":"check","receipts":[],"read":[],"presented":[],"omitted":[]}]}
+                """);
+        assertThatThrownBy(() -> RuntimeProtocol.result(body)).hasMessage("invalid");
+        ((ObjectNode) body.at("/scopes/0")).put("complete", false);
+        RuntimeProtocol.result(body);
+        ((ObjectNode) body.at("/scopes/0/notChecked/0")).put("reason", "NOT_SELECTED");
+        assertThatThrownBy(() -> RuntimeProtocol.result(body)).hasMessage("invalid");
     }
 
     @Test

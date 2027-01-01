@@ -79,7 +79,15 @@ class GitHubCourseIntegrationTest {
         COURSE.assertCourseCompletes(
                 server,
                 directory,
-                Map.of("GITHUB_RECORDING_SECRET", SECRET, "COURSE_GIT_HEAD", git.head, "COURSE_GIT_BASE", git.base));
+                Map.of(
+                        "GITHUB_RECORDING_SECRET",
+                        SECRET,
+                        "COURSE_GIT_HEAD",
+                        git.head,
+                        "COURSE_GIT_BASE",
+                        git.base,
+                        "COURSE_GIT_PUSHES",
+                        String.join(",", git.pushes)));
         // The words are in scripts/github-course.ts, which proved that the first comment follows them.
         assertThat(tablesWith("Give me one sentence and no example")).containsExactly("feedback_preference");
         assertThat(tablesWith("make me nervous")).isEmpty();

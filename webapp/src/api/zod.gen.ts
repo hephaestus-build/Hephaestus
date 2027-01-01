@@ -139,6 +139,12 @@ export const zAllowPublic = z.object({
 	allowPublic: z.boolean(),
 });
 
+export const zAnswerEnd = z.enum(["REPLACED", "CORRECTED", "SUBJECT_CHANGED", "NO_LONGER_ASKED"]);
+
+export const zAnswerForm = z.enum(["DECISION", "RUBRIC", "CATEGORY", "MEASUREMENT"]);
+
+export const zAnswerStatus = z.enum(["ANSWERED", "NOT_APPLICABLE", "INCONCLUSIVE"]);
+
 export const zAppConnection = z.object({
 	connectionId: z.int(),
 	workspaceId: z.int(),
@@ -610,6 +616,14 @@ export const zCompleteLlmModelPriceRequest = z.object({
 	per1mCacheWriteUsd: z.number().gte(0).optional(),
 });
 
+export const zConcernedPerson = z.object({
+	avatarUrl: z.string().optional(),
+	id: z.int().optional(),
+	login: z.string().optional(),
+	name: z.string().optional(),
+	url: z.string().optional(),
+});
+
 export const zConfigAuditAction = z.enum(["CREATED", "UPDATED", "DELETED"]);
 
 export const zConfigAuditActorKind = z.enum(["USER", "SYSTEM", "IMPERSONATED"]);
@@ -1035,6 +1049,16 @@ export const zCopyCapability = z.enum(["SUMMARY", "LINE_NOTE", "CONVERSATION", "
 
 export const zCopyEditState = z.enum(["RUNNING", "PARTIAL"]);
 
+/**
+ * Exactly one of option and value when it is answered, and neither otherwise.
+ */
+export const zCorrectAnswer = z.object({
+	optionKey: z.string().optional(),
+	status: zAnswerStatus,
+	total: z.number().optional(),
+	value: z.number().optional(),
+});
+
 export const zCreateCheckMarkRequest = z.object({
 	kind: zCheckMarkKind,
 	reason: z.string(),
@@ -1150,6 +1174,50 @@ export const zDismissRestoreNoticeRequest = z.object({
 	restoredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 });
 
+export const zDisputeAbout = z.enum([
+	"ANSWER",
+	"CRITERION",
+	"COVERAGE",
+	"PERSON",
+	"CLAIM",
+	"EVIDENCE",
+]);
+
+export const zDisputeDecision = z.enum(["CORRECTED", "STANDS", "CRITERION_UNCLEAR", "WITHDRAWN"]);
+
+export const zDispute = z.object({
+	about: zDisputeAbout,
+	author: z.string().optional(),
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	decidedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	decision: zDisputeDecision.optional(),
+	decisionReason: z.string().optional(),
+	id: z.uuid(),
+	own: z.boolean(),
+	reason: z.string().optional(),
+});
+
+/**
+ * The decision about what a reader said. CORRECTED needs what is right instead, and nothing else has it.
+ */
+export const zDisputeDecisionRequest = z.object({
+	answer: zCorrectAnswer.optional(),
+	decision: zDisputeDecision,
+	people: z.array(z.int()).min(0).max(100).optional(),
+	reason: z.string().min(0).max(4000),
+	statement: z.string().min(0).max(255).optional(),
+	withdrawnFindings: z.array(z.uuid()).min(0).max(100).optional(),
+});
+
+/**
+ * What a reader says against one answer or against one version of a finding.
+ */
+export const zDisputeRequest = z.object({
+	about: zDisputeAbout,
+	reason: z.string().min(0).max(4000),
+	target: z.uuid(),
+});
+
 export const zDutyBasis = zClaimBasis.and(
 	z.object({
 		criterionQuote: z.string().optional(),
@@ -1162,6 +1230,14 @@ export const zDutyBasis = zClaimBasis.and(
 		type: z.literal("duty"),
 	}),
 );
+
+export const zEarlierAnswer = z.object({
+	endReason: zAnswerEnd.optional(),
+	optionKey: z.string().optional(),
+	status: zAnswerStatus,
+	total: z.number().optional(),
+	value: z.number().optional(),
+});
 
 export const zEdit = z.object({
 	draftRevision: z.int(),
@@ -1250,6 +1326,8 @@ export const zErasureRequest = z.object({
 	externalCopiesRemoved: z.boolean(),
 	externalCopiesUnconfirmed: z.boolean().optional(),
 });
+
+export const zEvidenceForm = z.enum(["LOCATION", "SEARCH"]);
 
 export const zEvidenceLine = z.object({
 	newLine: z
@@ -1898,6 +1976,12 @@ export const zFilingRepositoryCheck = z.enum([
 	"DIFFERENT_OWNER",
 ]);
 
+export const zFindingKind = z.enum(["POSITIVE", "NEGATIVE"]);
+
+export const zFindingSeverity = z.enum(["CRITICAL", "MAJOR", "MINOR"]);
+
+export const zFindingState = z.enum(["ACTIVE", "RESOLVED", "WITHDRAWN"]);
+
 export const zFirstAdminCandidate = z.object({
 	avatarUrl: z.string().optional(),
 	name: z.string().optional(),
@@ -2496,6 +2580,13 @@ export const zIncludedRepositories = z.object({
 	results: z.array(zIncludedRepository),
 });
 
+export const zInconclusiveReason = z.enum([
+	"NOT_ENOUGH_EVIDENCE",
+	"EVALUATORS_DISAGREE",
+	"BELOW_THRESHOLD",
+	"REFUSED",
+]);
+
 export const zInstallationApp = z.object({
 	allowed: z.boolean(),
 	clientId: z.string(),
@@ -2611,6 +2702,15 @@ export const zIntegrationNextAction = z.string();
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export const zIntegrationNoActionReason = z.string();
+
+export const zInterpretation = z.enum(["MET", "PARTLY_MET", "NOT_MET"]);
+
+export const zAnswerOption = z.object({
+	description: z.string(),
+	interpretation: zInterpretation.optional(),
+	key: z.string(),
+	label: z.string(),
+});
 
 export const zIntroducedBasis = zClaimBasis.and(
 	z.object({
@@ -3345,12 +3445,39 @@ export const zMovePracticeRequest = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
+export const zNamedPractice = z.object({
+	name: z.string(),
+	slug: z.string(),
+});
+
 /**
  * The shared-model budget that a new workspace starts with. It applies only to workspaces created after it is set; each existing workspace keeps its own budget.
  */
 export const zNewWorkspaceBudget = z.object({
 	choice: zLlmBudgetChoice,
 	monthlyBudgetUsd: z.number().optional(),
+});
+
+export const zNotCheckedReason = z.enum([
+	"NOT_SELECTED",
+	"TOO_LARGE",
+	"UNREADABLE",
+	"NO_ACCESS",
+	"LIMIT",
+	"FAILED",
+	"CORRECTION_STANDS",
+	"NOT_REVIEWED",
+]);
+
+/**
+ * How many subjects have no answer, by reason. A reason that would tell something about a person is NOT_REVIEWED.
+ */
+export const zNotChecked = z.object({
+	count: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	reason: zNotCheckedReason,
 });
 
 export const zNotificationPreferences = z.object({
@@ -10053,6 +10180,104 @@ export const zWorkEvent = z.object({
 	label: z.string(),
 	practiceEvent: z.string().optional(),
 	versionScheme: zItemVersionScheme,
+});
+
+/**
+ * A place without its words is in work that the reader cannot open now, or its words were erased.
+ */
+export const zWorkEvidence = z.object({
+	endLine: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	kind: zEvidenceForm,
+	open: z.boolean(),
+	partKey: z.string().optional(),
+	partType: z.string().optional(),
+	quote: z.string().optional(),
+	searchedCount: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	searchedFor: z.string().optional(),
+	startLine: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	url: z.string().optional(),
+});
+
+/**
+ * One answer about one piece of work. Exactly one of option and value is set when it is answered.
+ */
+export const zRecordedCheck = z.object({
+	before: zEarlierAnswer.optional(),
+	disputes: z.array(zDispute),
+	endReason: zAnswerEnd.optional(),
+	endedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	evidence: z.array(zWorkEvidence),
+	explanation: z.string().optional(),
+	fromPerson: z.boolean(),
+	id: z.uuid(),
+	inconclusiveReason: zInconclusiveReason.optional(),
+	optionKey: z.string().optional(),
+	partKey: z.string().optional(),
+	partType: z.string().optional(),
+	people: z.array(zConcernedPerson),
+	recordedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	requirement: z.string().optional(),
+	status: zAnswerStatus,
+	total: z.number().optional(),
+	value: z.number().optional(),
+});
+
+/**
+ * One question of the workflow version that the review used, with its words at that time.
+ */
+export const zAskedCriterion = z.object({
+	appliesWhen: z.string().optional(),
+	checks: z.array(zRecordedCheck),
+	complete: z.boolean(),
+	expectation: z.string().optional(),
+	form: zAnswerForm,
+	key: z.string(),
+	notChecked: z.array(zNotChecked),
+	options: z.array(zAnswerOption),
+	question: z.string(),
+	responsibleRole: z.string().optional(),
+	subjectType: z.string().optional(),
+	unit: z.string().optional(),
+});
+
+/**
+ * A conclusion about the work. It can explain answers of this review, and it can stand alone.
+ */
+export const zWorkFinding = z.object({
+	basis: z.array(zNamedPractice),
+	disputes: z.array(zDispute),
+	evidence: z.array(zWorkEvidence),
+	explains: z.array(z.uuid()),
+	explanation: z.string().optional(),
+	id: z.uuid(),
+	kind: zFindingKind,
+	learning: z.array(zNamedPractice),
+	partKey: z.string().optional(),
+	partType: z.string().optional(),
+	severity: zFindingSeverity.optional(),
+	state: zFindingState,
+	statement: z.string(),
+	versionId: z.uuid(),
+});
+
+/**
+ * The questions of a review with their answers, and the findings of the review
+ */
+export const zReviewAnswers = z.object({
+	criteria: z.array(zAskedCriterion),
+	findings: z.array(zWorkFinding),
 });
 
 /**

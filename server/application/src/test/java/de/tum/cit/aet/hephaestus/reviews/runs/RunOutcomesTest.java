@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckAdmission;
+import de.tum.cit.aet.hephaestus.reviews.checks.CriterionChecks;
 import de.tum.cit.aet.hephaestus.reviews.contract.ChecksAdmitted;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewClosure;
@@ -112,6 +113,7 @@ class RunOutcomesTest {
         }
     }));
     private final EmergencyStop stop = mock(EmergencyStop.class);
+    private final CriterionChecks answers = mock(CriterionChecks.class);
     private final RunOutcomes outcomes = new RunOutcomes(
             mock(OwnerScope.class),
             runs,
@@ -124,6 +126,7 @@ class RunOutcomesTest {
             controls,
             payments,
             new RunAdmission(reviews, practices, items, modes, admission, json, Clock.systemUTC(), mock()),
+            answers,
             stop);
     private final AccountIdentityQuery accounts = mock(AccountIdentityQuery.class);
     private final RunJudgment evidence = new RunJudgment(
@@ -159,7 +162,7 @@ class RunOutcomesTest {
                         .sealedFeedbackMode(FeedbackMode.AUTOMATIC)
                         .build()));
         when(items.lockAssignment(7, review.getId(), 5, 9)).thenReturn(Optional.of(reviewItem));
-        return new RunAuthority.Locked(review, run, List.of(target), Map.of(5L, snapshot), Set.of(), Set.of());
+        return new RunAuthority.Locked(review, run, List.of(target), Map.of(5L, snapshot), Set.of(), _ -> false);
     }
 
     private ObjectNode answer() {
@@ -351,8 +354,8 @@ class RunOutcomesTest {
     @Test
     void shouldStoreNoResultAboutAPersonWhoIsWithheldAndAnswerAReplayTheSameWay() {
         var selected = selected();
-        var locked =
-                new RunAuthority.Locked(review, run, List.of(target), selected.assignments(), Set.of(), Set.of(13L));
+        var locked = new RunAuthority.Locked(
+                review, run, List.of(target), selected.assignments(), Set.of(), Long.valueOf(13)::equals);
         var body = answer().put("review", review.getId().toString());
 
         var first = outcomes.close(locked, body, evidence);
@@ -395,7 +398,7 @@ class RunOutcomesTest {
         var other = new ReviewTarget(run, 5, 6, 9, 15L, "AUTHOR");
         var otherPractice = new ReviewTarget(run, 8, 10, 9, 15L, "AUTHOR");
         var locked = new RunAuthority.Locked(
-                review, run, List.of(target, other, otherPractice), selected.assignments(), Set.of(), Set.of());
+                review, run, List.of(target, other, otherPractice), selected.assignments(), Set.of(), _ -> false);
 
         outcomes.close(locked, answer(), evidence);
         assertThat(reviewItem.getState()).isEqualTo(ReviewItemState.JUDGED);
@@ -580,7 +583,7 @@ class RunOutcomesTest {
         target.close("first", answer(), check, null, Instant.EPOCH);
         var other = new ReviewTarget(run, 5, 6, 9, 15L, "AUTHOR");
         var both = List.of(target, other);
-        var locked = new RunAuthority.Locked(review, run, both, selected.assignments(), Set.of(), Set.of());
+        var locked = new RunAuthority.Locked(review, run, both, selected.assignments(), Set.of(), _ -> false);
         var entityManager = mock(EntityManager.class);
         ReflectionTestUtils.setField(outcomes, "entityManager", entityManager);
         when(runs.findByWorkspaceIdAndReviewId(7, review.getId())).thenReturn(List.of(run));
@@ -594,7 +597,7 @@ class RunOutcomesTest {
         when(runs.digest(7, run.getRunId(), 1)).thenReturn(Optional.of(RuntimeProtocol.digest(end)));
         assertThat(outcomes.record(locked, end)).isEqualTo(reply);
         verify(payments).stopWaiting(7, run.getRunId());
-        assertThat(other.getReason()).isEqualTo("NO_CHECK");
+        assertThat(other.getReason()).isEqualTo("NO_RESULT");
         assertThat(target.getCheckId()).isEqualTo(check);
         verify(entityManager).persist(any(RunEvent.class));
         verify(closure)
@@ -605,7 +608,7 @@ class RunOutcomesTest {
                         any(),
                         eq(true));
         verifyNoInteractions(admission);
-        verify(events).publishEvent(withoutCheck(other, 5, 6, 15L, "NO_CHECK"));
+        verify(events).publishEvent(withoutCheck(other, 5, 6, 15L, "NO_RESULT"));
         verify(events).publishEvent(new RunUpdates.Change(7, run.getRunId()));
         verifyNoMoreInteractions(events);
     }
@@ -634,7 +637,7 @@ class RunOutcomesTest {
         target.close("first", answer(), check, null, Instant.EPOCH);
         var other = new ReviewTarget(run, 5, 6, 9, 15L, "AUTHOR");
         var both = List.of(target, other);
-        var locked = new RunAuthority.Locked(review, run, both, selected.assignments(), Set.of(), Set.of());
+        var locked = new RunAuthority.Locked(review, run, both, selected.assignments(), Set.of(), _ -> false);
         when(runs.findByWorkspaceIdAndReviewId(7, review.getId())).thenReturn(List.of(run));
         when(targets.findByWorkspaceIdAndReviewIdOrderById(7, review.getId())).thenReturn(both);
         assertThat(outcomes.reconcile(locked, "absent")).isFalse();
@@ -720,7 +723,7 @@ class RunOutcomesTest {
         var item = ReviewItem.builder().practiceId(5).itemId(10).build();
         target.close("checked", json.createObjectNode().put("kind", "checked"), null, null, Instant.EPOCH);
         seal(List.of(target), List.of(item));
-        assertThat(item.getReason()).isEqualTo("NO_CHECK");
+        assertThat(item.getReason()).isEqualTo("NO_RESULT");
         verify(closure)
                 .close(
                         eq(review),
@@ -760,7 +763,7 @@ class RunOutcomesTest {
         when(targets.findByWorkspaceIdAndReviewIdOrderById(7, review.getId())).thenReturn(selected);
         when(items.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(7, review.getId()))
                 .thenReturn(members);
-        var locked = new RunAuthority.Locked(review, run, selected, Map.of(), Set.of(), Set.of());
+        var locked = new RunAuthority.Locked(review, run, selected, Map.of(), Set.of(), _ -> false);
         assertThat(outcomes.reconcile(locked, "finished")).isTrue();
     }
 

@@ -2,6 +2,13 @@ import { compile } from "@earendil-works/pi-schema";
 import { z } from "zod";
 import { readNames } from "#src/context/queries/reads.ts";
 import type { Runtime } from "#src/reviews/workflows/contract/boundary.ts";
+import {
+	itemKinds,
+	partRoles,
+	type ItemEvent,
+	type ItemKind,
+	type SubjectType,
+} from "#src/reviews/workflows/contract/items.ts";
 import type { Answer, Query, Quote, Read, Reason } from "#src/reviews/workflows/contract/review.ts";
 import {
 	byline,
@@ -16,6 +23,20 @@ export const id = z
 	.string()
 	.min(1)
 	.max(512)
+	.regex(/^[^\p{Cc}]+$/u);
+/** The tables hold a key of this many bytes. Two unique indexes contain it, and PostgreSQL limits their rows. */
+export const keyBytes = 1024;
+export const fitsKey = (key: string) => new TextEncoder().encode(key).length <= keyBytes;
+const partKey = z
+	.string()
+	.min(1)
+	.regex(/^[^\p{Cc}]+$/u)
+	.refine(fitsKey);
+// A part type, a slash and the key of the part.
+const subjectId = z
+	.string()
+	.min(1)
+	.max(keyBytes + 64)
 	.regex(/^[^\p{Cc}]+$/u);
 const text = z.string().min(1).max(65_536);
 // RuntimeProtocol measures Java strings in UTF-16 units. Preserve the original quotation.
@@ -74,6 +95,280 @@ export const target = z.strictObject({
 	),
 	earlier: z.strictObject({ run: id, target: id, revision: id, problems: z.array(id) }).optional(),
 });
+const kinds = Object.keys(itemKinds) as [ItemKind, ...ItemKind[]];
+const parts = kinds.flatMap((kind): readonly SubjectType[] => itemKinds[kind].parts);
+const events = kinds.flatMap((kind): readonly ItemEvent[] => itemKinds[kind].events);
+export const subjectType = z.enum(parts);
+export const partType = z.enum([...parts, "field", "event"]);
+/** The name of an option is also a key of its table. */
+const optionKey = z
+	.string()
+	.regex(/^[a-z][a-z0-9_]*$/u)
+	.max(64);
+const key = z
+	.string()
+	.regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u)
+	.max(64);
+const interpretation = z.enum(["NOT_MET", "PARTLY_MET", "MET"]);
+const name = z
+	.string()
+	.regex(/^[a-z][a-z0-9_]*$/u)
+	.max(64);
+const option = z.strictObject({
+	key: optionKey,
+	label: z.string().trim().min(1).max(120),
+	description: text,
+	example: text.optional(),
+	interpretation: interpretation.optional(),
+});
+const asked = {
+	key,
+	question: text,
+	appliesWhen: text.optional(),
+	instructions: text,
+	subject: subjectType.optional(),
+	requirement: name.optional(),
+	responsible: z.strictObject({ scope: z.enum(["SUBJECT", "ITEM"]), role: name }).optional(),
+};
+const options = z
+	.tuple([option], option)
+	.refine((all) => all.length <= 20 && new Set(all.map((one) => one.key)).size === all.length);
+const choice = {
+	...asked,
+	form: z.enum(["DECISION", "RUBRIC", "CATEGORY"]),
+	expectation: text.optional(),
+	options,
+};
+const fixed = { met: "MET", not_met: "NOT_MET" } as const;
+/**
+ * Each answer says how it stands to the expectation, or there is none. `met` and `not_met` always mean what they say, and
+ * a decision has exactly these two. The levels of a rubric go from the lowest to the highest, so their interpretation
+ * never falls.
+ */
+function fitting(one: {
+	form: string;
+	expectation?: string | undefined;
+	options: z.infer<typeof options>;
+}) {
+	const levels = one.options.map((each) =>
+		each.interpretation === undefined ? -1 : interpretation.options.indexOf(each.interpretation),
+	);
+	return (
+		levels.every((level) => level < 0 === (one.expectation === undefined)) &&
+		one.options.every(
+			(each) =>
+				(each.key !== "met" && each.key !== "not_met") || fixed[each.key] === each.interpretation,
+		) &&
+		(one.form !== "DECISION" ||
+			(one.options.length === 2 && one.options.every((each) => each.key in fixed))) &&
+		(one.form !== "RUBRIC" ||
+			levels.every((level, i) => i === 0 || (levels[i - 1] ?? level) <= level))
+	);
+}
+const measure = {
+	...asked,
+	form: z.literal("MEASUREMENT"),
+	unit: z.string().trim().min(1).max(64),
+};
+export const source = z.union([
+	z.strictObject({
+		required: z.boolean(),
+		partType: subjectType,
+		extensions: z
+			.array(z.string().regex(/^\.[a-z0-9]{1,16}$/u))
+			.min(1)
+			.max(32)
+			.optional(),
+	}),
+	z.strictObject({ required: z.boolean(), relation: scope }),
+]);
+const unique = (all: readonly { key: string }[]) =>
+	all.length <= 64 && new Set(all.map((one) => one.key)).size === all.length;
+const declaredBasis = z.union([
+	z.strictObject({ kind: z.literal("PRACTICE"), practice: key }),
+	z
+		.strictObject({
+			kind: z.literal("PASSAGE"),
+			item: z.string().regex(/^[1-9]\d{0,17}$/u),
+			version: id,
+			partType: partType.optional(),
+			partKey: partKey.optional(),
+			quote: text,
+		})
+		.refine((one) => one.partKey === undefined || one.partType !== undefined),
+]);
+const origin = {
+	basis: z
+		.tuple([declaredBasis], declaredBasis)
+		.refine((all) => all.length <= 8)
+		.optional(),
+	learning: z
+		.array(key)
+		.max(8)
+		.refine((all) => new Set(all).size === all.length)
+		.optional(),
+};
+const justified = (one: { basis?: unknown; requirement?: string | undefined }) =>
+	one.basis !== undefined || one.requirement !== undefined;
+const unjustified =
+	"Name the practice by whose right it asks, or the requirement that the work states.";
+const declared = z.union([
+	z
+		.strictObject({ ...choice, ...origin })
+		.refine(
+			fitting,
+			"Give each answer an interpretation that fits the expectation, or leave out both.",
+		)
+		.refine(justified, unjustified),
+	z.strictObject({ ...measure, ...origin }).refine(justified, unjustified),
+]);
+/** Everything that a question names exists on the kind of work that the Workflow reviews. */
+function possible({ on, reads, criteria }: z.infer<typeof shape>) {
+	const { parts, roles, events } = itemKinds[on.item];
+	const has = (all: readonly string[], one: string) => all.includes(one);
+	return (
+		on.events.every((one) => has(events, one)) &&
+		reads.every((one) => !("partType" in one) || has(parts, one.partType)) &&
+		criteria.every(({ subject, responsible }) => {
+			const own = subject === undefined ? [] : (partRoles[subject] ?? []);
+			return (
+				(subject === undefined || has(parts, subject)) &&
+				(responsible === undefined ||
+					has(responsible.scope === "SUBJECT" ? own : roles, responsible.role))
+			);
+		})
+	);
+}
+const shape = z.strictObject({
+	name: id,
+	on: z.strictObject({
+		item: z.enum(kinds),
+		events: z.array(z.enum(events)).refine((all) => new Set(all).size === all.length),
+	}),
+	reads: z.array(source).max(32),
+	criteria: z.tuple([declared], declared).refine(unique),
+});
+/** A Workflow version without its method. */
+export const workflowData = shape.refine(
+	possible,
+	"This kind of work has no such part, role or event.",
+);
+const basis = z.array(
+	z.union([
+		z.strictObject({ kind: z.literal("PRACTICE"), name: text, text }),
+		z.strictObject({ kind: z.literal("PASSAGE"), text }),
+	]),
+);
+const assigned = z.union([
+	z.strictObject({ ...choice, version: id, basis }).refine(fitting),
+	z.strictObject({ ...measure, version: id, basis }),
+]);
+const findingKind = z.enum(["POSITIVE", "NEGATIVE"]);
+/** What a run answers instead of targets. */
+export const questions = z.strictObject({
+	reads: z.array(source).max(32),
+	criteria: z.tuple([assigned], assigned).refine(unique),
+	/** The names under which the tools read each type of part. They go when the tools use the types themselves. */
+	names: z.partialRecord(partType, scope),
+	earlier: z.array(
+		z.strictObject({
+			id,
+			kind: findingKind,
+			withdrawn: z.literal(true).optional(),
+			partType: partType.optional(),
+			partKey: partKey.optional(),
+			statement,
+			criteria: z.array(key),
+		}),
+	),
+	corrections: z
+		.array(
+			z.strictObject({
+				id,
+				criterion: key,
+				partType: subjectType.optional(),
+				partKey: partKey.optional(),
+				requirement: text.optional(),
+				answer: text,
+				reason: text,
+				evidence: z.array(z.strictObject({ item: id, partType, partKey: partKey.optional() })),
+			}),
+		)
+		.optional(),
+});
+export const checkSeverity = z.enum(["MINOR", "MAJOR", "CRITICAL"]);
+const pair = { subject: subjectId, criterion: key };
+const said = {
+	...pair,
+	because: text,
+	searched: z.array(id).optional(),
+};
+const toldQuotes = { quotes: z.array(quote).optional() };
+/** What a check step of a method sends to the host. */
+export const checkStep = z.strictObject({
+	criteria: z.array(key).min(1),
+	subjects: z.array(subjectId).optional(),
+	excluded: z.array(z.strictObject({ ...pair, because: text })),
+	combine: z.enum(["WEAKEST", "LAST_STEP"]).optional(),
+	by: z.union([
+		z.strictObject({
+			by: z.literal("MODEL"),
+			role: id,
+			instructions: text.optional(),
+			tools: z.literal(false).optional(),
+			secondLook: z.literal(true).optional(),
+		}),
+		z.strictObject({
+			by: z.enum(["RULE", "TOOL"]),
+			name: id.optional(),
+			version: id.optional(),
+			told: z.array(
+				z.union([
+					z.strictObject({ ...said, ...toldQuotes, answer: optionKey }),
+					z.strictObject({
+						...said,
+						...toldQuotes,
+						value: z.number(),
+						total: z.number().positive().optional(),
+					}),
+					z.strictObject({ ...said, ...toldQuotes, inconclusive: z.literal(true) }),
+				]),
+			),
+		}),
+	]),
+});
+/** What a method concludes by itself. */
+export const conclusion = z
+	.strictObject({
+		kind: findingKind,
+		statement: checkText(255),
+		explanation: text.optional(),
+		basis: z.array(key).min(1).max(8).optional(),
+		learning: z.array(key).max(8).optional(),
+		severity: checkSeverity.optional(),
+		about: subjectId.optional(),
+		quotes: z.array(quote).optional(),
+		searched: z.array(id).optional(),
+		known: id.optional(),
+		resolved: z.literal(true).optional(),
+	})
+	.refine((one) => (one.kind === "NEGATIVE") === (one.severity !== undefined))
+	.refine((one) => one.resolved === undefined || one.known !== undefined)
+	.refine(
+		(one) => one.explanation !== undefined || one.basis !== undefined || one.resolved === true,
+	);
+/** The answers of the host to a method. */
+export const answered = z.array(
+	z.strictObject({
+		criterion: key,
+		subject: subjectId,
+		requirement: text.optional(),
+		status: z.enum(["ANSWERED", "NOT_APPLICABLE", "INCONCLUSIVE", "NOT_CHECKED"]),
+		answer: optionKey.optional(),
+		value: z.number().optional(),
+		total: z.number().optional(),
+	}),
+);
 export const cause = z.strictObject({
 	source: id,
 	id,
@@ -94,6 +389,11 @@ const base = z.strictObject({
 		.tuple([target], target)
 		.refine((xs) => xs.length <= 512 && new Set(xs.map((x) => x.id)).size === xs.length),
 });
+/** A run of a Workflow version with criteria. It answers them about every subject on the item. */
+export const criteriaStart = base
+	.omit({ targets: true })
+	.extend({ mode: z.literal("official"), questions });
+export type CriteriaStart = z.infer<typeof criteriaStart>;
 export const reviewStart = z
 	.discriminatedUnion("mode", [
 		base.extend({ mode: z.literal("official") }),
@@ -135,7 +435,7 @@ export const textStart = z.strictObject({
 	deadline: z.iso.datetime(),
 });
 export type TextStart = z.infer<typeof textStart>;
-export const start = z.union([reviewStart, textStart]) satisfies z.ZodType<
+export const start = z.union([reviewStart, criteriaStart, textStart]) satisfies z.ZodType<
 	Runtime["start"]["request"]
 >;
 export type Start = z.infer<typeof start>;
@@ -260,6 +560,16 @@ function validResult({ receipt: record, result, pages }: Read & { result: ReadRe
 	);
 }
 
+export const subjects = z.array(
+	z.strictObject({
+		id: subjectId,
+		partType: subjectType.optional(),
+		partKey: partKey.optional(),
+		version: id,
+		byline: z.custom<Byline>((raw) => validByline.check(raw)).optional(),
+		pages: z.array(page),
+	}),
+);
 const fields = { statement, quotes: z.tuple([quote], quote) };
 export const observed = z.object({ ...fields, kind: z.literal("observed") });
 const missing = z.object({
@@ -370,7 +680,9 @@ export interface Fault {
 		| "INVALID_ANSWER"
 		| "INVALID_JSON"
 		| "INVALID_READ"
-		| "TOO_LONG";
+		| "TOO_LONG"
+		| "NOT_ANSWERED"
+		| "ANSWERED_TWICE";
 	maximum?: number;
 	length?: number;
 }

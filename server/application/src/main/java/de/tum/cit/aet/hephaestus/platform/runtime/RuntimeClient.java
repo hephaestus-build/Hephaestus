@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
@@ -91,9 +92,20 @@ public class RuntimeClient {
         return send("event", Long.toString(workspace), owner, principal, generation, audience, key, body);
     }
 
-    public JsonNode compile(long workspace, long account, String workflow, String source, JsonNode declarations) {
-        var body =
-                JsonNodeFactory.instance.objectNode().put("workflow", workflow).put("source", source);
+    /**
+     * @param source the method, or null for the standard method of the criteria
+     * @param criteria what the workflow reads and asks, or null for a workflow that declares it in its source
+     */
+    public JsonNode compile(
+            long workspace,
+            long account,
+            String workflow,
+            @Nullable String source,
+            @Nullable JsonNode criteria,
+            JsonNode declarations) {
+        var body = JsonNodeFactory.instance.objectNode().put("workflow", workflow);
+        if (source != null) body.put("source", source);
+        if (criteria != null) body.set("data", criteria);
         body.set("declarations", declarations);
         var reply = send(
                 "compile",

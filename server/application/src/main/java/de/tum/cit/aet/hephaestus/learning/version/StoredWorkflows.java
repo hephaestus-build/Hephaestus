@@ -158,7 +158,6 @@ public class StoredWorkflows implements PracticeWorkflows {
     }
 
     private WorkflowContentDTO content(String name, String digest, Map<String, String> files) {
-        return new WorkflowContentDTO(
-                name, digest, files, packages.meta(Objects.requireNonNull(files.get(WorkflowFiles.ENTRY))));
+        return new WorkflowContentDTO(name, digest, files, packages.meta(files));
     }
 }

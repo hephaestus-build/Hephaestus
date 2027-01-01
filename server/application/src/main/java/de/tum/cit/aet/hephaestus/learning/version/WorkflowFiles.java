@@ -14,6 +14,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
@@ -33,6 +34,9 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 class WorkflowFiles {
     static final String ENTRY = "workflow.ts";
+    /** What a Workflow reads and asks. Its method is then the one that the runtime generated, or one of its own. */
+    static final String CRITERIA = "criteria.json";
+
     private static final String FROZEN = "workflows/";
     private static final int MAX_FILES = 64;
     private static final Pattern PATH = Pattern.compile("(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_.-]+\\.ts");
@@ -100,6 +104,13 @@ class WorkflowFiles {
         files.putAll(frozen);
         checkSize(files);
         return new Checked(Collections.unmodifiableSortedMap(files), meta, digest(files));
+    }
+
+    WorkflowMetaDTO meta(Map<String, String> files) {
+        var criteria = files.get(CRITERIA);
+        return criteria == null
+                ? meta(Objects.requireNonNull(files.get(ENTRY)))
+                : new WorkflowMetaDTO(json.readTree(criteria).required("name").asString(), List.of(), List.of());
     }
 
     WorkflowMetaDTO meta(String source) {

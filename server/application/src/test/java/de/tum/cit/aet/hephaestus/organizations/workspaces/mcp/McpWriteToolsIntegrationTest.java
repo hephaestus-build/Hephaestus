@@ -721,7 +721,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     void shouldSaveTestPublishAndUseAPackageAndGoBackToTheVersionBefore() throws ClassNotFoundException {
         doReturn(JSON.readTree("{\"graph\":{\"name\":\"Hand-off\",\"roles\":{}},\"dependencies\":[]}"))
                 .when(runtimeClient)
-                .compile(anyLong(), anyLong(), anyString(), anyString(), any());
+                .compile(anyLong(), anyLong(), anyString(), anyString(), any(), any());
         String standard = inUse("mcp-package");
         assertLabel(
                 call(writeToken, "save_practice_draft", Map.of("slug", "mcp-package", "files", packaged("Read all."))),

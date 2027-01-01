@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure.Request;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.checks.AnswerText;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckErasureCause;
 import java.util.ArrayList;
@@ -31,18 +32,23 @@ class ReviewText implements TextErasure.Store {
     private final PracticesPrivacyRepository rows;
     private final ReviewRepository reviews;
     private final DerivedCheckEraser eraser;
+    private final AnswerText answers;
 
     @Override
     public Set<String> tables() {
-        return Set.of("review_check", "finding", "evidence", "check_mark", "feedback_response", "case_expectation");
+        var tables = new HashSet<>(AnswerText.tables());
+        tables.addAll(
+                Set.of("review_check", "finding", "evidence", "check_mark", "feedback_response", "case_expectation"));
+        return tables;
     }
 
     @Override
     @Transactional(readOnly = true)
     public void collect(Request request, Consumer<String> words) {
         var account = request.person().accountId();
-        if (account == null) return;
         owners.ofWorkspaceJob(request.workspaceId());
+        answers.writtenBy(request.workspaceId(), account, request.person().identities(), words);
+        if (account == null) return;
         try (var originals = rows.authoredWords(request.workspaceId(), account)) {
             originals.forEach(words);
         }
@@ -89,6 +95,6 @@ class ReviewText implements TextErasure.Store {
         if (!reasons.isEmpty()) removed += rows.eraseReasons(ws, reasons);
         if (!removals.isEmpty()) removed += rows.eraseRemovalReasons(ws, removals);
         if (!responses.isEmpty()) removed += rows.eraseComments(ws, responses);
-        return removed;
+        return removed + answers.replace(ws, redact);
     }
 }

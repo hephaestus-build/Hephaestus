@@ -17,6 +17,11 @@ MENTORING feedback_decision_actor
 MENTORING check_mark_created_actor
 MENTORING check_mark_removed_actor
 REVIEWS evidence_author
+REVIEWS evidence_person
+REVIEWS check_person
+REVIEWS dispute_created_actor
+REVIEWS dispute_decided_actor
+REVIEWS evaluator_output_actor
 MENTORING review
 MENTORING review_batch
 MENTORING review_schedule

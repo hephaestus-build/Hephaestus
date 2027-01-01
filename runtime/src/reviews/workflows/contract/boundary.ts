@@ -1,7 +1,9 @@
 import type { Together } from "#src/mentoring/sessions/together/contract.ts";
 import type { Readers } from "#src/mentoring/sessions/together/forms.ts";
 import type { Edit, Finding, Saved, Steering, Trial } from "./calibration.ts";
+import type { Assigned, Correction, EarlierFinding, RunResult, Source } from "./checks.ts";
 import type { RunEvent } from "./graph.ts";
+import type { PartType } from "./items.ts";
 import type { QuestionEnd } from "./question.ts";
 import type {
 	Assignment,
@@ -14,6 +16,7 @@ import type {
 	Reason,
 	Ref,
 	ReviewCheck,
+	Some,
 } from "./review.ts";
 import type {
 	Comparison,
@@ -56,7 +59,21 @@ type ReviewStart = Assignment & {
 	cause: Cause;
 	question?: Question;
 } & ({ mode: "official" } | { mode: "trial"; trial: Trial; session?: string });
-type Start = ReviewStart | TextStart;
+/** What a run answers: the criteria of its Workflow version, about every subject on the item. */
+export interface Questions {
+	reads: readonly Source[];
+	criteria: Some<Assigned>;
+	/** The names under which the tools read each type of part. */
+	names: Partial<Record<PartType, string>>;
+	earlier: readonly (EarlierFinding & { criteria: readonly string[] })[];
+	/** The answers of people that are in force about this item. */
+	corrections?: readonly Correction[];
+}
+type CriteriaStart = Omit<ReviewStart, "targets" | "mode" | "trial" | "session"> & {
+	mode: "official";
+	questions: Questions;
+};
+type Start = ReviewStart | CriteriaStart | TextStart;
 /** The one record of a text run. */
 type TextEnd = { run: string; position: 1; kind: "text" } & (
 	| { state: "finished"; text: string }
@@ -364,6 +381,8 @@ export interface Java extends WorkCalls {
 		| { kind: "official"; closure: Exclude<Closure, { kind: "check" }> | ReviewCheck }
 		| { kind: "trial"; report: Ref }
 	>;
+	/** The whole result of a run with criteria. A repeated call with the same result changes nothing. */
+	result: Pair<RunResult, { recorded: true }>;
 	edit: Pair<{ owner: Session; edit: Edit }, Saved>;
 	conclude: Pair<{ owner: Session; version: string; finding: Finding }, { report: Ref }>;
 }

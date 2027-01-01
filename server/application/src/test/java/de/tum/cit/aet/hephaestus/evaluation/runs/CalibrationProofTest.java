@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceAdminAssurance;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CalibrationDTO.CaseDTO;
+import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CalibrationDTO.EditDTO;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CalibrationDTO.SettingDTO;
 import de.tum.cit.aet.hephaestus.learning.version.RuntimePackages;
 import de.tum.cit.aet.hephaestus.learning.version.WorkflowDrafts;
@@ -154,6 +155,70 @@ class CalibrationProofTest {
         assertThat(view.regressions()).isEmpty();
         assertThat(view.finding()).isEqualTo("tested");
         verifyNoInteractions(trials);
+    }
+
+    /** A workflow is its questions, its method, or both. Each edit compiles all of it. */
+    @Test
+    void shouldCompileAndSaveTheCriteriaOfAWorkflowWithAndWithoutItsOwnMethod() {
+        var drafts = mock(WorkflowDrafts.class);
+        var client = mock(RuntimeClient.class);
+        var operations = new CalibrationOperations(
+                drafts,
+                mock(WorkflowAdoption.class),
+                mock(CalibrationTrials.class),
+                mock(TrialHistory.class),
+                mock(WorkflowConversations.class),
+                mock(OpenCases.class),
+                mock(StandingWorkspaceAccess.class),
+                mock(WorkspaceAdminAssurance.class),
+                mock(Validator.class),
+                client,
+                JSON);
+        var declarations = JSON.createObjectNode();
+        var files = Map.of("criteria.json", "{\"name\":\"Old\"}", "workflow.ts", "method");
+        when(drafts.read(8, 3, "demo", null, false))
+                .thenReturn(new State(
+                        null,
+                        null,
+                        0,
+                        0,
+                        practices,
+                        declarations,
+                        null,
+                        files,
+                        null,
+                        List.of(),
+                        null,
+                        null,
+                        List.of()));
+        var compiled = JSON.createObjectNode().put("source", "standard");
+        when(client.compile(anyLong(), anyLong(), any(), any(), any(), any())).thenReturn(compiled);
+        when(drafts.edit(anyLong(), anyLong(), any(), any())).thenReturn(true);
+
+        var written = Map.of("criteria.json", "{\"name\":\"New\"}");
+        assertThat(operations.save(8, 3, edit("write", written, null, null, null)))
+                .isTrue();
+        verify(client).compile(8, 3, "demo", null, JSON.readTree("{\"name\":\"New\"}"), declarations);
+        verify(drafts).edit(8, 3, "demo", new WorkflowDrafts.Edit(null, 0, practices, written, compiled));
+
+        assertThat(operations.save(8, 3, edit("replace", null, "criteria.json", "Old", "Better")))
+                .isTrue();
+        verify(client).compile(8, 3, "demo", "method", JSON.readTree("{\"name\":\"Better\"}"), declarations);
+
+        for (var refused : List.of(
+                edit("write", Map.of("criteria.json", "{"), null, null, null),
+                edit("write", Map.of("notes.md", "text"), null, null, null),
+                edit("replace", null, "notes.md", "Old", "Better")))
+            assertThatThrownBy(() -> operations.save(8, 3, refused)).isInstanceOf(InvalidInputException.class);
+    }
+
+    private EditDTO edit(
+            String op,
+            @Nullable Map<String, String> files,
+            @Nullable String path,
+            @Nullable String find,
+            @Nullable String replacement) {
+        return new EditDTO("demo", null, 0L, op, files, path, find, replacement, null, practices);
     }
 
     @Test

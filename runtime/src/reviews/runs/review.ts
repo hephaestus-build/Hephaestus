@@ -20,9 +20,14 @@ import {
 	version,
 	quote,
 	equal,
+	checkStep,
+	conclusion,
+	subjectType,
+	type CriteriaStart,
 	type ReviewStart,
 } from "#src/platform/runtime/schema.ts";
 import { type Host, imageInput, sha, policy } from "#src/platform/runtime/transport.ts";
+import type { Subject } from "#src/reviews/workflows/contract/checks.ts";
 import type { Progress, RunEvent } from "#src/reviews/workflows/contract/graph.ts";
 import type {
 	Coverage,
@@ -32,6 +37,8 @@ import type {
 	Version,
 	Query,
 } from "#src/reviews/workflows/contract/kit.ts";
+import { Checking } from "./checking.ts";
+import type { CheckForm, Said } from "./checks.ts";
 import { investigate, tools, selectPages, conversation } from "./investigate.ts";
 import { partsOf } from "./parts.ts";
 import { wait, selector } from "./signals.ts";
@@ -48,6 +55,12 @@ const source = z.strictObject({
 });
 const path = z.array(id).min(2).max(64);
 const role = id.optional();
+const shown = z.array(
+	z.strictObject({
+		receipt: id,
+		pages: z.array(z.strictObject({ id, from: z.int().positive(), to: z.int().positive() })),
+	}),
+);
 const command = z.discriminatedUnion("op", [
 	z.strictObject({ op: z.enum(readNames), path, query }).refine((c) => c.op === c.query.op),
 	z.strictObject({
@@ -56,12 +69,7 @@ const command = z.discriminatedUnion("op", [
 		role: id,
 		prompt: z.string(),
 		target: id.optional(),
-		evidence: z.array(
-			z.strictObject({
-				receipt: id,
-				pages: z.array(z.strictObject({ id, from: z.int().positive(), to: z.int().positive() })),
-			}),
-		),
+		evidence: shown,
 		focus: z.array(quote).optional(),
 		schema: z.record(z.string(), z.unknown()),
 		round: z.int().positive(),
@@ -85,6 +93,9 @@ const command = z.discriminatedUnion("op", [
 		finished: z.int().nonnegative(),
 		failed: z.int().nonnegative(),
 	}),
+	z.strictObject({ op: z.literal("subjects"), path, type: subjectType.optional() }),
+	checkStep.extend({ op: z.literal("check"), path, evidence: shown }),
+	z.strictObject({ op: z.literal("finding"), path, finding: conclusion }),
 	z.strictObject({ op: z.literal("release"), path }),
 	z.strictObject({ op: z.literal("publish"), path, branch: z.unknown() }),
 	z.strictObject({ op: z.literal("begin"), path, role }),
@@ -110,8 +121,16 @@ const span = ({ source: sourceId, revision, from, to }: Read["pages"][number]) =
 function attemptsOf(op: string, calls: string[]) {
 	return op === "agent" ? { calls } : {};
 }
-export async function runReview(host: Host, a: ReviewStart) {
-	const { run, pin, review, targets } = a;
+// The isolate takes one message of this size. A larger list goes over without its texts, and the method opens what it needs.
+const handover = 500_000;
+function handed(subjects: readonly Subject[]) {
+	const bytes = subjects.flatMap(({ pages }) => pages).reduce((n, p) => n + p.text.length, 0);
+	return bytes > handover ? subjects.map((subject) => ({ ...subject, pages: [] })) : subjects;
+}
+export async function runReview(host: Host, a: ReviewStart | CriteriaStart) {
+	const { run, pin, review } = a;
+	const targets = "targets" in a ? a.targets : [];
+	const checking = "questions" in a ? questionsOf(a) : undefined;
 	let replaying: Awaited<ReturnType<typeof replay>>;
 	const ids = targets.map((t) => t.id);
 	const entries: { scope?: string; reads: Read[]; coverage: Coverage }[] = [];
@@ -474,6 +493,83 @@ export async function runReview(host: Host, a: ReviewStart) {
 			});
 		}
 	}
+	function questionsOf({ questions }: CriteriaStart) {
+		return new Checking(
+			{
+				...questions,
+				item: pin.work,
+				revision: pin.revision,
+				...(a.question === undefined ? {} : { question: a.question.words }),
+			},
+			{
+				// A receipt is compared with its query as text, so both need the order of the schema.
+				read: async (q, where) => collect(where, query.parse(q)),
+				receipts: () => entries.flatMap((e) => e.coverage.receipts),
+				ask,
+			},
+		);
+	}
+	/** One conversation about the questions of a check step, with the same record as an agent step. */
+	async function ask(
+		where: string[],
+		request: { role: string; form: CheckForm; shown: readonly Read[]; tools?: false },
+	) {
+		const { form } = request;
+		const session = startConversation();
+		const collected: Read[] = [];
+		const calls: string[] = [];
+		const packet = { kind: "check", path: where, role: request.role, prompt: form.content };
+		try {
+			const { value } = await investigate(
+				{
+					prompt: form.content,
+					schema: form.parameters,
+					format: "custom",
+					form,
+					...(request.tools === undefined ? {} : { tools: request.tools }),
+				},
+				[...request.shown],
+				async (q, i) => collect([...where, "read", String(i)], q, undefined, collected),
+				async (messages, i, tool) =>
+					model(
+						host,
+						[...where, "model", String(i)],
+						request.role,
+						messages,
+						undefined,
+						(call) => {
+							calls.push(call);
+						},
+						tool,
+						[...session.visible.values()],
+					),
+				undefined,
+				session,
+			);
+			// The form itself made this value, in this process.
+			const said = value as Said;
+			const detail = await detailOf(["check", ...where], { ...packet, output: said }, session);
+			return { said, detail, calls, call: calls.at(-1) };
+		} catch (error) {
+			if (session.turns.length > 0) {
+				const { failure } = session;
+				await detailOfFailure(["check", ...where], { ...packet, failure }, session);
+			}
+			throw error;
+		} finally {
+			const material = session.reads;
+			entries.push({
+				reads: collected,
+				coverage: {
+					step: `check:${JSON.stringify(where)}`,
+					receipts: material.map((r) => r.receipt),
+					read: material.flatMap((r) => r.pages.map(span)),
+					presented: [...session.presented.values()],
+					omitted: material.flatMap((r) => r.receipt.omitted),
+				},
+			});
+		}
+	}
 	function resolveScope(c: z.infer<typeof command>, where: string[], prefix: string[]) {
 		const group = groups.find(
 			(g) => where.length > g.length && g.every((part, i) => part === where[i]),
@@ -522,7 +618,15 @@ export async function runReview(host: Host, a: ReviewStart) {
 			host.env.EXECUTOR,
 			level,
 			pkg.source,
-			{ pin, targets, cause: a.cause, question: a.question, input, root: prefix.length === 0 },
+			{
+				pin,
+				targets,
+				...("questions" in a ? { questions: a.questions } : {}),
+				cause: a.cause,
+				question: a.question,
+				input,
+				root: prefix.length === 0,
+			},
 			async (raw) => {
 				await host.active();
 				const c = command.parse(raw);
@@ -619,6 +723,24 @@ export async function runReview(host: Host, a: ReviewStart) {
 						value = response.value;
 						detail = response.detail;
 					}
+					if (c.op === "subjects" && checking) {
+						value = handed((await checking.subjects(c.type, where)).subjects);
+					}
+					if (c.op === "finding" && checking) {
+						checking.conclude(c.finding);
+					}
+					if (c.op === "check" && checking) {
+						value = await checking.check(
+							{
+								...c,
+								node,
+								where,
+								evidence: c.evidence.map((selection) => selectPages(reads(), selection)),
+							},
+							async (counts) =>
+								progress({ ...base, state: "running", at: new Date().toISOString(), counts }),
+						);
+					}
 					if (c.op === "child") {
 						if (!a.dependencies.some((d) => equal(d, c.version))) {
 							throw new WorkflowError("UNAVAILABLE");
@@ -655,7 +777,7 @@ export async function runReview(host: Host, a: ReviewStart) {
 		for (const v of [a.version, ...a.dependencies]) {
 			packages.set(v.id, await load(v));
 		}
-		replaying = await replay(host, a);
+		replaying = "targets" in a ? await replay(host, a) : undefined;
 		if (a.mode === "trial" && a.trial.mode === "probe") {
 			const { source: draft, nodes, roles } = a.trial;
 			packages.set(a.version.id, {
@@ -674,6 +796,25 @@ export async function runReview(host: Host, a: ReviewStart) {
 		failure = code(error);
 	}
 	await serial;
+	if (checking) {
+		const coverage = entries.map((e) => e.coverage);
+		const send = async (key: string[], result: ReturnType<Checking["result"]>) =>
+			host.java(
+				"result",
+				JSON.stringify(key),
+				{ review, run, pin, ...result, coverage },
+				z.strictObject({ recorded: z.literal(true) }),
+			);
+		try {
+			await send([run], checking.result(failure));
+		} catch (error) {
+			failure ??= code(error);
+			// Only an explicit refusal permits a different result. An absent acknowledgement can mean success.
+			if (error instanceof WorkflowError && error.cause === "invalid") {
+				await send([run, "refused"], checking.nothing(error.reason));
+			}
+		}
+	}
 	for (const target of ids) {
 		try {
 			await close(target, results, failure);

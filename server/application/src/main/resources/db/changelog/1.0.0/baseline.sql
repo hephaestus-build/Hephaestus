@@ -4002,7 +4002,7 @@ CREATE TABLE public.workflow_version (
     created_at timestamp(6) with time zone NOT NULL,
     runtime_package jsonb,
     CONSTRAINT ck_workflow_version_digest CHECK (((digest)::text ~ '^[0-9a-f]{64}$'::text)),
-    CONSTRAINT ck_workflow_version_files CHECK (((jsonb_typeof(files) = 'object'::text) AND jsonb_exists(files, 'workflow.ts'::text) AND (NOT jsonb_exists(files, 'workflow.json'::text)) AND (octet_length((files)::text) <= 1589248))),
+    CONSTRAINT ck_workflow_version_files CHECK (((jsonb_typeof(files) = 'object'::text) AND (jsonb_exists(files, 'workflow.ts'::text) OR jsonb_exists(files, 'criteria.json'::text)) AND (NOT jsonb_exists(files, 'workflow.json'::text)) AND (octet_length((files)::text) <= 1589248))),
     CONSTRAINT ck_workflow_version_key CHECK (((workflow_key)::text ~ '^[a-z0-9]+(-[a-z0-9]+)*$'::text)),
     CONSTRAINT ck_workflow_version_number CHECK ((version >= 1)),
     CONSTRAINT ck_workflow_version_runtime_package CHECK ((jsonb_typeof(runtime_package) = 'object'::text))
@@ -8001,6 +8001,7 @@ CREATE TABLE public.review_assignment (
     earlier_run_id uuid,
     signals jsonb,
     start_digest character varying(64),
+    result_digest character varying(64),
     outcome text,
     CONSTRAINT ck_review_assignment_dependencies CHECK ((jsonb_typeof(dependencies) = 'array'::text)),
     CONSTRAINT ck_review_assignment_signals CHECK (jsonb_typeof(signals) = 'array'),
@@ -14798,6 +14799,734 @@ BEGIN
 END $$;
 GRANT EXECUTE ON FUNCTION public.erase_person_learning_versions() TO hephaestus_app;
 GRANT EXECUTE ON FUNCTION public.own_goal_competencies() TO hephaestus_app;
+
+-- What a Workflow asks, what a Review answered, and what it concluded.
+-- The names review_check, finding and evidence still belong to the earlier model in the schema public. These tables
+-- take the names over when the last Workflow answers criteria.
+-- Every writer first locks the row of the item. A replacement first ends the old Check, then inserts the new one.
+CREATE SCHEMA reviews AUTHORIZATION hephaestus_owner;
+GRANT USAGE ON SCHEMA reviews TO hephaestus_app;
+
+-- Guards.
+-- Published and admitted rows never change, except in the named columns. Quoted words can be taken away, never changed.
+CREATE FUNCTION reviews.refuse_change() RETURNS trigger LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+DECLARE may_change text[] := coalesce(TG_ARGV, '{}');          -- without arguments TG_ARGV is null
+BEGIN
+    IF (to_jsonb(NEW) - may_change) IS DISTINCT FROM (to_jsonb(OLD) - may_change) THEN
+        RAISE EXCEPTION '% rows do not change', TG_TABLE_NAME USING ERRCODE = '55000';
+    END IF;
+    IF EXISTS (SELECT 1 FROM jsonb_each_text(to_jsonb(NEW)) n
+                WHERE n.key IN ('quote', 'quote_before', 'quote_after', 'requirement_quote', 'example')
+                  AND n.value IS NOT NULL AND n.value IS DISTINCT FROM to_jsonb(OLD) ->> n.key) THEN
+        RAISE EXCEPTION 'quoted words can only be taken away' USING ERRCODE = '55000';
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE FUNCTION reviews.end_check_once() RETURNS trigger LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+BEGIN
+    IF OLD.ended_at IS NOT NULL AND (NEW.ended_at, NEW.end_reason) IS DISTINCT FROM (OLD.ended_at, OLD.end_reason) THEN
+        RAISE EXCEPTION 'an ended Check stays ended' USING ERRCODE = '55000';
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE FUNCTION reviews.decide_dispute_once() RETURNS trigger LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+BEGIN
+    IF OLD.decision IS NOT NULL AND (NEW.decision, NEW.decided_at) IS DISTINCT FROM (OLD.decision, OLD.decided_at) THEN
+        RAISE EXCEPTION 'a decided dispute stays decided' USING ERRCODE = '55000';
+    END IF;
+    RETURN NEW;
+END $$;
+
+-- The foreign key can only clear its own column. The words of a source go with the source. Arguments: the columns with words.
+CREATE FUNCTION reviews.clear_words_without_source() RETURNS trigger LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+BEGIN
+    IF (OLD.connection_id IS NOT NULL AND NEW.connection_id IS NULL)
+       OR (OLD.item_id IS NOT NULL AND NEW.item_id IS NULL) THEN
+        NEW := jsonb_populate_record(NEW, (SELECT jsonb_object_agg(a, NULL) FROM unnest(TG_ARGV) a));
+    END IF;
+    RETURN NEW;
+END $$;
+
+-- A Finding stands on its own: an active version has evidence, and an explanation or a basis, also if a Check is linked.
+-- The place that it is about lies in its own item.
+-- Looked at once, at the end of the transaction. A later erasure may take them away.
+CREATE FUNCTION reviews.require_finding_support() RETURNS trigger LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM reviews.evidence e JOIN reviews.finding f ON f.id = NEW.finding_id
+                WHERE e.finding_version_id = NEW.id AND e.is_subject AND e.item_id <> f.item_id) THEN
+        RAISE EXCEPTION 'a Finding is about a place in its own item' USING ERRCODE = '23514';
+    END IF;
+    IF NEW.state <> 'ACTIVE' THEN
+        RETURN NULL;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM reviews.evidence WHERE finding_version_id = NEW.id) THEN
+        RAISE EXCEPTION 'a Finding needs evidence' USING ERRCODE = '23514';
+    END IF;
+    IF NEW.explanation IS NULL AND NOT EXISTS (SELECT 1 FROM reviews.finding_basis WHERE finding_version_id = NEW.id) THEN
+        RAISE EXCEPTION 'a Finding needs an explanation or a basis' USING ERRCODE = '23514';
+    END IF;
+    RETURN NULL;
+END $$;
+
+-- A Finding explains only an answer about the same item.
+CREATE FUNCTION reviews.require_same_item() RETURNS trigger LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+BEGIN
+    IF (SELECT item_id FROM reviews.review_check WHERE id = NEW.check_id) IS DISTINCT FROM
+       (SELECT f.item_id FROM reviews.finding_version v JOIN reviews.finding f ON f.id = v.finding_id
+         WHERE v.id = NEW.finding_version_id) THEN
+        RAISE EXCEPTION 'a Finding and its Check are about the same item' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$;
+
+-- An interpretation says how an answer stands to the expectation. So each answer has one, or there is no expectation.
+-- Both rows are written once and never change, so it is enough to look when the answer is written.
+CREATE FUNCTION reviews.require_interpretation() RETURNS trigger LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+BEGIN
+    IF (SELECT expectation IS NULL FROM reviews.criterion_version WHERE id = NEW.criterion_version_id)
+       IS DISTINCT FROM (NEW.interpretation IS NULL) THEN
+        RAISE EXCEPTION 'an answer has an interpretation exactly when its criterion has an expectation' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$;
+
+-- A number is no answer that can meet an expectation. A limit is a DECISION of its own.
+CREATE FUNCTION reviews.refuse_expected_measurement() RETURNS trigger LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+BEGIN
+    IF NEW.expectation IS NOT NULL AND EXISTS (SELECT 1 FROM reviews.criterion
+        WHERE id = NEW.criterion_id AND answer_form = 'MEASUREMENT') THEN
+        RAISE EXCEPTION 'a MEASUREMENT has no expectation' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$;
+
+-- People outside.
+-- Erasure empties the row and sets provider_user_key to 'erased:<id>'. The true key stays only in identity_restriction.
+-- So the row is never deleted, and its foreign keys do not cascade.
+CREATE TABLE public.provider_user (
+    id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    server_id bigint NOT NULL REFERENCES public.integration_server (id),
+    provider_user_key varchar(255) NOT NULL CHECK (btrim(provider_user_key) <> ''),
+    provider_team_id varchar(255) NOT NULL DEFAULT '',
+    login varchar(255),
+    name varchar(255),
+    avatar_url varchar(1024),
+    html_url varchar(1024),
+    type varchar(16) CHECK (type IN ('USER', 'BOT', 'ORGANIZATION')),
+    CONSTRAINT uk_provider_user_key UNIQUE (server_id, provider_user_key, provider_team_id)
+);
+
+-- The question.
+CREATE TABLE reviews.criterion (
+    id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    workspace_id bigint NOT NULL REFERENCES public.workspace (id),
+    workflow_key varchar(64) NOT NULL,                         -- a Workflow has no id today
+    subject_type varchar(64) CHECK (subject_type ~ '^[a-z][a-z0-9_]*$'),
+    requirement_type varchar(64) CHECK (requirement_type ~ '^[a-z][a-z0-9_]*$'),
+    responsible_scope varchar(8) CHECK (responsible_scope IN ('SUBJECT', 'ITEM')),
+    responsible_role varchar(64) CHECK (responsible_role ~ '^[a-z][a-z0-9_]*$'),
+    answer_form varchar(16) NOT NULL CHECK (answer_form IN ('DECISION', 'RUBRIC', 'CATEGORY', 'MEASUREMENT')),
+    unit varchar(64) CHECK (btrim(unit) <> ''),
+    CONSTRAINT ck_criterion_responsible CHECK ((responsible_scope IS NULL) = (responsible_role IS NULL)
+        AND (subject_type IS NOT NULL OR responsible_scope IS DISTINCT FROM 'SUBJECT')),
+    CONSTRAINT ck_criterion_unit CHECK ((answer_form = 'MEASUREMENT') = (unit IS NOT NULL)),
+    CONSTRAINT uk_criterion_workspace UNIQUE (id, workspace_id),
+    CONSTRAINT uk_criterion_form UNIQUE (id, answer_form, workspace_id),
+    CONSTRAINT uk_criterion_workflow UNIQUE (id, workflow_key, workspace_id),
+    CONSTRAINT fk_criterion_workflow FOREIGN KEY (workspace_id, workflow_key)
+        REFERENCES public.workflow_head (workspace_id, workflow_key)
+);
+CREATE INDEX idx_criterion_workflow ON reviews.criterion (workspace_id, workflow_key);
+
+CREATE TABLE reviews.criterion_version (
+    id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    workspace_id bigint NOT NULL,
+    criterion_id bigint NOT NULL,
+    number integer NOT NULL CHECK (number >= 1),
+    question text NOT NULL CHECK (btrim(question) <> ''),
+    expectation text CHECK (btrim(expectation) <> ''),         -- what we want to see; empty: the criterion only informs
+    applies_when text CHECK (btrim(applies_when) <> ''),
+    instructions text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT uk_criterion_version_number UNIQUE (criterion_id, number),
+    CONSTRAINT uk_criterion_version_criterion UNIQUE (id, criterion_id, workspace_id),
+    CONSTRAINT uk_criterion_version_workspace UNIQUE (id, workspace_id),
+    CONSTRAINT fk_criterion_version_criterion FOREIGN KEY (criterion_id, workspace_id)
+        REFERENCES reviews.criterion (id, workspace_id)
+);
+
+-- The answers that can be chosen, and how each stands to the expectation. Never about a person.
+-- Publishing checks: the keys and positions are those of the version before (other answers are another criterion), and in a
+-- RUBRIC the interpretation never falls when the position rises. A changed expectation or interpretation is a new version.
+-- A DECISION has the keys met and not_met, so it always has an expectation. A MEASUREMENT has no options.
+CREATE TABLE reviews.answer_option (
+    workspace_id bigint NOT NULL,
+    criterion_version_id bigint NOT NULL,
+    key varchar(64) NOT NULL CHECK (key ~ '^[a-z][a-z0-9_]*$'),
+    "position" smallint NOT NULL CHECK ("position" BETWEEN 0 AND 19),
+    label varchar(120) NOT NULL CHECK (btrim(label) <> ''),
+    description text NOT NULL CHECK (btrim(description) <> ''),
+    example text CHECK (btrim(example) <> ''),                 -- may be emptied: somebody may have copied a person's words
+    interpretation varchar(16) CHECK (interpretation IN ('MET', 'PARTLY_MET', 'NOT_MET')),
+    PRIMARY KEY (criterion_version_id, key),
+    CONSTRAINT ck_answer_option_decision CHECK (interpretation IS NOT DISTINCT FROM CASE key
+        WHEN 'met' THEN 'MET' WHEN 'not_met' THEN 'NOT_MET' ELSE interpretation END),
+    CONSTRAINT uk_answer_option_position UNIQUE (criterion_version_id, "position"),
+    CONSTRAINT uk_answer_option_workspace UNIQUE (criterion_version_id, key, workspace_id),
+    CONSTRAINT fk_answer_option_version FOREIGN KEY (criterion_version_id, workspace_id)
+        REFERENCES reviews.criterion_version (id, workspace_id)
+);
+
+-- By what right we ask. Publishing demands a row or a requirement_type. An erased document takes its row along.
+-- Erasure of a person: quote, quote_before and quote_after go in every row whose item this person wrote or edited
+-- (the integration names these items). The link to the place stays. So no table of people is needed here.
+CREATE TABLE reviews.criterion_basis (
+    workspace_id bigint NOT NULL,
+    criterion_version_id bigint NOT NULL,
+    ordinal smallint NOT NULL CHECK (ordinal >= 0),
+    learning_entry_version_id bigint,
+    item_id bigint,
+    version text,
+    connection_id bigint,                                      -- without it the words would outlive a disconnect
+    part_type varchar(64),
+    part_key text CHECK (octet_length(part_key) <= 1024),
+    start_line integer,
+    end_line integer,
+    node_key text,                                             -- a node inside a frame
+    quote text CHECK (btrim(quote) <> ''),                     -- null only after an erasure; publishing and admission demand it
+    quote_before varchar(32),
+    quote_after varchar(32),
+    source_digest varchar(64) CHECK (source_digest ~ '^[0-9a-f]{64}$'),
+    PRIMARY KEY (criterion_version_id, ordinal),
+    CONSTRAINT ck_criterion_basis_one CHECK (CASE WHEN learning_entry_version_id IS NOT NULL
+        THEN num_nonnulls(item_id, version, connection_id, part_type, part_key, start_line, node_key, quote, source_digest) = 0
+        ELSE num_nonnulls(item_id, version, source_digest) = 3 AND (part_key IS NULL OR part_type IS NOT NULL) END),
+    CONSTRAINT ck_criterion_basis_range CHECK ((start_line IS NULL) = (end_line IS NULL) AND start_line >= 1 AND end_line >= start_line),
+    CONSTRAINT ck_criterion_basis_node CHECK (node_key IS NULL OR part_type = 'frame'),
+    CONSTRAINT ck_criterion_basis_words CHECK (quote IS NOT NULL OR num_nonnulls(quote_before, quote_after) = 0),
+    CONSTRAINT fk_criterion_basis_version FOREIGN KEY (criterion_version_id, workspace_id)
+        REFERENCES reviews.criterion_version (id, workspace_id),
+    CONSTRAINT fk_criterion_basis_learning FOREIGN KEY (learning_entry_version_id, workspace_id)
+        REFERENCES public.practice_version (id, workspace_id),
+    CONSTRAINT fk_criterion_basis_item FOREIGN KEY (item_id, workspace_id)
+        REFERENCES public.item (id, workspace_id) ON DELETE CASCADE,
+    CONSTRAINT fk_criterion_basis_connection FOREIGN KEY (workspace_id, connection_id)
+        REFERENCES public.connection (workspace_id, id) ON DELETE SET NULL (connection_id)
+);
+CREATE INDEX idx_criterion_basis_connection ON reviews.criterion_basis (connection_id, workspace_id) WHERE connection_id IS NOT NULL;
+CREATE INDEX idx_criterion_basis_learning ON reviews.criterion_basis (learning_entry_version_id) WHERE learning_entry_version_id IS NOT NULL;
+CREATE INDEX idx_criterion_basis_item ON reviews.criterion_basis (item_id) WHERE item_id IS NOT NULL;
+
+-- Related guidance: what helps to understand the answer or to do better. A plain link: it says nothing about an answer.
+CREATE TABLE reviews.criterion_learning (
+    workspace_id bigint NOT NULL,
+    criterion_version_id bigint NOT NULL,
+    learning_entry_id bigint NOT NULL,
+    PRIMARY KEY (criterion_version_id, learning_entry_id),
+    CONSTRAINT fk_criterion_learning_version FOREIGN KEY (criterion_version_id, workspace_id)
+        REFERENCES reviews.criterion_version (id, workspace_id),
+    CONSTRAINT fk_criterion_learning_entry FOREIGN KEY (learning_entry_id, workspace_id)
+        REFERENCES public.practice (id, workspace_id)
+);
+CREATE INDEX idx_criterion_learning_entry ON reviews.criterion_learning (learning_entry_id, workspace_id);
+
+CREATE TABLE reviews.workflow_version_criterion (
+    workspace_id bigint NOT NULL,
+    workflow_version_id bigint NOT NULL,
+    workflow_key varchar(64) NOT NULL,                         -- guarded copy: version and criterion have one Workflow
+    key varchar(64) NOT NULL CHECK (key ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),
+    criterion_version_id bigint NOT NULL,
+    criterion_id bigint NOT NULL,
+    "position" smallint NOT NULL CHECK ("position" >= 0),
+    PRIMARY KEY (workflow_version_id, key),
+    CONSTRAINT uk_workflow_version_criterion UNIQUE (workflow_version_id, criterion_id),
+    CONSTRAINT uk_workflow_version_criterion_version
+        UNIQUE (workflow_version_id, criterion_version_id, criterion_id, workspace_id),
+    CONSTRAINT fk_workflow_version_criterion_workflow FOREIGN KEY (workspace_id, workflow_key, workflow_version_id)
+        REFERENCES public.workflow_version (workspace_id, workflow_key, id),
+    CONSTRAINT fk_workflow_version_criterion_same_workflow FOREIGN KEY (criterion_id, workflow_key, workspace_id)
+        REFERENCES reviews.criterion (id, workflow_key, workspace_id),
+    CONSTRAINT fk_workflow_version_criterion_version FOREIGN KEY (criterion_version_id, criterion_id, workspace_id)
+        REFERENCES reviews.criterion_version (id, criterion_id, workspace_id)
+);
+CREATE INDEX idx_workflow_version_criterion_version
+    ON reviews.workflow_version_criterion (criterion_version_id, criterion_id, workspace_id);
+CREATE INDEX idx_workflow_version_criterion_criterion ON reviews.workflow_version_criterion (criterion_id);
+
+-- What was looked at.
+-- No own id: (review, criterion, item) is the identity, and the rows below already carry it.
+CREATE TABLE reviews.review_coverage (
+    workspace_id bigint NOT NULL,
+    review_id uuid NOT NULL,
+    criterion_id bigint NOT NULL,
+    item_id bigint NOT NULL,
+    criterion_version_id bigint NOT NULL,
+    workflow_version_id bigint NOT NULL,                       -- who asked; also when no Check came of it
+    item_version text NOT NULL CHECK (btrim(item_version) <> ''),
+    complete boolean NOT NULL,
+    not_selected integer NOT NULL DEFAULT 0 CHECK (not_selected >= 0),
+    PRIMARY KEY (review_id, criterion_id, item_id),
+    CONSTRAINT uk_review_coverage_check
+        UNIQUE (review_id, criterion_id, item_id, criterion_version_id, item_version, workspace_id),
+    CONSTRAINT uk_review_coverage_workspace UNIQUE (review_id, criterion_id, item_id, workspace_id),
+    CONSTRAINT fk_review_coverage_review FOREIGN KEY (review_id, workspace_id)
+        REFERENCES public.review (id, workspace_id) ON DELETE CASCADE,
+    CONSTRAINT fk_review_coverage_question
+        FOREIGN KEY (workflow_version_id, criterion_version_id, criterion_id, workspace_id)
+        REFERENCES reviews.workflow_version_criterion (workflow_version_id, criterion_version_id, criterion_id, workspace_id),
+    CONSTRAINT fk_review_coverage_item FOREIGN KEY (item_id, workspace_id) REFERENCES public.item (id, workspace_id)
+);
+CREATE INDEX idx_review_coverage_question
+    ON reviews.review_coverage (workflow_version_id, criterion_version_id, criterion_id, workspace_id);
+CREATE INDEX idx_review_coverage_item ON reviews.review_coverage (item_id, workspace_id);
+
+-- The answer.
+CREATE TABLE reviews.review_check (
+    id uuid PRIMARY KEY,
+    workspace_id bigint NOT NULL,
+    review_id uuid NOT NULL,
+    criterion_id bigint NOT NULL,
+    criterion_version_id bigint NOT NULL,
+    item_id bigint NOT NULL,
+    item_version text NOT NULL,
+    answer_form varchar(16) NOT NULL,
+    part_type varchar(64),
+    part_key text CHECK (octet_length(part_key) <= 1024),
+    subject_digest varchar(64) CHECK (subject_digest ~ '^[0-9a-f]{64}$'),
+    requirement_item_id bigint,
+    requirement_item_version text,
+    requirement_key varchar(64) CHECK (requirement_key ~ '^[0-9a-f]{64}$'),
+    requirement_quote text,                                    -- null after an erasure
+    status varchar(16) NOT NULL CHECK (status IN ('ANSWERED', 'NOT_APPLICABLE', 'INCONCLUSIVE')),
+    inconclusive_reason varchar(24) CHECK (inconclusive_reason IN
+        ('NOT_ENOUGH_EVIDENCE', 'EVALUATORS_DISAGREE', 'BELOW_THRESHOLD', 'REFUSED')),
+    option_key varchar(64),
+    value numeric,
+    total numeric CHECK (total > 0),
+    explanation text,                                          -- null: the description of the option is the explanation
+    occurred_at timestamptz NOT NULL,
+    recorded_at timestamptz NOT NULL DEFAULT now(),
+    ended_at timestamptz,
+    end_reason varchar(16) CHECK (end_reason IN
+        ('REPLACED', 'CORRECTED', 'SUBJECT_CHANGED', 'NO_LONGER_ASKED')),
+    replaces_id uuid,
+    CONSTRAINT ck_review_check_place CHECK (part_key IS NULL OR part_type IS NOT NULL),
+    CONSTRAINT ck_review_check_requirement CHECK (
+        num_nonnulls(requirement_item_id, requirement_item_version, requirement_key) IN (0, 3)
+        AND (requirement_quote IS NULL OR requirement_key IS NOT NULL)),
+    CONSTRAINT ck_review_check_reason CHECK ((status = 'INCONCLUSIVE') = (inconclusive_reason IS NOT NULL)),
+    CONSTRAINT ck_review_check_answer CHECK (
+        CASE WHEN status <> 'ANSWERED' THEN num_nonnulls(option_key, value, total) = 0
+             WHEN answer_form = 'MEASUREMENT' THEN value IS NOT NULL AND option_key IS NULL
+             ELSE option_key IS NOT NULL AND num_nonnulls(value, total) = 0 END),
+    CONSTRAINT ck_review_check_end CHECK (
+        (ended_at IS NULL) = (end_reason IS NULL) AND (ended_at IS NULL OR ended_at >= recorded_at)),
+    CONSTRAINT ck_review_check_replaces CHECK (replaces_id <> id),
+    CONSTRAINT uk_review_check_criterion UNIQUE (id, criterion_id, workspace_id),
+    CONSTRAINT uk_review_check_version UNIQUE (id, criterion_version_id, workspace_id),   -- for evaluator_output
+    CONSTRAINT uk_review_check_workspace UNIQUE (id, workspace_id),
+    CONSTRAINT fk_review_check_coverage
+        FOREIGN KEY (review_id, criterion_id, item_id, criterion_version_id, item_version, workspace_id)
+        REFERENCES reviews.review_coverage (review_id, criterion_id, item_id, criterion_version_id, item_version, workspace_id)
+        ON DELETE CASCADE,
+    CONSTRAINT fk_review_check_form FOREIGN KEY (criterion_id, answer_form, workspace_id)
+        REFERENCES reviews.criterion (id, answer_form, workspace_id),
+    -- To the version: an answer always has the words under which it was given.
+    CONSTRAINT fk_review_check_option FOREIGN KEY (criterion_version_id, option_key, workspace_id)
+        REFERENCES reviews.answer_option (criterion_version_id, key, workspace_id),
+    CONSTRAINT fk_review_check_requirement FOREIGN KEY (requirement_item_id, workspace_id)
+        REFERENCES public.item (id, workspace_id) ON DELETE CASCADE,
+    CONSTRAINT fk_review_check_replaces FOREIGN KEY (replaces_id, criterion_id, workspace_id)
+        REFERENCES reviews.review_check (id, criterion_id, workspace_id) ON DELETE SET NULL (replaces_id)
+);
+-- An index row holds at most 2704 bytes. part_key has at most 1024 and requirement_key 64, so each row fits, here and in
+-- uk_review_not_checked.
+CREATE UNIQUE INDEX uk_review_check_in_force ON reviews.review_check
+    (item_id, criterion_id, part_type, part_key, requirement_item_id, requirement_key) NULLS NOT DISTINCT
+    WHERE ended_at IS NULL;
+CREATE UNIQUE INDEX uk_review_check_replaces ON reviews.review_check (replaces_id, criterion_id, workspace_id)
+    WHERE replaces_id IS NOT NULL;
+CREATE INDEX idx_review_check_coverage ON reviews.review_check (review_id, criterion_id, item_id);
+CREATE INDEX idx_review_check_requirement ON reviews.review_check (requirement_item_id, workspace_id)
+    WHERE requirement_item_id IS NOT NULL;
+-- No index on option keys here and on evaluator_output: options are never deleted alone.
+
+CREATE TABLE reviews.review_not_checked (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    workspace_id bigint NOT NULL,
+    review_id uuid NOT NULL,
+    criterion_id bigint NOT NULL,
+    item_id bigint NOT NULL,
+    part_type varchar(64),
+    part_key text CHECK (octet_length(part_key) <= 1024),
+    requirement_item_id bigint,
+    requirement_key varchar(64) CHECK (requirement_key ~ '^[0-9a-f]{64}$'),
+    reason varchar(24) NOT NULL CHECK (reason IN
+        ('NOT_SELECTED', 'TOO_LARGE', 'UNREADABLE', 'NO_ACCESS', 'LIMIT', 'FAILED', 'WITHHELD', 'CORRECTION_STANDS')),
+    corrected_check_id uuid,
+    CONSTRAINT ck_review_not_checked_place CHECK (part_key IS NULL OR part_type IS NOT NULL),
+    CONSTRAINT ck_review_not_checked_requirement CHECK ((requirement_item_id IS NULL) = (requirement_key IS NULL)),
+    CONSTRAINT ck_review_not_checked_correction CHECK ((reason = 'CORRECTION_STANDS') = (corrected_check_id IS NOT NULL)),
+    CONSTRAINT uk_review_not_checked UNIQUE NULLS NOT DISTINCT
+        (review_id, criterion_id, item_id, part_type, part_key, requirement_item_id, requirement_key),
+    CONSTRAINT fk_review_not_checked_coverage FOREIGN KEY (review_id, criterion_id, item_id, workspace_id)
+        REFERENCES reviews.review_coverage (review_id, criterion_id, item_id, workspace_id) ON DELETE CASCADE,
+    CONSTRAINT fk_review_not_checked_requirement FOREIGN KEY (requirement_item_id, workspace_id)
+        REFERENCES public.item (id, workspace_id) ON DELETE CASCADE,
+    CONSTRAINT fk_review_not_checked_check FOREIGN KEY (corrected_check_id, criterion_id, workspace_id)
+        REFERENCES reviews.review_check (id, criterion_id, workspace_id) ON DELETE CASCADE
+);
+CREATE INDEX idx_review_not_checked_requirement ON reviews.review_not_checked (requirement_item_id, workspace_id)
+    WHERE requirement_item_id IS NOT NULL;
+CREATE INDEX idx_review_not_checked_check ON reviews.review_not_checked (corrected_check_id, criterion_id, workspace_id)
+    WHERE corrected_check_id IS NOT NULL;
+
+-- Who reads the Checks of a person starts with them: WITH k AS MATERIALIZED (check_person JOIN review_check ...), then the questions.
+-- Without MATERIALIZED, PostgreSQL may start from the questions and read all Checks in force (1 million: 5 s, not 20 ms).
+CREATE TABLE reviews.check_person (
+    workspace_id bigint NOT NULL,
+    check_id uuid NOT NULL,
+    provider_user_id bigint REFERENCES public.provider_user (id),
+    account_id bigint REFERENCES public.account (id) ON DELETE CASCADE,
+    CONSTRAINT ck_check_person_one CHECK (num_nonnulls(provider_user_id, account_id) = 1),
+    CONSTRAINT uk_check_person UNIQUE NULLS NOT DISTINCT (check_id, provider_user_id, account_id),
+    CONSTRAINT fk_check_person_check FOREIGN KEY (check_id, workspace_id)
+        REFERENCES reviews.review_check (id, workspace_id) ON DELETE CASCADE
+);
+CREATE INDEX idx_check_person_provider_user ON reviews.check_person (provider_user_id, check_id)
+    WHERE provider_user_id IS NOT NULL;
+CREATE INDEX idx_check_person_account ON reviews.check_person (account_id, check_id) WHERE account_id IS NOT NULL;
+
+CREATE TABLE reviews.evaluator_output (
+    workspace_id bigint NOT NULL,
+    check_id uuid NOT NULL,
+    criterion_version_id bigint NOT NULL,
+    "position" smallint NOT NULL CHECK ("position" >= 0),
+    run_id uuid,
+    evaluator varchar(8) NOT NULL CHECK (evaluator IN ('MODEL', 'RULE', 'TOOL', 'PERSON')),
+    evaluator_name varchar(128),
+    evaluator_version varchar(128),
+    model_call_id uuid,                                        -- no foreign key: the record of a call is deleted earlier
+    account_id bigint REFERENCES public.account (id) ON DELETE SET NULL,
+    status varchar(16) NOT NULL CHECK (status IN ('ANSWERED', 'NOT_APPLICABLE', 'INCONCLUSIVE', 'REFUSED')),
+    option_key varchar(64),
+    value numeric,
+    total numeric CHECK (total > 0),
+    applies_probability real CHECK (applies_probability BETWEEN 0 AND 1),
+    confidence real CHECK (confidence BETWEEN 0 AND 1),
+    probabilities real[],                                      -- in the order of answer_option.position; admission checks the length
+    PRIMARY KEY (check_id, "position"),
+    CONSTRAINT ck_evaluator_output_probabilities CHECK (cardinality(probabilities) BETWEEN 1 AND 20
+        AND array_position(probabilities, NULL) IS NULL AND 0 <= ALL (probabilities) AND 1 >= ALL (probabilities)),
+    -- One direction only: a deleted Run or account must not break the row.
+    CONSTRAINT ck_evaluator_output_person CHECK (
+        CASE WHEN evaluator = 'PERSON' THEN num_nonnulls(run_id, model_call_id, evaluator_name, evaluator_version) = 0
+             ELSE account_id IS NULL AND evaluator_name IS NOT NULL END),
+    CONSTRAINT ck_evaluator_output_model CHECK (
+        evaluator = 'MODEL' OR num_nonnulls(model_call_id, applies_probability, confidence, probabilities) = 0),
+    CONSTRAINT ck_evaluator_output_answer CHECK (
+        num_nonnulls(option_key, value) = CASE WHEN status = 'ANSWERED' THEN 1 ELSE 0 END
+        AND (total IS NULL OR value IS NOT NULL)),
+    CONSTRAINT fk_evaluator_output_check FOREIGN KEY (check_id, criterion_version_id, workspace_id)
+        REFERENCES reviews.review_check (id, criterion_version_id, workspace_id) ON DELETE CASCADE,
+    CONSTRAINT fk_evaluator_output_option FOREIGN KEY (criterion_version_id, option_key, workspace_id)
+        REFERENCES reviews.answer_option (criterion_version_id, key, workspace_id),
+    CONSTRAINT fk_evaluator_output_run FOREIGN KEY (workspace_id, run_id)
+        REFERENCES public.review_assignment (workspace_id, run_id) ON DELETE SET NULL (run_id)
+);
+CREATE INDEX idx_evaluator_output_run ON reviews.evaluator_output (run_id, workspace_id) WHERE run_id IS NOT NULL;
+CREATE INDEX idx_evaluator_output_account ON reviews.evaluator_output (account_id) WHERE account_id IS NOT NULL;
+
+-- The conclusion.
+CREATE TABLE reviews.finding (
+    id uuid PRIMARY KEY,
+    workspace_id bigint NOT NULL,
+    item_id bigint NOT NULL,
+    kind varchar(8) NOT NULL CHECK (kind IN ('POSITIVE', 'NEGATIVE')),
+    duplicate_of_id uuid,
+    CONSTRAINT ck_finding_duplicate CHECK (duplicate_of_id <> id),
+    CONSTRAINT uk_finding_same UNIQUE (id, item_id, kind, workspace_id),
+    CONSTRAINT uk_finding_kind UNIQUE (id, kind, workspace_id),
+    CONSTRAINT fk_finding_item FOREIGN KEY (item_id, workspace_id) REFERENCES public.item (id, workspace_id),
+    CONSTRAINT fk_finding_duplicate FOREIGN KEY (duplicate_of_id, item_id, kind, workspace_id)
+        REFERENCES reviews.finding (id, item_id, kind, workspace_id) ON DELETE SET NULL (duplicate_of_id)
+);
+CREATE INDEX idx_finding_item ON reviews.finding (item_id, workspace_id);
+CREATE INDEX idx_finding_duplicate ON reviews.finding (duplicate_of_id, item_id, kind, workspace_id)
+    WHERE duplicate_of_id IS NOT NULL;
+
+-- Where it is: the one evidence row with is_subject. None: the Finding is about the whole item.
+CREATE TABLE reviews.finding_version (
+    id uuid PRIMARY KEY,
+    workspace_id bigint NOT NULL,
+    finding_id uuid NOT NULL,
+    kind varchar(8) NOT NULL,
+    number integer NOT NULL CHECK (number >= 1),
+    review_id uuid,
+    run_id uuid,
+    item_version text NOT NULL,
+    state varchar(16) NOT NULL CHECK (state IN ('ACTIVE', 'RESOLVED', 'WITHDRAWN')),
+    statement text NOT NULL CHECK (btrim(statement) <> ''),
+    severity varchar(8) CHECK (severity IN ('MINOR', 'MAJOR', 'CRITICAL')),
+    explanation text CHECK (btrim(explanation) <> ''),         -- why it matters
+    recorded_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_finding_version_severity CHECK ((kind = 'NEGATIVE') = (severity IS NOT NULL)),
+    CONSTRAINT uk_finding_version_number UNIQUE (finding_id, number),
+    CONSTRAINT uk_finding_version_workspace UNIQUE (id, workspace_id),
+    CONSTRAINT fk_finding_version_finding FOREIGN KEY (finding_id, kind, workspace_id)
+        REFERENCES reviews.finding (id, kind, workspace_id) ON DELETE CASCADE,
+    CONSTRAINT fk_finding_version_review FOREIGN KEY (review_id, workspace_id)
+        REFERENCES public.review (id, workspace_id) ON DELETE SET NULL (review_id),
+    CONSTRAINT fk_finding_version_run FOREIGN KEY (workspace_id, run_id)
+        REFERENCES public.review_assignment (workspace_id, run_id) ON DELETE SET NULL (run_id)
+);
+CREATE INDEX idx_finding_version_review ON reviews.finding_version (review_id, workspace_id) WHERE review_id IS NOT NULL;
+CREATE INDEX idx_finding_version_run ON reviews.finding_version (run_id, workspace_id) WHERE run_id IS NOT NULL;
+
+-- By what right the Finding says it: a published version of an entry, or a place in a document.
+-- Erasure of a person: quote, quote_before and quote_after go in every row whose item this person wrote or edited
+-- (the integration names these items). The link to the place stays. So no table of people is needed here.
+CREATE TABLE reviews.finding_basis (
+    workspace_id bigint NOT NULL,
+    finding_version_id uuid NOT NULL,
+    ordinal smallint NOT NULL CHECK (ordinal >= 0),
+    learning_entry_version_id bigint,
+    item_id bigint,
+    version text,
+    connection_id bigint,                                      -- without it the words would outlive a disconnect
+    part_type varchar(64),
+    part_key text CHECK (octet_length(part_key) <= 1024),
+    start_line integer,
+    end_line integer,
+    node_key text,                                             -- a node inside a frame
+    quote text CHECK (btrim(quote) <> ''),                     -- null only after an erasure; publishing and admission demand it
+    quote_before varchar(32),
+    quote_after varchar(32),
+    source_digest varchar(64) CHECK (source_digest ~ '^[0-9a-f]{64}$'),
+    PRIMARY KEY (finding_version_id, ordinal),
+    CONSTRAINT ck_finding_basis_one CHECK (CASE WHEN learning_entry_version_id IS NOT NULL
+        THEN num_nonnulls(item_id, version, connection_id, part_type, part_key, start_line, node_key, quote, source_digest) = 0
+        ELSE num_nonnulls(item_id, version, source_digest) = 3 AND (part_key IS NULL OR part_type IS NOT NULL) END),
+    CONSTRAINT ck_finding_basis_range CHECK ((start_line IS NULL) = (end_line IS NULL) AND start_line >= 1 AND end_line >= start_line),
+    CONSTRAINT ck_finding_basis_node CHECK (node_key IS NULL OR part_type = 'frame'),
+    CONSTRAINT ck_finding_basis_words CHECK (quote IS NOT NULL OR num_nonnulls(quote_before, quote_after) = 0),
+    CONSTRAINT fk_finding_basis_version FOREIGN KEY (finding_version_id, workspace_id)
+        REFERENCES reviews.finding_version (id, workspace_id) ON DELETE CASCADE,
+    CONSTRAINT fk_finding_basis_learning FOREIGN KEY (learning_entry_version_id, workspace_id)
+        REFERENCES public.practice_version (id, workspace_id),
+    CONSTRAINT fk_finding_basis_item FOREIGN KEY (item_id, workspace_id)
+        REFERENCES public.item (id, workspace_id) ON DELETE CASCADE,
+    CONSTRAINT fk_finding_basis_connection FOREIGN KEY (workspace_id, connection_id)
+        REFERENCES public.connection (workspace_id, id) ON DELETE SET NULL (connection_id)
+);
+CREATE INDEX idx_finding_basis_connection ON reviews.finding_basis (connection_id, workspace_id) WHERE connection_id IS NOT NULL;
+CREATE INDEX idx_finding_basis_learning ON reviews.finding_basis (learning_entry_version_id) WHERE learning_entry_version_id IS NOT NULL;
+CREATE INDEX idx_finding_basis_item ON reviews.finding_basis (item_id) WHERE item_id IS NOT NULL;
+
+-- Related Learning that the Workflow itself names. On the version: a later version can name something better.
+CREATE TABLE reviews.finding_learning (
+    workspace_id bigint NOT NULL,
+    finding_version_id uuid NOT NULL,
+    learning_entry_id bigint NOT NULL,
+    PRIMARY KEY (finding_version_id, learning_entry_id),
+    CONSTRAINT fk_finding_learning_version FOREIGN KEY (finding_version_id, workspace_id)
+        REFERENCES reviews.finding_version (id, workspace_id) ON DELETE CASCADE,
+    CONSTRAINT fk_finding_learning_entry FOREIGN KEY (learning_entry_id, workspace_id)
+        REFERENCES public.practice (id, workspace_id)
+);
+CREATE INDEX idx_finding_learning_entry ON reviews.finding_learning (learning_entry_id, workspace_id);
+
+-- This Finding explains or supports this answer. Written only if it does.
+CREATE TABLE reviews.check_finding (
+    workspace_id bigint NOT NULL,
+    check_id uuid NOT NULL,
+    finding_version_id uuid NOT NULL,
+    PRIMARY KEY (check_id, finding_version_id),
+    CONSTRAINT fk_check_finding_check FOREIGN KEY (check_id, workspace_id)
+        REFERENCES reviews.review_check (id, workspace_id) ON DELETE CASCADE,
+    CONSTRAINT fk_check_finding_version FOREIGN KEY (finding_version_id, workspace_id)
+        REFERENCES reviews.finding_version (id, workspace_id) ON DELETE CASCADE
+);
+CREATE INDEX idx_check_finding_version ON reviews.check_finding (finding_version_id, workspace_id);
+
+CREATE TABLE reviews.dispute (
+    id uuid PRIMARY KEY,
+    workspace_id bigint NOT NULL,
+    check_id uuid,
+    finding_version_id uuid,
+    about varchar(16) NOT NULL,
+    reason varchar(4000) CHECK (btrim(reason) <> ''),          -- nobody has to give one; null also after an erasure
+    created_by_id bigint REFERENCES public.account (id) ON DELETE SET NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    decision varchar(24),
+    decision_reason varchar(4000) CHECK (btrim(decision_reason) <> ''),
+    decided_by_id bigint REFERENCES public.account (id) ON DELETE SET NULL,
+    decided_at timestamptz,
+    CONSTRAINT ck_dispute_target CHECK (num_nonnulls(check_id, finding_version_id) = 1),
+    CONSTRAINT ck_dispute_about CHECK (CASE WHEN check_id IS NOT NULL
+        THEN about IN ('ANSWER', 'CRITERION', 'COVERAGE', 'PERSON') ELSE about IN ('CLAIM', 'EVIDENCE') END),
+    -- A Check is corrected (also to "does not apply" or "inconclusive"), a Finding is corrected or withdrawn.
+    CONSTRAINT ck_dispute_decision CHECK (decision IN ('CORRECTED', 'STANDS', 'CRITERION_UNCLEAR')
+        OR (decision = 'WITHDRAWN' AND finding_version_id IS NOT NULL)),
+    CONSTRAINT ck_dispute_decided CHECK (num_nonnulls(decision, decision_reason, decided_at) IN (0, 3)
+        AND (decided_by_id IS NULL OR decision IS NOT NULL)),
+    CONSTRAINT uk_dispute_workspace UNIQUE (id, workspace_id),
+    CONSTRAINT fk_dispute_check FOREIGN KEY (check_id, workspace_id)
+        REFERENCES reviews.review_check (id, workspace_id) ON DELETE CASCADE,
+    CONSTRAINT fk_dispute_finding_version FOREIGN KEY (finding_version_id, workspace_id)
+        REFERENCES reviews.finding_version (id, workspace_id) ON DELETE CASCADE
+);
+CREATE INDEX idx_dispute_check ON reviews.dispute (check_id, workspace_id) WHERE check_id IS NOT NULL;
+CREATE INDEX idx_dispute_finding_version ON reviews.dispute (finding_version_id, workspace_id)
+    WHERE finding_version_id IS NOT NULL;
+CREATE INDEX idx_dispute_created_by ON reviews.dispute (created_by_id) WHERE created_by_id IS NOT NULL;
+CREATE INDEX idx_dispute_decided_by ON reviews.dispute (decided_by_id) WHERE decided_by_id IS NOT NULL;
+
+-- part_type and part_key name what the integration can open; also a field or an event of the item. The location in it is
+-- lines, words or a node: side names one of the two texts of a changed file, and the lines are those of that text. The
+-- quote with the words around it finds it again. version is that of the part if the part changes on its own (a comment),
+-- else that of the item. That of a changed file names base and head, because an OLD line exists only in the base.
+CREATE TABLE reviews.evidence (
+    id uuid PRIMARY KEY,
+    workspace_id bigint NOT NULL,
+    check_id uuid,
+    finding_version_id uuid,
+    dispute_id uuid,
+    ordinal integer NOT NULL CHECK (ordinal >= 0),
+    kind varchar(8) NOT NULL CHECK (kind IN ('LOCATION', 'SEARCH')),
+    is_subject boolean NOT NULL DEFAULT false,                 -- the place that the Finding is about; a comment goes there
+    note text CHECK (btrim(note) <> ''),                       -- what this shows; goes with the words
+    item_id bigint,                                            -- null: the source is no longer available
+    version text NOT NULL,
+    connection_id bigint,
+    part_type varchar(64),
+    part_key text CHECK (octet_length(part_key) <= 1024),
+    side varchar(3) CHECK (side IN ('OLD', 'NEW')),
+    start_line integer,
+    end_line integer,
+    node_key text,                                             -- a node inside a frame: a button, a sticky note
+    quote text CHECK (btrim(quote) <> ''),
+    quote_before varchar(32),
+    quote_after varchar(32),
+    source_digest varchar(64) CHECK (source_digest ~ '^[0-9a-f]{64}$'),
+    search_text text,
+    search_relation varchar(64),
+    searched_count integer CHECK (searched_count >= 0),
+    CONSTRAINT ck_evidence_owner CHECK (num_nonnulls(check_id, finding_version_id, dispute_id) = 1),
+    CONSTRAINT ck_evidence_part CHECK ((part_key IS NULL OR part_type IS NOT NULL) AND (side IS NULL OR part_key IS NOT NULL)
+        AND (node_key IS NULL OR part_type = 'frame')),
+    CONSTRAINT ck_evidence_subject CHECK (NOT is_subject OR (finding_version_id IS NOT NULL AND kind = 'LOCATION')),
+    CONSTRAINT ck_evidence_range CHECK ((start_line IS NULL) = (end_line IS NULL) AND start_line >= 1 AND end_line >= start_line),
+    CONSTRAINT ck_evidence_words CHECK (quote IS NOT NULL OR num_nonnulls(quote_before, quote_after) = 0),
+    CONSTRAINT ck_evidence_search CHECK (CASE WHEN kind = 'SEARCH'
+        THEN searched_count IS NOT NULL AND num_nonnulls(search_text, search_relation) <= 1 AND quote IS NULL
+        ELSE num_nonnulls(search_text, search_relation, searched_count) = 0 END),
+    CONSTRAINT uk_evidence_workspace UNIQUE (id, workspace_id),
+    CONSTRAINT fk_evidence_check FOREIGN KEY (check_id, workspace_id)
+        REFERENCES reviews.review_check (id, workspace_id) ON DELETE CASCADE,
+    CONSTRAINT fk_evidence_finding_version FOREIGN KEY (finding_version_id, workspace_id)
+        REFERENCES reviews.finding_version (id, workspace_id) ON DELETE CASCADE,
+    CONSTRAINT fk_evidence_dispute FOREIGN KEY (dispute_id, workspace_id)
+        REFERENCES reviews.dispute (id, workspace_id) ON DELETE CASCADE,
+    CONSTRAINT fk_evidence_item FOREIGN KEY (item_id, workspace_id)
+        REFERENCES public.item (id, workspace_id) ON DELETE SET NULL (item_id),
+    CONSTRAINT fk_evidence_connection FOREIGN KEY (workspace_id, connection_id)
+        REFERENCES public.connection (workspace_id, id) ON DELETE SET NULL (connection_id)
+);
+CREATE UNIQUE INDEX uk_evidence_check ON reviews.evidence (check_id, ordinal) WHERE check_id IS NOT NULL;
+CREATE UNIQUE INDEX uk_evidence_finding_version ON reviews.evidence (finding_version_id, ordinal)
+    WHERE finding_version_id IS NOT NULL;
+CREATE UNIQUE INDEX uk_evidence_subject ON reviews.evidence (finding_version_id) WHERE is_subject;
+CREATE UNIQUE INDEX uk_evidence_dispute ON reviews.evidence (dispute_id, ordinal) WHERE dispute_id IS NOT NULL;
+CREATE INDEX idx_evidence_item ON reviews.evidence (item_id, workspace_id);
+CREATE INDEX idx_evidence_connection ON reviews.evidence (connection_id, workspace_id) WHERE connection_id IS NOT NULL;
+
+CREATE TABLE reviews.evidence_person (
+    workspace_id bigint NOT NULL,
+    evidence_id uuid NOT NULL,
+    provider_user_id bigint REFERENCES public.provider_user (id),
+    account_id bigint REFERENCES public.account (id) ON DELETE CASCADE,
+    CONSTRAINT ck_evidence_person_one CHECK (num_nonnulls(provider_user_id, account_id) = 1),
+    CONSTRAINT uk_evidence_person UNIQUE NULLS NOT DISTINCT (evidence_id, provider_user_id, account_id),
+    CONSTRAINT fk_evidence_person_evidence FOREIGN KEY (evidence_id, workspace_id)
+        REFERENCES reviews.evidence (id, workspace_id) ON DELETE CASCADE
+);
+CREATE INDEX idx_evidence_person_provider_user ON reviews.evidence_person (provider_user_id, evidence_id)
+    WHERE provider_user_id IS NOT NULL;
+CREATE INDEX idx_evidence_person_account ON reviews.evidence_person (account_id, evidence_id) WHERE account_id IS NOT NULL;
+
+-- Triggers.
+CREATE TRIGGER criterion_fixed BEFORE UPDATE ON reviews.criterion FOR EACH ROW EXECUTE FUNCTION reviews.refuse_change();
+CREATE TRIGGER criterion_version_fixed BEFORE UPDATE ON reviews.criterion_version FOR EACH ROW EXECUTE FUNCTION reviews.refuse_change();
+CREATE TRIGGER criterion_version_expectation BEFORE INSERT ON reviews.criterion_version FOR EACH ROW EXECUTE FUNCTION reviews.refuse_expected_measurement();
+CREATE TRIGGER answer_option_interpretation BEFORE INSERT ON reviews.answer_option FOR EACH ROW EXECUTE FUNCTION reviews.require_interpretation();
+CREATE TRIGGER answer_option_fixed BEFORE UPDATE ON reviews.answer_option FOR EACH ROW EXECUTE FUNCTION reviews.refuse_change('example');
+CREATE TRIGGER criterion_learning_fixed BEFORE UPDATE ON reviews.criterion_learning FOR EACH ROW EXECUTE FUNCTION reviews.refuse_change();
+CREATE TRIGGER criterion_basis_cleared BEFORE UPDATE OF connection_id ON reviews.criterion_basis FOR EACH ROW
+    EXECUTE FUNCTION reviews.clear_words_without_source('quote', 'quote_before', 'quote_after');
+CREATE TRIGGER criterion_basis_fixed BEFORE UPDATE ON reviews.criterion_basis FOR EACH ROW
+    EXECUTE FUNCTION reviews.refuse_change('connection_id', 'quote', 'quote_before', 'quote_after');
+CREATE TRIGGER workflow_version_criterion_fixed BEFORE UPDATE ON reviews.workflow_version_criterion FOR EACH ROW EXECUTE FUNCTION reviews.refuse_change();
+CREATE TRIGGER review_check_fixed BEFORE UPDATE ON reviews.review_check FOR EACH ROW
+    EXECUTE FUNCTION reviews.refuse_change('ended_at', 'end_reason', 'replaces_id', 'explanation', 'requirement_quote');
+CREATE TRIGGER review_check_end BEFORE UPDATE OF ended_at, end_reason ON reviews.review_check FOR EACH ROW EXECUTE FUNCTION reviews.end_check_once();
+CREATE TRIGGER evaluator_output_fixed BEFORE UPDATE ON reviews.evaluator_output FOR EACH ROW EXECUTE FUNCTION reviews.refuse_change('run_id', 'account_id');
+CREATE TRIGGER finding_fixed BEFORE UPDATE ON reviews.finding FOR EACH ROW EXECUTE FUNCTION reviews.refuse_change('duplicate_of_id');
+CREATE TRIGGER finding_version_fixed BEFORE UPDATE ON reviews.finding_version FOR EACH ROW EXECUTE FUNCTION reviews.refuse_change('review_id', 'run_id', 'statement', 'explanation');
+CREATE CONSTRAINT TRIGGER finding_version_supported AFTER INSERT ON reviews.finding_version DEFERRABLE INITIALLY DEFERRED
+    FOR EACH ROW EXECUTE FUNCTION reviews.require_finding_support();
+CREATE TRIGGER finding_basis_cleared BEFORE UPDATE OF connection_id ON reviews.finding_basis FOR EACH ROW
+    EXECUTE FUNCTION reviews.clear_words_without_source('quote', 'quote_before', 'quote_after');
+CREATE TRIGGER finding_basis_fixed BEFORE UPDATE ON reviews.finding_basis FOR EACH ROW
+    EXECUTE FUNCTION reviews.refuse_change('connection_id', 'quote', 'quote_before', 'quote_after');
+CREATE TRIGGER check_finding_same_item BEFORE INSERT OR UPDATE ON reviews.check_finding FOR EACH ROW EXECUTE FUNCTION reviews.require_same_item();
+CREATE TRIGGER finding_learning_fixed BEFORE UPDATE ON reviews.finding_learning FOR EACH ROW EXECUTE FUNCTION reviews.refuse_change();
+CREATE TRIGGER dispute_fixed BEFORE UPDATE ON reviews.dispute FOR EACH ROW
+    EXECUTE FUNCTION reviews.refuse_change('reason', 'created_by_id', 'decision', 'decision_reason', 'decided_by_id', 'decided_at');
+CREATE TRIGGER dispute_decided BEFORE UPDATE OF decision, decided_at ON reviews.dispute FOR EACH ROW EXECUTE FUNCTION reviews.decide_dispute_once();
+CREATE TRIGGER evidence_source BEFORE UPDATE OF item_id, connection_id ON reviews.evidence FOR EACH ROW
+    EXECUTE FUNCTION reviews.clear_words_without_source('quote', 'quote_before', 'quote_after', 'note', 'search_text');
+CREATE TRIGGER evidence_source_then_fixed BEFORE UPDATE ON reviews.evidence FOR EACH ROW
+    EXECUTE FUNCTION reviews.refuse_change('item_id', 'connection_id', 'quote', 'quote_before', 'quote_after', 'note', 'search_text');
+
+-- Isolation.
+DO $$
+DECLARE t text;
+BEGIN
+    FOREACH t IN ARRAY ARRAY['criterion', 'criterion_version', 'answer_option',
+        'criterion_basis', 'criterion_learning', 'workflow_version_criterion', 'review_coverage', 'review_not_checked', 'review_check',
+        'check_person', 'evaluator_output', 'finding', 'finding_version', 'finding_basis', 'finding_learning', 'check_finding',
+        'dispute', 'evidence', 'evidence_person'] LOOP
+        EXECUTE format('ALTER TABLE reviews.%I OWNER TO hephaestus_owner', t);
+        EXECUTE format('ALTER TABLE reviews.%I ENABLE ROW LEVEL SECURITY', t);
+        EXECUTE format('CREATE POLICY %I ON reviews.%I TO hephaestus_app USING (workspace_id = (SELECT public.required_workspace()))
+            WITH CHECK (workspace_id = (SELECT public.required_workspace()))', t || '_owner', t);
+        EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON reviews.%I TO hephaestus_app', t);
+    END LOOP;
+END $$;
+-- provider_user has no workspace: a server belongs to one organization or workspace, and its policy comes from the
+-- loop at the end of the baseline (server_id IN integration_server). Reads of names go through a row of the workspace.
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.provider_user TO hephaestus_app;
+
+ALTER TABLE public.provider_user OWNER TO hephaestus_owner;
+DO $$
+DECLARE f text;
+BEGIN
+    FOREACH f IN ARRAY ARRAY['refuse_change', 'end_check_once', 'decide_dispute_once', 'clear_words_without_source', 'require_finding_support', 'require_same_item', 'require_interpretation', 'refuse_expected_measurement'] LOOP
+        EXECUTE format('ALTER FUNCTION reviews.%I() OWNER TO hephaestus_owner', f);
+        EXECUTE format('REVOKE ALL ON FUNCTION reviews.%I() FROM PUBLIC', f);
+    END LOOP;
+END $$;
 
 -- Scope each row through its organization or its parent. A second permissive policy
 -- would let either the owner or the organization grant access on its own.

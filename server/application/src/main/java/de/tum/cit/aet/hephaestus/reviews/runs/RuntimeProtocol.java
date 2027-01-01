@@ -37,8 +37,8 @@ final class RuntimeProtocol {
             "UNCERTAIN",
             "RESOURCE_LIMIT",
             "WORKFLOW_FAILED",
-            "NO_CHECK",
-            "DUPLICATE_CHECK",
+            "NO_RESULT",
+            "DUPLICATE_RESULT",
             "BAD_TARGET",
             "BAD_QUOTE",
             "UNPROVEN_ABSENCE",
@@ -125,7 +125,7 @@ final class RuntimeProtocol {
 
     static String gap(String state, String reason) {
         String fallback = switch (state) {
-            case "finished" -> "NO_CHECK";
+            case "finished" -> "NO_RESULT";
             case "failed" -> "WORKFLOW_FAILED";
             case "canceled" -> "STOPPED";
             default -> throw new IllegalArgumentException("invalid");
@@ -200,13 +200,18 @@ final class RuntimeProtocol {
                                             "begin",
                                             "finish",
                                             "fail",
-                                            "expected")
+                                            "expected",
+                                            "sources",
+                                            "subjects",
+                                            "check",
+                                            "finding")
                                     .contains(text(step, "operation")),
                             "invalid");
                 if (step.has("calls")) {
                     var calls = step.path("calls");
                     require(
-                            "agent".equals(step.path("operation").asString(""))
+                            Set.of("agent", "check")
+                                            .contains(step.path("operation").asString(""))
                                     && calls.isArray()
                                     && calls.valueStream()
                                             .allMatch(call -> call.isString()
@@ -249,7 +254,7 @@ final class RuntimeProtocol {
                 "invalid");
     }
 
-    static void closure(JsonNode body) {
+    private static void coverage(JsonNode body) {
         for (var coverage : some(body, "coverage")) {
             fields(coverage, "step receipts read presented omitted observations");
             text(coverage, "step");
@@ -263,6 +268,10 @@ final class RuntimeProtocol {
                 if (omission.has("source")) text(omission, "source");
             }
         }
+    }
+
+    static void closure(JsonNode body) {
+        coverage(body);
         String base = "review run version pin target coverage kind ";
         switch (text(body, "kind")) {
             case "check" -> {
@@ -288,6 +297,121 @@ final class RuntimeProtocol {
             }
             default -> throw new IllegalArgumentException("invalid");
         }
+    }
+
+    /** The shape of a result. The answers themselves are checked against the criteria of the run. */
+    static void result(JsonNode body) {
+        fields(body, "review run pin scopes checks findings coverage");
+        coverage(body);
+        for (var scope : some(body, "scopes")) {
+            fields(scope, "criterion complete notChecked");
+            text(scope, "criterion");
+            require(scope.path("complete").isBoolean(), "invalid");
+            for (var left : list(scope, "notChecked")) {
+                fields(left, "subject reason");
+                var reason = text(left, "reason");
+                if (left.has("subject")) {
+                    subject(left.path("subject"));
+                    require(reason.equals("NOT_SELECTED") || REASONS.contains(reason), "invalid");
+                } else
+                    require(REASONS.contains(reason) && !scope.path("complete").booleanValue(), "invalid");
+            }
+        }
+        for (var check : list(body, "checks")) {
+            fields(
+                    check,
+                    "n criterion subject requirement explanation quotes searched outputs findings status answer value total"
+                            + " reason");
+            text(check, "criterion");
+            subject(check.path("subject"));
+            if (check.has("explanation")) text(check, "explanation");
+            if (check.has("requirement")) quote(check.path("requirement"));
+            boolean cites = evidence(check);
+            answer(check);
+            require(cites || !text(check, "status").equals("ANSWERED"), "invalid");
+            // The words of the chosen option explain an answer that has none of its own.
+            require(check.has("explanation") || check.has("answer"), "invalid");
+            boolean open = text(check, "status").equals("INCONCLUSIVE");
+            require(open == check.has("reason"), "invalid");
+            require(
+                    !open
+                            || Set.of("NOT_ENOUGH_EVIDENCE", "EVALUATORS_DISAGREE", "BELOW_THRESHOLD", "REFUSED")
+                                    .contains(text(check, "reason")),
+                    "invalid");
+            for (var one : some(check, "outputs")) output(one);
+            for (var n : list(check, "findings")) require(n.isIntegralNumber() && n.canConvertToInt(), "invalid");
+        }
+        for (var finding : list(body, "findings")) {
+            fields(finding, "n kind state subject statement severity explanation basis learning known quotes searched");
+            positive(finding, "n");
+            subject(finding.path("subject"));
+            text(finding, "statement");
+            for (var name : List.of("explanation", "known")) if (finding.has(name)) text(finding, name);
+            for (var name : List.of("basis", "learning")) if (finding.has(name)) strings(some(finding, name));
+            boolean negative = text(finding, "kind").equals("NEGATIVE");
+            require(negative || text(finding, "kind").equals("POSITIVE"), "invalid");
+            require(negative == finding.has("severity"), "invalid");
+            require(!negative || Set.of("MINOR", "MAJOR", "CRITICAL").contains(text(finding, "severity")), "invalid");
+            require(
+                    (text(finding, "state").equals("ACTIVE") && (finding.has("explanation") || finding.has("basis")))
+                            || (text(finding, "state").equals("RESOLVED") && finding.has("known")),
+                    "invalid");
+            require(evidence(finding), "invalid");
+        }
+    }
+
+    /** Whether the claim rests on a quote or a search. What is missing can only be searched. */
+    private static boolean evidence(JsonNode claim) {
+        for (var quote : list(claim, "quotes")) quote(quote);
+        return !claim.path("quotes").isEmpty() || !list(claim, "searched").isEmpty();
+    }
+
+    private static void output(JsonNode one) {
+        fields(one, "step by name version call status answer value total appliesProbability confidence probabilities");
+        text(one, "step");
+        boolean model = text(one, "by").equals("MODEL");
+        require(model || Set.of("RULE", "TOOL").contains(text(one, "by")), "invalid");
+        for (var name : List.of("name", "version", "call")) if (one.has(name)) text(one, name);
+        if (!text(one, "status").equals("REFUSED")) answer(one);
+        else require(!one.has("answer") && !one.has("value") && !one.has("total"), "invalid");
+        for (var name : List.of("call", "appliesProbability", "confidence", "probabilities"))
+            require(model || !one.has(name), "invalid");
+        for (var name : List.of("appliesProbability", "confidence")) if (one.has(name)) probability(one.path(name));
+        if (one.has("probabilities")) some(one, "probabilities").forEach(RuntimeProtocol::probability);
+    }
+
+    private static void probability(JsonNode value) {
+        require(value.isNumber() && value.doubleValue() >= 0 && value.doubleValue() <= 1, "invalid");
+    }
+
+    private static JsonNode list(JsonNode node, String key) {
+        require(node.path(key).isArray(), "invalid");
+        return node.path(key);
+    }
+
+    private static void subject(JsonNode subject) {
+        fields(subject, "id partType partKey version");
+        text(subject, "version");
+        require(subject.has("partType") == subject.has("partKey"), "invalid");
+        if (subject.has("partType")) {
+            text(subject, "partType");
+            text(subject, "partKey");
+        }
+    }
+
+    private static void answer(JsonNode answer) {
+        boolean answered = text(answer, "status").equals("ANSWERED");
+        require(answered || Set.of("NOT_APPLICABLE", "INCONCLUSIVE").contains(text(answer, "status")), "invalid");
+        require(answered == (answer.has("answer") != answer.has("value")), "invalid");
+        require(answered || !(answer.has("answer") || answer.has("value")), "invalid");
+        if (answer.has("answer")) text(answer, "answer");
+        require(!answer.has("value") || answer.path("value").isNumber(), "invalid");
+        require(
+                !answer.has("total")
+                        || (answer.has("value")
+                                && answer.path("total").isNumber()
+                                && answer.path("total").decimalValue().signum() > 0),
+                "invalid");
     }
 
     static void judgment(JsonNode value) {

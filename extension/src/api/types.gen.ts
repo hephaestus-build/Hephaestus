@@ -414,6 +414,22 @@ export type AllowPublic = {
 	allowPublic: boolean;
 };
 
+export type AnswerEnd = "REPLACED" | "CORRECTED" | "SUBJECT_CHANGED" | "NO_LONGER_ASKED";
+
+export type AnswerForm = "DECISION" | "RUBRIC" | "CATEGORY" | "MEASUREMENT";
+
+export type AnswerOption = {
+	description: string;
+	/**
+	 * How the answer stands to the expectation
+	 */
+	interpretation?: Interpretation;
+	key: string;
+	label: string;
+};
+
+export type AnswerStatus = "ANSWERED" | "NOT_APPLICABLE" | "INCONCLUSIVE";
+
 export type AppConnection = {
 	connectionId: number;
 	workspaceId: number;
@@ -493,6 +509,33 @@ export type Asked = {
 	prompt: string | null;
 	truncated: boolean;
 	workflow: string | null;
+};
+
+/**
+ * One question of the workflow version that the review used, with its words at that time.
+ */
+export type AskedCriterion = {
+	appliesWhen?: string;
+	checks: Array<RecordedCheck>;
+	/**
+	 * Whether the review could list every subject
+	 */
+	complete: boolean;
+	/**
+	 * What the workspace wants to see. Without it the question only informs.
+	 */
+	expectation?: string;
+	form: AnswerForm;
+	key: string;
+	notChecked: Array<NotChecked>;
+	options: Array<AnswerOption>;
+	question: string;
+	responsibleRole?: string;
+	/**
+	 * The type of the parts that it asks about. Without it: the whole work.
+	 */
+	subjectType?: string;
+	unit?: string;
 };
 
 /**
@@ -1342,6 +1385,17 @@ export type ComparisonTest = {
 export type CompleteLlmModelPriceRequest = {
 	per1mCacheReadUsd?: number;
 	per1mCacheWriteUsd?: number;
+};
+
+export type ConcernedPerson = {
+	avatarUrl?: string;
+	/**
+	 * names the person in a correction. It is absent for work that was made in Hephaestus
+	 */
+	id?: number;
+	login?: string;
+	name?: string;
+	url?: string;
 };
 
 export type ConfigAuditAction = "CREATED" | "UPDATED" | "DELETED";
@@ -2608,6 +2662,16 @@ export type CopyWords = {
 	summary?: string;
 };
 
+/**
+ * Exactly one of option and value when it is answered, and neither otherwise.
+ */
+export type CorrectAnswer = {
+	optionKey?: string;
+	status: AnswerStatus;
+	total?: number;
+	value?: number;
+};
+
 export type CreateCheckMarkRequest = {
 	kind: CheckMarkKind;
 	reason: string;
@@ -3393,11 +3457,83 @@ export type DismissRestoreNoticeRequest = {
 	restoredAt: string;
 };
 
+export type Dispute = {
+	about: DisputeAbout;
+	/**
+	 * Only for the admins of the workspace
+	 */
+	author?: string;
+	createdAt: string;
+	decidedAt?: string;
+	decision?: DisputeDecision;
+	decisionReason?: string;
+	id: string;
+	/**
+	 * Whether the reader wrote it
+	 */
+	own: boolean;
+	/**
+	 * Only for the person who wrote it and for the admins of the workspace
+	 */
+	reason?: string;
+};
+
+export type DisputeAbout = "ANSWER" | "CRITERION" | "COVERAGE" | "PERSON" | "CLAIM" | "EVIDENCE";
+
+export type DisputeDecision = "CORRECTED" | "STANDS" | "CRITERION_UNCLEAR" | "WITHDRAWN";
+
+/**
+ * The decision about what a reader said. CORRECTED needs what is right instead, and nothing else has it.
+ */
+export type DisputeDecisionRequest = {
+	/**
+	 * The right answer, for a check
+	 */
+	answer?: CorrectAnswer;
+	decision: DisputeDecision;
+	/**
+	 * Whom the answer is about, out of the people that it names, when only they were wrong
+	 */
+	people?: Array<number>;
+	reason: string;
+	/**
+	 * The right sentence, for a finding
+	 */
+	statement?: string;
+	/**
+	 * The version of each finding that explained the corrected answer and is wrong too
+	 */
+	withdrawnFindings?: Array<string>;
+};
+
+/**
+ * What a reader says against one answer or against one version of a finding.
+ */
+export type DisputeRequest = {
+	/**
+	 * CLAIM and EVIDENCE are about a finding, the others about a check
+	 */
+	about: DisputeAbout;
+	reason: string;
+	/**
+	 * The id of the check, or the version id of the finding
+	 */
+	target: string;
+};
+
 export type DutyBasis = Omit<ClaimBasis, "type"> & {
 	criterionQuote?: string;
 	event?: number;
 	explanation?: string;
 	type: "duty";
+};
+
+export type EarlierAnswer = {
+	endReason?: AnswerEnd;
+	optionKey?: string;
+	status: AnswerStatus;
+	total?: number;
+	value?: number;
 };
 
 export type Edit = {
@@ -3562,6 +3698,8 @@ export type EvidenceDiff = {
 	url?: string;
 	version?: string;
 };
+
+export type EvidenceForm = "LOCATION" | "SEARCH";
 
 export type EvidenceHeader = {
 	base?: ProviderReference;
@@ -4609,6 +4747,12 @@ export type FilingRepositoryCheck =
 	| "NOT_PRIVATE"
 	| "NOT_PUBLIC"
 	| "DIFFERENT_OWNER";
+
+export type FindingKind = "POSITIVE" | "NEGATIVE";
+
+export type FindingSeverity = "CRITICAL" | "MAJOR" | "MINOR";
+
+export type FindingState = "ACTIVE" | "RESOLVED" | "WITHDRAWN";
 
 export type FirstAdminCandidate = {
 	avatarUrl?: string;
@@ -5821,6 +5965,12 @@ export type IncompleteTool = {
 	tool: IntegrationKind;
 };
 
+export type InconclusiveReason =
+	| "NOT_ENOUGH_EVIDENCE"
+	| "EVALUATORS_DISAGREE"
+	| "BELOW_THRESHOLD"
+	| "REFUSED";
+
 export type InstallationApp = {
 	allowed: boolean;
 	clientId: string;
@@ -5995,6 +6145,8 @@ export type IntegrationNextAction = string;
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export type IntegrationNoActionReason = string;
+
+export type Interpretation = "MET" | "PARTLY_MET" | "NOT_MET";
 
 export type IntroducedBasis = Omit<ClaimBasis, "type"> & {
 	explanation?: string;
@@ -7087,6 +7239,11 @@ export type MyReview = {
 	status: ReviewStatus;
 };
 
+export type NamedPractice = {
+	name: string;
+	slug: string;
+};
+
 export type NarrowResearchReservedDays = {
 	/**
 	 * The parts that stay reserved, one for each export without a record. Empty to make every one of these days available.
@@ -7117,6 +7274,24 @@ export type NoCopyCard = {
 	copyState: "NONE";
 	item: ItemRef;
 };
+
+/**
+ * How many subjects have no answer, by reason. A reason that would tell something about a person is NOT_REVIEWED.
+ */
+export type NotChecked = {
+	count: number;
+	reason: NotCheckedReason;
+};
+
+export type NotCheckedReason =
+	| "NOT_SELECTED"
+	| "TOO_LARGE"
+	| "UNREADABLE"
+	| "NO_ACCESS"
+	| "LIMIT"
+	| "FAILED"
+	| "CORRECTION_STANDS"
+	| "NOT_REVIEWED";
 
 export type NotificationPreferences = {
 	/**
@@ -9717,6 +9892,39 @@ export type RecordResearchRemovals = {
 	participantKeys: Array<string>;
 };
 
+/**
+ * One answer about one piece of work. Exactly one of option and value is set when it is answered.
+ */
+export type RecordedCheck = {
+	/**
+	 * The answer that this one took the place of
+	 */
+	before?: EarlierAnswer;
+	disputes: Array<Dispute>;
+	endReason?: AnswerEnd;
+	endedAt?: string;
+	evidence: Array<WorkEvidence>;
+	explanation?: string;
+	/**
+	 * Whether a person gave this answer
+	 */
+	fromPerson: boolean;
+	id: string;
+	inconclusiveReason?: InconclusiveReason;
+	optionKey?: string;
+	partKey?: string;
+	partType?: string;
+	people: Array<ConcernedPerson>;
+	recordedAt: string;
+	/**
+	 * The words that the answer is measured against
+	 */
+	requirement?: string;
+	status: AnswerStatus;
+	total?: number;
+	value?: number;
+};
+
 export type RecoverPasskeyRequest = {
 	code: string;
 };
@@ -10102,6 +10310,14 @@ export type Review = {
 	startedBy: ItemEvent | null;
 	status: ReviewStatus;
 	stopReason: ReviewStopReason | null;
+};
+
+/**
+ * The questions of a review with their answers, and the findings of the review
+ */
+export type ReviewAnswers = {
+	criteria: Array<AskedCriterion>;
+	findings: Array<WorkFinding>;
 };
 
 export type ReviewAudience = "OPERATIONAL" | "BOARD" | "PERSONAL";
@@ -13674,6 +13890,25 @@ export type WorkEvent = {
 	versionScheme: ItemVersionScheme;
 };
 
+/**
+ * A place without its words is in work that the reader cannot open now, or its words were erased.
+ */
+export type WorkEvidence = {
+	endLine?: number;
+	kind: EvidenceForm;
+	/**
+	 * Whether the reader can open the source now
+	 */
+	open: boolean;
+	partKey?: string;
+	partType?: string;
+	quote?: string;
+	searchedCount?: number;
+	searchedFor?: string;
+	startLine?: number;
+	url?: string;
+};
+
 export type WorkFile = {
 	additions?: number;
 	/**
@@ -13698,6 +13933,29 @@ export type WorkFile = {
 	 */
 	status: string;
 	url?: string;
+};
+
+/**
+ * A conclusion about the work. It can explain answers of this review, and it can stand alone.
+ */
+export type WorkFinding = {
+	basis: Array<NamedPractice>;
+	disputes: Array<Dispute>;
+	evidence: Array<WorkEvidence>;
+	/**
+	 * The checks that it explains, and for a withdrawn finding also their corrected answers
+	 */
+	explains: Array<string>;
+	explanation?: string;
+	id: string;
+	kind: FindingKind;
+	learning: Array<NamedPractice>;
+	partKey?: string;
+	partType?: string;
+	severity?: FindingSeverity;
+	state: FindingState;
+	statement: string;
+	versionId: string;
 };
 
 /**
@@ -34217,6 +34475,111 @@ export type GetLastChangeReviewResponses = {
 export type GetLastChangeReviewResponse =
 	GetLastChangeReviewResponses[keyof GetLastChangeReviewResponses];
 
+export type DisputeReviewAnswerData = {
+	body: DisputeRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/reviews/disputes";
+};
+
+export type DisputeReviewAnswerErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type DisputeReviewAnswerError = DisputeReviewAnswerErrors[keyof DisputeReviewAnswerErrors];
+
+export type DisputeReviewAnswerResponses = {
+	/**
+	 * Created
+	 */
+	201: unknown;
+};
+
+export type WithdrawReviewDisputeData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		disputeId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/reviews/disputes/{disputeId}";
+};
+
+export type WithdrawReviewDisputeErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type WithdrawReviewDisputeError =
+	WithdrawReviewDisputeErrors[keyof WithdrawReviewDisputeErrors];
+
+export type WithdrawReviewDisputeResponses = {
+	/**
+	 * No Content
+	 */
+	204: void;
+};
+
+export type WithdrawReviewDisputeResponse =
+	WithdrawReviewDisputeResponses[keyof WithdrawReviewDisputeResponses];
+
+export type DecideReviewDisputeData = {
+	body: DisputeDecisionRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		disputeId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/reviews/disputes/{disputeId}";
+};
+
+export type DecideReviewDisputeErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type DecideReviewDisputeError = DecideReviewDisputeErrors[keyof DecideReviewDisputeErrors];
+
+export type DecideReviewDisputeResponses = {
+	/**
+	 * No Content
+	 */
+	204: void;
+};
+
+export type DecideReviewDisputeResponse =
+	DecideReviewDisputeResponses[keyof DecideReviewDisputeResponses];
+
 export type ListReviewFeedbackData = {
 	body?: never;
 	path: {
@@ -34802,6 +35165,41 @@ export type GetReviewResponses = {
 };
 
 export type GetReviewResponse = GetReviewResponses[keyof GetReviewResponses];
+
+export type GetReviewAnswersData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		reviewId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/answers";
+};
+
+export type GetReviewAnswersErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetReviewAnswersError = GetReviewAnswersErrors[keyof GetReviewAnswersErrors];
+
+export type GetReviewAnswersResponses = {
+	/**
+	 * OK
+	 */
+	200: ReviewAnswers;
+};
+
+export type GetReviewAnswersResponse = GetReviewAnswersResponses[keyof GetReviewAnswersResponses];
 
 export type ListReviewCallsData = {
 	body?: never;

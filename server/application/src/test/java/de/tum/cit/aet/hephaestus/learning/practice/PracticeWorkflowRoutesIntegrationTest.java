@@ -75,7 +75,7 @@ class PracticeWorkflowRoutesIntegrationTest extends BaseIntegrationTest {
         first = id(slug);
         doReturn(JsonMapper.shared().readTree("{\"graph\":{\"name\":\"Hand-off\",\"roles\":{}},\"dependencies\":[]}"))
                 .when(runtimeClient)
-                .compile(anyLong(), anyLong(), anyString(), anyString(), any());
+                .compile(anyLong(), anyLong(), anyString(), anyString(), any(), any());
     }
 
     @Test

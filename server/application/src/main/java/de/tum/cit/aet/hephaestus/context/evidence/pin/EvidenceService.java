@@ -298,6 +298,16 @@ class EvidenceService implements ReadVersions, PinnedEvidence, CaseEvidence, Unr
     }
 
     @Override
+    public Optional<VerifiedResult> verifiedResult(
+            PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode result) {
+        return use(access, reviewId, runId, result.path("pin"), work -> {
+            var stored = new StoredReceipts(access, work, index, storage(), clock);
+            return new ResultProof(new EvidenceCoverage(work, (query, id) -> stored.get(query, id, new HashSet<>())))
+                    .of(result);
+        });
+    }
+
+    @Override
     public Optional<Verified> verified(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode closure) {
         if (!runId.toString().equals(closure.path("run").asString(""))
                 || !reviewId.toString().equals(closure.path("review").asString(""))) return Optional.empty();

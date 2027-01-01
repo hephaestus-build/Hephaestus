@@ -12,11 +12,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.OpenWork;
-import de.tum.cit.aet.hephaestus.context.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceErased;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceOperations;
-import de.tum.cit.aet.hephaestus.learning.catalog.BundledPracticeCatalogLoader;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.learning.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
@@ -26,6 +23,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.checks.EvidenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.contract.ChecksAdmitted;
@@ -68,7 +66,6 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.ApplicationListener;
 import org.springframework.context.PayloadApplicationEvent;
 import org.springframework.context.event.ApplicationEventMulticaster;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -81,30 +78,28 @@ import tools.jackson.databind.json.JsonMapper;
 /** Run with node test/review.ts from runtime. Its workers and this JVM share a fresh service token. */
 @EnabledIfEnvironmentVariable(named = "HEPHAESTUS_REVIEW_TEST", matches = "true")
 class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
-    // A fixed answer for the public change in hephaestus-build/Hephaestus#6891. No model evaluates the diff.
-    private record Change(String base, String head, String title, Map<String, String> diffs) {}
+    private static final String DESCRIPTION = """
+            The check settles a late read before it decides.
+            A test covers a read that settles after the deadline.""";
 
+    // A fixed answer about the stored description. No model reads it.
     private static final String WORKFLOW = """
-        export const meta = {name: "Check the change", inputs: ["change"], roles: {}};
-        export default async ({targets, each, read, log}) => each("check", targets, async target => {
+        export const meta = {name: "Check the change", inputs: ["description"], roles: {}};
+        export default async ({targets, each, open, pin, log}) => each("check", targets, async target => {
           if (target.practice.key === "second-check") {
             log("failure", "The second check stopped before it could read the change.");
             throw new Error("failed branch");
           }
-          const {pages} = await read("change", {op: "source", scope: "change"});
-          log("status", "Read the change to scripts/check-story-plays.ts and its test.");
-          const cite = (path, line, count) => {
-            const {source, revision, text} = pages.find(page => page.path === path);
-            const lines = text.split("\\n");
-            const start = lines.findIndex(row => row.startsWith(line + "\\t+"));
-            return {source, revision, from: start + 1, to: start + count,
-              quote: lines.slice(start, start + count).join("\\n")};
-          };
+          const {receipt, pages} = await open({item: pin.work, part: "description"});
+          if (receipt.status !== "complete") throw new Error("The description is not complete");
+          log("status", "Read the description of the change.");
+          const body = pages.find(page => page.path === "body");
+          const quotes = body.text.split("\\n").map((quote, row) =>
+            ({source: body.source, revision: body.revision, from: row + 1, to: row + 1, quote}));
           return {kind: "check", judgment: {
             outcome: "MET", summary: "The change includes a test for a late read.",
             evidence: [{kind: "observed", statement: "The test checks that a settled read still decides the story.",
-              quotes: [cite("scripts/check-story-plays.ts", 355, 1),
-                cite("scripts/check-story-plays.test.ts", 386, 2)]}]
+              quotes}]
           }};
         });
         """;
@@ -200,9 +195,6 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
     @Autowired
     private JsonMapper json;
 
-    @Autowired
-    private BundledPracticeCatalogLoader catalog;
-
     @Test
     void shouldAcceptTheCitedResultWhenTheOtherPracticeFails() throws IOException {
         exercise(ReviewAudience.PERSONAL);
@@ -214,21 +206,25 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
     }
 
     private void exercise(ReviewAudience audience) throws IOException {
-        var change = json.readValue(new ClassPathResource("reviews/6891.json").getContentAsByteArray(), Change.class);
-        var practice = catalog.catalog().practices().stream()
-                .filter(entry -> entry.slug().equals("ships-tests-with-the-change"))
-                .findFirst()
-                .orElseThrow()
-                .definition();
-        var scenario = monitored.of(data.scenario(practice.definition()));
+        var scenario = monitored.of(data.scenario());
+        OrganizationJobs.workspace(scenario.workspace().getId()).call(() -> {
+            exercise(audience, scenario);
+            return true;
+        });
+    }
+
+    private void exercise(ReviewAudience audience, ReviewIntegrationData.Scenario scenario) throws IOException {
         fixtureRows.update(
-                "UPDATE github.pull_request SET base_sha=?, head_sha=?, title=?, body='' WHERE id=?",
-                change.base(),
-                change.head(),
-                change.title(),
+                "UPDATE github.pull_request SET title='A late read no longer fails the check', body=? WHERE id=?",
+                DESCRIPTION,
                 StoredWorkFixtures.mirrorId(
                         jdbc, scenario.workspace().getId(), scenario.item().getId()));
         long workspace = scenario.workspace().getId();
+        fixtureRows.update(
+                "UPDATE github.connected_repository SET repository_visibility_confirmed_at=now(),"
+                        + " public_observation_at=now(), "
+                        + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
+                workspace);
         long author = Objects.requireNonNull(scenario.account().getId());
         long item = scenario.item().getId();
         var first = scenario.practice();
@@ -259,7 +255,7 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
                 transactions.writeOfWorkspace(workspace, () -> runs.findByWorkspaceIdAndReviewId(workspace, review));
         assertThat(assignments).hasSize(1);
         var run = assignments.getFirst().getRunId();
-        var permitted = supplyDiff(workspace, author, item, review, run, change, audience);
+        var permitted = capture(workspace, author, item, review, run, audience);
 
         // The check was flushed by the writer. Its inserting transaction must also publish the event.
         var atomic = new AtomicBoolean();
@@ -282,7 +278,9 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
         multicaster.addApplicationListener(publication);
         try {
             starts.start(workspace, run);
-            await().atMost(Duration.ofSeconds(30))
+            // The workspace is bound to this thread.
+            await().pollInSameThread()
+                    .atMost(Duration.ofSeconds(30))
                     .until(() -> transactions.writeOfWorkspace(
                             workspace,
                             () -> runs.findByWorkspaceIdAndRunId(workspace, run)
@@ -350,17 +348,12 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
                                 workspace, List.of(check.getId()));
                         assertThat(quotes)
                                 .extracting(Evidence::getQuote)
-                                .containsExactlyInAnyOrder(
-                                        "355\t+\t\tif (snapshot === TIMED_OUT) {",
-                                        "386\t+\tconst settled = await awaitOutcome(lateRead([rendered, finished]),"
-                                                + " STORY, 20, 5);\n"
-                                                + "387\t+\tassert.equal(settled.outcome, \"passed\");");
-                        assertThat(quotes).allSatisfy(quote -> {
-                            assertThat(quote.getRevision()).isEqualTo(change.head());
-                            assertThat(quote.getSourceDigest())
-                                    .as("the source that the quote was verified in")
-                                    .isNotNull();
-                        });
+                                .containsExactlyInAnyOrderElementsOf(
+                                        DESCRIPTION.lines().toList());
+                        assertThat(quotes)
+                                .as("the source that the quote was verified in")
+                                .allSatisfy(quote ->
+                                        assertThat(quote.getSourceDigest()).isNotNull());
                         assertThat(events.of(ChecksAdmitted.class, ChecksAdmitted::reviewId, review))
                                 .as("one notice for each closed target")
                                 .hasSize(2)
@@ -387,11 +380,6 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
             assertThat(details.detailForRequester(workspace, review, author).runs())
                     .isEmpty();
             assertThatThrownBy(() -> history.events(reader, run, null, 1)).isInstanceOf(EntityNotFoundException.class);
-            fixtureRows.update(
-                    "UPDATE github.connected_repository SET repository_visibility_confirmed_at=now(),"
-                            + " public_observation_at=now(), "
-                            + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
-                    workspace);
             var previous = SecurityContextHolder.getContext();
             var actor = SecurityContextHolder.createEmptyContext();
             actor.setAuthentication(new JwtAuthenticationToken(Jwt.withTokenValue("test")
@@ -438,11 +426,6 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
             var detail = details.detailForRequester(workspace, review, author);
             assertThat(detail.outcomes()).isEmpty();
             assertThat(detail.runs()).isEmpty();
-            fixtureRows.update(
-                    "UPDATE github.connected_repository SET repository_visibility_confirmed_at=now(),"
-                            + " public_observation_at=now(), "
-                            + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
-                    workspace);
             var previous = SecurityContextHolder.getContext();
             var actor = SecurityContextHolder.createEmptyContext();
             actor.setAuthentication(new JwtAuthenticationToken(Jwt.withTokenValue("test")
@@ -483,8 +466,8 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
     }
 
     private JsonNode publish(long workspace, long author) {
-        var compiled = runtimeClient.compile(workspace, author, "default", WORKFLOW, json.readTree("""
-                {"inputs":["change"],"roles":[],"kinds":["github.pull_request"],"parts":["record"],"relations":[]}
+        var compiled = runtimeClient.compile(workspace, author, "default", WORKFLOW, null, json.readTree("""
+                {"inputs":["description"],"roles":[],"kinds":["github.pull_request"],"parts":["description"],"relations":[]}
                 """));
         var digest = CanonicalDigest.sha256Hex(compiled.required("source").asString());
         transactions.writeOfWorkspace(
@@ -506,37 +489,19 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
         return compiled.required("graph");
     }
 
-    private AtomicBoolean supplyDiff(
-            long workspace, long author, long item, UUID review, UUID run, Change change, ReviewAudience audience) {
-        var owner = new SourceOperations.Access(workspace, author, "review", review.toString(), 1, audience.name());
-        var reader = new SourceOperations.Access(workspace, author, "run", run.toString(), 1, audience.name());
+    /** The source of the item answers with its version. The workflow then reads the stored description. */
+    private AtomicBoolean capture(
+            long workspace, long author, long item, UUID review, UUID run, ReviewAudience audience) {
+        long account = ReviewKind.ITEM.evidenceReader(audience, author);
+        var owner = new SourceOperations.Access(workspace, account, "review", review.toString(), 1, audience.name());
+        var reader = new SourceOperations.Access(workspace, account, "run", run.toString(), 1, audience.name());
         String work = Long.toString(item);
         var dependencies = List.of("diff/" + work);
-        var entries = change.diffs().entrySet().stream()
-                .map(diff -> new SourceOperations.Entry(
-                        diff.getKey(),
-                        change.head(),
-                        diff.getKey(),
-                        diff.getValue(),
-                        null,
-                        change.base(),
-                        null,
-                        List.of(),
-                        new SourceKind("scm.pull-request.diff"),
-                        CitationSide.NEW,
-                        List.of()))
-                .toList();
         when(sources.capture(eq(owner), eq(work), anyString())).thenAnswer(call -> {
             String revision = call.getArgument(2);
             var now = Instant.now();
             return Optional.of(new SourceOperations.Snapshot(
-                    revision,
-                    now,
-                    now.plusSeconds(600),
-                    dependencies,
-                    List.of(author),
-                    List.of(new SourceOperations.Section("change", "complete", entries, List.of())),
-                    "receipt"));
+                    revision, now, now.plusSeconds(600), dependencies, List.of(author), List.of(), "receipt"));
         });
         var permitted = new AtomicBoolean(true);
         when(sources.permits(any(), eq(work), anyString(), eq(dependencies)))

@@ -106,7 +106,7 @@ class CalibrationTools {
         """;
 
     private static final String EDIT = """
-        {"type":"object","additionalProperties":false,"required":["workflow","draftRevision","op","practices"],"properties":{"workflow":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"draftRevision":{"type":"integer","minimum":0},"expectedVersion":{"type":"string","pattern":"^[1-9][0-9]{0,17}$"},"op":{"type":"string","enum":["write","replace","restore"]},"files":{"type":"object","additionalProperties":false,"properties":{"workflow.ts":{"type":"string"}}},"path":{"type":"string"},"find":{"type":"string"},"replacement":{"type":"string"},"version":{"type":"string","pattern":"^[1-9][0-9]{0,17}$"},"practices":{"type":"object","additionalProperties":{"type":"string"}}}}
+        {"type":"object","additionalProperties":false,"required":["workflow","draftRevision","op","practices"],"properties":{"workflow":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"draftRevision":{"type":"integer","minimum":0},"expectedVersion":{"type":"string","pattern":"^[1-9][0-9]{0,17}$"},"op":{"type":"string","enum":["write","replace","restore"]},"files":{"type":"object","additionalProperties":false,"properties":{"workflow.ts":{"type":"string"},"criteria.json":{"type":"string"}}},"path":{"type":"string"},"find":{"type":"string"},"replacement":{"type":"string"},"version":{"type":"string","pattern":"^[1-9][0-9]{0,17}$"},"practices":{"type":"object","additionalProperties":{"type":"string"}}}}
         """;
 
     private static final String OPEN = """

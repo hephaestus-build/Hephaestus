@@ -184,6 +184,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/practices/reviews/disputes/{disputeId}",
+		"access": "internal"
+	},
+	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/practices/{practiceSlug}",
 		"access": "internal"
 	},
@@ -881,6 +885,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/answers",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/runs",
 		"access": "internal"
 	},
@@ -922,6 +930,10 @@
 	},
 	{
 		"operation": "PATCH /workspaces/{workspaceSlug}/conversations/{id}",
+		"access": "internal"
+	},
+	{
+		"operation": "PATCH /workspaces/{workspaceSlug}/practices/reviews/disputes/{disputeId}",
 		"access": "internal"
 	},
 	{
@@ -1882,6 +1894,10 @@
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/practices/reviews/checks/{checkId}/marks",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/practices/reviews/disputes",
 		"access": "internal"
 	},
 	{

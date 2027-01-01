@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.learning.practice;
 
 import de.tum.cit.aet.hephaestus.learning.material.LearningEntryRepository;
+import de.tum.cit.aet.hephaestus.learning.version.Criteria;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspacePurgeContributor;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -21,12 +22,15 @@ class PracticeWorkspacePurgeContributor implements WorkspacePurgeContributor {
     private final PracticePurgeRepository practices;
     private final PracticeGroupRepository groups;
     private final LearningEntryRepository entries;
+    private final Criteria criteria;
 
     // A practice names its current version and each version names its practice. The database checks the practice's
     // side (sfk_practice_current_version) at commit, so the versions can go first.
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void deleteWorkspaceData(Long workspaceId) {
+        // A criterion names the practice version that it rests on.
+        criteria.deleteAll(workspaceId);
         versions.deleteAllByWorkspaceId(workspaceId);
         practices.deleteAllByWorkspaceId(workspaceId);
         practices.deleteWorkflowsByWorkspaceId(workspaceId);

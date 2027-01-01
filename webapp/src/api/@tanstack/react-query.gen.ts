@@ -316,6 +316,7 @@ export { createPracticeGroupMutation } from "./react-query/createPracticeGroup.g
 export { createReviewBatchMutation } from "./react-query/createReviewBatch.gen";
 export { createReviewScheduleMutation } from "./react-query/createReviewSchedule.gen";
 export { createWorkspaceMutation } from "./react-query/createWorkspace.gen";
+export { decideReviewDisputeMutation } from "./react-query/decideReviewDispute.gen";
 export { declinePracticeReleaseMutation } from "./react-query/declinePracticeRelease.gen";
 export { deleteConversationMutation } from "./react-query/deleteConversation.gen";
 export { deleteConversationEntryMutation } from "./react-query/deleteConversationEntry.gen";
@@ -333,6 +334,7 @@ export { disconnectConnectionMutation } from "./react-query/disconnectConnection
 export { dismissMemberOnboardingMutation } from "./react-query/dismissMemberOnboarding.gen";
 export { dismissPracticeProposalMutation } from "./react-query/dismissPracticeProposal.gen";
 export { dismissRestoreNoticeMutation } from "./react-query/dismissRestoreNotice.gen";
+export { disputeReviewAnswerMutation } from "./react-query/disputeReviewAnswer.gen";
 export {
 	downloadDataExportOptions,
 	downloadDataExportQueryKey,
@@ -672,6 +674,10 @@ export {
 	getRestoreNoticeQueryKey,
 } from "./react-query/getRestoreNotice.gen";
 export { getReviewOptions, getReviewQueryKey } from "./react-query/getReview.gen";
+export {
+	getReviewAnswersOptions,
+	getReviewAnswersQueryKey,
+} from "./react-query/getReviewAnswers.gen";
 export { getReviewCallOptions, getReviewCallQueryKey } from "./react-query/getReviewCall.gen";
 export { getReviewCheckOptions, getReviewCheckQueryKey } from "./react-query/getReviewCheck.gen";
 export {
@@ -1441,6 +1447,7 @@ export { validateGitLabTokenMutation } from "./react-query/validateGitLabToken.g
 export { verifyPasskeyMutation } from "./react-query/verifyPasskey.gen";
 export { withdrawInstallationAppMutation } from "./react-query/withdrawInstallationApp.gen";
 export { withdrawPersonalAiScopeMutation } from "./react-query/withdrawPersonalAiScope.gen";
+export { withdrawReviewDisputeMutation } from "./react-query/withdrawReviewDispute.gen";
 export { workflowConversationMutation } from "./react-query/workflowConversation.gen";
 export { workspaceCreateLlmConnectionMutation } from "./react-query/workspaceCreateLlmConnection.gen";
 export { workspaceCreateLlmModelMutation } from "./react-query/workspaceCreateLlmModel.gen";

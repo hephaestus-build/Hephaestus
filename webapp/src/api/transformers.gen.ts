@@ -135,6 +135,7 @@ import type {
 	GetProductFeedbackDestinationsResponse,
 	GetProductFeedbackSharingResponse,
 	GetRestoreNoticeResponse,
+	GetReviewAnswersResponse,
 	GetReviewCallResponse,
 	GetReviewCheckResponse,
 	GetReviewFeedbackResponse,
@@ -5935,6 +5936,46 @@ const reviewDetailSchemaResponseTransformer = (data: any) => {
 
 export const getReviewResponseTransformer = async (data: any): Promise<GetReviewResponse> => {
 	data = reviewDetailSchemaResponseTransformer(data);
+	return data;
+};
+
+const disputeSchemaResponseTransformer = (data: any) => {
+	data.createdAt = new Date(data.createdAt);
+	if (data.decidedAt) {
+		data.decidedAt = new Date(data.decidedAt);
+	}
+	return data;
+};
+
+const recordedCheckSchemaResponseTransformer = (data: any) => {
+	data.disputes = data.disputes.map((item: any) => disputeSchemaResponseTransformer(item));
+	if (data.endedAt) {
+		data.endedAt = new Date(data.endedAt);
+	}
+	data.recordedAt = new Date(data.recordedAt);
+	return data;
+};
+
+const askedCriterionSchemaResponseTransformer = (data: any) => {
+	data.checks = data.checks.map((item: any) => recordedCheckSchemaResponseTransformer(item));
+	return data;
+};
+
+const workFindingSchemaResponseTransformer = (data: any) => {
+	data.disputes = data.disputes.map((item: any) => disputeSchemaResponseTransformer(item));
+	return data;
+};
+
+const reviewAnswersSchemaResponseTransformer = (data: any) => {
+	data.criteria = data.criteria.map((item: any) => askedCriterionSchemaResponseTransformer(item));
+	data.findings = data.findings.map((item: any) => workFindingSchemaResponseTransformer(item));
+	return data;
+};
+
+export const getReviewAnswersResponseTransformer = async (
+	data: any,
+): Promise<GetReviewAnswersResponse> => {
+	data = reviewAnswersSchemaResponseTransformer(data);
 	return data;
 };
 

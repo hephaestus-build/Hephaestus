@@ -28,7 +28,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
-import java.util.stream.Collectors;
+import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -50,14 +50,14 @@ class RunAuthority {
     private final StandingWorkspaceAccess admins;
     private final ReviewWriteGuard guard;
 
-    /** @param withheld the people of the targets about whom no result may be stored now */
+    /** @param withheld whether no result may be stored about this person now */
     record Locked(
             Review review,
             ReviewRun run,
             List<ReviewTarget> targets,
             Map<Long, ReviewAssignmentSnapshot> assignments,
             Set<DataHandlingTier> models,
-            Set<Long> withheld) {
+            Predicate<Long> withheld) {
         RuntimeBinding binding() {
             return RuntimeBinding.of(review, run.getRunId());
         }
@@ -72,7 +72,7 @@ class RunAuthority {
         }
 
         boolean withholds(ReviewTarget target) {
-            return target.getPerson() != null && withheld.contains(target.getPerson());
+            return target.getPerson() != null && withheld.test(target.getPerson());
         }
 
         ReviewTarget target(String id) {
@@ -152,7 +152,6 @@ class RunAuthority {
                 reviewId,
                 review.getItemId(),
                 selected.stream().map(ReviewTarget::getPracticeId).distinct().toList());
-        var people = new HashSet<Long>();
         for (var target : selected) {
             var a = pinned.get(target.getPracticeId());
             if (a == null
@@ -168,7 +167,6 @@ class RunAuthority {
                                         .name()
                                         .equals(target.getRole()),
                         "denied");
-                people.add(person);
             } else require(a.practice().about() == null, "denied");
         }
         var all = List.copyOf(pinned.values());
@@ -183,10 +181,8 @@ class RunAuthority {
         require(
                 workspaceFacts.active() && coverage.admitsWork(workspace, admission.scope(), review.getItemId()),
                 "denied");
-        var withheld = people.stream()
-                .filter(person -> !admission.eligible().contains(person)
-                        || !admission.scope().admitsPerson(person))
-                .collect(Collectors.toUnmodifiableSet());
+        Predicate<Long> withheld = person ->
+                !admission.eligible().contains(person) || !admission.scope().admitsPerson(person);
         var models = new HashSet<>(go.models());
         models.retainAll(policy.modelsOfRequester(workspace, reviewId));
         var locked = new Locked(review, run, selected, pinned, models, withheld);

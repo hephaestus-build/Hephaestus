@@ -62,6 +62,10 @@ class ReviewRun {
     @Column(length = 64)
     private @Nullable String startDigest;
 
+    /** The digest of the answers that were stored, so that a repeated call changes nothing. */
+    @Column(length = 64)
+    private @Nullable String resultDigest;
+
     @Column(columnDefinition = "text")
     private @Nullable String outcome;
 
@@ -106,6 +110,17 @@ class ReviewRun {
         this.dependencies = dependencies;
         this.earlierRunId = earlier;
         this.queuedAt = now;
+    }
+
+    /** Whether the run already said exactly this. It can say one result. */
+    boolean said(String digest) {
+        if (resultDigest == null) return false;
+        RuntimeProtocol.require(digest.equals(resultDigest), "conflict");
+        return true;
+    }
+
+    void say(String digest) {
+        resultDigest = digest;
     }
 
     /** Bound before the first request leaves Java. A retry cannot replace the inputs of this run. */

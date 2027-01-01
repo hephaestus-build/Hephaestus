@@ -133,6 +133,9 @@ tags:
   name: Restore Barrier
 - description: Workspace-scoped review settings
   name: Review Settings
+- description: "What a review answered about one piece of work, and disagreement with\
+    \ it"
+  name: Review answers
 - description: Current user's Slack privacy preferences
   name: Slack User Preferences
 - description: The channels that a Slack connection reads
@@ -22879,6 +22882,125 @@ paths:
       summary: Show what happened to the last change on a connection
       tags:
       - practice-review-output
+  /workspaces/{workspaceSlug}/practices/reviews/disputes:
+    post:
+      operationId: disputeReviewAnswer
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DisputeRequest"
+        required: true
+      responses:
+        "201":
+          description: Created
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Disagree with an answer or a finding
+      tags:
+      - Review answers
+  /workspaces/{workspaceSlug}/practices/reviews/disputes/{disputeId}:
+    delete:
+      description: "Only the person who wrote it can take it back, until an admin\
+        \ has decided."
+      operationId: withdrawReviewDispute
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: disputeId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: No Content
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Take back a disagreement
+      tags:
+      - Review answers
+    patch:
+      description: A correction takes the place of the answer until the work changes.
+      operationId: decideReviewDispute
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: disputeId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DisputeDecisionRequest"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Decide about a disagreement
+      tags:
+      - Review answers
   /workspaces/{workspaceSlug}/practices/reviews/feedback:
     get:
       operationId: listReviewFeedback
@@ -23907,6 +24029,50 @@ paths:
       summary: Get a review
       tags:
       - Practice reviews
+  /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/answers:
+    get:
+      description: "Each question with its answers and with the work that has none,\
+        \ and the findings. Who can open the work can read them. A quote from work\
+        \ that the reader cannot open has no words."
+      operationId: getReviewAnswers
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: reviewId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewAnswers"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read the answers of a review
+      tags:
+      - Review answers
   /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/calls:
     get:
       description: Lists calls with their state and the workflow phases the reader
@@ -30315,6 +30481,42 @@ components:
           type: boolean
       required:
       - allowPublic
+    AnswerEnd:
+      type: string
+      enum:
+      - REPLACED
+      - CORRECTED
+      - SUBJECT_CHANGED
+      - NO_LONGER_ASKED
+    AnswerForm:
+      type: string
+      enum:
+      - DECISION
+      - RUBRIC
+      - CATEGORY
+      - MEASUREMENT
+    AnswerOption:
+      type: object
+      properties:
+        description:
+          type: string
+        interpretation:
+          $ref: "#/components/schemas/Interpretation"
+          description: How the answer stands to the expectation
+        key:
+          type: string
+        label:
+          type: string
+      required:
+      - description
+      - key
+      - label
+    AnswerStatus:
+      type: string
+      enum:
+      - ANSWERED
+      - NOT_APPLICABLE
+      - INCONCLUSIVE
     AppConnection:
       type: object
       properties:
@@ -30486,6 +30688,54 @@ components:
       - prompt
       - truncated
       - workflow
+    AskedCriterion:
+      type: object
+      description: "One question of the workflow version that the review used, with\
+        \ its words at that time."
+      properties:
+        appliesWhen:
+          type: string
+        checks:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecordedCheck"
+        complete:
+          type: boolean
+          description: Whether the review could list every subject
+        expectation:
+          type: string
+          description: What the workspace wants to see. Without it the question only
+            informs.
+        form:
+          $ref: "#/components/schemas/AnswerForm"
+        key:
+          type: string
+        notChecked:
+          type: array
+          items:
+            $ref: "#/components/schemas/NotChecked"
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/AnswerOption"
+        question:
+          type: string
+        responsibleRole:
+          type: string
+        subjectType:
+          type: string
+          description: "The type of the parts that it asks about. Without it: the\
+            \ whole work."
+        unit:
+          type: string
+      required:
+      - checks
+      - complete
+      - form
+      - key
+      - notChecked
+      - options
+      - question
     AuthAuditAccount:
       type: object
       description: |-
@@ -32124,6 +32374,22 @@ components:
           type: number
           format: decimal
           minimum: 0
+    ConcernedPerson:
+      type: object
+      properties:
+        avatarUrl:
+          type: string
+        id:
+          type: integer
+          format: int64
+          description: names the person in a correction. It is absent for work that
+            was made in Hephaestus
+        login:
+          type: string
+        name:
+          type: string
+        url:
+          type: string
     ConfigAuditAction:
       type: string
       enum:
@@ -33849,6 +34115,23 @@ components:
           type: string
       required:
       - notes
+    CorrectAnswer:
+      type: object
+      description: "Exactly one of option and value when it is answered, and neither\
+        \ otherwise."
+      properties:
+        optionKey:
+          type: string
+        status:
+          $ref: "#/components/schemas/AnswerStatus"
+        total:
+          type: number
+          format: decimal
+        value:
+          type: number
+          format: decimal
+      required:
+      - status
     CreateCheckMarkRequest:
       type: object
       properties:
@@ -34953,6 +35236,116 @@ components:
           format: date-time
       required:
       - restoredAt
+    Dispute:
+      type: object
+      properties:
+        about:
+          $ref: "#/components/schemas/DisputeAbout"
+        author:
+          type: string
+          description: Only for the admins of the workspace
+        createdAt:
+          type: string
+          format: date-time
+        decidedAt:
+          type: string
+          format: date-time
+        decision:
+          $ref: "#/components/schemas/DisputeDecision"
+        decisionReason:
+          type: string
+        id:
+          type: string
+          format: uuid
+        own:
+          type: boolean
+          description: Whether the reader wrote it
+        reason:
+          type: string
+          description: Only for the person who wrote it and for the admins of the
+            workspace
+      required:
+      - about
+      - createdAt
+      - id
+      - own
+    DisputeAbout:
+      type: string
+      enum:
+      - ANSWER
+      - CRITERION
+      - COVERAGE
+      - PERSON
+      - CLAIM
+      - EVIDENCE
+    DisputeDecision:
+      type: string
+      enum:
+      - CORRECTED
+      - STANDS
+      - CRITERION_UNCLEAR
+      - WITHDRAWN
+    DisputeDecisionRequest:
+      type: object
+      description: "The decision about what a reader said. CORRECTED needs what is\
+        \ right instead, and nothing else has it."
+      properties:
+        answer:
+          $ref: "#/components/schemas/CorrectAnswer"
+          description: "The right answer, for a check"
+        decision:
+          $ref: "#/components/schemas/DisputeDecision"
+        people:
+          type: array
+          description: "Whom the answer is about, out of the people that it names,\
+            \ when only they were wrong"
+          items:
+            type: integer
+            format: int64
+          maxItems: 100
+          minItems: 0
+        reason:
+          type: string
+          maxLength: 4000
+          minLength: 0
+        statement:
+          type: string
+          description: "The right sentence, for a finding"
+          maxLength: 255
+          minLength: 0
+        withdrawnFindings:
+          type: array
+          description: The version of each finding that explained the corrected answer
+            and is wrong too
+          items:
+            type: string
+            format: uuid
+          maxItems: 100
+          minItems: 0
+      required:
+      - decision
+      - reason
+    DisputeRequest:
+      type: object
+      description: What a reader says against one answer or against one version of
+        a finding.
+      properties:
+        about:
+          $ref: "#/components/schemas/DisputeAbout"
+          description: "CLAIM and EVIDENCE are about a finding, the others about a\
+            \ check"
+        reason:
+          type: string
+          maxLength: 4000
+          minLength: 0
+        target:
+          type: string
+          format: uuid
+          description: "The id of the check, or the version id of the finding"
+      required:
+      - about
+      - reason
+      - target
     DutyBasis:
       allOf:
       - $ref: "#/components/schemas/ClaimBasis"
@@ -34965,6 +35358,23 @@ components:
             format: int32
           explanation:
             type: string
+    EarlierAnswer:
+      type: object
+      properties:
+        endReason:
+          $ref: "#/components/schemas/AnswerEnd"
+        optionKey:
+          type: string
+        status:
+          $ref: "#/components/schemas/AnswerStatus"
+        total:
+          type: number
+          format: decimal
+        value:
+          type: number
+          format: decimal
+      required:
+      - status
     Edit:
       type: object
       properties:
@@ -35325,6 +35735,11 @@ components:
       - side
       - source
       - startLine
+    EvidenceForm:
+      type: string
+      enum:
+      - LOCATION
+      - SEARCH
     EvidenceHeader:
       type: object
       properties:
@@ -37267,6 +37682,23 @@ components:
       - NOT_PRIVATE
       - NOT_PUBLIC
       - DIFFERENT_OWNER
+    FindingKind:
+      type: string
+      enum:
+      - POSITIVE
+      - NEGATIVE
+    FindingSeverity:
+      type: string
+      enum:
+      - CRITICAL
+      - MAJOR
+      - MINOR
+    FindingState:
+      type: string
+      enum:
+      - ACTIVE
+      - RESOLVED
+      - WITHDRAWN
     FirstAdminCandidate:
       type: object
       properties:
@@ -39118,6 +39550,13 @@ components:
           $ref: "#/components/schemas/IntegrationKind"
       required:
       - tool
+    InconclusiveReason:
+      type: string
+      enum:
+      - NOT_ENOUGH_EVIDENCE
+      - EVALUATORS_DISAGREE
+      - BELOW_THRESHOLD
+      - REFUSED
     InstallationApp:
       type: object
       properties:
@@ -39380,6 +39819,12 @@ components:
       - NOT_ENABLED
       - APP_UNAVAILABLE
       - PROBLEM
+    Interpretation:
+      type: string
+      enum:
+      - MET
+      - PARTLY_MET
+      - NOT_MET
     IntroducedBasis:
       allOf:
       - $ref: "#/components/schemas/ClaimBasis"
@@ -41052,6 +41497,16 @@ components:
       - reference
       - reviewId
       - status
+    NamedPractice:
+      type: object
+      properties:
+        name:
+          type: string
+        slug:
+          type: string
+      required:
+      - name
+      - slug
     NarrowResearchReservedDays:
       type: object
       properties:
@@ -41104,6 +41559,30 @@ components:
       required:
       - copyState
       - item
+    NotChecked:
+      type: object
+      description: "How many subjects have no answer, by reason. A reason that would\
+        \ tell something about a person is NOT_REVIEWED."
+      properties:
+        count:
+          type: integer
+          format: int32
+        reason:
+          $ref: "#/components/schemas/NotCheckedReason"
+      required:
+      - count
+      - reason
+    NotCheckedReason:
+      type: string
+      enum:
+      - NOT_SELECTED
+      - TOO_LARGE
+      - UNREADABLE
+      - NO_ACCESS
+      - LIMIT
+      - FAILED
+      - CORRECTION_STANDS
+      - NOT_REVIEWED
     NotificationPreferences:
       type: object
       properties:
@@ -45877,6 +46356,69 @@ components:
           minItems: 1
       required:
       - participantKeys
+    RecordedCheck:
+      type: object
+      description: One answer about one piece of work. Exactly one of option and value
+        is set when it is answered.
+      properties:
+        before:
+          $ref: "#/components/schemas/EarlierAnswer"
+          description: The answer that this one took the place of
+        disputes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Dispute"
+        endReason:
+          $ref: "#/components/schemas/AnswerEnd"
+        endedAt:
+          type: string
+          format: date-time
+        evidence:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkEvidence"
+        explanation:
+          type: string
+        fromPerson:
+          type: boolean
+          description: Whether a person gave this answer
+        id:
+          type: string
+          format: uuid
+        inconclusiveReason:
+          $ref: "#/components/schemas/InconclusiveReason"
+        optionKey:
+          type: string
+        partKey:
+          type: string
+        partType:
+          type: string
+        people:
+          type: array
+          items:
+            $ref: "#/components/schemas/ConcernedPerson"
+        recordedAt:
+          type: string
+          format: date-time
+        requirement:
+          type: string
+          description: The words that the answer is measured against
+        status:
+          $ref: "#/components/schemas/AnswerStatus"
+        total:
+          type: number
+          format: decimal
+        value:
+          type: number
+          format: decimal
+      required:
+      - disputes
+      - evidence
+      - fromPerson
+      - id
+      - people
+      - recordedAt
+      - status
     RecoverPasskeyRequest:
       type: object
       properties:
@@ -46603,6 +47145,22 @@ components:
       - startedBy
       - status
       - stopReason
+    ReviewAnswers:
+      type: object
+      description: "The questions of a review with their answers, and the findings\
+        \ of the review"
+      properties:
+        criteria:
+          type: array
+          items:
+            $ref: "#/components/schemas/AskedCriterion"
+        findings:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkFinding"
+      required:
+      - criteria
+      - findings
     ReviewAudience:
       type: string
       enum:
@@ -53622,6 +54180,38 @@ components:
       - key
       - label
       - versionScheme
+    WorkEvidence:
+      type: object
+      description: "A place without its words is in work that the reader cannot open\
+        \ now, or its words were erased."
+      properties:
+        endLine:
+          type: integer
+          format: int32
+        kind:
+          $ref: "#/components/schemas/EvidenceForm"
+        open:
+          type: boolean
+          description: Whether the reader can open the source now
+        partKey:
+          type: string
+        partType:
+          type: string
+        quote:
+          type: string
+        searchedCount:
+          type: integer
+          format: int32
+        searchedFor:
+          type: string
+        startLine:
+          type: integer
+          format: int32
+        url:
+          type: string
+      required:
+      - kind
+      - open
     WorkFile:
       type: object
       properties:
@@ -53663,6 +54253,65 @@ components:
       - partial
       - path
       - status
+    WorkFinding:
+      type: object
+      description: "A conclusion about the work. It can explain answers of this review,\
+        \ and it can stand alone."
+      properties:
+        basis:
+          type: array
+          items:
+            $ref: "#/components/schemas/NamedPractice"
+        disputes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Dispute"
+        evidence:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkEvidence"
+        explains:
+          type: array
+          description: "The checks that it explains, and for a withdrawn finding also\
+            \ their corrected answers"
+          items:
+            type: string
+            format: uuid
+        explanation:
+          type: string
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: "#/components/schemas/FindingKind"
+        learning:
+          type: array
+          items:
+            $ref: "#/components/schemas/NamedPractice"
+        partKey:
+          type: string
+        partType:
+          type: string
+        severity:
+          $ref: "#/components/schemas/FindingSeverity"
+        state:
+          $ref: "#/components/schemas/FindingState"
+        statement:
+          type: string
+        versionId:
+          type: string
+          format: uuid
+      required:
+      - basis
+      - disputes
+      - evidence
+      - explains
+      - id
+      - kind
+      - learning
+      - state
+      - statement
+      - versionId
     WorkHunk:
       type: object
       description: "One hunk header as Git writes it, and how many of the file's lines\

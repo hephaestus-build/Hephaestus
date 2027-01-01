@@ -404,6 +404,9 @@ import type {
 	CreateWorkspaceData,
 	CreateWorkspaceErrors,
 	CreateWorkspaceResponses,
+	DecideReviewDisputeData,
+	DecideReviewDisputeErrors,
+	DecideReviewDisputeResponses,
 	DeclinePracticeReleaseData,
 	DeclinePracticeReleaseErrors,
 	DeclinePracticeReleaseResponses,
@@ -455,6 +458,9 @@ import type {
 	DismissRestoreNoticeData,
 	DismissRestoreNoticeErrors,
 	DismissRestoreNoticeResponses,
+	DisputeReviewAnswerData,
+	DisputeReviewAnswerErrors,
+	DisputeReviewAnswerResponses,
 	DownloadDataExportData,
 	DownloadDataExportErrors,
 	DownloadDataExportResponses,
@@ -800,6 +806,9 @@ import type {
 	GetRestoreNoticeData,
 	GetRestoreNoticeErrors,
 	GetRestoreNoticeResponses,
+	GetReviewAnswersData,
+	GetReviewAnswersErrors,
+	GetReviewAnswersResponses,
 	GetReviewCallData,
 	GetReviewCallErrors,
 	GetReviewCallResponses,
@@ -1742,6 +1751,9 @@ import type {
 	WithdrawPersonalAiScopeData,
 	WithdrawPersonalAiScopeErrors,
 	WithdrawPersonalAiScopeResponses,
+	WithdrawReviewDisputeData,
+	WithdrawReviewDisputeErrors,
+	WithdrawReviewDisputeResponses,
 	WorkflowConversationData,
 	WorkflowConversationErrors,
 	WorkflowConversationResponses,
@@ -13218,6 +13230,84 @@ export const getLastChangeReview = <ThrowOnError extends boolean = false>(
 		...options,
 	});
 
+/**
+ * Disagree with an answer or a finding
+ */
+export const disputeReviewAnswer = <ThrowOnError extends boolean = false>(
+	options: Options<DisputeReviewAnswerData, ThrowOnError>,
+): RequestResult<DisputeReviewAnswerResponses, DisputeReviewAnswerErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		DisputeReviewAnswerResponses,
+		DisputeReviewAnswerErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/reviews/disputes",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Take back a disagreement
+ *
+ * Only the person who wrote it can take it back, until an admin has decided.
+ */
+export const withdrawReviewDispute = <ThrowOnError extends boolean = false>(
+	options: Options<WithdrawReviewDisputeData, ThrowOnError>,
+): RequestResult<WithdrawReviewDisputeResponses, WithdrawReviewDisputeErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		WithdrawReviewDisputeResponses,
+		WithdrawReviewDisputeErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/reviews/disputes/{disputeId}",
+		...options,
+	});
+
+/**
+ * Decide about a disagreement
+ *
+ * A correction takes the place of the answer until the work changes.
+ */
+export const decideReviewDispute = <ThrowOnError extends boolean = false>(
+	options: Options<DecideReviewDisputeData, ThrowOnError>,
+): RequestResult<DecideReviewDisputeResponses, DecideReviewDisputeErrors, ThrowOnError> =>
+	(options.client ?? client).patch<
+		DecideReviewDisputeResponses,
+		DecideReviewDisputeErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/reviews/disputes/{disputeId}",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
 export const listReviewFeedback = <ThrowOnError extends boolean = false>(
 	options: Options<ListReviewFeedbackData, ThrowOnError>,
 ): RequestResult<ListReviewFeedbackResponses, ListReviewFeedbackErrors, ThrowOnError> =>
@@ -13477,6 +13567,26 @@ export const getReview = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}",
+		...options,
+	});
+
+/**
+ * Read the answers of a review
+ *
+ * Each question with its answers and with the work that has none, and the findings. Who can open the work can read them. A quote from work that the reader cannot open has no words.
+ */
+export const getReviewAnswers = <ThrowOnError extends boolean = false>(
+	options: Options<GetReviewAnswersData, ThrowOnError>,
+): RequestResult<GetReviewAnswersResponses, GetReviewAnswersErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetReviewAnswersResponses, GetReviewAnswersErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/answers",
 		...options,
 	});
 

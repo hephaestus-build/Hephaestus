@@ -35,10 +35,37 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 @OwnerScope.StoredOwnerOperation
 @PersonDataStores(
-        value = {"review_person", "review_target", "evidence_author"},
-        dependents = @PersonDataStores.Dependent(table = "run_event", store = "review_target"))
-@ErasesColumns({"review_target.person_account_id", "evidence.writer_keys", "evidence.writer_account_ids"})
+        value = {
+            "review_person",
+            "review_target",
+            "evidence_author",
+            "check_person",
+            "evidence_person",
+            "dispute_created_actor",
+            "dispute_decided_actor",
+            "evaluator_output_actor"
+        },
+        dependents = {
+            @PersonDataStores.Dependent(table = "run_event", store = "review_target"),
+            @PersonDataStores.Dependent(table = "reviews.evidence", store = "evidence_person")
+        })
+@ErasesColumns({
+    "review_target.person_account_id",
+    "evidence.writer_keys",
+    "evidence.writer_account_ids",
+    "reviews.check_person.provider_user_id",
+    "reviews.evidence_person.provider_user_id"
+})
 public class ReviewPeoplePersonDataCatalog implements ReviewStores {
+    /** The account of the person, or an identity of the person from a time without an account. */
+    private static final String PERSON = """
+            t.account_id=:account OR t.provider_user_id IN (
+                SELECT u.id FROM public.provider_user u
+                JOIN jsonb_to_recordset(CAST(:identities AS jsonb)) AS i("serverId" bigint, subject text, "teamId" text)
+                  ON i."serverId"=u.server_id AND i.subject=u.provider_user_key
+                    AND coalesce(i."teamId",'')=u.provider_team_id)
+            """;
+
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final OwnerScope owners;
@@ -68,7 +95,85 @@ public class ReviewPeoplePersonDataCatalog implements ReviewStores {
                         "workspace_id,review_id,account_id,role",
                         ""),
                 targets(),
-                quotes());
+                quotes(),
+                checks(),
+                words(),
+                new WorkspaceStore(
+                        "dispute_created_actor",
+                        "reviews.dispute",
+                        "t.created_by_id=:account",
+                        "id,workspace_id,check_id,finding_version_id,about,reason,created_at",
+                        "id,workspace_id",
+                        "reason=NULL,created_by_id=NULL"),
+                new WorkspaceStore(
+                        "dispute_decided_actor",
+                        "reviews.dispute",
+                        "t.decided_by_id=:account",
+                        "id,workspace_id,check_id,finding_version_id,decision,decision_reason,decided_at",
+                        "id,workspace_id",
+                        "decision_reason='[erased]',decided_by_id=NULL"),
+                new WorkspaceStore(
+                        "evaluator_output_actor",
+                        "reviews.evaluator_output",
+                        "t.account_id=:account",
+                        "workspace_id,check_id,position,status,option_key,value,total",
+                        "workspace_id,check_id,position",
+                        "account_id=NULL"));
+    }
+
+    /** The answer stays as an answer about the work. Only the person it names goes. */
+    private PersonDataContributor checks() {
+        return new WorkspaceStore(
+                "check_person", "reviews.check_person", PERSON, "workspace_id,check_id", "workspace_id,check_id", "") {
+            @Override
+            List<JsonNode> exportHere(PersonDataSelection keys, PersonScope scope) {
+                return querySelected("""
+                        jsonb_build_object('workspace_id',c.workspace_id,'check_id',c.id,'item_id',c.item_id,
+                            'part_type',c.part_type,'part_key',c.part_key,'question',v.question,'status',c.status,
+                            'answer',o.label,'value',c.value,'total',c.total,'explanation',c.explanation,
+                            'occurred_at',c.occurred_at,'ended_at',c.ended_at)
+                        """, """
+                        (SELECT DISTINCT workspace_id,check_id FROM reviews.check_person) t
+                        JOIN reviews.review_check c ON c.id=t.check_id AND c.workspace_id=t.workspace_id
+                        JOIN reviews.criterion_version v
+                          ON v.id=c.criterion_version_id AND v.workspace_id=c.workspace_id
+                        LEFT JOIN reviews.answer_option o ON o.criterion_version_id=c.criterion_version_id
+                          AND o.key=c.option_key AND o.workspace_id=c.workspace_id
+                        """, keys);
+            }
+        };
+    }
+
+    /** A quote goes with each person who wrote a part of it. Its place and its digest stay. */
+    private PersonDataContributor words() {
+        return new WorkspaceStore(
+                "evidence_person",
+                "reviews.evidence_person",
+                PERSON,
+                "workspace_id,evidence_id",
+                "workspace_id,evidence_id",
+                "") {
+            @Override
+            List<JsonNode> exportHere(PersonDataSelection keys, PersonScope scope) {
+                return querySelected("""
+                        jsonb_build_object('workspace_id',e.workspace_id,'evidence_id',e.id,'item_id',e.item_id,
+                            'part_type',e.part_type,'part_key',e.part_key,'quote',e.quote)
+                        """, """
+                        (SELECT DISTINCT workspace_id,evidence_id FROM reviews.evidence_person) t
+                        JOIN reviews.evidence e ON e.id=t.evidence_id AND e.workspace_id=t.workspace_id
+                        """, keys);
+            }
+
+            @Override
+            protected String eraseStatement(String where) {
+                return "WITH mine AS (SELECT t.workspace_id,t.evidence_id FROM reviews.evidence_person t WHERE " + where
+                        + """
+                    ),
+                    quotes AS (UPDATE reviews.evidence e SET quote=NULL,quote_before=NULL,quote_after=NULL,note=NULL
+                        FROM mine WHERE e.id=mine.evidence_id AND e.workspace_id=mine.workspace_id)
+                    """ + super.eraseStatement(where);
+            }
+        };
     }
 
     /**
@@ -101,70 +206,13 @@ public class ReviewPeoplePersonDataCatalog implements ReviewStores {
     }
 
     private PersonDataContributor targets() {
-        return new JdbcPersonDataStore(
-                jdbc,
-                mapper,
+        return new WorkspaceStore(
                 "review_target",
                 "review_target",
                 "t.workspace_id=public.current_owner_workspace() AND t.person_account_id=:account",
                 "workspace_id,id,review_id,run_id,practice_version_id,item_id,person_account_id,role,check_id,reason,closed_at",
                 "workspace_id,review_id,run_id,id",
                 "") {
-            private boolean authorized(PersonScope scope) {
-                if (scope.accountId() == null) return false;
-                if (!scope.accountId()
-                        .equals(jdbc.getJdbcOperations()
-                                .queryForObject("SELECT public.current_owner_account()", Long.class)))
-                    throw new SecurityException();
-                return true;
-            }
-
-            @Override
-            public PersonDataSelection select(PersonScope scope) {
-                var rows = new ArrayList<PersonDataSelection.RowKey>();
-                if (authorized(scope)) {
-                    // An absorbed account and a former member need not have a current membership.
-                    for (long ws : workspaces.allIds())
-                        rows.addAll(inWorkspace(ws, () -> super.select(scope).rows()));
-                }
-                return new PersonDataSelection(rows);
-            }
-
-            private List<Long> workspaces(PersonDataSelection keys) {
-                return keys.rows().stream()
-                        .map(k -> Long.parseLong(
-                                Objects.requireNonNull(k.columns().get("workspace_id"))))
-                        .distinct()
-                        .sorted()
-                        .toList();
-            }
-
-            @Override
-            public List<JsonNode> export(PersonDataSelection keys, PersonScope scope) {
-                var rows = new ArrayList<JsonNode>();
-                if (authorized(scope)) {
-                    for (long ws : workspaces(keys))
-                        rows.addAll(inWorkspace(ws, () -> exportMatchingScope(keys, scope)));
-                }
-                return rows;
-            }
-
-            @Override
-            public long erase(PersonDataSelection keys, PersonScope scope) {
-                long count = 0;
-                if (authorized(scope)) {
-                    for (long ws : workspaces(keys))
-                        count += inWorkspace(ws, () -> eraseSelectedStillMatching(keys, scope));
-                }
-                return count;
-            }
-
-            @Override
-            public boolean reapplyOnRetry() {
-                // A workspace transaction can commit before the outer account transaction records its receipt.
-                return true;
-            }
-
             @Override
             protected String eraseStatement(String where) {
                 // A journal can contain the words of several people. Keep each peer's own check and status.
@@ -179,5 +227,69 @@ public class ReviewPeoplePersonDataCatalog implements ReviewStores {
                     """;
             }
         };
+    }
+
+    /** The rows of the person in tables that open for one workspace at a time. */
+    private class WorkspaceStore extends JdbcPersonDataStore {
+        WorkspaceStore(String store, String table, String predicate, String columns, String keys, String redaction) {
+            super(jdbc, mapper, store, table, predicate, columns, keys, redaction);
+        }
+
+        private boolean authorized(PersonScope scope) {
+            var account = scope.accountId();
+            if (account == null) return !scope.identities().isEmpty();
+            if (!account.equals(
+                    jdbc.getJdbcOperations().queryForObject("SELECT public.current_owner_account()", Long.class)))
+                throw new SecurityException();
+            return true;
+        }
+
+        @Override
+        public final PersonDataSelection select(PersonScope scope) {
+            var rows = new ArrayList<PersonDataSelection.RowKey>();
+            if (authorized(scope)) {
+                // An absorbed account and a former member need not have a current membership.
+                for (long ws : workspaces.allIds())
+                    rows.addAll(inWorkspace(ws, () -> super.select(scope).rows()));
+            }
+            return new PersonDataSelection(rows);
+        }
+
+        private static List<Long> workspaces(PersonDataSelection keys) {
+            return keys.rows().stream()
+                    .map(k -> Long.parseLong(Objects.requireNonNull(k.columns().get("workspace_id"))))
+                    .distinct()
+                    .sorted()
+                    .toList();
+        }
+
+        List<JsonNode> exportHere(PersonDataSelection keys, PersonScope scope) {
+            return exportMatchingScope(keys, scope);
+        }
+
+        @Override
+        public final List<JsonNode> export(PersonDataSelection keys, PersonScope scope) {
+            var rows = new ArrayList<JsonNode>();
+            if (authorized(scope)) {
+                for (long ws : workspaces(keys)) rows.addAll(inWorkspace(ws, () -> exportHere(keys, scope)));
+            }
+            return rows;
+        }
+
+        @Override
+        public final long erase(PersonDataSelection keys, PersonScope scope) {
+            long count = 0;
+            if (authorized(scope)) {
+                for (long ws : workspaces(keys))
+                    count += inWorkspace(ws, () -> eraseSelectedStillMatching(keys, scope));
+            }
+            return count;
+        }
+
+        @Override
+        public boolean reapplyOnRetry() {
+            // A workspace transaction can commit before the outer account transaction records its receipt.
+            return true;
+        }
     }
 }

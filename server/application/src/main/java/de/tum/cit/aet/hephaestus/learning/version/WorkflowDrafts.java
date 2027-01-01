@@ -36,6 +36,7 @@ public class WorkflowDrafts {
     private final RuntimePackages packages;
     private final WorkflowVocabulary vocabulary;
     private final WorkflowFiles files;
+    private final Criteria criteria;
     private final OwnerScope owners;
     private final WorkspaceLocks workspaces;
     private final StandingWorkspaceAccess access;
@@ -203,6 +204,7 @@ public class WorkflowDrafts {
                         digest,
                         edit.compiled())));
         if (!files.equals(stored.getFiles()) || stored.getRuntimePackage() == null) throw unknown();
+        criteria.publish(ws, key, stored.getId());
         var head = em.find(WorkflowHead.class, new WorkflowHead.Id(ws, key));
         if (!Objects.equals(head.getDraftVersionId(), stored.getId())) head.draft(stored.getId());
         return true;

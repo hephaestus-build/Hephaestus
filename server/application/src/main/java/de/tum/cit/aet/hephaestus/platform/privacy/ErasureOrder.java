@@ -57,6 +57,12 @@ final class ErasureOrder {
             new Step(MENTORING, "check_mark_created_actor"),
             new Step(MENTORING, "check_mark_removed_actor"),
             new Step(REVIEWS, "evidence_author"),
+            // The first two find an identity by its key, so they go before the step that empties the identity.
+            new Step(REVIEWS, "evidence_person"),
+            new Step(REVIEWS, "check_person"),
+            new Step(REVIEWS, "dispute_created_actor"),
+            new Step(REVIEWS, "dispute_decided_actor"),
+            new Step(REVIEWS, "evaluator_output_actor"),
             new Step(MENTORING, "review"),
             new Step(MENTORING, "review_batch"),
             new Step(MENTORING, "review_schedule"),

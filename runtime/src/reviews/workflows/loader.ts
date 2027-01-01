@@ -1,5 +1,6 @@
 import { RpcTarget } from "cloudflare:workers";
 import { z } from "zod";
+import { standardMethod } from "#src/reviews/workflows/standard.ts";
 import type { Author } from "./author.ts";
 import { draft } from "./graph/draft.ts";
 
@@ -36,10 +37,15 @@ const loader = {
 		if (request.method === "POST" && new URL(request.url).pathname === "/compile") {
 			const { publish } = await import("./graph/publish.ts");
 			try {
-				const { source, declarations } = draft.parse(await request.json());
+				const body = draft.parse(await request.json());
+				const data = "data" in body ? body.data : undefined;
+				const source = body.source ?? standardMethod(data?.criteria ?? []);
 				return Response.json({
 					ok: true,
-					value: { ...publish("workflow.ts", source, declarations), dependencies: [] },
+					value: {
+						...publish("workflow.ts", source, body.declarations, data),
+						dependencies: [],
+					},
 				});
 			} catch (error) {
 				const diagnostic = error instanceof SyntaxError ? error.message : undefined;

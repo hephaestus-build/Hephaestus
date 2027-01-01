@@ -49,7 +49,7 @@ class RuntimeClientTest {
         try {
             var url = "http://127.0.0.1:" + server.getAddress().getPort();
             var client = new RuntimeClient(RestClient.builder(), url, "t".repeat(32), "evidence");
-            assertThatThrownBy(() -> client.compile(11, 7, "default", "source", declarations))
+            assertThatThrownBy(() -> client.compile(11, 7, "default", "source", null, declarations))
                     .isInstanceOf(InvalidInputException.class)
                     .hasMessage(diagnostic);
             assertThat(json.readTree(requests.remove()).at("/body/declarations"))

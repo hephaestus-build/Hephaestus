@@ -128,6 +128,7 @@ public class PracticeDraftService {
                                     account,
                                     folder.key(),
                                     source,
+                                    null,
                                     workflows.declarations(ctx.id(), kinds, source)));
         } else if (base != null) throw new InvalidInputException("Send workflowBase with the files of a workflow.");
         var saved = changes.save(ctx, read.drafts(), compiled);

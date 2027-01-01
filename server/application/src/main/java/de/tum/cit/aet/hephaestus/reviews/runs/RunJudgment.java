@@ -5,10 +5,7 @@ import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.text;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedSources;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
 import de.tum.cit.aet.hephaestus.reviews.spi.About;
 import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
@@ -16,14 +13,11 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CheckCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckExample;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
-import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.InapplicabilityWarrant;
 import de.tum.cit.aet.hephaestus.reviews.spi.OpenQuestion;
 import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.QuoteWriters;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.SearchWarrant;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
@@ -36,7 +30,6 @@ import java.util.Set;
 import java.util.StringJoiner;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
 /** @param captured whether a text that an earlier review quoted is still in the work that the run could read */
@@ -163,47 +156,6 @@ record RunJudgment(
     }
 
     private EvidenceCitation citation(JsonNode quote) {
-        var entry = sources.get(text(quote, "source"));
-        if (entry == null || !entry.revision().equals(text(quote, "revision")))
-            throw new IllegalArgumentException("stale");
-        int from = RuntimeProtocol.positive(quote, "from");
-        int to = RuntimeProtocol.positive(quote, "to");
-        var value = entry.original(from, to, text(quote, "quote"));
-        var lines = QuotedLines.of(entry, from, to);
-        var proof = new CitationProof(
-                CitationVerificationStatus.VERIFIED,
-                CanonicalDigest.sha256Hex(entry.text()),
-                CanonicalDigest.sha256Hex(value));
-        return new EvidenceCitation(
-                entry.kind(),
-                entry.path(),
-                entry.path(),
-                entry.side(),
-                entry.revision(),
-                lines.from(),
-                lines.to(),
-                value,
-                proof,
-                null,
-                null,
-                null,
-                null,
-                null,
-                writers(entry.writers()));
-    }
-
-    /** The account that holds the link, also a disabled one: an unlinked person is still the writer. */
-    private @Nullable QuoteWriters writers(List<PersonIdentity> writers) {
-        if (writers.isEmpty()) return null;
-        return new QuoteWriters(
-                writers.stream().map(SourceDependencies::writer).toList(),
-                writers.stream()
-                        .flatMap(
-                                writer -> accounts
-                                        .resolveHolderAccountId(
-                                                writer.serverId(), writer.subject(), writer.providerTeamId())
-                                        .stream())
-                        .distinct()
-                        .toList());
+        return new RunQuotes(sources, accounts).citation(quote);
     }
 }

@@ -29,6 +29,7 @@ class RuntimeStartBody {
     private final RuntimePackages packages;
     private final RunSections sections;
     private final KnownWork known;
+    private final RunQuestions questions;
     private final EvidenceWriters writers;
     private final JsonMapper json;
 
@@ -80,6 +81,7 @@ class RuntimeStartBody {
                 for (var field : List.of("sourceRun", "path", "originalOutput")) trial.set(field, spec.required(field));
             }
         } else body.put("mode", "official");
+        if (questions.add(held, pin, body)) return body;
         var list = body.putArray("targets");
         var wires = new HashMap<UUID, ObjectNode>();
         for (var target : held.targets()) {

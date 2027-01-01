@@ -28,7 +28,15 @@ class ReviewsDataOwnerTest extends BaseUnitTest {
         var person = new PersonScope(7L, List.of(), List.of()).withEvidence(List.of(known), List.of());
         var cases = mock(CasePersonDataCatalog.class);
         var people = mock(ReviewPeoplePersonDataCatalog.class);
-        var reviewers = stores("review_person", "review_target", "evidence_author");
+        var reviewers = stores(
+                "review_person",
+                "review_target",
+                "evidence_author",
+                "check_person",
+                "evidence_person",
+                "dispute_created_actor",
+                "dispute_decided_actor",
+                "evaluator_output_actor");
         when(people.contributors()).thenReturn(reviewers);
         var occasions = mock(ReviewOccasionPersonDataCatalog.class);
         var stores = stores("evaluation_case");

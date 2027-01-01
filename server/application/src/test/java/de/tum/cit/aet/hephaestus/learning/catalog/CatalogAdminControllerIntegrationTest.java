@@ -558,7 +558,7 @@ class CatalogAdminControllerIntegrationTest extends AbstractWorkspaceIntegration
     void shouldDeriveStableCodesForAuthoredReasonsAndLimitsWithoutChangingRecordedCodes() {
         persistUser("admin");
         String slug = "limit-" + UUID.randomUUID();
-        var body = (ObjectNode) mapper.valueToTree(new CatalogPracticeInputDTO(
+        ObjectNode body = mapper.valueToTree(new CatalogPracticeInputDTO(
                 slug,
                 new CatalogPracticeUpdateDTO(
                         "change", null, DefinitionTestFixtures.authoring(DefinitionTestFixtures.definition()), 0)));

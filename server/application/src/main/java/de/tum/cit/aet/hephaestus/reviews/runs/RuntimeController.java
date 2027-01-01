@@ -146,7 +146,7 @@ class RuntimeController {
     }
 
     private static void sameRun(String op, JsonNode body, String run) {
-        if (op.equals("close") || op.equals("record")) {
+        if (op.equals("close") || op.equals("record") || op.equals("result")) {
             require(run.equals(text(body, "run")), "denied");
             return;
         }

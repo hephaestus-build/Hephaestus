@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { Signal, Reached } from "#src/reviews/runs/signals.ts";
 import type { Pin } from "#src/reviews/workflows/contract/kit.ts";
 import { Erasable } from "./erasable.ts";
-import { start, equal, type ReviewStart, type TextStart } from "./schema.ts";
+import { start, equal, type Start } from "./schema.ts";
 import { permission, startDigest } from "./start.ts";
 import { javaRequest, type Env, type Binding } from "./transport.ts";
 
@@ -28,7 +28,7 @@ function permits(binding: Binding, auth: Binding, op: string) {
 	return equal(binding, auth);
 }
 /** The evidence that a run reads. A text run reads none. */
-function pinOf(body: ReviewStart | TextStart): Pin | undefined {
+function pinOf(body: Start): Pin | undefined {
 	return body.mode === "text" ? undefined : body.pin;
 }
 

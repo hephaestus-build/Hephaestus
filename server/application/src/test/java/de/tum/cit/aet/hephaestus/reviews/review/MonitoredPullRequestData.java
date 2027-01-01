@@ -13,7 +13,9 @@ import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -22,6 +24,7 @@ import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestComponent;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -39,6 +42,10 @@ public class MonitoredPullRequestData {
     private final IdentityRepository identities;
     private final PullRequestRepository pulls;
     private final ItemRepository itemRows;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtures;
 
     /**
      * {@code seed} on an open pull request of a repository that its workspace monitors through a GitHub connection,
@@ -88,11 +95,7 @@ public class MonitoredPullRequestData {
 
     /** Another pull request through the same repository connection and author. */
     public ReviewIntegrationData.Scenario another(ReviewIntegrationData.Scenario seed) {
-        var first = pulls.findById(Objects.requireNonNull(jdbc.queryForObject(
-                        """
-                SELECT id FROM github.pull_request WHERE server_id=? AND CAST(native_id AS text)=?
-                """, Long.class, seed.item().getServerId(), seed.item().getNativeId())))
-                .orElseThrow();
+        var first = pullOf(seed);
         var repository = first.getRepository();
         var place = new Place(
                 true,
@@ -109,6 +112,25 @@ public class MonitoredPullRequestData {
                 Objects.requireNonNull(seed.item().getActingConnectionId()));
     }
 
+    /** A pull request of the same author in a repository of its own, through the same connection. */
+    public ReviewIntegrationData.Scenario elsewhere(ReviewIntegrationData.Scenario seed) {
+        return pullRequest(
+                seed,
+                providers
+                        .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
+                        .orElseThrow(),
+                pullOf(seed).getAuthor(),
+                Objects.requireNonNull(seed.item().getActingConnectionId()));
+    }
+
+    private PullRequest pullOf(ReviewIntegrationData.Scenario seed) {
+        return pulls.findById(Objects.requireNonNull(fixtures.queryForObject(
+                        """
+                SELECT id FROM github.pull_request WHERE server_id=? AND CAST(native_id AS text)=?
+                """, Long.class, seed.item().getServerId(), seed.item().getNativeId())))
+                .orElseThrow();
+    }
+
     /** An open pull request or merge request in a place that the workspace takes through the given connection. */
     ReviewIntegrationData.Scenario pullRequest(
             ReviewIntegrationData.Scenario seed,
@@ -116,12 +138,9 @@ public class MonitoredPullRequestData {
             @Nullable ProviderUser author,
             long connectionId) {
         long workspaceId = seed.workspace().getId();
+        long nativeId = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
         var place = StoredWorkFixtures.place(
-                jdbc,
-                provider,
-                seed.workspace().getAccountLogin() + "/standing",
-                ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
-                "PUBLIC");
+                jdbc, provider, seed.workspace().getAccountLogin() + "/standing-" + nativeId, nativeId, "PUBLIC");
         StoredWorkFixtures.connect(jdbc, workspaceId, connectionId, place);
         return pullRequest(seed, place, author, 1, connectionId);
     }

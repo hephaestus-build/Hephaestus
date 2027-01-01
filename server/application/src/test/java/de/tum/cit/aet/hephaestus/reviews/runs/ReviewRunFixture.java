@@ -16,7 +16,7 @@ import java.util.UUID;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Public change and invented workspace of ReviewRuntimeIntegrationTest only. */
+/** Invented change and workspace of ReviewRuntimeIntegrationTest only. */
 final class ReviewRunFixture {
     private ReviewRunFixture() {}
 
@@ -58,14 +58,14 @@ final class ReviewRunFixture {
         assertThat(steps.values())
                 .extracting(RunDetailDTO::value)
                 .contains(
-                        "Read the change to scripts/check-story-plays.ts and its test.",
+                        "Read the description of the change.",
                         "The second check stopped before it could read the change.");
         for (var outcome : detail.outcomes()) {
             var found = history.evidence(reader, run, outcome.target());
             assertThat(found.state()).isEqualTo("available");
             if (outcome.checkId() != null) {
                 assertThat(outcome.verdict()).isEqualTo("MET");
-                assertThat(found.value()).contains("scripts/check-story-plays.ts");
+                assertThat(found.value()).contains("A test covers a read");
             }
             evidence.put(outcome.target(), found);
         }
@@ -78,7 +78,7 @@ final class ReviewRunFixture {
         assertThat(result.evidenceHidden()).isFalse();
         assertThat(result.evidence()).isNotNull();
         assertThat(result.summary()).isEqualTo("The change includes a test for a late read.");
-        var file = Path.of("build", "contracts", "review-run-6891.json");
+        var file = Path.of("build", "contracts", "review-run.json");
         Files.createDirectories(Objects.requireNonNull(file.getParent()));
         Files.writeString(
                 file,
