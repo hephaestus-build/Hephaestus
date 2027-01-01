@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.SyncLabelData;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.label.dto.GitLabLabelDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
@@ -33,6 +34,7 @@ class GitLabLabelProcessorIntegrationTest extends AbstractWorkspaceIntegrationTe
     private TransactionTemplate transactions;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     private final GitLabProjectAdmission admission = mock(GitLabProjectAdmission.class);

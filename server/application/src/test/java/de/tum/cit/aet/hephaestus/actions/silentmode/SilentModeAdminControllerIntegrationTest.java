@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventRepository;
 import de.tum.cit.aet.hephaestus.actions.silentmode.SilentModeAdminController.SilentModeDTO;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -50,6 +51,10 @@ class SilentModeAdminControllerIntegrationTest extends AbstractWorkspaceIntegrat
     private JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private TransactionTemplate transactions;
 
     private long adminId;
@@ -60,7 +65,7 @@ class SilentModeAdminControllerIntegrationTest extends AbstractWorkspaceIntegrat
         adminId =
                 Objects.requireNonNull(persistInstanceAdmin("Silent mode admin").getId());
         admin = "mock-jwt-admin-" + adminId;
-        SilentModeRows.turnOff(jdbc);
+        SilentModeRows.turnOff(fixtureSql);
     }
 
     @Test
@@ -84,7 +89,7 @@ class SilentModeAdminControllerIntegrationTest extends AbstractWorkspaceIntegrat
         assertThat(on.reason()).isEqualTo("incident #42");
         assertThat(on.changedAt()).isNotNull();
         assertThat(on.changedByAccountId()).isEqualTo(adminId);
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT result, CAST(details AS jsonb) ->> 'reason' AS reason FROM auth_event"
                                 + " WHERE event_type = 'SILENT_MODE_CHANGED' AND acting_account_id = ?",
                         adminId))
@@ -186,12 +191,12 @@ class SilentModeAdminControllerIntegrationTest extends AbstractWorkspaceIntegrat
 
     @Test
     void shouldBeOnWithoutARowAndTurnOffWithTheTagOfTheMissingRow() {
-        SilentModeRows.remove(jdbc);
+        SilentModeRows.remove(fixtureSql);
 
         SilentModeDTO missing = state();
         assertThat(missing).isEqualTo(new SilentModeDTO(true, "\"none\"", null, null, null));
         assertThat(silentModeQuery.isSilentModeEngaged()).isTrue();
-        assertThat(SilentModeRows.exists(jdbc)).as("a read stores no row").isFalse();
+        assertThat(SilentModeRows.exists(fixtureSql)).as("a read stores no row").isFalse();
         change(admin, false, null, null).expectStatus().isEqualTo(428).expectBody(Void.class);
 
         assertThat(body(change(admin, false, null, missing.etag())).engaged()).isFalse();
@@ -201,7 +206,7 @@ class SilentModeAdminControllerIntegrationTest extends AbstractWorkspaceIntegrat
 
     @Test
     void shouldTurnOnWithoutARow() {
-        SilentModeRows.remove(jdbc);
+        SilentModeRows.remove(fixtureSql);
 
         assertThat(body(change(admin, true, "First change", null)).reason()).isEqualTo("First change");
     }
@@ -210,7 +215,7 @@ class SilentModeAdminControllerIntegrationTest extends AbstractWorkspaceIntegrat
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldStayOnWhenAnotherAdminTurnsItOnAtTheSameTime(boolean rowExists) throws Exception {
-        if (!rowExists) SilentModeRows.remove(jdbc);
+        if (!rowExists) SilentModeRows.remove(fixtureSql);
         String read = state().etag();
         var other = HeldTransaction.holdIn(transactions, jdbc, () -> silentMode.turnOn("Incident", adminId));
 
@@ -232,8 +237,8 @@ class SilentModeAdminControllerIntegrationTest extends AbstractWorkspaceIntegrat
         var other = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
-                () -> jdbc.queryForList("SELECT id FROM account WHERE id = ? FOR UPDATE", adminId),
-                () -> jdbc.update("UPDATE silent_mode SET reason = NULL WHERE id = 1"));
+                () -> fixtureRows.queryForList("SELECT id FROM account WHERE id = ? FOR UPDATE", adminId),
+                () -> fixtureRows.update("UPDATE silent_mode SET reason = NULL WHERE id = 1"));
 
         var on = CompletableFuture.runAsync(() -> silentMode.turnOn("Incident", adminId));
         other.commitAfter(on);
@@ -244,7 +249,7 @@ class SilentModeAdminControllerIntegrationTest extends AbstractWorkspaceIntegrat
 
     @Test
     void shouldRefuseTheChangeOfAnAccountThatIsNotActive() {
-        jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", adminId);
+        fixtureRows.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", adminId);
 
         assertThatThrownBy(() -> silentMode.turnOn("Incident", adminId)).isInstanceOf(AccessDeniedException.class);
 

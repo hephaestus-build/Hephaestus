@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.practices.catalog.PracticeCatalogInstallationMa
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -31,6 +32,7 @@ class ShippedWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
     TransactionOperations transactions;
 
     @Autowired
+    @FixtureSql.Rows
     JdbcTemplate jdbc;
 
     @Autowired

@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
@@ -42,6 +43,7 @@ class PracticeProfileOverviewIntegrationTest extends BaseIntegrationTest {
     WebTestClient http;
 
     @Autowired
+    @FixtureSql.Rows
     JdbcClient jdbc;
 
     @Autowired

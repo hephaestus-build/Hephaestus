@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
@@ -82,6 +83,7 @@ class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
     WebTestClient http;
 
     @Autowired
+    @FixtureSql.Rows
     JdbcTemplate jdbc;
 
     @Autowired

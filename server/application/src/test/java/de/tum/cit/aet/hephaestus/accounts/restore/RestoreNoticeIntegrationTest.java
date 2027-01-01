@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -47,6 +48,7 @@ class RestoreNoticeIntegrationTest extends RealAuthIntegrationTest {
     private PlatformTransactionManager transactions;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @BeforeEach

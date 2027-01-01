@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import de.tum.cit.aet.hephaestus.testconfig.SecurityRetentionDeletionProof;
 import java.io.IOException;
@@ -50,7 +51,8 @@ import tools.jackson.databind.ObjectMapper;
 class PersonalDataMapArchTest extends BaseIntegrationTest {
 
     @Autowired
-    private JdbcTemplate jdbc;
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private List<PersonDataCatalog> catalogs;
@@ -287,14 +289,14 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
     @Test
     void securityRetentionHasNoWorkspaceOrPersonPointer() {
         for (String table : SECURITY_RETENTION.keySet()) {
-            assertThat(jdbc.queryForObject("""
+            assertThat(fixtureRows.queryForObject("""
                     SELECT count(*) FROM pg_constraint c JOIN pg_class t ON t.oid = c.conrelid
                     JOIN pg_namespace n ON n.oid = t.relnamespace
                     WHERE n.nspname = 'public' AND t.relname = ? AND c.contype = 'f'
                     """, Long.class, table))
                     .as("SECURITY_RETENTION holds provider identifiers, never foreign keys to owners: %s", table)
                     .isZero();
-            assertThat(jdbc.queryForList("""
+            assertThat(fixtureRows.queryForList("""
                     SELECT column_name FROM information_schema.columns
                     WHERE table_schema = 'public' AND table_name = ? AND column_name IN
                     ('workspace_id', 'user_id', 'person_id', 'account_id', 'identity_id', 'subject_id', 'connection_id')
@@ -422,7 +424,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
         }
         var words = new TreeSet<String>();
         words.add("artifact");
-        var text = jdbc.queryForList("""
+        var text = fixtureRows.queryForList("""
                 SELECT""" + OwnSchemas.name("t") + """
                 || '.' || a.attname
                 FROM pg_class t JOIN pg_attribute a ON a.attrelid=t.oid
@@ -835,7 +837,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
     void noTableDeclaredFreeOfPersonalDataReferencesAPerson() {
         assertThat(Stream.concat(SOURCE_NAMESPACE.stream(), NOT_A_PERSON.keySet().stream()))
                 .as("excepted columns that the schema still has")
-                .allSatisfy(column -> assertThat(jdbc.queryForObject(
+                .allSatisfy(column -> assertThat(fixtureRows.queryForObject(
                                 """
                                 SELECT count(*) FROM pg_class t
                                 JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum > 0 AND NOT a.attisdropped
@@ -853,7 +855,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
 
     /** Every table in the migrated schema, mapped or native, except Liquibase's and ShedLock's bookkeeping. */
     private Set<String> tableNames() {
-        return new TreeSet<>(jdbc.queryForList("""
+        return new TreeSet<>(
+                fixtureRows.queryForList("""
                 SELECT""" + OwnSchemas.name("c") + """
                 FROM pg_class c
                 WHERE c.relnamespace IN""" + OwnSchemas.OIDS + """
@@ -869,7 +872,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
      * id inside a text value is invisible to it.
      */
     private Set<String> personColumns() {
-        return new TreeSet<>(jdbc.queryForList("""
+        return new TreeSet<>(
+                fixtureRows.queryForList("""
                 SELECT""" + OwnSchemas.name("t") + """
                 || '.' || a.attname
                 FROM pg_class t

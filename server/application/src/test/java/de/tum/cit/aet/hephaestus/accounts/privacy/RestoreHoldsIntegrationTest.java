@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.ServerSchedulingConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -54,6 +55,7 @@ class RestoreHoldsIntegrationTest extends BaseIntegrationTest {
     private ApplicationContext server;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -81,7 +83,7 @@ class RestoreHoldsIntegrationTest extends BaseIntegrationTest {
 
     private void restoreOriginalBackup() {
         databaseTestUtils.cleanDatabase();
-        SilentModeRows.turnOff(jdbc);
+        SilentModeRows.turnOff(fixtureSql);
         admit(first);
     }
 
@@ -91,7 +93,7 @@ class RestoreHoldsIntegrationTest extends BaseIntegrationTest {
         jdbc.update("DELETE FROM restore_barrier");
         jdbc.update("DELETE FROM database_restore WHERE id = 1");
         jdbc.update("DELETE FROM emergency_stop WHERE id = 1");
-        SilentModeRows.turnOn(jdbc);
+        SilentModeRows.turnOn(fixtureSql);
     }
 
     @Test
@@ -214,7 +216,7 @@ class RestoreHoldsIntegrationTest extends BaseIntegrationTest {
         var held = heldSince();
         var restoredAt = restoredAt();
         liftAfterAbsentCheck();
-        SilentModeRows.turnOff(jdbc);
+        SilentModeRows.turnOff(fixtureSql);
 
         recover();
 
@@ -411,7 +413,7 @@ class RestoreHoldsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldStoreSilentModeOnWhenTheBackupHasNoRow() throws IOException {
-        SilentModeRows.remove(jdbc);
+        SilentModeRows.remove(fixtureSql);
 
         recover();
 
@@ -425,7 +427,7 @@ class RestoreHoldsIntegrationTest extends BaseIntegrationTest {
     void shouldTurnSilentModeOnAgainWhenTheHoldStays() throws IOException {
         recover();
         var held = heldSince();
-        SilentModeRows.turnOff(jdbc);
+        SilentModeRows.turnOff(fixtureSql);
 
         recover();
 

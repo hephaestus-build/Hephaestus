@@ -64,6 +64,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
@@ -148,6 +149,10 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private ApplicationContext beans;
 
     /** The unfinished requests that a test's restored database holds. */
@@ -222,7 +227,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         var transaction = new TransactionTemplate(beans.getBean(PlatformTransactionManager.class));
         transaction.executeWithoutResult(status -> {
             beans.getBean(OwnerScope.class).ofWorkspaceJob(first);
-            assertThat(jdbc.queryForList(
+            assertThat(fixtureRows.queryForList(
                             "SELECT workspace_id FROM workspace_join_link WHERE workspace_id IN (?, ?)",
                             Long.class,
                             first,
@@ -248,7 +253,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
         recover(restoreManifest("2026-01-01T00:00:00Z"), service);
 
-        var row = jdbc.queryForMap("SELECT restored_at, restore_point FROM database_restore WHERE id = 1");
+        var row = fixtureRows.queryForMap("SELECT restored_at, restore_point FROM database_restore WHERE id = 1");
         assertThat(((Timestamp) Objects.requireNonNull(row.get("restored_at"))).toInstant())
                 .isAfter(before);
         assertThat(((Timestamp) Objects.requireNonNull(row.get("restore_point"))).toInstant())
@@ -261,7 +266,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
         recover(restoreManifest("2026-01-01T00:00:00.1234560Z"), service);
 
-        var point = jdbc.queryForObject("SELECT restore_point FROM database_restore WHERE id = 1", Timestamp.class);
+        var point =
+                fixtureRows.queryForObject("SELECT restore_point FROM database_restore WHERE id = 1", Timestamp.class);
         assertThat(Objects.requireNonNull(point).toInstant()).isEqualTo(Instant.parse("2026-01-01T00:00:00.123456Z"));
     }
 
@@ -287,7 +293,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         recover(restoreManifest("2026-01-02T00:00:00Z"), service);
 
         assertThat(restoredAt()).isAfter(first);
-        assertThat(Objects.requireNonNull(jdbc.queryForObject(
+        assertThat(Objects.requireNonNull(fixtureRows.queryForObject(
                                 "SELECT restore_point FROM database_restore WHERE id = 1", Timestamp.class))
                         .toInstant())
                 .isEqualTo(Instant.parse("2026-01-02T00:00:00Z"));
@@ -301,7 +307,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[]}
                 """));
 
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM database_restore WHERE id = 1", Long.class))
+        assertThat(fixtureRows.queryForObject("SELECT count(*) FROM database_restore WHERE id = 1", Long.class))
                 .isZero();
     }
 
@@ -312,7 +318,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                         .getId());
         long nativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
         long userId = Objects.requireNonNull(
-                jdbc.queryForObject("""
+                fixtureRows.queryForObject("""
                 INSERT INTO "user"(native_id,provider_id,login,name,email,avatar_url,html_url,type)
                 VALUES (?,?,?,'Restored Person','restored@example.com','https://avatars.example.com/r','','USER')
                 RETURNING id
@@ -327,7 +333,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
             context.registerBean(
                     "observeRestoredProfile",
                     Runnable.class,
-                    () -> () -> tombstonedAtStart.set(Boolean.TRUE.equals(jdbc.queryForObject(
+                    () -> () -> tombstonedAtStart.set(Boolean.TRUE.equals(fixtureRows.queryForObject(
                             "SELECT login='erased:'||id::text AND name IS NULL AND email IS NULL"
                                     + " FROM \"user\" WHERE id=?",
                             Boolean.class,
@@ -347,7 +353,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                         .getId());
         long nativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
         long userId = Objects.requireNonNull(
-                jdbc.queryForObject("""
+                fixtureRows.queryForObject("""
                 INSERT INTO "user"(native_id,provider_id,login,name,email,avatar_url,html_url,type)
                 VALUES (?,?,?,'Restored Person','restored@example.com','https://avatars.example.com/r','','USER')
                 RETURNING id
@@ -407,7 +413,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         }
 
         assertThat(accounts.findById(blocked).orElseThrow().getStatus()).isEqualTo(Account.Status.BLOCKED);
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT revoked_at IS NOT NULL FROM issued_jwt WHERE jti = ?", Boolean.class, token))
                 .isTrue();
     }
@@ -490,7 +496,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
             assertThat(processing).isTrue();
         }
 
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT user_id FROM gitlab.approval WHERE merge_request_id=?", Long.class, change))
                 .containsExactly(colleague.getId());
     }
@@ -505,7 +511,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         long person = account("Person with a delivered copy");
         UUID waiting =
                 service.preview(administratorId, person, List.of()).request().getId();
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE person_data_request SET state = 'FAILED', failure_code = 'EXTERNAL_COPIES_REQUIRE_REMOVAL'"
                         + " WHERE id = ?",
                 waiting);
@@ -582,7 +588,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
         assertThat(accounts.findById(person).orElseThrow().getStatus())
                 .isEqualTo(signedIn ? Account.Status.ACTIVE : Account.Status.DELETED);
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM identity_restriction WHERE provider_id = ? AND provider_user_key = ?"
                                 + " AND provider_team_id = 'team-moved' AND kind = 'ERASED' AND active_request_id IS NULL",
                         Long.class,
@@ -639,7 +645,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
             assertThat(processing).isTrue();
         }
 
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT provider_team_id FROM identity_restriction WHERE provider_id = ? AND provider_user_key = ?"
                                 + " AND kind = 'ERASED' AND active_request_id IS NULL",
                         String.class,
@@ -662,7 +668,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         long personId = account("Erasure unfinished in the restored database");
         var request = service.preview(administratorId, personId, List.of()).request();
         service.requestErasure(request.getId(), administratorId, false, false);
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE person_data_request SET state = ?, failure_code = ? WHERE id = ?",
                 state,
                 failureCode,
@@ -818,7 +824,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
             assertStopped(stopped, "COMPLETE", null, false);
             assertThat(waitingForAdministrator(events)).isEqualTo(0);
         } else {
-            assertThat(jdbc.queryForObject(
+            assertThat(fixtureRows.queryForObject(
                             "SELECT selections_json FROM person_data_request WHERE id = ?",
                             String.class,
                             stopped.request()))
@@ -848,7 +854,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         long person = account("Person with an unresolved copy");
         long provider = githubProvider();
         String subject = Long.toString(7_000_000 + person % 1_000_000);
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO identity(account_id,provider_id,provider_user_key,provider_team_id,linked_at,linked_via)"
                         + " VALUES (?,?,?,'',now(),'MANUAL')",
                 person,
@@ -861,7 +867,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                         "{\"accountId\":%d,\"identities\":[],\"externalCopiesRemoved\":false}".formatted(person))),
                 growing);
 
-        UUID request = jdbc.queryForObject(
+        UUID request = fixtureRows.queryForObject(
                 "SELECT id FROM person_data_request WHERE (scope_json::jsonb)->>'accountId' = ?",
                 UUID.class,
                 Long.toString(person));
@@ -907,7 +913,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                          {"providerType":"GITHUB","serverUrl":"https://github.com","subject":"%s"}],
                          "externalCopiesRemoved":false}}""".formatted(subject)), growing);
 
-        UUID request = jdbc.queryForObject(
+        UUID request = fixtureRows.queryForObject(
                 "SELECT id FROM person_data_request WHERE administrator_account_id = ?", UUID.class, administratorId);
         var stopped = new StoppedErasure(Objects.requireNonNull(request), administratorId, 0, provider, subject);
         assertStopped(stopped, "FAILED", RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR, true);
@@ -1002,7 +1008,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
         var events = recover(manifest, service);
 
-        var recorded = jdbc.queryForList(
+        var recorded = fixtureRows.queryForList(
                 "SELECT outcome, resolved_at FROM person_data_reply_deletion WHERE request_id = ? AND locator = ?",
                 stopped.request(),
                 locator);
@@ -1046,7 +1052,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         var events = recover(factsManifest(administratorId, """
                         {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":true}}""".formatted(person)), service);
 
-        UUID request = jdbc.queryForObject(
+        UUID request = fixtureRows.queryForObject(
                 "SELECT id FROM person_data_request WHERE (scope_json::jsonb)->>'accountId' = ?",
                 UUID.class,
                 Long.toString(person));
@@ -1054,7 +1060,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(waiting.getState()).isEqualTo(PersonDataRequest.State.FAILED);
         assertThat(waiting.getFailureCode()).isEqualTo(RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR);
         assertThat(replies.erased()).isEmpty();
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT resolved_at FROM person_data_reply_deletion WHERE request_id = ?",
                         Timestamp.class,
                         request))
@@ -1095,7 +1101,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 settledFact ? factsManifest(administratorId, person, settled) : factsManifest(administratorId, person),
                 service);
 
-        var requests = jdbc.queryForList(
+        var requests = fixtureRows.queryForList(
                 "SELECT state, failure_code FROM person_data_request WHERE administrator_account_id = ?",
                 administratorId);
         assertThat(requests)
@@ -1146,7 +1152,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
         var events = recover(factsManifest(administratorId, once, again), service);
 
-        var requests = jdbc.queryForList(
+        var requests = fixtureRows.queryForList(
                 "SELECT id, state, failure_code FROM person_data_request WHERE administrator_account_id = ?"
                         + " ORDER BY created_at",
                 administratorId);
@@ -1156,7 +1162,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(requests)
                 .extracting(request -> request.get("state"), request -> request.get("failure_code"))
                 .containsOnly(tuple("FAILED", RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR));
-        var holders = jdbc.queryForList("""
+        var holders = fixtureRows.queryForList("""
                 SELECT provider_user_key, active_request_id FROM identity_restriction
                 WHERE provider_id = ? AND provider_user_key IN (?, ?) AND provider_team_id = '' AND kind = 'ERASED'
                 ORDER BY provider_user_key
@@ -1214,23 +1220,24 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
         // A completed request keeps no scope, so the account's erasure shows as no unfinished request and an erased
         // account reply. This test registers no account store, so the account itself stays DELETING.
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM person_data_request WHERE (scope_json::jsonb)->>'accountId' = ?",
                         Long.class,
                         Long.toString(person)))
                 .as("the account's erasure completes with its settled fact")
                 .isZero();
-        UUID holder = jdbc.queryForObject("""
+        UUID holder = fixtureRows.queryForObject("""
                 SELECT active_request_id FROM identity_restriction
                 WHERE provider_id = ? AND provider_user_key = ? AND provider_team_id = '' AND kind = 'ERASED'
                 """, UUID.class, provider, added);
         assertThat(holder)
                 .as("the added identity stays held by its waiting request")
                 .isNotNull();
-        var waiting = jdbc.queryForMap("SELECT state, failure_code FROM person_data_request WHERE id = ?", holder);
+        var waiting =
+                fixtureRows.queryForMap("SELECT state, failure_code FROM person_data_request WHERE id = ?", holder);
         assertThat(waiting.get("state")).isEqualTo("FAILED");
         assertThat(waiting.get("failure_code")).isEqualTo(RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR);
-        var reply = jdbc.queryForMap(
+        var reply = fixtureRows.queryForMap(
                 "SELECT outcome, resolved_at FROM person_data_reply_deletion WHERE request_id = ? AND locator = ?",
                 holder,
                 addedReply);
@@ -1271,7 +1278,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
         var events = recover(factsManifest(administratorId, erased, settled), service);
 
-        UUID request = jdbc.queryForObject(
+        UUID request = fixtureRows.queryForObject(
                 "SELECT id FROM person_data_request WHERE (scope_json::jsonb)->>'accountId' = ?",
                 UUID.class,
                 Long.toString(person));
@@ -1279,7 +1286,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(waiting.getState()).isEqualTo(PersonDataRequest.State.FAILED);
         assertThat(waiting.getFailureCode()).isEqualTo(RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR);
         Map<String, Map<String, Object>> rows = new HashMap<>();
-        jdbc.queryForList(
+        fixtureRows
+                .queryForList(
                         "SELECT locator, outcome, resolved_at FROM person_data_reply_deletion WHERE request_id = ?",
                         request)
                 .forEach(row -> rows.put((String) row.get("locator"), row));
@@ -1326,7 +1334,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         replies.add(workspace, locator);
         var stopped = stoppedErasure(service, "ERASING", null);
         service.run(stopped.request());
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE person_data_reply_deletion SET outcome = 'DELETED' WHERE request_id = ?", stopped.request());
 
         replies.failNextErase();
@@ -1358,7 +1366,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     private long settledFacts(UUID request) {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT count(*) FROM privacy_journal WHERE kind = 'SLACK_REPLIES_SETTLED' AND erasure_request_id = ?",
                 Long.class,
                 request));
@@ -1412,7 +1420,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
             assertThat(processing).isTrue();
         }
 
-        assertThat(jdbc.queryForObject("SELECT state FROM person_data_request WHERE id = ?", String.class, request))
+        assertThat(fixtureRows.queryForObject(
+                        "SELECT state FROM person_data_request WHERE id = ?", String.class, request))
                 .isEqualTo("FAILED");
     }
 
@@ -1435,10 +1444,11 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow()
                 .getId());
         long person = account("Erased by an earlier start of the recovery");
-        jdbc.update("UPDATE account SET status = 'DELETED', deleted_at = CURRENT_TIMESTAMP WHERE id = ?", person);
+        fixtureRows.update(
+                "UPDATE account SET status = 'DELETED', deleted_at = CURRENT_TIMESTAMP WHERE id = ?", person);
         String subject = Long.toString(5_000_000 + person % 1_000_000);
         if (restricted)
-            jdbc.update(
+            fixtureRows.update(
                     "INSERT INTO identity_restriction(id, provider_id, provider_user_key, provider_team_id, kind)"
                             + " VALUES (gen_random_uuid(), ?, ?, '', 'ERASED')",
                     provider,
@@ -1567,7 +1577,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 service.preview(administratorId, other, List.of()).request().getId();
         service.requestErasure(foreign, administratorId, false, false);
         String subject = Long.toString(6_000_000 + person % 1_000_000);
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO identity_restriction(id, provider_id, provider_user_key, provider_team_id, kind, active_request_id)"
                         + " VALUES (gen_random_uuid(), ?, ?, '', ?, ?)",
                 provider,
@@ -1608,7 +1618,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         long unclaimed = Objects.requireNonNull(
                 accounts.saveAndFlush(Account.unclaimed("Synced member")).getId());
         String subject = Long.toString(8_000_000 + unclaimed % 1_000_000);
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO identity(account_id,provider_id,provider_user_key,provider_team_id,linked_at,linked_via)"
                         + " VALUES (?,?,?,'',now(),'ROSTER')",
                 unclaimed,
@@ -1617,7 +1627,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         UUID begun =
                 service.preview(administratorId, unclaimed, List.of()).request().getId();
         service.requestErasure(begun, administratorId, false, false);
-        jdbc.update("DELETE FROM identity WHERE account_id = ?", unclaimed);
+        fixtureRows.update("DELETE FROM identity WHERE account_id = ?", unclaimed);
         Path manifest = manifest("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[
@@ -1641,7 +1651,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         long administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         String subject = Long.toString(7_000_000 + person % 1_000_000);
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO identity(account_id,provider_id,provider_user_key,provider_team_id,linked_at,linked_via)"
                         + " VALUES (?,?,?,'',now(),'MANUAL')",
                 other,
@@ -1684,7 +1694,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
      * past every account that a fact names, so a far ID would move the account IDs of every later test with it.
      */
     private long absentAccount() {
-        return Objects.requireNonNull(jdbc.queryForObject("""
+        return Objects.requireNonNull(fixtureRows.queryForObject("""
                 SELECT GREATEST((SELECT last_value FROM public.account_id_seq),
                                 (SELECT COALESCE(max(id), 0) FROM public.account)) + 10000
                 """, Long.class));
@@ -1699,7 +1709,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         UUID unrelated = UUID.randomUUID();
         for (var publication : Map.of(target, subject, unrelated, new PersonIdentity(19, "UMEMBER", "TOTHER"))
                 .entrySet()) {
-            jdbc.update(
+            fixtureRows.update(
                     """
                     INSERT INTO event_publication(id, listener_id, event_type, publication_date, serialized_event)
                     VALUES (?, 'slack-withdrawal-test', 'SlackOptOutConfirmation', clock_timestamp(), ?)
@@ -1714,7 +1724,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 .satisfies(row -> assertThat(row.columns().get("id")).isEqualTo(target.toString()));
         assertThat(PersonDataBundles.records(store, selection, person)).hasSize(1);
         assertThat(store.erase(selection, person)).isEqualTo(1);
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT id FROM event_publication WHERE id IN (?,?)", UUID.class, target, unrelated))
                 .containsExactly(unrelated);
     }
@@ -1781,7 +1791,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         private UUID store(String type, long provider, long author) {
             var id = UUID.randomUUID();
             var command = new BotCommandReceivedEvent(IntegrationKind.GITHUB, 1L, 2L, provider, author, 3L, null);
-            jdbc.update("""
+            fixtureRows.update("""
                     INSERT INTO event_publication(id, listener_id, event_type, publication_date, serialized_event, status)
                     VALUES (?, ?, ?, clock_timestamp(), ?, ?)
                     """, id, listener, type, mapper.writeValueAsString(command), status);
@@ -1789,14 +1799,14 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         }
 
         List<UUID> stored() {
-            return jdbc.query(
+            return fixtureRows.query(
                     "SELECT id FROM event_publication WHERE listener_id = ?",
                     (row, index) -> Objects.requireNonNull(row.getObject(1, UUID.class)),
                     listener);
         }
 
         void remove() {
-            jdbc.update("DELETE FROM event_publication WHERE listener_id = ?", listener);
+            fixtureRows.update("DELETE FROM event_publication WHERE listener_id = ?", listener);
         }
     }
 
@@ -1841,10 +1851,11 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
             assertThat(processing).isTrue();
         }
         assertThat(accounts.findById(accountId).orElseThrow().getStatus()).isEqualTo(Account.Status.DELETED);
-        assertThat(jdbc.queryForObject("""
+        assertThat(fixtureRows.queryForObject("""
                 SELECT count(*) FROM privacy_journal
                 WHERE refs ->> 'accountId' = ? AND requires_shipping AND shipped_at IS NULL
-                """, Long.class, accountId.toString())).isZero();
+                """, Long.class, accountId.toString()))
+                .isZero();
     }
 
     @Test
@@ -1908,7 +1919,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 accounts.saveAndFlush(new Account("Interrupted person")).getId());
         var request = service.preview(administratorId, personId, List.of()).request();
         service.requestErasure(request.getId(), administratorId, false, false);
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE person_data_request SET state=?,failure_code='STORE_ERASURE_FAILED' WHERE id=?",
                 state,
                 request.getId());
@@ -1939,7 +1950,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                  {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":true}}]}
                 """.formatted(personId)));
         assertThat(output).contains("MANIFEST_INVALID").doesNotContain("ERASURE_INCOMPLETE");
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT EXISTS(SELECT 1 FROM person_data_request WHERE (scope_json::jsonb) ->> 'accountId' = ?)",
                         Boolean.class,
                         Long.toString(personId)))
@@ -1959,7 +1970,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
             context.refresh();
             assertThat(processing).isTrue();
         }
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT EXISTS(SELECT 1 FROM person_data_request WHERE (scope_json::jsonb) ->> 'accountId' = ?)",
                         Boolean.class,
                         Long.toString(absentAccountId)))
@@ -1984,7 +1995,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
         assertThat(output).contains("MANIFEST_INVALID").doesNotContain("ERASURE_INCOMPLETE");
         assertThat(accounts.findById(personId).orElseThrow().getStatus()).isEqualTo(Account.Status.ACTIVE);
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM person_data_request WHERE (scope_json::jsonb)->>'accountId'=?",
                         Long.class,
                         Long.toString(personId)))
@@ -2040,7 +2051,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                     .isTrue();
         }
         // A person without an account still leaves a fact: the erasure by native identity alone.
-        assertThat(jdbc.queryForList("""
+        assertThat(fixtureRows.queryForList(
+                        """
                         SELECT refs::text FROM privacy_journal WHERE kind = ?
                             AND entry_id IN (SELECT id FROM person_data_request WHERE administrator_account_id = ?)
                         """, String.class, PrivacyJournalKind.PERSON_ERASED.name(), administratorId))
@@ -2167,7 +2179,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
             assertThatThrownBy(context::refresh).hasStackTraceContaining("ERASURE_INCOMPLETE");
             assertThat(processing).isFalse();
         }
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT state FROM person_data_request WHERE scope_json::jsonb->>'accountId'=?",
                         String.class,
                         Long.toString(personId)))
@@ -2362,7 +2374,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         long person = account("Person whose erasure is " + state + " with " + failureCode);
         long provider = githubProvider();
         String subject = Long.toString(8_000_000 + person % 1_000_000);
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO identity(account_id,provider_id,provider_user_key,provider_team_id,linked_at,linked_via)"
                         + " VALUES (?,?,?,'',now(),'MANUAL')",
                 person,
@@ -2371,7 +2383,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         UUID request =
                 stopping.preview(administratorId, person, List.of()).request().getId();
         stopping.requestErasure(request, administratorId, false, false);
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE person_data_request SET state = ?, failure_code = ? WHERE id = ?", state, failureCode, request);
         return new StoppedErasure(request, administratorId, person, provider, subject);
     }
@@ -2409,11 +2421,11 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     /** The request's state and code, and whether it still holds the person's identity. */
     private void assertStopped(
             StoppedErasure stopped, String state, @Nullable String failureCode, boolean holdsIdentity) {
-        var request =
-                jdbc.queryForMap("SELECT state, failure_code FROM person_data_request WHERE id = ?", stopped.request());
+        var request = fixtureRows.queryForMap(
+                "SELECT state, failure_code FROM person_data_request WHERE id = ?", stopped.request());
         assertThat(request.get("state")).isEqualTo(state);
         assertThat(request.get("failure_code")).isEqualTo(failureCode);
-        var holder = jdbc.queryForList("""
+        var holder = fixtureRows.queryForList("""
                 SELECT active_request_id FROM identity_restriction
                 WHERE provider_id = ? AND provider_user_key = ? AND provider_team_id = '' AND kind = 'ERASED'
                 """, UUID.class, stopped.provider(), stopped.subject());
@@ -2443,12 +2455,12 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     private void clearRestore() {
-        jdbc.update("DELETE FROM database_restore WHERE id = 1");
+        fixtureRows.update("DELETE FROM database_restore WHERE id = 1");
     }
 
     private Timestamp restoredAt() {
         return Objects.requireNonNull(
-                jdbc.queryForObject("SELECT restored_at FROM database_restore WHERE id = 1", Timestamp.class));
+                fixtureRows.queryForObject("SELECT restored_at FROM database_restore WHERE id = 1", Timestamp.class));
     }
 
     private Path manifest(String content) throws Exception {

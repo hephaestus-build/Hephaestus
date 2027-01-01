@@ -31,7 +31,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.web.server.ResponseStatusException;
 
-@RealAuthIntegrationTest.SeveralOrganizations
 class OrganizationIsolationIntegrationTest extends RealAuthIntegrationTest {
     @Autowired
     private WebTestClient http;

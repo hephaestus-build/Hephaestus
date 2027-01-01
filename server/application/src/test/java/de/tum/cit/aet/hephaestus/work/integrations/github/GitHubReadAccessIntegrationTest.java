@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -78,6 +79,10 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private ScmWorkDetail details;
 
     @Autowired
@@ -104,7 +109,7 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var issue = StoredWorkFixtures.work(jdbc, pull.place(), false, 17, "The route", "The page is missing");
         StoredWorkFixtures.change(jdbc, pull, Map.of("node_id", "PR_node"));
         StoredWorkFixtures.change(jdbc, issue, Map.of("node_id", "I_node"));
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO github.pull_request_closing_issue(pull_request_id,issue_id) VALUES (?,?)",
                 pull.id(),
                 issue.id());
@@ -201,7 +206,7 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         listed(workspace, refused, reader);
         assertThat(confirmed()).containsExactlyInAnyOrder(old.getId(), stopped.getId(), refused.getId());
 
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE github.connected_repository SET readers_synced_at = now() - interval '49 hours' WHERE id = ?",
                 monitorOfOld.getId());
         record(monitorOfStopped, new ReaderListing.Stopped(ProofReason.LISTING_INCOMPLETE));
@@ -262,7 +267,7 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long source = WorkspaceTestFixtures.sourceId(id(workspace));
         assertThat(repositories.isConnected(id(workspace), source, id(named), true))
                 .isTrue();
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE github.connected_repository SET proof_access_generation=proof_access_generation+1"
                         + " WHERE workspace_id=? AND native_id=?",
                 id(workspace),
@@ -283,7 +288,7 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var merger = user("merger");
         var work = merged(repo, merger);
         var opened = open(work);
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO github.pull_request_assignee(pull_request_id,user_id) VALUES (?,?)",
                 work.id(),
                 id(merger));
@@ -327,7 +332,7 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         listed(workspace, repo, reader);
         var work = merged(repo, user("merger"));
         var opened = open(work);
-        long thread = Objects.requireNonNull(jdbc.queryForObject(
+        long thread = Objects.requireNonNull(fixtureRows.queryForObject(
                 """
                 INSERT INTO github.review_thread(native_id,provider_id,pull_request_id,node_id,state,outdated)
                 VALUES (?,?,?,'PRRT_7','RESOLVED',false) RETURNING id
@@ -337,7 +342,7 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         codeComment(work, thread, submitted, 2);
         codeComment(work, thread, review(work, "PENDING"), 3);
         codeComment(work, thread, null, 4);
-        jdbc.update("UPDATE github.review_thread SET root_comment_id=? WHERE id=?", root, thread);
+        fixtureRows.update("UPDATE github.review_thread SET root_comment_id=? WHERE id=?", root, thread);
 
         var shown = read(opened);
 
@@ -374,7 +379,7 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 rows.gitHubOrganization(id(workspace), source, work.place().providerId(), "readers");
         long team = rows.gitHubTeam(organization, null, "App", "VISIBLE");
         rows.gitHubAsks(work.id(), team);
-        jdbc.update("""
+        fixtureRows.update("""
                 INSERT INTO github.requested_reviewer(pull_request_id,user_id,requested_at,requested_by_id)
                 VALUES (?,?,?,?)
                 """, work.id(), id(merger), Timestamp.from(MERGED.minusSeconds(30)), id(reader));
@@ -393,7 +398,7 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         StoredWorkFixtures.change(
                 jdbc, work, Map.of("closed_at", Timestamp.from(MERGED.plusMillis(100)), "closed_by_id", id(merger)));
         assertThat(kinds(opened)).contains("PULL_REQUEST_MERGED").doesNotContain("PULL_REQUEST_CLOSED");
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE github.pull_request SET state='CLOSED', merged=false, merged_at=NULL WHERE id=?", work.id());
         assertThat(kinds(opened)).contains("PULL_REQUEST_CLOSED").doesNotContain("PULL_REQUEST_MERGED");
         // Reopened work shows its present state, also while the row still names the earlier close.
@@ -468,7 +473,7 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private long review(StoredWorkFixtures.Work work, String state) {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 """
                 INSERT INTO github.review(native_id,provider_id,pull_request_id,author_id,state,is_dismissed,body)
                 VALUES (?,?,?,?,?,false,'') RETURNING id
@@ -476,7 +481,7 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private long codeComment(StoredWorkFixtures.Work work, long thread, @Nullable Long review, int turn) {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 """
                 INSERT INTO github.review_comment(native_id,provider_id,pull_request_id,thread_id,review_id,author_id,
                     created_at,line,original_line,path,side,commit_id,body)

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
@@ -52,6 +53,7 @@ class PracticeReviewCoverageReplaceIntegrationTest extends BaseIntegrationTest {
     ReviewSettingsService reviewSettings;
 
     @Autowired
+    @FixtureSql.Rows
     JdbcClient jdbc;
 
     @Autowired

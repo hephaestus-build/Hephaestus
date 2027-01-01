@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -38,6 +39,7 @@ class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
     WebTestClient http;
 
     @Autowired
+    @FixtureSql.Rows
     JdbcClient jdbc;
 
     Scenario scenario;

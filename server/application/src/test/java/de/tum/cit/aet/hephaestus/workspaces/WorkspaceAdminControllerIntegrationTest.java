@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -38,6 +39,10 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
     private JdbcTemplate jdbcTemplate;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private ConnectionRepository connections;
 
     @Autowired
@@ -54,7 +59,7 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
         User owner = persistUser("acme-owner");
         Workspace ws = createWorkspace("acme-space", "Acme", "acme", AccountType.ORG, owner);
         ensureMembership(ws, owner, WorkspaceRole.OWNER);
-        jdbcTemplate.update("UPDATE account SET status = 'ACTIVE' WHERE id = ?", accountId(owner));
+        fixtureRows.update("UPDATE account SET status = 'ACTIVE' WHERE id = ?", accountId(owner));
         for (int member = 1; member < 5; member++) {
             ensureMembership(ws, persistUser("acme-member-" + member), WorkspaceRole.MEMBER);
         }
@@ -87,7 +92,7 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
         Workspace ws = createWorkspace("quiet-space", "Quiet", "quiet", AccountType.ORG, owner);
         ensureMembership(ws, owner, WorkspaceRole.OWNER);
         ensureMembership(ws, persistUser("quiet-member"), WorkspaceRole.MEMBER);
-        jdbcTemplate.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", ws.getId());
+        fixtureRows.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", ws.getId());
 
         AdminWorkspaceViewDTO quiet = list().stream()
                 .filter(w -> ws.getWorkspaceSlug().equals(w.workspaceSlug()))
@@ -143,7 +148,7 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
         long space = PersonalSpaceFixtures.insert(jdbcTemplate, accountId(person));
         WorkspaceTestFixtures.connectGitLab(
                 connections, workspaceRows.findById(space).orElseThrow(), "https://gitlab.example.com");
-        jdbcTemplate.update(
+        fixtureRows.update(
                 "UPDATE connection SET config = config || '{\"tokenMetadata\": \"broken\"}' WHERE workspace_id = ?",
                 space);
         try {
@@ -154,12 +159,12 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
                     .contains(team.getId())
                     .doesNotContain(space);
         } finally {
-            jdbcTemplate.update("DELETE FROM connection WHERE workspace_id = ?", space);
+            fixtureRows.update("DELETE FROM connection WHERE workspace_id = ?", space);
         }
     }
 
     private void end(User owner, String status) {
-        jdbcTemplate.update(
+        fixtureRows.update(
                 "UPDATE account SET status = ?, deleted_at = CASE WHEN ? = 'BLOCKED' THEN NULL ELSE now() END WHERE id = ?",
                 status,
                 status,
@@ -185,7 +190,7 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
 
     private void own(Workspace ws, User owner) {
         ensureMembership(ws, owner, WorkspaceRole.OWNER);
-        jdbcTemplate.update("UPDATE account SET status = 'ACTIVE' WHERE id = ?", accountId(owner));
+        fixtureRows.update("UPDATE account SET status = 'ACTIVE' WHERE id = ?", accountId(owner));
     }
 
     private List<AdminWorkspaceViewDTO> list() {

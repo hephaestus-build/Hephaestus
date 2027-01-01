@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.InboxMetricNames;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -68,6 +69,10 @@ class SlackClickIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private TransactionTemplate transactions;
 
     @Autowired
@@ -118,7 +123,7 @@ class SlackClickIntegrationTest extends AbstractWorkspaceIntegrationTest {
         String withdrawal = withdrawal("trigger-repeated");
         send(withdrawal);
         // The person changes the choice again at the same second, so only the inbox can tell the repetition.
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE slack.participant_consent SET ingestion_opted_out = false WHERE workspace_id = ?", workspaceId);
 
         assertThat(send(withdrawal, Instant.now().minusSeconds(5), signingSecret))
@@ -130,7 +135,7 @@ class SlackClickIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldStoreAWithdrawalWhileTheWorkspaceIsPaused() {
-        jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspaceId);
+        fixtureRows.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspaceId);
 
         assertThat(send(withdrawal("trigger-paused"))).isEqualTo(HttpStatus.OK);
 
@@ -195,7 +200,7 @@ class SlackClickIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private void storeAnotherChoice() {
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO slack.participant_consent (workspace_id, slack_team_id, slack_user_id,"
                         + " ingestion_opted_out, decided_at) VALUES (?, ?, ?, false, '2026-01-01T00:00:00Z')",
                 workspaceId,
@@ -209,7 +214,7 @@ class SlackClickIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private List<@Nullable Boolean> withdrawn() {
-        return jdbc.queryForList(
+        return fixtureRows.queryForList(
                 "SELECT ingestion_opted_out FROM slack.participant_consent WHERE workspace_id = ? AND slack_user_id ="
                         + " ?",
                 Boolean.class,
@@ -218,7 +223,7 @@ class SlackClickIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private List<Map<String, @Nullable Object>> rows() {
-        return jdbc.queryForList("""
+        return fixtureRows.queryForList("""
             SELECT subject, scope_key, delivery_key, state, source_server_url, about::text AS resources, sender::text AS sender,
                    convert_from(payload, 'UTF8') AS payload
             FROM provider_event WHERE workspace_id = ?

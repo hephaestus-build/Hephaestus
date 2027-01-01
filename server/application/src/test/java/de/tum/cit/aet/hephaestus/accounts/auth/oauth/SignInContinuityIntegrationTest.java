@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import jakarta.persistence.EntityManager;
 import java.io.IOException;
@@ -103,6 +104,7 @@ class SignInContinuityIntegrationTest extends RealAuthIntegrationTest {
     private PlatformTransactionManager transactions;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     /** The stored date is 10:00 UTC. The offset decides the last two dates, not the hour that they spell. */

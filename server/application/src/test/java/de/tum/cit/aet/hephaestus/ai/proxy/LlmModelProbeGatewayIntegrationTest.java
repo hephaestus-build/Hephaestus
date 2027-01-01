@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageRepricingSweeper;
 import de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.EmergencyStops;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -101,6 +102,10 @@ class LlmModelProbeGatewayIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private LlmUsageRecorder usageRecorder;
@@ -192,7 +197,7 @@ class LlmModelProbeGatewayIntegrationTest extends AbstractWorkspaceIntegrationTe
                     objectMapper.readTree(Objects.requireNonNull(sent.getBody()).utf8());
             assertThat(actualBody.path("model").asString()).isEqualTo("live-probe-model");
             assertThat(actualBody.path(outputField).asInt()).isEqualTo(LlmModelProbeGateway.MAX_OUTPUT_TOKENS);
-            var rows = jdbc.queryForList(
+            var rows = fixtureRows.queryForList(
                     "SELECT * FROM llm_usage_event WHERE source_type='PROBE' AND source_id=? ORDER BY id", probe);
             assertThat(rows).hasSize(2);
             for (var row : rows) {
@@ -234,7 +239,7 @@ class LlmModelProbeGatewayIntegrationTest extends AbstractWorkspaceIntegrationTe
                 assertThat(aggregate.getInputTokens()).isEqualTo(12);
                 assertThat(aggregate.getEvents()).isZero();
                 assertThat(aggregate.getUnpricedEventCount()).isEqualTo(1);
-                jdbc.update(
+                fixtureRows.update(
                         "UPDATE workspace_llm_model SET pricing_mode='PRICED',per_1m_input_usd=2,per_1m_output_usd=8 WHERE id=? AND workspace_id=?",
                         ref.modelId(),
                         workspace.getId());
@@ -257,7 +262,7 @@ class LlmModelProbeGatewayIntegrationTest extends AbstractWorkspaceIntegrationTe
                 price.setEffectiveFrom(Instant.now());
                 modelPrices.saveAndFlush(price);
                 repricing.repriceNow();
-                assertThat(jdbc.queryForObject(
+                assertThat(fixtureRows.queryForObject(
                                 "SELECT cost_usd FROM llm_usage_event WHERE id=?",
                                 BigDecimal.class,
                                 rows.getFirst().get("id")))
@@ -284,7 +289,7 @@ class LlmModelProbeGatewayIntegrationTest extends AbstractWorkspaceIntegrationTe
                     .isEqualTo("The installation budget blocked this test. Check AI models → Usage and budget.");
             assertThat(upstream.getRequestCount()).isZero();
             String sql = "SELECT pricing_state FROM llm_usage_event WHERE source_type='PROBE' AND source_id=?";
-            assertThat(jdbc.queryForList(sql, String.class, probe)).isEmpty();
+            assertThat(fixtureRows.queryForList(sql, String.class, probe)).isEmpty();
             var price = new LlmModelPrice();
             price.setModel(modelRepository
                     .findById(Objects.requireNonNull(ref.modelId()))
@@ -296,7 +301,7 @@ class LlmModelProbeGatewayIntegrationTest extends AbstractWorkspaceIntegrationTe
             assertThat(gateway.call(probe, ref, LlmApiProtocol.OPENAI_COMPLETIONS, probeBody())
                             .status())
                     .isEqualTo(200);
-            assertThat(jdbc.queryForList(sql, String.class, probe)).containsExactly("NO_CHARGE");
+            assertThat(fixtureRows.queryForList(sql, String.class, probe)).containsExactly("NO_CHARGE");
         }
     }
 
@@ -318,7 +323,7 @@ class LlmModelProbeGatewayIntegrationTest extends AbstractWorkspaceIntegrationTe
                             .status())
                     .isEqualTo(429);
             assertThat(upstream.getRequestCount()).isZero();
-            assertThat(jdbc.queryForList(
+            assertThat(fixtureRows.queryForList(
                             "SELECT id FROM llm_usage_event WHERE source_type='PROBE' AND source_id=?", probe))
                     .isEmpty();
             assertThat(liveBudgetService.decide(workspace.getId()).workspaceFunded())
@@ -341,7 +346,7 @@ class LlmModelProbeGatewayIntegrationTest extends AbstractWorkspaceIntegrationTe
                     boundJdbc -> boundJdbc.update(
                             "UPDATE llm_budget SET monthly_usd = 20, origin = NULL WHERE workspace_id = ? AND purse = 'WORKSPACE'",
                             workspace.getId()));
-            jdbc.update(
+            fixtureRows.update(
                     "UPDATE workspace_llm_model SET pricing_mode='PRICED',per_1m_input_usd=2,per_1m_output_usd=8 WHERE id=? AND workspace_id=?",
                     ref.modelId(),
                     workspace.getId());
@@ -349,8 +354,8 @@ class LlmModelProbeGatewayIntegrationTest extends AbstractWorkspaceIntegrationTe
             assertThat(gateway.call(probe, ref, LlmApiProtocol.OPENAI_COMPLETIONS, probeBody())
                             .status())
                     .isEqualTo(200);
-            var row =
-                    jdbc.queryForMap("SELECT * FROM llm_usage_event WHERE source_type='PROBE' AND source_id=?", probe);
+            var row = fixtureRows.queryForMap(
+                    "SELECT * FROM llm_usage_event WHERE source_type='PROBE' AND source_id=?", probe);
             assertThat(row.get("measurement_verification")).isEqualTo("UNVERIFIABLE");
             assertThat(row.get("pricing_state")).isEqualTo("UNPRICED");
             assertThat((BigDecimal) row.get("cost_bound_usd")).isPositive();
@@ -435,7 +440,7 @@ class LlmModelProbeGatewayIntegrationTest extends AbstractWorkspaceIntegrationTe
         try (var upstream = new MockWebServer()) {
             upstream.start();
             var ref = probeModel(upstream, LlmApiProtocol.OPENAI_COMPLETIONS, false);
-            jdbc.update(
+            fixtureRows.update(
                     "UPDATE llm_call_pool SET max_concurrent_calls=1 WHERE id=(SELECT call_pool_id FROM llm_model WHERE id=?)",
                     ref.modelId());
             var second = new AtomicReference<LlmModelProbeGateway.Answer>();
@@ -466,7 +471,7 @@ class LlmModelProbeGatewayIntegrationTest extends AbstractWorkspaceIntegrationTe
         UUID probe = UUID.randomUUID();
         assertThatThrownBy(() -> gateway.call(probe, ref, LlmApiProtocol.OPENAI_COMPLETIONS, probeBody()))
                 .isInstanceOf(WebClientRequestException.class);
-        assertThat(jdbc.queryForMap(
+        assertThat(fixtureRows.queryForMap(
                         "SELECT call_state, pricing_state FROM llm_usage_event WHERE source_type='PROBE' AND source_id=?",
                         probe))
                 .containsEntry("call_state", "ENDED")
@@ -542,7 +547,7 @@ class LlmModelProbeGatewayIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     private @Nullable Timestamp connectionTime(ConnectionRef ref, String column) {
         String table = ref.scope() == UsageFundingSource.WORKSPACE ? "workspace_llm_connection" : "llm_connection";
-        return jdbc.queryForObject(
+        return fixtureRows.queryForObject(
                 "SELECT " + column + " FROM " + table + " WHERE id = ?", Timestamp.class, ref.connectionId());
     }
 }

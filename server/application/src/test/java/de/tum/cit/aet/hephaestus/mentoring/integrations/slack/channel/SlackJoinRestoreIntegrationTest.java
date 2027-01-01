@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonito
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
@@ -78,6 +79,10 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private ApplicationContext context;
 
     private final SlackMessageService slack = mock();
@@ -117,7 +122,7 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
                 RestoreScope.NotNeeded.INSTANCE));
         ActionTestSupport.raiseBarrier(context);
         // Only this test's join stays pending.
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE agent_action SET restore_outcome = 'REPEATS', check_after = NULL"
                         + " WHERE restore_outcome = 'PENDING' AND id <> ?",
                 join);
@@ -125,10 +130,10 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
 
     @AfterEach
     void lowerTheBarrier() {
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE agent_action SET restore_outcome = NULL, restore_barrier_at = NULL, check_after = NULL,"
                         + " check_leased_until = NULL, check_token = NULL WHERE ended_at IS NULL AND restore_outcome IS NOT NULL");
-        jdbc.update("DELETE FROM restore_barrier");
+        fixtureRows.update("DELETE FROM restore_barrier");
     }
 
     @Test
@@ -211,7 +216,7 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
     }
 
     private Map<String, @Nullable Object> row() {
-        return jdbc.queryForMap(
+        return fixtureRows.queryForMap(
                 "SELECT state, restore_outcome, restore_reason, readback_ref, attempts, checks FROM agent_action"
                         + " WHERE id = ?",
                 join);

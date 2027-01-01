@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubConnectionStrategy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
@@ -122,6 +123,10 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
     private record Tenant(long installationId, long workspaceId) {}
 
     private record Mirror(Repository repository, long issueId, long commitId) {
@@ -139,7 +144,7 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         var repo = mirror();
         long workspace = tenantMonitoring(repo).workspaceId();
         long first = WorkspaceTestFixtures.sourceId(workspace);
-        long second = Objects.requireNonNull(jdbc.queryForObject("""
+        long second = Objects.requireNonNull(fixtureRows.queryForObject("""
             INSERT INTO connection(workspace_id,kind,credentials_associated_data,state,config,server_url,origin)
             SELECT workspace_id,kind,gen_random_uuid()::text,'ACTIVE','{"mode":"GITHUB_PAT"}',server_url,origin
             FROM connection WHERE workspace_id=? AND id=? RETURNING id
@@ -159,16 +164,16 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         long active = WorkspaceTestFixtures.sourceId(workspaceId);
         String url = "https://retired-" + UUID.randomUUID() + ".example.test";
         var provider = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, url));
-        long ended = Objects.requireNonNull(jdbc.queryForObject("""
+        long ended = Objects.requireNonNull(fixtureRows.queryForObject("""
             INSERT INTO connection(workspace_id,kind,credentials_associated_data,state,config,server_url,origin)
             VALUES (?,'GITHUB',gen_random_uuid()::text,'DISCONNECTED','{"mode":"GITHUB_PAT"}',?,?) RETURNING id
             """, Long.class, workspaceId, url, url));
-        long retired = Objects.requireNonNull(jdbc.queryForObject(
+        long retired = Objects.requireNonNull(fixtureRows.queryForObject(
                 """
                 INSERT INTO github.repository(provider_id,native_id,name,name_with_owner,html_url,is_private,is_archived,is_disabled,visibility)
                 VALUES (?,?,'retired','old/retired',?,true,false,false,'PRIVATE') RETURNING id
                 """, Long.class, provider.getId(), current.repository().getNativeId(), url + "/old/retired"));
-        jdbc.update(
+        fixtureRows.update(
                 """
                 INSERT INTO github.connected_repository(workspace_id,connection_id,provider_id,native_id,name_with_owner,generated_paths)
                 VALUES (?,?,?,?,'before/rename','[]')
@@ -208,8 +213,8 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
 
     private long importWithEvidence(long workspaceId, long connectionId, long repositoryId) {
         var root = StoredWorkFixtures.selectPlace(workspaceId, connectionId, repositoryId);
-        long issue = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT id FROM github.issue WHERE repository_id=?", Long.class, repositoryId));
+        long issue = Objects.requireNonNull(fixtureRows.queryForObject(
+                "SELECT id FROM github.issue WHERE repository_id=?", Long.class, repositoryId));
         var selected = StoredWorkFixtures.selectWork(workspaceId, root.itemId(), issue);
         return Objects.requireNonNull(
                 PostgreSQLTestContainer.ownerJdbc().queryForObject("""
@@ -221,25 +226,25 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
 
     private long linkedTeam(long workspaceId, long connectionId, long providerId) {
         long organizationId = Objects.requireNonNull(
-                jdbc.queryForObject("""
+                fixtureRows.queryForObject("""
                     INSERT INTO github.organization(provider_id,native_id,login) VALUES (?,?,?) RETURNING id
                     """, Long.class, providerId, randomId(), "org-" + UUID.randomUUID()));
         WorkspaceTestFixtures.inWorkspace(
                 jdbc, workspaceId, bound -> bound.update("""
                     INSERT INTO github.workspace_organization(workspace_id,connection_id,organization_id) VALUES (?,?,?)
                     """, workspaceId, connectionId, organizationId));
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 """
                 INSERT INTO github.team(provider_id,native_id,organization_id,name,slug) VALUES (?,?,?,'dev',?) RETURNING id
                 """, Long.class, providerId, randomId(), organizationId, "dev-" + UUID.randomUUID()));
     }
 
     private List<@Nullable Long> teams(long oldTeam, long keptTeam) {
-        return jdbc.queryForList("SELECT id FROM github.team WHERE id IN (?,?)", Long.class, oldTeam, keptTeam);
+        return fixtureRows.queryForList("SELECT id FROM github.team WHERE id IN (?,?)", Long.class, oldTeam, keptTeam);
     }
 
     private String evidence(long workspaceId, long itemId) {
-        return Objects.requireNonNull(jdbc.queryForObject("""
+        return Objects.requireNonNull(fixtureRows.queryForObject("""
             SELECT coalesce(evidence->>'unretained',evidence->>'copy') FROM item_event WHERE workspace_id=? AND item_id=?
             """, String.class, workspaceId, itemId));
     }
@@ -346,7 +351,7 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
     }
 
     private boolean isIndexed(Mirror mirror) {
-        return Boolean.TRUE.equals(jdbc.queryForObject(
+        return Boolean.TRUE.equals(fixtureRows.queryForObject(
                 "SELECT EXISTS (SELECT FROM item WHERE kind='github.repository' AND server_id=? AND native_id=? AND removed_at IS NULL)",
                 Boolean.class,
                 mirror.repository().getProviderId(),
@@ -482,7 +487,7 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         assertThat(repositories.findById(mirror.id())).isEmpty();
         assertThat(issues.existsById(mirror.issueId())).isFalse();
         assertThat(commits.existsById(mirror.commitId())).isFalse();
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM commit_identity_resolution WHERE commit_id = ?",
                         Long.class,
                         mirror.commitId()))
@@ -534,13 +539,14 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         issue.setUpdatedAt(Instant.now());
         issue = issues.saveAndFlush(issue);
 
-        long commit = Objects.requireNonNull(jdbc.queryForObject("""
+        long commit =
+                Objects.requireNonNull(fixtureRows.queryForObject("""
             INSERT INTO git_commit(repository_id, sha, message, authored_at, committed_at, author_email,
                                    additions, deletions, changed_files)
             VALUES (?, ?, 'Shared commit', now(), now(), 'waiting@example.test', 0, 0, 0) RETURNING id
             """, Long.class, repository.getId(), "a".repeat(40)));
         // Its email waits for a connection that can ask about it.
-        jdbc.update("""
+        fixtureRows.update("""
             INSERT INTO commit_identity_resolution(repository_id, commit_id, source, state, attempts)
             VALUES (?, ?, 'AUTHOR', 'PENDING', 0)
             """, repository.getId(), commit);

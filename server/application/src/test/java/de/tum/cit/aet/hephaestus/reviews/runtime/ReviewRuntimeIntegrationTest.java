@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.trace.OwnItemTraceQueryService;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -148,6 +149,10 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
     private JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private SharedEventRecorder events;
 
     @Autowired
@@ -215,7 +220,7 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
                 .orElseThrow()
                 .definition();
         var scenario = monitored.of(data.scenario(practice.definition()));
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE github.pull_request SET base_sha=?, head_sha=?, title=?, body='' WHERE id=?",
                 change.base(),
                 change.head(),
@@ -232,7 +237,7 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
                 workspace, "second-check", first.getKind(), DefinitionTestFixtures.definition(), null, 1, author));
         second.setFeedbackMode(FeedbackMode.AUTOMATIC);
         practices.saveAndFlush(second);
-        jdbc.update("UPDATE account SET ai_choice='CLOUD', ai_choice_at=now() WHERE id=?", author);
+        fixtureRows.update("UPDATE account SET ai_choice='CLOUD', ai_choice_at=now() WHERE id=?", author);
         var graph = publish(workspace, author);
         when(budget.canRequest(workspace)).thenReturn(true);
         when(models.models(eq(workspace), anyList()))
@@ -262,7 +267,7 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
                     && payload.getPayload() instanceof ChecksAdmitted event
                     && event.reviewId().equals(review)
                     && !event.checks().isEmpty()) {
-                atomic.set(Boolean.TRUE.equals(jdbc.queryForObject(
+                atomic.set(Boolean.TRUE.equals(fixtureRows.queryForObject(
                         """
                             SELECT xmin = pg_current_xact_id()::xid FROM review_check
                             WHERE workspace_id=? AND review_id=? AND id=?
@@ -289,7 +294,7 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
         transactions.writeOfWorkspace(workspace, () -> {
             var assignment = runs.findByWorkspaceIdAndRunId(workspace, run).orElseThrow();
             assertThat(assignment.getStartAckAt()).isNotNull();
-            assertThat(jdbc.queryForObject(
+            assertThat(fixtureRows.queryForObject(
                             "SELECT event->>'kind' FROM run_event WHERE workspace_id=? AND run_id=? AND position=?",
                             String.class,
                             workspace,
@@ -320,7 +325,7 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
                             failed.getPerson(),
                             failed.getRole(),
                             "WORKFLOW_FAILED"));
-            assertThat(jdbc.queryForList(
+            assertThat(fixtureRows.queryForList(
                             "SELECT what FROM item_news WHERE workspace_id=? AND item_id=? AND news_id=?",
                             String.class,
                             workspace,
@@ -381,7 +386,7 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
             assertThat(details.detailForRequester(workspace, review, author).runs())
                     .isEmpty();
             assertThatThrownBy(() -> history.events(reader, run, null, 1)).isInstanceOf(EntityNotFoundException.class);
-            jdbc.update(
+            fixtureRows.update(
                     "UPDATE github.connected_repository SET repository_visibility_confirmed_at=now(),"
                             + " public_check_at=now(), "
                             + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
@@ -432,7 +437,7 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
             var detail = details.detailForRequester(workspace, review, author);
             assertThat(detail.outcomes()).isEmpty();
             assertThat(detail.runs()).isEmpty();
-            jdbc.update(
+            fixtureRows.update(
                     "UPDATE github.connected_repository SET repository_visibility_confirmed_at=now(),"
                             + " public_check_at=now(), "
                             + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
@@ -483,7 +488,8 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
         var digest = CanonicalDigest.sha256Hex(compiled.required("source").asString());
         transactions.writeOfWorkspace(
                 workspace,
-                () -> jdbc.update("""
+                () -> fixtureRows.update(
+                        """
                     WITH published AS (
                         INSERT INTO workflow_version(workspace_id, workflow_key, version, digest, files, runtime_package, created_at)
                         SELECT ?, 'default', COALESCE(MAX(version), 0) + 1, ?, jsonb_build_object('workflow.ts', ?::text),

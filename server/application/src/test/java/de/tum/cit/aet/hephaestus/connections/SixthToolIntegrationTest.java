@@ -50,6 +50,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef
 import de.tum.cit.aet.hephaestus.connections.integrations.quillroom.QuillroomConnection;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -154,6 +155,10 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private QuillroomStore store;
 
     @BeforeEach
@@ -178,7 +183,8 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
         deliver("signed", HttpStatus.ACCEPTED);
         deliver("signed", HttpStatus.ACCEPTED);
 
-        assertThat(jdbc.queryForList("SELECT workspace_id FROM provider_event WHERE provider = 'sixth'", Long.class))
+        assertThat(fixtureRows.queryForList(
+                        "SELECT workspace_id FROM provider_event WHERE provider = 'sixth'", Long.class))
                 .as("one event for the workspace of the team, also when the tool sends it again")
                 .containsExactly(connected.getWorkspaceId());
         assertThat(consumer.claimAndHandle()).isTrue();
@@ -188,12 +194,12 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
             assertThat(event.name()).isEqualTo("changed");
             assertThat(event.workspaceId()).isEqualTo(connected.getWorkspaceId());
         });
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT subject FROM provider_event WHERE provider = 'sixth' AND workspace_id = ?",
                         String.class,
                         connected.getWorkspaceId()))
                 .isEqualTo("sixth.team-a.changed");
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT source_server_url FROM provider_event WHERE provider = 'sixth' AND workspace_id = ?",
                         String.class,
                         connected.getWorkspaceId()))
@@ -206,7 +212,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         deliver("forged", HttpStatus.UNAUTHORIZED);
 
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM provider_event", Long.class))
+        assertThat(fixtureRows.queryForObject("SELECT count(*) FROM provider_event", Long.class))
                 .isZero();
     }
 
@@ -252,7 +258,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .as("nothing is due before the time")
                 .isFalse();
         assertThat(Objects.requireNonNull(
-                                jdbc.queryForObject("SELECT available_at FROM provider_event", Timestamp.class))
+                                fixtureRows.queryForObject("SELECT available_at FROM provider_event", Timestamp.class))
                         .toInstant())
                 .isAfter(until.minusSeconds(1));
         assertThat(received.events()).isEmpty();
@@ -280,7 +286,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .extracting(WorkspaceConnectionRef::workspaceId)
                 .containsExactly(connected.getWorkspaceId());
         deliver("signed", HttpStatus.ACCEPTED);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM provider_event", Long.class))
+        assertThat(fixtureRows.queryForObject("SELECT count(*) FROM provider_event", Long.class))
                 .isZero();
     }
 
@@ -304,7 +310,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(received.removed())
                 .containsExactly(new Removed("team-a", new BearerToken(TOKEN_PREFIX + "team-a", null)));
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM provider_resource_operation", Long.class))
+        assertThat(fixtureRows.queryForObject("SELECT count(*) FROM provider_resource_operation", Long.class))
                 .as("the tool confirmed the removal, so none waits")
                 .isZero();
         assertThat(connections.findByWorkspaceId(other.getId()))
@@ -425,7 +431,8 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private void makeTheEventDue() {
-        assertThat(jdbc.update("UPDATE provider_event SET available_at = clock_timestamp() WHERE state = 'QUEUED'"))
+        assertThat(fixtureRows.update(
+                        "UPDATE provider_event SET available_at = clock_timestamp() WHERE state = 'QUEUED'"))
                 .isOne();
     }
 

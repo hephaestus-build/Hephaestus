@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.actions.notification.NotificationRedeliveryJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.sql.Timestamp;
@@ -60,6 +61,10 @@ class AccountExportDurabilityIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     private final JdbcTemplate fixture = PostgreSQLTestContainer.ownerJdbc();
 
@@ -151,7 +156,7 @@ class AccountExportDurabilityIntegrationTest extends BaseIntegrationTest {
                     exportId[0] = Objects.requireNonNull(exports.requestExport(PersonActFixture.self(accountId))
                             .getId());
                     // The owed generation commits with the PENDING row, before any listener runs.
-                    return jdbc.queryForMap(
+                    return fixtureRows.queryForMap(
                             "SELECT organization_id, listener_id, event_type, serialized_event FROM event_publication"
                                     + " WHERE serialized_event LIKE ?",
                             publicationOf(exportId[0]));
@@ -166,7 +171,7 @@ class AccountExportDurabilityIntegrationTest extends BaseIntegrationTest {
                 exportId[0]);
         assertThat(owed.get("organization_id"))
                 .isEqualTo(OrganizationJobs.requireCurrent().id());
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO event_publication (organization_id, id, listener_id, event_type, serialized_event, publication_date,"
                         + " status, completion_attempts) VALUES (?, ?, ?, ?, ?, ?, 'FAILED', 1)",
                 owed.get("organization_id"),
@@ -179,7 +184,7 @@ class AccountExportDurabilityIntegrationTest extends BaseIntegrationTest {
         new NotificationRedeliveryJob(failedPublications).resubmitFailed();
 
         assertThat(status(exportId[0])).isEqualTo("READY");
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT id FROM event_publication WHERE serialized_event LIKE ?", publicationOf(exportId[0])))
                 .isEmpty();
     }
@@ -224,7 +229,8 @@ class AccountExportDurabilityIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<@Nullable UUID> publications(long accountId) {
-        return jdbc.queryForList("""
+        return fixtureRows.queryForList(
+                """
                 SELECT id FROM event_publication
                 WHERE event_type = ? AND serialized_event::jsonb ->> 'accountId' = ?
                 """, UUID.class, AccountExportRequested.class.getName(), Long.toString(accountId));
