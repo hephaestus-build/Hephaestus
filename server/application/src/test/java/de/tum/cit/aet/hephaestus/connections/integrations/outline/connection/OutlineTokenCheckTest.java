@@ -54,6 +54,12 @@ class OutlineTokenCheckTest extends BaseUnitTest {
     }
 
     @Test
+    void refusesToConnectWhenOutlineDoesNotConfirmAnActiveAccount() {
+        when(outline.validateToken(SERVER_URL, "ol_new")).thenReturn(new OutlineIdentity("team-1", "Acme", null));
+        assertThat(check(null)).isInstanceOf(Answer.Unanswered.class);
+    }
+
+    @Test
     void shouldAcceptAKeyOfTheConnectedTeam() {
         when(outline.validateToken(SERVER_URL, "ol_new")).thenReturn(new OutlineIdentity("team-1", "Acme", "user-1"));
 

@@ -132,10 +132,36 @@ class OutlineStoredTokenCheckTest extends BaseUnitTest {
         verify(apiClient, never()).describeToken(any(), any());
     }
 
+    private void accepted(String token) {
+        storedToken(token);
+        when(apiClient.validateToken(SERVER_URL, token))
+                .thenReturn(new OutlineApiClient.OutlineIdentity("team-1", "Acme", "user-1"));
+    }
+
+    @Test
+    void refusesAnotherTeamBeforeReadingKeyDetails() {
+        var admin = service();
+        storedToken("ol_other");
+        when(apiClient.validateToken(SERVER_URL, "ol_other"))
+                .thenReturn(new OutlineApiClient.OutlineIdentity("team-2", "Other", "user-1"));
+        assertThat(state(admin).accepted()).isFalse();
+        verify(apiClient, never()).describeToken(any(), any());
+    }
+
+    @Test
+    void cannotConfirmAKeyWithoutAnActiveOwner() {
+        var admin = service();
+        storedToken("ol_owner");
+        when(apiClient.validateToken(SERVER_URL, "ol_owner"))
+                .thenReturn(new OutlineApiClient.OutlineIdentity("team-1", "Acme", null));
+        assertThat(admin.check(WS, CONNECTION_ID)).isInstanceOf(Answer.Unknown.class);
+        verify(apiClient, never()).describeToken(any(), any());
+    }
+
     @Test
     void tokenStatus_acceptedAndDescribable_carriesTheKeysMetadata() {
         OutlineStoredTokenCheck service = service();
-        storedToken("ol_live_key");
+        accepted("ol_live_key");
         Instant expiresAt = Instant.parse("2026-12-01T10:00:00Z");
         Instant lastActiveAt = Instant.parse("2026-07-13T08:30:00Z");
         when(apiClient.describeToken(SERVER_URL, "ol_live_key"))
@@ -154,7 +180,7 @@ class OutlineStoredTokenCheckTest extends BaseUnitTest {
     @Test
     void tokenStatus_acceptedButUndescribable_isAcceptedWithoutMetadata() {
         OutlineStoredTokenCheck service = service();
-        storedToken("ol_scoped_key");
+        accepted("ol_scoped_key");
         when(apiClient.describeToken(SERVER_URL, "ol_scoped_key")).thenReturn(Optional.empty());
 
         ConnectionTokenStateDTO status = state(service);
@@ -169,7 +195,7 @@ class OutlineStoredTokenCheckTest extends BaseUnitTest {
     @Test
     void tokenStatus_acceptedButMetadataProbeFails_isAcceptedWithoutMetadata_notAnError() {
         OutlineStoredTokenCheck service = service();
-        storedToken("ol_live_key");
+        accepted("ol_live_key");
         when(apiClient.describeToken(SERVER_URL, "ol_live_key")).thenThrow(wireFailure(500));
 
         ConnectionTokenStateDTO status = state(service);

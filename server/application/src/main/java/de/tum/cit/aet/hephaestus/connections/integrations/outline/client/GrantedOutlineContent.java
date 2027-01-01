@@ -73,7 +73,7 @@ class GrantedOutlineContent implements OutlineContent {
             var owner = waits(mode).read(() -> read(access, key -> client.validateToken(access.serverUrl(), key)));
             if (owner == null || access.teamId().isBlank() || !access.teamId().equals(owner.teamId()))
                 return Optional.empty();
-            return Optional.ofNullable(owner.userId()).filter(id -> !id.isBlank() && id.length() <= 64);
+            return owner.activeOwner();
         } catch (OutlineApiException failure) {
             log.warn("Outline did not confirm the API key owner for connectionId={}", access.connectionId());
             return Optional.empty();

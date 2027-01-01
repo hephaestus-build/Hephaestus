@@ -54,6 +54,8 @@ public class OutlineTokenCheck implements TokenCheck {
             return new Answer.Unanswered(
                     "Outline limits requests and did not confirm this key", new ProviderReply.Throttled(e.until()));
         }
+        if (identity.activeOwner().isEmpty() || identity.teamId().isBlank())
+            return new Answer.Unanswered("Outline did not confirm an active account and team for this key");
         if (question.accountId() != null && !question.accountId().equals(identity.teamId())) {
             return new Answer.Refused(
                     "This key belongs to another Outline workspace. Use a key of the connected Outline workspace.");

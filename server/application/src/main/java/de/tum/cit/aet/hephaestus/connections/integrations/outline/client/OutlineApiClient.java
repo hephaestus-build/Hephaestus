@@ -109,7 +109,11 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
     public record OutlineIdentity(
             String teamId,
             @Nullable String teamName,
-            @Nullable String userId) {}
+            @Nullable String userId) {
+        public Optional<String> activeOwner() {
+            return Optional.ofNullable(userId).filter(id -> !id.isBlank() && id.length() <= 64);
+        }
+    }
 
     /**
      * Validates a token via {@code auth.info}, returning the resolved identity. Throws

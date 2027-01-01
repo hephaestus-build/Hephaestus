@@ -60,8 +60,8 @@ class OutlineTransport implements ProviderTransport {
         var source = new Connection(receiver.workspaceId(), receiver.connectionId(), provider(), team);
         var access = new Access(new Connection.Grant(source, version.lifecycle(), version.credential()), team, url);
         var identity = OutlineKeys.Attempt.call(keys, access, () -> client.validateToken(url, key));
-        String owner = identity.userId();
-        if (!team.equals(identity.teamId()) || owner == null || owner.isBlank())
+        String owner = identity.activeOwner().orElseThrow(SecurityException::new);
+        if (!team.equals(identity.teamId()))
             throw new SecurityException("Outline did not confirm the team and account");
         var principal = new Principal(receiver.workspaceId(), receiver.connectionId(), server, provider(), team, owner);
         return new Transport() {
