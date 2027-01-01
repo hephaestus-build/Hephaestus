@@ -162,13 +162,14 @@ public class BoardStorageData {
         UUID version = UUID.randomUUID();
         store(version, workspace, board, requester, title, document, recordedAt.minusSeconds(60));
         long item = item(scenario.workspace(), board);
-        UUID check = check(scenario, requester, item, version, marker, recordedAt);
-        return new BoardReview(board, source, version, item, reviewOf(check), check, problemOf(check));
+        var check = check(scenario, requester, item, version, marker, recordedAt);
+        return new BoardReview(
+                board, source, version, item, check.getReviewId(), check.getId(), problemOf(workspace, check.getId()));
     }
 
     /** A closed review of {@code version} that {@code requester} asked for, with its check. */
     @Transactional
-    public UUID check(
+    public ReviewCheck check(
             ReviewIntegrationData.Scenario scenario,
             long requester,
             long item,
@@ -209,31 +210,16 @@ public class BoardStorageData {
                 null,
                 WorkflowFacts.empty(),
                 List.of(problem));
-        UUID check = copy(scenario, answer, ReviewAudience.BOARD, "SUBMITTED_VERSION", recordedAt);
-        UUID review = reviewOf(check);
-        Timestamp at = Timestamp.from(recordedAt);
-        // The requester of a review never changes, so the guards refuse these fixture writes.
-        jdbc.sql("SET LOCAL session_replication_role = replica").update();
-        jdbc.sql("UPDATE review SET requested_by_id = :requester, status = 'COMPLETE',"
-                        + " completed_at = :at WHERE id = :review")
-                .param("requester", requester)
-                .param("at", at)
-                .param("review", review)
-                .update();
+        var check = copy(scenario, answer, ReviewAudience.BOARD, "SUBMITTED_VERSION", recordedAt, requester);
         jdbc.sql("""
-                UPDATE review_item SET state = 'JUDGED', detail = jsonb_build_object('custody',
-                  jsonb_build_object('complete', true, 'refused', false, 'repositoryIds', '[]'::jsonb,
-                    'sourceJobIds', '[]'::jsonb)) WHERE review_id = :review
-                """).param("review", review).update();
-        jdbc.sql("SET LOCAL session_replication_role = origin").update();
+            UPDATE review_item SET state = 'JUDGED', detail = jsonb_build_object('custody',
+              jsonb_build_object('complete', true, 'refused', false, 'repositoryIds', '[]'::jsonb,
+                'sourceJobIds', '[]'::jsonb)) WHERE workspace_id = :ws AND review_id = :review
+            """)
+                .param("ws", check.getWorkspaceId())
+                .param("review", check.getReviewId())
+                .update();
         return check;
-    }
-
-    private UUID reviewOf(UUID check) {
-        return jdbc.sql("SELECT review_id FROM review_check WHERE id = :check")
-                .param("check", check)
-                .query(UUID.class)
-                .single();
     }
 
     /** One captured board whose stored versions hold {@code bytes} together, and that no review read. */
@@ -311,75 +297,80 @@ public class BoardStorageData {
                 person == null ? About.WORK : data.about(person, scenario.practice()),
                 WorkflowFacts.empty());
         return copy(
-                scenario,
-                new CheckCandidate(
-                        answer.practiceId(),
-                        answer.practiceVersionId(),
-                        itemId,
-                        answer.revision(),
-                        answer.about(),
-                        answer.outcome(),
-                        answer.summary(),
-                        answer.explanation(),
-                        answer.evidence(),
-                        answer.example(),
-                        answer.facts(),
-                        answer.problems()),
-                audience,
-                versionKind,
-                recordedAt);
+                        scenario,
+                        new CheckCandidate(
+                                answer.practiceId(),
+                                answer.practiceVersionId(),
+                                itemId,
+                                answer.revision(),
+                                answer.about(),
+                                answer.outcome(),
+                                answer.summary(),
+                                answer.explanation(),
+                                answer.evidence(),
+                                answer.example(),
+                                answer.facts(),
+                                answer.problems()),
+                        audience,
+                        versionKind,
+                        recordedAt,
+                        scenario.account().getId())
+                .getId();
     }
 
     /** The one problem that a check saw. */
-    public UUID problemOf(UUID check) {
-        return jdbc.sql("SELECT problem_id FROM finding WHERE check_id = :check AND problem_id IS NOT NULL")
+    private UUID problemOf(long workspace, UUID check) {
+        return jdbc.sql("SELECT problem_id FROM finding WHERE workspace_id = :ws AND check_id = :check AND problem_id"
+                        + " IS NOT NULL")
+                .param("ws", workspace)
                 .param("check", check)
                 .query(UUID.class)
                 .single();
     }
 
     /** Stores {@code answer} as the check of a copy of a personal review of the scenario. */
-    private UUID copy(
+    private ReviewCheck copy(
             ReviewIntegrationData.Scenario scenario,
             CheckCandidate answer,
             ReviewAudience audience,
             String versionKind,
-            Instant recordedAt) {
+            Instant recordedAt,
+            long requester) {
         ReviewCheck base = data.check(scenario, answer.outcome(), recordedAt, recordedAt, answer.revision());
         long ws = id(scenario.workspace());
         UUID review = UUID.randomUUID();
         jdbc.sql("""
-                INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v) || jsonb_build_object(
-                  'id', CAST(:review AS text), 'event_id', NULL, 'request_key', NULL, 'request_digest', NULL,
-                  'item_id', CAST(:item AS bigint), 'audience', CAST(:audience AS text),
-                  'item_kind', (SELECT kind FROM item WHERE id = :item),
-                  'requested_by_id', CASE WHEN :audience = 'BOARD' THEN CAST(:requester AS bigint)
-                    ELSE v.requested_by_id END, 'version_kind', CAST(:kind AS text)))).*
-                FROM review v WHERE v.id = :base AND v.workspace_id = :ws
-                """)
+            INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v) || jsonb_build_object(
+              'id', CAST(:review AS text), 'event_id', NULL, 'request_key', NULL, 'request_digest', NULL,
+              'item_id', CAST(:item AS bigint), 'audience', CAST(:audience AS text),
+              'item_kind', (SELECT kind FROM item WHERE id = :item AND workspace_id = :ws),
+              'requested_by_id', CASE WHEN :audience = 'BOARD' THEN CAST(:requester AS bigint)
+                ELSE v.requested_by_id END, 'version_kind', CAST(:kind AS text)))).*
+            FROM review v WHERE v.id = :base AND v.workspace_id = :ws
+            """)
                 .param("review", review.toString())
                 .param("item", answer.itemId())
                 .param("audience", audience.name())
-                .param("requester", scenario.account().getId())
+                .param("requester", requester)
                 .param("kind", versionKind)
                 .param("base", base.getReviewId())
                 .param("ws", ws)
                 .update();
         jdbc.sql("""
-                INSERT INTO review_practice SELECT (jsonb_populate_record(NULL::review_practice, to_jsonb(p)
-                  || jsonb_build_object('review_id', CAST(:review AS text)))).*
-                FROM review_practice p WHERE p.review_id = :base AND p.workspace_id = :ws
-                """)
+            INSERT INTO review_practice SELECT (jsonb_populate_record(NULL::review_practice, to_jsonb(p)
+              || jsonb_build_object('review_id', CAST(:review AS text)))).*
+            FROM review_practice p WHERE p.review_id = :base AND p.workspace_id = :ws
+            """)
                 .param("review", review.toString())
                 .param("base", base.getReviewId())
                 .param("ws", ws)
                 .update();
         jdbc.sql("""
-                INSERT INTO review_item SELECT (jsonb_populate_record(NULL::review_item, to_jsonb(m)
-                  || jsonb_build_object('review_id', CAST(:review AS text), 'item_id', CAST(:item AS bigint),
-                    'state', 'LISTED', 'job_id', NULL))).*
-                FROM review_item m WHERE m.review_id = :base AND m.workspace_id = :ws
-                """)
+            INSERT INTO review_item SELECT (jsonb_populate_record(NULL::review_item, to_jsonb(m)
+              || jsonb_build_object('review_id', CAST(:review AS text), 'item_id', CAST(:item AS bigint),
+                'state', 'LISTED', 'job_id', NULL))).*
+            FROM review_item m WHERE m.review_id = :base AND m.workspace_id = :ws
+            """)
                 .param("review", review.toString())
                 .param("item", answer.itemId())
                 .param("base", base.getReviewId())
@@ -390,9 +381,7 @@ public class BoardStorageData {
                 .param("ws", ws)
                 .query(String.class)
                 .single();
-        return storedChecks
-                .store(ws, review, itemKind, answer, null, recordedAt)
-                .getId();
+        return storedChecks.store(ws, review, itemKind, answer, null, recordedAt);
     }
 
     private static long id(Workspace workspace) {
