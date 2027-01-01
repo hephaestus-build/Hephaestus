@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedWebMvcConfiguration;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -46,6 +47,7 @@ public final class ApplicationAdvices {
         context.addBeanFactoryPostProcessor(factory -> {
             factory.registerSingleton("audit", mock(AuthEventLogger.class));
             factory.registerSingleton("meters", new SimpleMeterRegistry());
+            factory.registerSingleton("clock", Clock.systemUTC());
             if (argument != null)
                 factory.registerSingleton("argument", new WebMvcConfigurer() {
                     @Override
