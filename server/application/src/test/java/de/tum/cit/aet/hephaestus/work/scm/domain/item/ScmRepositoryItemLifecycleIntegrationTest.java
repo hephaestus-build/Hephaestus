@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import static de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.connect;
 import static de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.place;
 import static de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.work;
@@ -714,7 +715,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                         monitor.connectionId(),
                         List.of(fixture.repository().id())))
                 : () -> assign(pullId, fixture.repository());
-        Runnable end = () -> items.remove(fixture.workspace().getId(), holder, Instant.now());
+        Runnable end = () -> WorkFixtures.withdraw(fixture.workspace().getId(), WorkspaceTestFixtures.sourceId(fixture.workspace().getId()), holder);
 
         var first = HeldTransaction.holdIn(transactions, jdbc, endFirst ? end : sync);
         var second = CompletableFuture.runAsync(
@@ -1101,7 +1102,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         long item = memberId(fixture.workspace(), ScmItemEvents.ISSUE, issueId, holder);
         assertThat(named(item)).isEqualTo("#1 Mirrored issue");
         Runnable change = () -> jdbc.update("UPDATE github.issue SET title='Newer title' WHERE id=?", issueId);
-        Runnable end = () -> items.remove(fixture.workspace().getId(), holder, Instant.now());
+        Runnable end = () -> WorkFixtures.withdraw(fixture.workspace().getId(), WorkspaceTestFixtures.sourceId(fixture.workspace().getId()), holder);
 
         var first = HeldTransaction.holdIn(transactions, jdbc, endFirst ? end : change);
         var second = CompletableFuture.runAsync(
