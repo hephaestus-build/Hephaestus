@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -96,6 +97,8 @@ public class SlackDirectMessageGrants {
         return jdbc.sql("""
                 SELECT workspace_id,connection_id,slack_user_id,granted_at FROM slack.direct_message_grant
                 WHERE account_id=? ORDER BY workspace_id
-                """).param(account).query(Grant.class).list();
+                """).param(account).query(Grant.class).list().stream()
+                .map(Objects::requireNonNull)
+                .toList();
     }
 }
