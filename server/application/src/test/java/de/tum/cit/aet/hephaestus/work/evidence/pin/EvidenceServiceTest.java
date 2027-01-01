@@ -104,6 +104,17 @@ class EvidenceServiceTest {
     }
 
     @Test
+    void shouldReopenTheVersionOfAnAutomaticReviewWithoutCopyingItsContent() {
+        var automatic = new PinnedSources.Access(7, 0, "review", review.toString(), 2, "PERSONAL");
+        prepare(automatic);
+        var snapshot =
+                new SourceOperations.Snapshot("a", now, Instant.MAX, List.of("origin"), List.of(), List.of(), "proof");
+        when(sources.capture(automatic.authority(), "4", "a")).thenReturn(Optional.of(snapshot));
+        var pin = evidence.pin(automatic, review, 4, "a");
+        assertThat(evidence.pin(automatic, review, 4, "a")).isEqualTo(pin);
+    }
+
+    @Test
     void shouldKeepACopyThatIsLargerThanOneObjectInSeveral() {
         prepare(owner);
         var text = "0123456789abcdef".repeat(EvidenceObjects.MAX_BYTES / 16) + "the end";

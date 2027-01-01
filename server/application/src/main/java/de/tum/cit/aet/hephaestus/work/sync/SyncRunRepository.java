@@ -13,6 +13,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 /** The {@code sync_job} rows as a queue that any server takes from. Every age uses the clock of the database. */
 public interface SyncRunRepository extends Repository<SyncJob, Long> {
@@ -36,6 +37,7 @@ public interface SyncRunRepository extends Repository<SyncJob, Long> {
         long getWaitedSeconds();
     }
 
+    @Transactional(readOnly = true)
     @WorkspaceAgnostic("Queue read across workspaces; the claim checks the workspace of each row")
     @Query(value = """
             SELECT id AS id, workspace_id AS "workspaceId", connection_id AS "connectionId", kind AS kind,
@@ -44,6 +46,7 @@ public interface SyncRunRepository extends Repository<SyncJob, Long> {
             """, nativeQuery = true)
     List<Waiting> findWaiting(@Param("kinds") Collection<String> kinds);
 
+    @Transactional(readOnly = true)
     @WorkspaceAgnostic("Queue read across workspaces")
     @Query(value = "SELECT id FROM sync_job WHERE " + LOST, nativeQuery = true)
     List<Long> findLost();
@@ -96,10 +99,12 @@ public interface SyncRunRepository extends Repository<SyncJob, Long> {
             + "WHERE j.workspaceId = :workspaceId AND j.connectionId = :connectionId AND j.status = RUNNING")
     int askAgain(@Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
 
+    @Transactional(readOnly = true)
     Optional<SyncJob> findFirstByWorkspaceIdAndConnectionIdOrderByCreatedAtDescIdDesc(
             long workspaceId, long connectionId);
 
     /** When somebody last asked for a read of the whole connection. */
+    @Transactional(readOnly = true)
     @Query(
             value = "SELECT MAX(created_at) FROM sync_job WHERE workspace_id = :workspaceId "
                     + "AND connection_id = :connectionId AND " + FULL_REQUEST,
