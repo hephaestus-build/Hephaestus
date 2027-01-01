@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback.page;
 
+import de.tum.cit.aet.hephaestus.mentoring.feedback.DeliveredFeedback;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckView;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
@@ -7,10 +9,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
-import de.tum.cit.aet.hephaestus.actions.spi.FeedbackDecisionAction;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.decision.FeedbackDecisionRepository;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckViewQuery;
 import de.tum.cit.aet.hephaestus.reviews.check.trend.WorkResolution;
@@ -27,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.mockito.quality.Strictness;
 
@@ -37,35 +36,28 @@ class ProfileFeedbackQueryTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2026-12-18T12:00:00Z");
     private static final OverviewWindow WINDOW = new OverviewWindow(NOW.minus(Duration.ofDays(7)), NOW);
 
-    private final FeedbackRepository feedback = mock(FeedbackRepository.class);
-    private final FeedbackDecisionRepository decisions = mock(FeedbackDecisionRepository.class);
+    private final DeliveredFeedback feedback = mock(DeliveredFeedback.class);
     private final PracticePageFeedbackBasis basis = mock(PracticePageFeedbackBasis.class);
     private final CheckViewQuery views = mock(CheckViewQuery.class);
     private final FeedbackResponseRepository responses = mock(FeedbackResponseRepository.class);
     private final PracticePageFeedbackService page = mock(PracticePageFeedbackService.class);
     private final ProfileFeedbackFacts facts =
-            new ProfileFeedbackQuery(feedback, decisions, basis, views, responses, page);
+            new ProfileFeedbackQuery(feedback, basis, views, responses, page);
 
     @Test
-    void shouldKeepTheReadOrderAndDropFeedbackOlderThanTheLookBackOrWithdrawn() {
+    void shouldKeepTheReadOrderAndDropFeedbackOlderThanTheLookBack() {
         var atTheStart = piece(WINDOW.since());
         var old = piece(NOW.minus(OverviewWindow.LOOKBACK).minusSeconds(1));
         var atTheEnd = piece(WINDOW.until());
-        var withdrawn = piece(NOW.minusSeconds(60));
+
         var beforeTheWindow = piece(WINDOW.since().minusSeconds(1));
-        var visibility = List.of(
-                decision(withdrawn, FeedbackDecisionAction.WITHDRAW),
-                decision(atTheEnd, FeedbackDecisionAction.RESTORE));
-        when(feedback.findReadablePracticePage(WS, List.of(ACCOUNT)))
-                .thenReturn(List.of(atTheStart, old, atTheEnd, withdrawn, beforeTheWindow));
-        when(decisions.findCurrentVisibilityForFeedbackIds(eq(WS), anyCollection()))
-                .thenReturn(visibility);
+        show(List.of(atTheStart, old, atTheEnd, beforeTheWindow));
 
         var found = facts.find(WS, ACCOUNT, NOW, WINDOW);
 
         assertThat(found.recent()).containsExactly(recent(atTheStart), recent(atTheEnd), recent(beforeTheWindow));
         // The window is (since, until]: only the review whose feedback was created at its end counts as new.
-        assertThat(found.reviewedAtByRun()).containsExactlyEntriesOf(Map.of(atTheEnd.getReviewId(), WINDOW.until()));
+        assertThat(found.reviewedAtByRun()).containsExactlyEntriesOf(Map.of(atTheEnd.check().reviewId(), WINDOW.until()));
     }
 
     @Test
@@ -77,39 +69,39 @@ class ProfileFeedbackQueryTest extends BaseUnitTest {
         var tie = piece(t.plusSeconds(4));
         var open = piece(t.plusSeconds(5));
         var recent = List.of(byWork, byDeveloper, byPractice, tie, open);
-        when(feedback.findReadablePracticePage(WS, List.of(ACCOUNT))).thenReturn(recent);
-        Map<UUID, List<CheckFacts>> shown = Map.of();
-        when(basis.cardEvidence(WS, recent)).thenReturn(shown);
+        show(recent);
+        var shown = recent.stream().collect(Collectors.toMap(
+                DeliveredFeedback.Card::id, card -> List.of(card.check())));
         // The developer answered before the practice changed; a changed practice has no work resolution.
-        var changed = Map.of(byDeveloper.getId(), t.plusSeconds(300), byPractice.getId(), t.plusSeconds(400));
+        var changed = Map.of(byDeveloper.id(), t.plusSeconds(300), byPractice.id(), t.plusSeconds(400));
         when(basis.practiceChangedAt(shown)).thenReturn(changed);
         var resolutions = Map.of(
-                byWork.getId(), resolvedAt(t.plusSeconds(100)),
-                tie.getId(), resolvedAt(t.plusSeconds(500)),
-                open.getId(), WorkResolution.NONE);
-        when(basis.workResolutions(WS, recent, shown, changed, WINDOW.until())).thenReturn(resolutions);
+                byWork.id(), resolvedAt(t.plusSeconds(100)),
+                tie.id(), resolvedAt(t.plusSeconds(500)),
+                open.id(), WorkResolution.NONE);
+        when(basis.workResolutions(WS, recent, changed, WINDOW.until())).thenReturn(resolutions);
         // The open feedback was resolved when the window started, so the profile reports that it opened again.
-        var before = Map.of(open.getId(), resolvedAt(t.minusSeconds(100)));
-        when(basis.workResolutions(WS, recent, shown, changed, WINDOW.since())).thenReturn(before);
+        var before = Map.of(open.id(), resolvedAt(t.minusSeconds(100)));
+        when(basis.workResolutions(WS, recent, changed, WINDOW.since())).thenReturn(before);
         var answers = List.of(
                 addressed(byDeveloper, t.plusSeconds(200)),
                 addressed(tie, t.plusSeconds(500)),
                 addressed(byWork, t.plusSeconds(600)));
-        when(responses.addressed(WS, recent.stream().map(Feedback::getId).toList(), WINDOW.until()))
+        when(responses.addressed(WS, recent.stream().map(DeliveredFeedback.Card::id).toList(), WINDOW.until()))
                 .thenReturn(answers);
 
         var found = facts.find(WS, ACCOUNT, NOW, WINDOW);
 
         assertThat(found.closures())
                 .containsExactlyInAnyOrderEntriesOf(Map.of(
-                        byWork.getId(), new Closure(t.plusSeconds(100), ProfileChangeResolvedBy.WORK),
-                        byDeveloper.getId(), new Closure(t.plusSeconds(200), ProfileChangeResolvedBy.DEVELOPER),
-                        byPractice.getId(), new Closure(t.plusSeconds(400), null),
+                        byWork.id(), new Closure(t.plusSeconds(100), ProfileChangeResolvedBy.WORK),
+                        byDeveloper.id(), new Closure(t.plusSeconds(200), ProfileChangeResolvedBy.DEVELOPER),
+                        byPractice.id(), new Closure(t.plusSeconds(400), null),
                         // The same instant: the work closed it first.
-                        tie.getId(), new Closure(t.plusSeconds(500), ProfileChangeResolvedBy.WORK)));
+                        tie.id(), new Closure(t.plusSeconds(500), ProfileChangeResolvedBy.WORK)));
         assertThat(found.resolutionByFeedback()).isEqualTo(resolutions);
         assertThat(found.resolutionBeforeByFeedback()).isEqualTo(before);
-        assertThat(found.addressed()).containsExactlyInAnyOrder(byDeveloper.getId(), tie.getId(), byWork.getId());
+        assertThat(found.addressed()).containsExactlyInAnyOrder(byDeveloper.id(), tie.id(), byWork.id());
     }
 
     @Test
@@ -119,33 +111,38 @@ class ProfileFeedbackQueryTest extends BaseUnitTest {
         assertThat(facts.countOpen(WS, Set.of(ACCOUNT))).containsExactlyEntriesOf(Map.of(ACCOUNT, 2));
     }
 
-    private static Feedback piece(Instant createdAt) {
-        var piece = mock(Feedback.class, withSettings().strictness(Strictness.LENIENT));
-        when(piece.getId()).thenReturn(UUID.randomUUID());
-        when(piece.getReviewId()).thenReturn(UUID.randomUUID());
-        when(piece.getCreatedAt()).thenReturn(createdAt);
+    private static DeliveredFeedback.Card piece(Instant createdAt) {
+        var piece = mock(DeliveredFeedback.Card.class, withSettings().strictness(Strictness.LENIENT));
+        var check = mock(CheckFacts.class, withSettings().strictness(Strictness.LENIENT));
+        when(check.id()).thenReturn(UUID.randomUUID());
+        when(check.reviewId()).thenReturn(UUID.randomUUID());
+        when(piece.id()).thenReturn(UUID.randomUUID());
+        when(piece.check()).thenReturn(check);
+        when(piece.at()).thenReturn(createdAt);
         return piece;
     }
 
-    private static RecentFeedback recent(Feedback piece) {
-        return new RecentFeedback(piece.getId(), piece.getReviewId());
+    private static RecentFeedback recent(DeliveredFeedback.Card piece) {
+        return new RecentFeedback(piece.id(), piece.check().reviewId());
     }
 
-    private static FeedbackDecisionRepository.Visibility decision(Feedback piece, FeedbackDecisionAction action) {
-        var id = piece.getId();
-        var row =
-                mock(FeedbackDecisionRepository.Visibility.class, withSettings().strictness(Strictness.LENIENT));
-        when(row.getFeedbackId()).thenReturn(id);
-        when(row.getAction()).thenReturn(action);
-        return row;
+    private void show(List<DeliveredFeedback.Card> cards) {
+        when(feedback.read(WS, ACCOUNT)).thenReturn(cards);
+        var visible = cards.stream().map(card -> {
+            var view = mock(CheckView.class);
+            var check = card.check();
+            when(view.check()).thenReturn(check);
+            return view;
+        }).toList();
+        when(views.viewsOnDemand(eq(WS), anyCollection())).thenReturn(visible);
     }
 
     private static WorkResolution resolvedAt(Instant at) {
         return new WorkResolution(List.of(), at, List.of());
     }
 
-    private static FeedbackResponseRepository.AddressedFeedback addressed(Feedback piece, Instant at) {
-        var id = piece.getId();
+    private static FeedbackResponseRepository.AddressedFeedback addressed(DeliveredFeedback.Card piece, Instant at) {
+        var id = piece.id();
         var row = mock(
                 FeedbackResponseRepository.AddressedFeedback.class,
                 withSettings().strictness(Strictness.LENIENT));

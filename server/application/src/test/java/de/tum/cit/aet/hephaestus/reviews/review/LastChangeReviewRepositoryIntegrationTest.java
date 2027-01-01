@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Instant;
 import java.util.Objects;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -27,6 +28,24 @@ class LastChangeReviewRepositoryIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     LastChangeReviewRepository changes;
+
+    @ParameterizedTest
+    @EnumSource(value = FoundBy.class, names = {"WEBHOOK", "SYNC"})
+    void followsThePublishedDocumentOfTheSelectedOutlineConnection(FoundBy foundBy) {
+        databaseTestUtils.cleanDatabase();
+        long ws = data.scenario().workspace().getId();
+        var kind = new ItemKind("outline.document");
+        long connection = WorkFixtures.active(ws, kind);
+        var document = WorkFixtures.supply(ws, connection, kind, "document-id", null);
+        var published = new ItemEventName("outline.document.published");
+        items.record(new ItemEventInput(
+                ws, document.itemId(), published, "first", Instant.now(), foundBy, null, null));
+        var last = changes.last(ws, connection).orElseThrow();
+        assertThat(last.itemId()).isEqualTo(document.itemId());
+        assertThat(last.event()).isEqualTo(published.value());
+        WorkFixtures.withdraw(ws, connection, document.itemId());
+        assertThat(changes.last(ws, connection)).isEmpty();
+    }
 
     @ParameterizedTest
     @EnumSource(

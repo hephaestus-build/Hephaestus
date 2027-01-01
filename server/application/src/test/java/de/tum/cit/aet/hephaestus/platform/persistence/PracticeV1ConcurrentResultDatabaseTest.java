@@ -22,7 +22,7 @@ class PracticeV1ConcurrentResultDatabaseTest {
         var database = NativePracticeFixture.checkParent("prod");
         PracticeDatabase.execute(
                 database,
-                "BEGIN; " + NativePracticeFixture.insertResult("NOT_MET", "NULL") + ";"
+                "BEGIN; " + NativePracticeFixture.insertCheck("NOT_MET", "NULL") + ";"
                         + NativePracticeFixture.insertProblem(
                                 "00000000-0000-0000-0000-000000978031", 0, "CRITICAL", "{}", "first")
                         + NativePracticeFixture.insertProblem(

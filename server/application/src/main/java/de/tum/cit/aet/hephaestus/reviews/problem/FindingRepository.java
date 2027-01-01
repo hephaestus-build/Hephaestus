@@ -28,6 +28,8 @@ public interface FindingRepository extends JpaRepository<Finding, UUID> {
         """)
     List<Finding> findSeen(@Param("workspaceId") long workspaceId, @Param("checkIds") Collection<UUID> checkIds);
 
+    List<Finding> findByWorkspaceIdAndIdIn(long workspaceId, Collection<UUID> ids);
+
     /** All findings, including those without a problem. */
     List<Finding> findByWorkspaceIdAndCheckIdIn(long workspaceId, Collection<UUID> checkIds);
 

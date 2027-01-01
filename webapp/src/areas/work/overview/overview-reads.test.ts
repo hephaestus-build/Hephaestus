@@ -25,8 +25,8 @@ const word = (measure: string, itemKinds: string[], one: string, many: string, c
 	did: "did",
 	counted: { one, many },
 });
-const REQUEST = "scm.pull_request";
-const ISSUE = "scm.issue";
+const REQUEST = "gitlab.merge_request";
+const ISSUE = "gitlab.work_item";
 const GITLAB = {
 	key: "GITLAB",
 	name: "GitLab",

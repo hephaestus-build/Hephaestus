@@ -90,10 +90,10 @@ class StoredRefusalDatabaseTest {
                     "ck_privacy_journal_prune_floor_singleton"),
             new Refusal(
                     "an assignment to a different pull request in the same workspace",
-                    "INSERT INTO item(id,workspace_id,kind,source_tool,source_id) VALUES(978110,978001,'scm.pull_request','GITHUB',4210)",
+                    "INSERT INTO item(id,workspace_id,kind,source_tool,server_id,native_id) VALUES(978110,978001,'github.pull_request','GITHUB',978007,'4210')",
                     """
                     INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_version)
-                    VALUES('%s',978001,978004,978110,'scm.pull_request','v1')""".formatted(REVIEW),
+                    VALUES('%s',978001,978004,978110,'github.pull_request','v1')""".formatted(REVIEW),
                     "outside review scope"),
             new Refusal(
                     "a repository that is visible to the workspace without a proof",
@@ -310,7 +310,7 @@ class StoredRefusalDatabaseTest {
                     """
                 INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,ordered_at,version_kind,audience,
                     status,completed_at,stop_reason)
-                SELECT '00000000-0000-0000-0000-000000978193',978001,978006,'scm.pull_request','ITEM','v1','REQUEST',now(),'ITEM_REVISION',
+                SELECT '00000000-0000-0000-0000-000000978193',978001,978006,'github.pull_request','ITEM','v1','REQUEST',now(),'ITEM_REVISION',
                     'PERSONAL',':status',CASE WHEN ':status' NOT IN ('QUEUED','RUNNING') THEN now() END,
                     CASE WHEN ':status' NOT IN ('QUEUED','RUNNING','COMPLETE') THEN 'EXECUTION_INCOMPLETE' END""",
                     """
@@ -348,6 +348,7 @@ class StoredRefusalDatabaseTest {
                             DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
                     var statement = connection.createStatement()) {
                 connection.setAutoCommit(false);
+                statement.execute("SET LOCAL hephaestus.organization_id = '978000'");
                 if (!write.arrange().isEmpty()) statement.execute(write.arrange());
                 statement.execute("SET CONSTRAINTS ALL IMMEDIATE");
                 try {

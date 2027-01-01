@@ -76,10 +76,10 @@ const CHANGES: Record<ChangeTool, { key: string; title: string; noun: Noun }> = 
 	GITLAB: { key: "gitlab-merge-requests", title: "Merge requests", noun: MERGE_REQUEST },
 };
 /** The kind of a request in a query of work. */
-const CHANGE_KIND: Record<ChangeTool, string> = {
+const CHANGE_KIND = {
 	GITHUB: "github.pull_request",
 	GITLAB: "gitlab.merge_request",
-};
+} as const;
 
 interface Scope {
 	world: World;
@@ -152,7 +152,8 @@ const utcDay = (time: number): number => {
 	const day = new Date(time);
 	return Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate());
 };
-const isChange = (item: WorldItem) => item.kind === "scm.pull_request";
+const isChange = (item: WorldItem) =>
+	item.kind === "github.pull_request" || item.kind === "gitlab.merge_request";
 const isOpenChange = (item: WorldItem) => isChange(item) && item.state === "OPEN";
 const mergedBetween = (item: WorldItem, from: number, to: number) =>
 	item.state === "MERGED" &&
@@ -230,7 +231,7 @@ function openWorkOf(scope: Scope): OverviewOpenWork[] {
 			label: CHANGES[tool].title,
 			noun: CHANGES[tool].noun,
 			provider: tool,
-			kind: ITEM_KIND.pullRequest,
+			kind: CHANGE_KIND[tool],
 			statuses: REQUEST_STATUSES.map((status) => ({
 				...status,
 				label: status.code === "failed" ? FAILED[tool] : status.label,
@@ -340,7 +341,7 @@ function flowOf(scope: Scope, tool: ChangeTool): OverviewFlow | undefined {
 			key: CHANGES[tool].key,
 			label: CHANGES[tool].title,
 			provider: tool,
-			kind: ITEM_KIND.pullRequest,
+			kind: CHANGE_KIND[tool],
 		},
 		{
 			"first-review": durationsOf(
@@ -373,7 +374,7 @@ const did = (done: string, { one, many }: Noun): Noun => ({
 
 /** What a code tool counts, in the order in which it declares its activities. */
 const changeMeasures = (tool: ChangeTool): Measure[] => {
-	const request = { tool, type: CHANGE_KIND[tool], kind: ITEM_KIND.pullRequest };
+	const request = { tool, type: CHANGE_KIND[tool], kind: CHANGE_KIND[tool] };
 	return [
 		...["OPENED", "MERGED", "CLOSED"].map((step) => ({
 			...request,
@@ -390,7 +391,7 @@ const changeMeasures = (tool: ChangeTool): Measure[] => {
 		{
 			tool,
 			type: `${tool.toLowerCase()}.issue`,
-			kind: ITEM_KIND.issue,
+			kind: tool === "GITLAB" ? ITEM_KIND.workItem : ITEM_KIND.issue,
 			event: "ISSUE_CLOSED",
 			codes: ["ISSUE_CLOSED"],
 			noun: { one: "closed issue", many: "closed issues" },
@@ -515,23 +516,28 @@ function reviewingOf(scope: Scope): OverviewReviewing[] {
 
 /** The types of the world, as their tools name them. */
 const YEAR_TYPES = [
-	{ key: "github.pull_request", provider: "GITHUB", kind: "scm.pull_request", noun: PULL_REQUEST },
+	{
+		key: "github.pull_request",
+		provider: "GITHUB",
+		kind: "github.pull_request",
+		noun: PULL_REQUEST,
+	},
 	{
 		key: "github.issue",
 		provider: "GITHUB",
-		kind: "scm.issue",
+		kind: "github.issue",
 		noun: { one: "issue", many: "issues" },
 	},
 	{
 		key: "gitlab.merge_request",
 		provider: "GITLAB",
-		kind: "scm.pull_request",
+		kind: "gitlab.merge_request",
 		noun: MERGE_REQUEST,
 	},
 	{
 		key: "gitlab.issue",
 		provider: "GITLAB",
-		kind: "scm.issue",
+		kind: "gitlab.work_item",
 		noun: { one: "issue", many: "issues" },
 	},
 	{

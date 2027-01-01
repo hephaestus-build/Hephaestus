@@ -13,9 +13,9 @@ const AT = new Date("2026-09-09T14:10:00Z");
 /** A GitLab merge request, so its noun is the provider's. */
 const pullRequest = (n: number): ItemRef => ({
 	id: String(n),
-	kind: ITEM_KIND.pullRequest,
+	kind: ITEM_KIND.mergeRequest,
 	reference: exampleReference({
-		kind: ITEM_KIND.pullRequest,
+		kind: ITEM_KIND.mergeRequest,
 		provider: "GITLAB",
 		id: String(n),
 		nativeLabel: `!${n}`,
@@ -424,10 +424,10 @@ const resolved = (slug: string, host: string, id: string) =>
 		evidence: [
 			{
 				id,
-				kind: ITEM_KIND.pullRequest,
+				kind: ITEM_KIND.mergeRequest,
 				reference: exampleReference({
 					provider: "GITLAB",
-					kind: ITEM_KIND.pullRequest,
+					kind: ITEM_KIND.mergeRequest,
 					id: "431",
 					nativeLabel: "!7",
 					host,

@@ -197,6 +197,17 @@ public class ItemSends {
                 .orElseGet(() -> step.refuse(Reason.STALE)));
     }
 
+    @Transactional(readOnly = true)
+    public List<Intent> confirmed(long workspaceId, long itemId) {
+        locks.bind(workspaceId);
+        return intentRows.of(workspaceId, itemId).stream()
+                .map(SendIntent::intent)
+                .filter(intent -> intent.state() == Intent.State.CONFIRMED && intent.receipt() != null
+                        && intent.by().equals(Sessions.shared(itemId)) && intent.kind() == Intent.Kind.TELL
+                        && !intent.covers().isEmpty())
+                .toList();
+    }
+
     /** Whether a text of the item waits for its end, or nobody knows yet whether it was sent. */
     @Transactional(readOnly = true)
     public boolean waits(long workspaceId, long itemId) {

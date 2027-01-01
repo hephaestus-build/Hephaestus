@@ -29,7 +29,7 @@ export const mockPullRequestReviewedBy = {
 
 export const mockPullRequestReviewFields = {
 	reviewOn: {
-		events: ["opened", "ready_for_review", "new_version"],
+		events: ["new_version", "opened", "ready_for_review"],
 		state: { draftStatus: ["NOT_DRAFT"] },
 	},
 	about: "AUTHOR",

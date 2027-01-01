@@ -15,7 +15,6 @@ import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -24,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 
 @Transactional(readOnly = true)
-public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSpecificationExecutor<Feedback> {
+public interface FeedbackRepository extends JpaRepository<Feedback, UUID> {
 
     /** Workspaces with feedback past the retention: delivered by {@code cutoff}, or undelivered and created by it. */
     @WorkspaceAgnostic("Retention enumerates the workspaces first; each workspace erases in its own transaction")

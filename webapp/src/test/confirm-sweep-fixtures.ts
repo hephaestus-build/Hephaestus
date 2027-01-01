@@ -779,7 +779,7 @@ const savedCase = {
 	expected: null,
 	reference: exampleWireReference({
 		provider: "GITHUB",
-		kind: "scm.pull_request",
+		kind: "github.pull_request",
 		id: "42",
 		title: "Retry a timed out payment",
 		path: "acme/app",
@@ -1019,7 +1019,7 @@ export function workspaceHandlers() {
 				{
 					slug: "keep-changes-small",
 					name: "Keep changes small",
-					kind: "scm.pull_request",
+					kind: "change",
 					groupSlug: "review-ready-work",
 					groupName: "Packaging work for review",
 					availability: "AVAILABLE",

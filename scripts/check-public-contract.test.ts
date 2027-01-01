@@ -83,7 +83,7 @@ const RELEASE = new Map([
 			{ diffContains: {}, merged: {} },
 		),
 	],
-	[SHIPPED, "clear-comments 0 reviews 0 scm.pull_request digest\n"],
+	[SHIPPED, "clear-comments 0 reviews 0 change digest\n"],
 	[
 		CATALOG,
 		JSON.stringify({ groups: [{ slug: "reviews", practices: [{ slug: "clear-comments" }] }] }),
@@ -241,7 +241,7 @@ for (const [name, head, expected] of [
 	],
 	[
 		"a changed item kind for a shipped practice",
-		after(SHIPPED, "clear-comments 0 reviews 0 scm.issue digest\n"),
+		after(SHIPPED, "clear-comments 0 reviews 0 issue digest\n"),
 		/clear-comments changed item kind/u,
 	],
 	[

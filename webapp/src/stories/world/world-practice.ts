@@ -119,7 +119,7 @@ function uuid(random: Random): string {
 }
 
 function isReviewed(world: World, item: WorldItem, random: Random): boolean {
-	if (item.kind !== "scm.pull_request" || !item.readable || item.authorId === undefined) {
+	if (item.kind !== "github.pull_request" || !item.readable || item.authorId === undefined) {
 		return false;
 	}
 	if (fixedFor(world, item) !== undefined || item.id === world.picks.hugePullRequest) {

@@ -17,8 +17,8 @@ class PracticeV1ConstraintDatabaseTest {
     private static final String PROBLEM = "00000000-0000-0000-0000-000000978031";
 
     @Test
-    void shouldAdmitResultsFromTheFrozenAssignment() throws Exception {
-        // Result admission must use the frozen assignment even when the item or practice has changed.
+    void shouldAdmitChecksFromTheFrozenAssignment() throws Exception {
+        // Check admission must use the frozen assignment even when the item or practice has changed.
         var database = PracticeDatabase.withHistory("prod");
         assertThat(PracticeDatabase.column(database, """
                 SELECT pg_get_functiondef(tgfoid) FROM pg_trigger
@@ -30,9 +30,9 @@ class PracticeV1ConstraintDatabaseTest {
     }
 
     @Test
-    void shouldRejectResultsOutsideThePinnedReview() {
+    void shouldRejectChecksOutsideThePinnedReview() {
         var database = NativePracticeFixture.checkParent("prod");
-        var insert = NativePracticeFixture.insertResult("MET", "'{}'");
+        var insert = NativePracticeFixture.insertCheck("MET", "'{}'");
         assertThatThrownBy(() -> PracticeDatabase.execute(
                         database, insert.replace("workspace_id,id,978004", "978002,id,978004")))
                 .hasMessageContaining("result review is outside workspace");
@@ -40,7 +40,7 @@ class PracticeV1ConstraintDatabaseTest {
                 .hasMessageContaining("result does not match pinned practice version");
         PracticeDatabase.execute(database, """
             INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,ordered_at,version_kind,audience)
-            VALUES('00000000-0000-0000-0000-000000978012',978001,978006,'scm.pull_request','TRIAL','native-v1',
+            VALUES('00000000-0000-0000-0000-000000978012',978001,978006,'github.pull_request','TRIAL','native-v1',
                    'TRIAL',now(),'ITEM_REVISION','OPERATIONAL')
             """);
         assertThatThrownBy(() -> PracticeDatabase.execute(
@@ -59,21 +59,21 @@ class PracticeV1ConstraintDatabaseTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"prod", "dev"})
-    void shouldAcceptANotMetResultOnlyWithItsProblemsAndRefuseEachChange(String context) throws Exception {
+    void shouldAcceptANotMetCheckOnlyWithItsProblemsAndRefuseEachChange(String context) throws Exception {
         var database = NativePracticeFixture.checkParent(context);
-        assertRefused(database, NativePracticeFixture.insertResult("NOT_MET", "NULL"), "invalid problem count");
-        assertRefused(database, NativePracticeFixture.insertResult("MET", "'[]'"), "ck_check_facts_type");
+        assertRefused(database, NativePracticeFixture.insertCheck("NOT_MET", "NULL"), "invalid problem count");
+        assertRefused(database, NativePracticeFixture.insertCheck("MET", "'[]'"), "ck_check_facts_type");
         assertRefused(
                 database,
-                NativePracticeFixture.insertResult("COULD_NOT_DETERMINE", "NULL"),
+                NativePracticeFixture.insertCheck("COULD_NOT_DETERMINE", "NULL"),
                 "ck_result_open_questions");
         var problem = NativePracticeFixture.insertProblem(PROBLEM, 0, "MINOR", "{}", "Retry");
         assertRefused(
                 database,
-                "BEGIN; " + NativePracticeFixture.insertResult("MET", "'{}'") + ";" + problem + "COMMIT",
+                "BEGIN; " + NativePracticeFixture.insertCheck("MET", "'{}'") + ";" + problem + "COMMIT",
                 "invalid problem count");
         PracticeDatabase.execute(
-                database, "BEGIN; " + NativePracticeFixture.insertResult("NOT_MET", "NULL") + ";" + problem + "COMMIT");
+                database, "BEGIN; " + NativePracticeFixture.insertCheck("NOT_MET", "NULL") + ";" + problem + "COMMIT");
 
         assertRefused(database, "DELETE FROM finding WHERE check_id='" + RESULT + "'", "invalid problem count");
         assertRefused(database, "DELETE FROM evidence WHERE check_id='" + RESULT + "'", "incomplete problem proof");
@@ -93,7 +93,7 @@ class PracticeV1ConstraintDatabaseTest {
     @ValueSource(strings = {"prod", "dev"})
     void shouldAcceptASearchOnlyForTheProblemItSupports(String context) throws Exception {
         var database = NativePracticeFixture.checkParent(context);
-        var insert = "BEGIN; " + NativePracticeFixture.insertResult("NOT_MET", "NULL") + ";"
+        var insert = "BEGIN; " + NativePracticeFixture.insertCheck("NOT_MET", "NULL") + ";"
                 + NativePracticeFixture.insertProblem(PROBLEM, 0, "MINOR", """
                         {"type":"state","explanation":"No issue","search":{"lookedFor":"issue","boundary":"Title","consulted":["scm.issue.core"]}}\
                         """, null);
@@ -114,25 +114,38 @@ class PracticeV1ConstraintDatabaseTest {
     @ValueSource(strings = {"prod", "dev"})
     void shouldRejectCrossTenantParentsAndAnotherVersion(String context) throws Exception {
         var database = NativePracticeFixture.checkParent(context);
-        assertThatThrownBy(() -> PracticeDatabase.execute(
-                        database,
-                        "INSERT INTO item(workspace_id,kind,parent_id,source_id) SELECT 978002,'scm.pull_request_review',item_id,42"
-                                + " FROM review WHERE id='"
-                                + REVIEW + "'"))
+        PracticeDatabase.execute(database, """
+                BEGIN;
+                SET LOCAL hephaestus.organization_id = '978000';
+                INSERT INTO connection(id,workspace_id,kind,server_id,credentials_associated_data,state,config,server_url,origin)
+                VALUES (978010,978001,'GITHUB',978007,gen_random_uuid()::text,'ACTIVE','{"mode":"GITHUB_PAT"}',
+                        'https://github.com','https://github.com'),
+                       (978009,978002,'GITHUB',978007,gen_random_uuid()::text,'ACTIVE','{"mode":"GITHUB_PAT"}',
+                        'https://github.com','https://github.com');
+                INSERT INTO item_connection(workspace_id,connection_id,item_id,source_tool,server_id)
+                VALUES (978001,978010,978006,'GITHUB',978007);
+                INSERT INTO item(id,workspace_id,kind,source_tool,server_id,native_id)
+                VALUES (978008,978002,'github.pull_request_review','GITHUB',978007,'42');
+                COMMIT
+                """);
+        assertThatThrownBy(() -> PracticeDatabase.execute(database, """
+                        INSERT INTO item_connection(workspace_id,connection_id,item_id,source_tool,server_id,parent_item_id)
+                        VALUES (978002,978009,978008,'GITHUB',978007,978006)
+                        """))
                 .hasRootCauseInstanceOf(SQLException.class)
-                .hasMessageContaining("parent must already exist");
+                .hasMessageContaining("fk_item_connection_parent");
         assertThatThrownBy(() -> PracticeDatabase.execute(
                         database,
-                        NativePracticeFixture.insertResult("MET", "'{}'")
+                        NativePracticeFixture.insertCheck("MET", "'{}'")
                                 .replace("item_version,978003", "'wrong-version',978003")))
                 .hasRootCauseInstanceOf(SQLException.class)
                 .hasMessageContaining("frozen review assignment");
     }
 
     @Test
-    void shouldRefuseASecondResultOfOneTarget() {
+    void shouldRefuseASecondCheckOfOneTarget() {
         var database = NativePracticeFixture.checkParent("prod");
-        var insert = NativePracticeFixture.insertResult("MET", "'{}'")
+        var insert = NativePracticeFixture.insertCheck("MET", "'{}'")
                 .replace("recorded_at)", "recorded_at,target_id)")
                 .replace("now() FROM", "now(),'00000000-0000-0000-0000-000000978041' FROM");
         PracticeDatabase.execute(database, insert);

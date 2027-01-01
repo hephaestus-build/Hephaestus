@@ -253,7 +253,7 @@ export function WorkItem({
 				const { place } = item.reference;
 				if (
 					kind === "PARENT" &&
-					peer.kind === "scm.repository" &&
+					(peer.kind === "github.repository" || peer.kind === "gitlab.project") &&
 					isVisibleReference(place) &&
 					refKey(place) === refKey(peer.reference)
 				) {

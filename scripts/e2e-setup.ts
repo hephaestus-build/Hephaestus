@@ -454,25 +454,21 @@ export async function definePractices(
 		{
 			slug: "submit-reviewable-work",
 			name: "Submit reviewable work",
-			events: [
-				"scm.pull_request.opened",
-				"scm.pull_request.ready",
-				"scm.pull_request.synchronized",
-			],
+			events: ["opened", "ready_for_review", "new_version"],
 			criteria:
 				"The MR is appropriately scoped, has a clear description, passes CI, and is not a draft dump. Flag oversized or unfocused MRs and missing descriptions.",
 		},
 		{
 			slug: "act-on-feedback",
 			name: "Act on feedback",
-			events: ["scm.pull_request.synchronized"],
+			events: ["new_version"],
 			criteria:
 				"After reviewers leave comments, the author addresses them with follow-up commits or replies rather than ignoring or force-resolving them.",
 		},
 		{
 			slug: "plan-and-scope-issues",
 			name: "Plan & scope issues",
-			events: ["scm.pull_request.opened"],
+			events: ["opened"],
 			criteria:
 				"The MR references a well-defined, properly scoped issue and stays within that scope. Flag MRs with no linked issue or scope creep.",
 		},
@@ -511,7 +507,7 @@ export async function definePractices(
 		await (existing === undefined
 			? api("POST", `/workspaces/${config.workspaceSlug}/practices`, {
 					slug: entry.slug,
-					kind: "scm.pull_request",
+					kind: "change",
 					definition,
 					groupSlug: null,
 					position: null,

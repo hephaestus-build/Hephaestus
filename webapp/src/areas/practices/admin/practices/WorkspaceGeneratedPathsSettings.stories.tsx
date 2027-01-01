@@ -208,7 +208,7 @@ export const SamePathOnTwoHosts = meta.story({
 
 const RETAINED: ItemRef[] = Array.from({ length: 74 }, (_, index): ItemRef => ({
 	id: String(200 + index),
-	kind: "scm.repository",
+	kind: "github.repository",
 	reference: { availability: "UNAVAILABLE" },
 	removedAt: index % 3 === 0 ? new Date("2026-09-01T00:00:00Z") : undefined,
 }));
