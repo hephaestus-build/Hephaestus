@@ -319,6 +319,9 @@
 							"unresolved"
 						]
 					},
+					"away": {
+						"const": true
+					},
 					"notSearched": {
 						"type": "array",
 						"items": {
@@ -593,6 +596,9 @@
 							"incomplete",
 							"unresolved"
 						]
+					},
+					"away": {
+						"const": true
 					},
 					"notSearched": {
 						"type": "array",

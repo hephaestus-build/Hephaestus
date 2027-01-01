@@ -20,6 +20,7 @@ async function record(env: Env, kind: string, key: string, details: unknown) {
 const at = { workspace: "17", address: "shared:42" } as const;
 export class Room extends Session {
 	protected override readonly patience = 8000;
+	protected override readonly wordsLimit = 10_000;
 	async nextAlarm() {
 		return this.ctx.storage.getAlarm();
 	}
@@ -116,8 +117,9 @@ async function compared(
 	const { tool } = await receiver.inspect();
 	const mode = tool?.at(-1)?.details;
 	const items = [...new Set(all.map(({ item }) => item))];
-	if (mode === "away") {
-		const until = new Date(Date.now() + 2000).toISOString();
+	if (mode === "stored" || mode === "silent") {
+		// Only the first one names a time.
+		const until = mode === "stored" ? new Date(Date.now() + 3000).toISOString() : undefined;
 		return ok({
 			gone: [],
 			compared: [],
@@ -369,6 +371,11 @@ async function heard(
 		told: [...(await told(env, ...(since === undefined ? ["top"] : []), "other")), ...more],
 	});
 }
+// The server has no copy of the comment, and the tool gives no answer.
+async function down(env: Env) {
+	const { tool } = await env.RECEIVER.getByName("test").inspect();
+	return tool?.at(-1)?.details === "away";
+}
 async function open(env: Env, key: string, body: z.infer<typeof call>["body"]) {
 	const receiver = env.RECEIVER.getByName("test");
 
@@ -401,6 +408,9 @@ async function open(env: Env, key: string, body: z.infer<typeof call>["body"]) {
 		cause: body.cause,
 		turn: body.turn,
 	});
+	if (await down(env)) {
+		return ok({ state: "gap", reason: "unavailable", away: true });
+	}
 	const input = z
 		.object({
 			item: z.literal("item:42"),

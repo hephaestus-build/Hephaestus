@@ -134,6 +134,7 @@ class GitLabDiscussionReads {
         try {
             return read(work, address).open(address);
         } catch (RuntimeException failure) {
+            ProviderReadFailure.throwIfAway(failure);
             return gap(failure);
         }
     }

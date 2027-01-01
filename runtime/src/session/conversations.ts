@@ -1159,7 +1159,8 @@ export class Conversations {
 		}
 	}
 	// Nobody could say in time whether these words still stand. The transcripts go and are told again. A note cannot be
-	// told again, so this turn only leaves it out. `denied`: the items that nobody may read any more.
+	// told again, so this turn only leaves it out. `denied`: the items whose loss
+	// needs no word, such as one that nobody may read any more.
 	unsure(left: readonly Uncompared[], notes: boolean, denied: ReadonlySet<string> = new Set()) {
 		if (left.some(({ here }) => here)) {
 			this.kv.put("stale", this.stale() ?? []);
@@ -1167,7 +1168,11 @@ export class Conversations {
 		for (const { item, here } of left) {
 			if (here && !denied.has(item)) {
 				const rooms = this.kv.get<Known>(`told:${item}`)?.rooms ?? [];
-				this.kv.put(`lost:${item}`, { rooms, at: Date.now() } satisfies Lost);
+				const before = this.kv.get<Lost>(`lost:${item}`)?.rooms ?? [];
+				this.kv.put(`lost:${item}`, {
+					rooms: [...new Set([...before, ...rooms])],
+					at: Date.now(),
+				} satisfies Lost);
 			}
 		}
 		if (notes) {

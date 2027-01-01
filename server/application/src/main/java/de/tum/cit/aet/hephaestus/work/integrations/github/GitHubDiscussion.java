@@ -153,6 +153,7 @@ public class GitHubDiscussion {
         try {
             return read(work, address, submission).open(address);
         } catch (RuntimeException failure) {
+            ProviderReadFailure.throwIfAway(failure);
             return ProviderReadFailure.gap(failure);
         }
     }

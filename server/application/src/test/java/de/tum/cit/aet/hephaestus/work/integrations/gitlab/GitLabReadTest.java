@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -11,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabNotes;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabNotes.Author;
@@ -243,6 +245,10 @@ class GitLabReadTest extends BaseUnitTest {
         when(removals.isRemoved(3, "8", null)).thenReturn(true);
         assertThat(discussions.pin(WORK, 3, thread, reply)).isEmpty();
         assertThat(provider.open(access, member)).isEqualTo(ItemParts.Gap.UNAVAILABLE);
+        // An erased author and a limit of GitLab are two answers. Only the second one can change.
+        when(transport.read(GitLabNotes.DISCUSSIONS, WORK.subject()))
+                .thenThrow(new ProviderReply.ThrottleException(Instant.EPOCH));
+        assertThatThrownBy(() -> provider.open(access, member)).isInstanceOf(ItemParts.AwayException.class);
     }
 
     @Test

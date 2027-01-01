@@ -55,6 +55,12 @@ import { character, final, placed, refusable, repeat, returned, shared } from ".
 import { activeTurn, submitted, turnsOf, withdraw } from "./turn.ts";
 import { absorption, control, envelope, inspect, stream, type Inspection } from "./wire.ts";
 
+// How long a question has waited for the tool where it was asked.
+interface Wait {
+	since: number;
+	tries: number;
+	until: number;
+}
 // Raised when the stored shape or the texts below change. A session then opens its
 // conversations again from its memory.
 const form = 3;
@@ -307,8 +313,6 @@ export async function receiveSession(
 	}
 }
 
-// One durable session. Its address is `kind:subject` and never changes.
-// Rebuild the transcript from conversations and notes. Read current work through Java.
 // The input as the personal session of the account got it that this session absorbed.
 function before(entry: Envelope, workspace: string, original: string) {
 	const person = personOf(entry.to);
@@ -322,6 +326,8 @@ function before(entry: Envelope, workspace: string, original: string) {
 	}
 	return prior;
 }
+// One durable session. Its address is `kind:subject` and never changes.
+// Rebuild the transcript from conversations and notes. Read current work through Java.
 export class Session extends Erasable<Env> {
 	protected session?: Promise<{
 		harness: Harness;
@@ -340,8 +346,10 @@ export class Session extends Erasable<Env> {
 	private merging = false;
 	// A settings change can reach the session before the refusal that registered its wait.
 	private changes = 0;
-	// So long a question waits for the tool where it was asked, in milliseconds.
+	// So long a question waits for the tool where it was asked before it starts without the earlier words.
 	protected readonly patience: number = 600_000;
+	// So long a question waits for its own words.
+	protected readonly wordsLimit: number = 86_400_000;
 	private java(at: Identity) {
 		return new Java(this.env, at.workspace, at.address, async (...args) => {
 			const { changes } = this;
@@ -978,8 +986,11 @@ export class Session extends Erasable<Env> {
 		const { storage } = this.ctx;
 		const desk = this.desk(java);
 		const registry = createRegistry();
-		const question = questions(java, desk.conversations, async ({ turn, room, item }) =>
-			this.fresh(java, { turn, room, own: item, notes: false }),
+		const question = questions(
+			java,
+			desk.conversations,
+			async ({ turn, room, item }) => this.fresh(java, { turn, room, own: item, notes: false }),
+			this.wordsLimit,
 		);
 		const turns = turnsOf(desk);
 		registry.install(question.extension);
@@ -1416,8 +1427,9 @@ export class Session extends Erasable<Env> {
 		if (conversations.stale() !== undefined) {
 			return false;
 		}
-		const wait = `away:${room}`;
-		const waited = storage.kv.get<{ since: number; tries: number; until: number }>(wait);
+		// Of this question alone. Another one in the same thread waits for its own time.
+		const wait = `away:${turn}`;
+		const waited = storage.kv.get<Wait>(wait);
 		if (waited && Date.now() < waited.until) {
 			throw new AwayError(waited.until);
 		}
@@ -1436,19 +1448,21 @@ export class Session extends Erasable<Env> {
 			} catch (error) {
 				// Who may not ask may not read either. The turn finds that out with its first read.
 				if (error instanceof RefusedError) {
+					storage.kv.delete(wait);
 					return true;
 				}
 				throw error;
 			}
 			storage.transactionSync(() => conversations.compared(turn, result));
-			const asked = left.find(({ item, here }) => here && item === own);
-			const away = result.away.find(({ item }) => item === asked?.item);
+			const place = left.find(({ item, here }) => here && item === own);
+			const away = result.away.find(({ item }) => item === place?.item);
 			const { since, tries } = waited ?? { since: Date.now(), tries: 0 };
 			if (away && Date.now() < since + this.patience) {
 				const from = away.until === undefined ? 0 : Date.parse(away.until);
 				const next = Math.max(Date.now() + waits(tries), from);
 				const until = Math.min(next, since + this.patience);
-				storage.kv.put(wait, { since, tries: tries + 1, until });
+				this.forgetWaits();
+				storage.kv.put(wait, { since, tries: tries + 1, until } satisfies Wait);
 				throw new AwayError(until);
 			}
 			for (const item of result.unread) {
@@ -1461,12 +1475,29 @@ export class Session extends Erasable<Env> {
 		}
 		storage.transactionSync(() => {
 			storage.kv.delete(wait);
+			// A change ends the comparison. So nobody can say that the rest could not be read.
+			if (conversations.stale() !== undefined) {
+				for (const { item } of left) {
+					if (!closed.has(item)) {
+						denied.add(item);
+					}
+				}
+			}
 			conversations.unsure(left, notes, denied);
 		});
 		if (conversations.stale() !== undefined) {
 			await storage.setAlarm(Date.now() + 1);
 		}
 		return conversations.stale() === undefined;
+	}
+	// A question that was stopped or deleted leaves its wait.
+	private forgetWaits() {
+		const { kv } = this.ctx.storage;
+		for (const [key, { since }] of kv.list<Wait>({ prefix: "away:" })) {
+			if (Date.now() > since + 2 * this.patience) {
+				kv.delete(key);
+			}
+		}
 	}
 	// The turns that run now keep their transcripts to their end. So an edit never starts them again.
 	private async freshen(java: Java) {

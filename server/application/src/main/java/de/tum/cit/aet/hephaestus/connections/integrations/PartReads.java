@@ -244,6 +244,10 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
                 kind.notSearched()));
     }
 
+    private boolean session() {
+        return purpose.equals(accountId() == 0 ? "SHARED" : "PERSONAL");
+    }
+
     private boolean declared(Address address) {
         var kind = kinds.get(address.kind());
         return kind != null && kind.parts().containsKey(address.part());
@@ -289,7 +293,13 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
         if (kind == null || !kind.parts().containsKey(address.part())) return Gap.UNSUPPORTED;
         var before = visibility(address);
         if (before.isEmpty()) return Gap.REFUSED;
-        var answer = reads.read(request(address), access -> source.open(access, address));
+        Answer answer;
+        try {
+            answer = reads.read(request(address), access -> source.open(access, address));
+        } catch (ItemParts.AwayException away) {
+            if (!session()) return Gap.UNAVAILABLE;
+            throw away;
+        }
         if (answer instanceof Content content) {
             var value = content.value();
             if (!address.item().equals(value.item())
@@ -308,7 +318,7 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
     /** Only a session asks for this: one that writes for every reader of the item, or that of one person. */
     @Override
     public Optional<ItemParts.Messages> discussion(Address of) {
-        if (!purpose.equals(accountId() == 0 ? "SHARED" : "PERSONAL") || !covers(of)) return Optional.empty();
+        if (!session() || !covers(of)) return Optional.empty();
         var address = source.discussionPart(of.kind())
                 .map(part -> new Address(of.kind(), of.item(), part, Optional.empty(), Optional.empty()))
                 .filter(part -> visibility(part).isPresent());
@@ -355,7 +365,12 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
     }
 
     private Candidates candidates(Query query, Request request) {
-        var page = reads.read(request, access -> source.query(access, query));
+        Candidates page;
+        try {
+            page = reads.read(request, access -> source.query(access, query));
+        } catch (ItemParts.AwayException away) {
+            return gap(Gap.UNAVAILABLE);
+        }
         checkPage(query, page.items().size(), page.next(), page.completeAt());
         for (var item : page.items()) {
             if (query instanceof Follow follow
@@ -460,7 +475,13 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
         Optional<Target> resolve(URI url) {
             return match(url).flatMap(target -> {
                 var address = target.address();
-                if (!(reader.open(address) instanceof Content opened)) return Optional.empty();
+                Answer answer;
+                try {
+                    answer = reader.open(address);
+                } catch (ItemParts.AwayException away) {
+                    return Optional.empty();
+                }
+                if (!(answer instanceof Content opened)) return Optional.empty();
                 var content = opened.value();
                 var place = target.place()
                         .flatMap(id -> links.locate(id, content))

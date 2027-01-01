@@ -283,10 +283,9 @@ record FigmaRead(
                             .filter(v -> !v.equals(content.value().version()))
                             .isPresent()) return Gap.UNAVAILABLE;
             return result;
-        } catch (Failure failed) {
-            return FigmaFileContent.gap(failed);
-        } catch (ProviderReply.ThrottleException limited) {
-            return Gap.UNAVAILABLE;
+        } catch (Failure | ProviderReply.ThrottleException failed) {
+            if (address.part().equals("comments")) throwIfAway(failed);
+            return failed instanceof Failure known ? FigmaFileContent.gap(known) : Gap.UNAVAILABLE;
         } catch (IllegalArgumentException invalid) {
             return Gap.UNSUPPORTED;
         }
@@ -304,12 +303,17 @@ record FigmaRead(
         try {
             return Optional.of(
                     FigmaFileComments.read(client(access), file.key()).messages(file.item()));
-        } catch (ProviderReply.ThrottleException limited) {
-            throw new ItemParts.AwayException(limited.until(), limited);
-        } catch (Failure failed) {
-            if (failed.reason() == FigmaApi.Reason.UNAVAILABLE) throw new ItemParts.AwayException(null, failed);
+        } catch (Failure | ProviderReply.ThrottleException failed) {
+            throwIfAway(failed);
             return Optional.empty();
         }
+    }
+
+    private static void throwIfAway(RuntimeException failed) {
+        if (failed instanceof ProviderReply.ThrottleException limited)
+            throw new ItemParts.AwayException(limited.until(), limited);
+        if (failed instanceof Failure known && known.reason() == FigmaApi.Reason.UNAVAILABLE)
+            throw new ItemParts.AwayException(null, known);
     }
 
     @Override

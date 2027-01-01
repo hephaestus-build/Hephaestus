@@ -75,6 +75,8 @@ const notSearched = opt(
 const refused = obj({
 	state: lit("gap"),
 	reason: gap,
+	// The tool gives no answer now. Without this, the words are gone.
+	away: opt(lit(true)),
 	notSearched,
 	field: opt(oneOf(["kind", "part", "relation"])),
 	valid: opt(arr(str())),

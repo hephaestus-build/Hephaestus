@@ -3,6 +3,9 @@ package de.tum.cit.aet.hephaestus.connections.integrations;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.spy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Reader;
@@ -102,6 +105,18 @@ class PartReadsTest implements ItemReads.Grants {
         allowed = Set.of("2");
         assertEquals(Gap.REFUSED, reads.open(A));
         assertEquals(List.of(B), reads.find(new Find("note", "", PAGE)).items());
+    }
+
+    /** Only a session can ask again. A review keeps the gap. */
+    @Test
+    void onlyASessionHearsThatTheToolIsDown() {
+        var down = spy(provider);
+        doThrow(new ItemParts.AwayException(null, new IllegalStateException()))
+                .when(down)
+                .open(any(), any());
+        assertEquals(Gap.UNAVAILABLE, new PartReads<>(down.integration(), this, "REVIEW").open(A));
+        var session = new PartReads<>(down.integration(), this, "PERSONAL");
+        assertThrows(ItemParts.AwayException.class, () -> session.open(A));
     }
 
     @Test

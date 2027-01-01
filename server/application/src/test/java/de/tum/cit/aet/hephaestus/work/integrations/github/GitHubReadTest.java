@@ -306,8 +306,10 @@ class GitHubReadTest extends BaseUnitTest {
                 .isInstanceOfSatisfying(
                         ItemParts.AwayException.class,
                         away -> assertThat(away.until()).isEqualTo(limit));
+        assertThatThrownBy(() -> provider.open(access, member)).isInstanceOf(ItemParts.AwayException.class);
         doThrow(new SecurityException()).when(transport).read(GitHubRequests.MESSAGES, PULL);
         assertThat(provider.discussion(access, discussion)).isEmpty();
+        assertThat(provider.open(access, member)).isEqualTo(ItemParts.Gap.REFUSED);
         doReturn(List.of(own, other, reply)).when(transport).read(GitHubRequests.MESSAGES, PULL);
         when(removals.isRemoved(3, "7", null)).thenReturn(true);
         assertThat(provider.open(access, matches.getFirst())).isEqualTo(ItemParts.Gap.UNAVAILABLE);

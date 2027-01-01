@@ -531,7 +531,9 @@ const edit = async (edited: string) => {
 	const response = await fetch(`http://127.0.0.1:${host.port}/edit?id=${edited}`);
 	assert.ok(response.ok);
 };
-const tool = async (mode: "slow" | "away" | "other" | "works") => {
+// "away": the tool shows nothing. "stored" and "silent": the server has a copy of the question, and the earlier words
+// cannot be compared. Only "stored" says when the tool answers again.
+const tool = async (mode: "slow" | "away" | "stored" | "silent" | "other" | "works") => {
 	const response = await fetch(`http://127.0.0.1:${host.port}/tool?mode=${mode}`);
 	assert.ok(response.ok);
 };
@@ -587,18 +589,18 @@ assert.equal(await held("heron"), false, "the next turn starts without the old w
 
 // A bot edits its comment all day. The turn that runs ends once, and the next one starts again once.
 const beforeBot = state.parse(await request());
-const slow = await ask("stopping");
-await wait("stopping", beforeBot.stopping.length + 1);
+const slow = await ask("remove-copy");
+await wait("checking", beforeBot.checking.length + 1);
 for (let i = 0; i < 10; i += 1) {
 	await edit("top");
 	await delay(100);
 }
 const afterBot = await wait("done", beforeBot.done.length + 1);
 assert.equal(afterBot.done.at(-1)?.key, slow);
-assert.equal(afterBot.question.length, beforeBot.question.length + 1, "the turn started once");
+assert.equal(afterBot.news.length, beforeBot.news.length + 1, "the turn started once");
 assert.equal(afterBot.reply.length, beforeBot.reply.length + 1);
 const afterNext = await answerTo("beside");
-assert.equal(afterNext.question.length, afterBot.question.length + 1);
+assert.equal(afterNext.news.length, afterBot.news.length + 1);
 assert.ok(fromStart(afterNext));
 assert.equal(fromStart(await answerTo("beside")), false, "nothing changed since");
 
@@ -610,10 +612,47 @@ await tool("works");
 const slowly = await answerTo("beside");
 assert.equal(slowly.told.length, many.told.length + 2, "a turn asks two times at most");
 assert.ok(fromStart(slowly), "the words that were not compared in time are gone");
+assert.equal(await held("item:147 before."), true, "the model hears what it lost");
 assert.equal(fromStart(await answerTo("beside")), false);
+// An edit ends the comparison. Nobody tried the rest to the end, so the model hears no such word about it.
+await tool("slow");
+await answerTo("beside");
+await tool("works");
+await edit("review:11");
+assert.ok(fromStart(await answerTo("beside")));
+assert.equal(await held("before. It could not be read again"), false);
 
-// The tool gives no answer. The question waits, no old word is used, and nothing asks the tool before its time.
+// The tool is down, also for the words of the question. It waits and asks again with longer pauses. Nothing is dropped.
 await tool("away");
+const beforeDown = state.parse(await request());
+const unreadable = await ask("beside");
+await wait("question", beforeDown.question.length + 2);
+await restart();
+await tool("works");
+const readable = await wait("done", beforeDown.done.length + 1);
+assert.equal(readable.done.at(-1)?.key, unreadable);
+assert.equal(readable.reply.length, beforeDown.reply.length + 1);
+assert.equal(readable.told.length, beforeDown.told.length + 1, "nothing is compared for it before");
+assert.equal(fromStart(readable), false, "nothing was lost");
+
+// It stays down. Then the question ends without an answer, and without a word to the person.
+await tool("away");
+const beforeUnread = state.parse(await request());
+const downFrom = Date.now();
+const unread = await ask("beside");
+const atEnd = await wait("done", beforeUnread.done.length + 1);
+assert.equal(atEnd.done.at(-1)?.key, unread);
+assert.ok(Date.now() - downFrom >= 10_000, "it waits for the whole limit");
+assert.ok(atEnd.question.length <= beforeUnread.question.length + 6, "the pauses grow");
+for (const kind of ["told", "news", "provider", "reply"] as const) {
+	assert.equal(atEnd[kind].length, beforeUnread[kind].length, kind);
+}
+await tool("works");
+assert.equal(fromStart(await answerTo("beside")), false, "the earlier words stay for the next one");
+
+// The question can be read, and the earlier words cannot be compared. It waits, no old word is used, and nothing asks
+// the tool before its time.
+await tool("stored");
 const beforeAway = state.parse(await request());
 const waits = await ask("beside");
 await wait("told", beforeAway.told.length + 1);
@@ -621,7 +660,7 @@ await restart();
 await delay(1500);
 const during = state.parse(await request());
 assert.equal(during.told.length, beforeAway.told.length + 1, "the tool named a later time");
-assert.equal(during.question.length, beforeAway.question.length);
+assert.equal(during.news.length, beforeAway.news.length);
 assert.equal(during.reply.length, beforeAway.reply.length);
 await wait("told", beforeAway.told.length + 2);
 await tool("works");
@@ -631,19 +670,36 @@ assert.equal(back.reply.length, beforeAway.reply.length + 1);
 assert.equal(back.told.length, beforeAway.told.length + 3);
 assert.equal(fromStart(back), false, "nothing was lost");
 
+// Somebody stops a question that waits. A later one in the same thread has the whole time for itself.
+await tool("stored");
+const beforeStop = state.parse(await request());
+await ask("beside");
+await wait("told", beforeStop.told.length + 1);
+const stopped = await fetch(`http://127.0.0.1:${host.port}/`, { method: "DELETE" });
+assert.ok(stopped.ok);
+await wait("done", beforeStop.done.length + 1);
+await delay(8000);
+const beforeLater = state.parse(await request());
+const later = await ask("beside");
+await wait("told", beforeLater.told.length + 2);
+await tool("works");
+const afterLater = await wait("done", beforeLater.done.length + 1);
+assert.equal(afterLater.done.at(-1)?.key, later);
+assert.equal(fromStart(afterLater), false, "the wait of the stopped question does not count");
+
 // The tool never answers again. The question waits for a limited time. Then it is answered without the old words.
-await tool("away");
+await tool("silent");
 const beforeLimit = state.parse(await request());
+const from = Date.now();
 const limited = await ask("beside");
 await wait("told", beforeLimit.told.length + 2);
 assert.equal(state.parse(await request()).reply.length, beforeLimit.reply.length);
 const atLimit = await wait("done", beforeLimit.done.length + 1);
 assert.equal(atLimit.done.at(-1)?.key, limited);
 assert.equal(atLimit.reply.length, beforeLimit.reply.length + 1);
-assert.ok(
-	atLimit.told.length <= beforeLimit.told.length + 6,
-	"the waits are as long as the tool says",
-);
+// The pauses are 1, 2 and 4 seconds. The next one would end after 15.
+assert.ok(Date.now() - from < 12_000, "the last pause ends at the limit");
+assert.ok(atLimit.told.length <= beforeLimit.told.length + 6, "the pauses grow");
 assert.ok(fromStart(atLimit), "nothing that could not be compared is used");
 
 // Another tool gives no answer. Nobody waits for it. What it showed is gone, and the model knows that.

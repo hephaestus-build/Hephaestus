@@ -1055,4 +1055,8 @@ await test("a conversation hears what it lost until it reads it again", () => {
 	conversations.tell([comment("43")], "main");
 	assert.deepEqual(conversations.lost("main"), ["44"]);
 	assert.deepEqual(conversations.lost("other"), ["43"]);
+	// One conversation loses it again. The other one has not read it since.
+	conversations.unsure(conversations.uncompared("next", "main", false), false);
+	assert.deepEqual(conversations.lost("main"), ["43", "44"]);
+	assert.deepEqual(conversations.lost("other"), ["43"]);
 });

@@ -72,6 +72,8 @@ interface Question {
 	thread: string;
 	version: string;
 	seen: number;
+	// When it reached this session.
+	arrived: number;
 	// A comment on the item itself. All of these are one conversation.
 	onItem?: true;
 	stopped?: true;
@@ -93,6 +95,7 @@ const asking = z.object({
 	thread: z.string(),
 	version: z.string(),
 	seen: z.number(),
+	arrived: z.number(),
 	onItem: z.literal(true).optional(),
 	stopped: z.literal(true).optional(),
 	again: z.literal(true).optional(),
@@ -157,6 +160,9 @@ async function question(java: Java, { item, address, cause, turn }: Question) {
 	// A comment can have a version and a member independent of the item and reply destination.
 	const input = { item: `item:${item}`, ...address };
 	const result = await java.call("open", { input, cause, turn }, results.open);
+	if (result.state === "gap" && result.away === true) {
+		throw new Error("The tool gives no answer for the words of the question");
+	}
 	if (
 		result.state !== "opened" ||
 		result.item !== input.item ||
@@ -229,7 +235,8 @@ const running = z.looseObject({ phase: z.string(), refused: z.unknown().optional
 const confirms = (checkpoint: unknown) => running.parse(checkpoint).phase === "confirm";
 // Why the answer did not go out, and what the news of the question said about its place.
 type Refused = Pick<z.infer<typeof told>, "fromTop" | "spoke"> & { why: string };
-type Outcome = "admitted" | "refused" | "unanswered";
+// Unread: nobody could read the question in time, because its tool gave no answer.
+type Outcome = "admitted" | "refused" | "unanswered" | "unread";
 type Phase =
 	| { phase: "submit"; refused?: Refused; tries?: number }
 	| { phase: "confirm"; outcome: Outcome }
@@ -252,6 +259,7 @@ export function questions(
 	conversations: Conversations,
 	// Whether everything that the session was told still stands. Otherwise no question starts.
 	fresh: (question: { turn: string; room: string; item: string }) => Promise<boolean>,
+	wordsLimit: number,
 ) {
 	async function decided({ cause: { id }, item, turn }: Pick<Question, "cause" | "item" | "turn">) {
 		try {
@@ -300,18 +308,20 @@ export function questions(
 							return;
 						}
 					}
-					// A repair goes on in the transcript that holds its question.
-					if (!repair && !(await fresh({ turn: task.input.turn, room: key, item }))) {
-						await runtime.sleepUntil(runtime.now() + 1000, task.state.checkpoint, ctx);
-						return;
-					}
 					opened = await conversations.questionRead(
 						task.input.turn,
 						key,
 						async () => {
 							const found = await question(own, task.input);
 							// A repair goes on in the conversation that has heard it.
-							heard = found && !repair ? await hear(own, task.input, since) : undefined;
+							if (!found || repair) {
+								return found;
+							}
+							// After the question. What was told before stays for the next one if nobody can read this one.
+							if (!(await fresh({ turn: task.input.turn, room: key, item }))) {
+								throw new AwayError(runtime.now() + 1000);
+							}
+							heard = await hear(own, task.input, since);
 							return found;
 						},
 						(found) => {
@@ -325,10 +335,18 @@ export function questions(
 					);
 				} catch (error) {
 					if (!(error instanceof RefusedError || error instanceof z.ZodError)) {
+						const last = task.input.arrived + wordsLimit;
+						if (runtime.now() >= last) {
+							const outcome = repair ? "refused" : "unread";
+							return runtime.commit(
+								() => ({ status: "running", checkpoint: { phase: "confirm", outcome } }),
+								ctx,
+							);
+						}
 						const tries = task.state.checkpoint.tries ?? 0;
-						const until = error instanceof AwayError ? error.until : 0;
+						const next = error instanceof AwayError ? error.until : runtime.now() + waits(tries);
 						return runtime.sleepUntil(
-							Math.max(runtime.now() + waits(tries), until),
+							Math.min(next, last),
 							{ ...task.state.checkpoint, tries: tries + 1 },
 							ctx,
 						);
@@ -803,6 +821,7 @@ export function questions(
 				thread,
 				version,
 				seen,
+				arrived: Date.now(),
 				...(body.onItem === true ? { onItem: true } : {}),
 			};
 			return enter(session, { index, digest, input });

@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.AwayException;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Kind;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Messages;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Posted;
@@ -36,7 +37,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.stubbing.Answer;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /** A session asks at the start of a turn whether the messages that it was told still stand. */
 @Tag("unit")
@@ -212,9 +215,9 @@ class ToldMessagesTest {
         assertThat(tools.compare(1, 7, TOLD).gone()).extracting(Told::id).containsExactly("deleted");
     }
 
-    /** The places of an opened part carry the field too. Only the messages that it shows count as told. */
-    @Test
-    void namesTheMessagesThatAnOpenedPartShows() {
+    private static final JsonNode TALK = new JsonMapper().readTree("{\"item\":\"item:4\",\"part\":\"talk\"}");
+
+    private void openable() {
         var kind = new Kind("note", "Read.", "Find.", Map.of("talk", "The comments."), Map.of(), Set.of("talk"));
         when(reader.workspaceId()).thenReturn(1L);
         when(reader.purpose()).thenReturn("PERSONAL");
@@ -224,6 +227,27 @@ class ToldMessagesTest {
         when(readers.personal(1, 7)).thenReturn(reader);
         when(items.kinds(1, Set.of(4L))).thenReturn(Map.of(4L, "note"));
         when(reads.previous(any(), any())).thenReturn(Optional.empty());
+    }
+
+    /** Words that are gone end a question. A tool that is down does not, so the session must see which one it is. */
+    @Test
+    void tellsWordsThatAreGoneFromAToolThatIsDown() {
+        openable();
+        now(Set.of("4"));
+        when(reads.open(any(), any(Address.class)))
+                .thenReturn(new WorkReads.Unread(Gap.UNAVAILABLE))
+                .thenThrow(new AwayException(null, new IllegalStateException()));
+        var gone = tools.personal(1, 7, UUID.randomUUID(), "open", TALK);
+        assertThat(gone.path("reason").asString()).isEqualTo("unavailable");
+        assertThat(gone.has("away")).isFalse();
+        assertThat(tools.personal(1, 7, UUID.randomUUID(), "open", TALK))
+                .isEqualTo(((ObjectNode) gone.deepCopy()).put("away", true));
+    }
+
+    /** The places of an opened part carry the field too. Only the messages that it shows count as told. */
+    @Test
+    void namesTheMessagesThatAnOpenedPartShows() {
+        openable();
         var address = new Address("note", "4", "talk", Optional.empty(), Optional.of("v1"));
         when(reads.open(any(), any(Address.class)))
                 .thenReturn(new WorkReads.Opened(
@@ -237,10 +261,8 @@ class ToldMessagesTest {
                         Optional.empty(),
                         Optional.empty(),
                         List.of()));
-        var input = new JsonMapper().readTree("{\"item\":\"item:4\",\"part\":\"talk\"}");
-
         now(Set.of("4"), said("4", "c1", "Hello."), said("4", "c11", "Not shown."));
-        var answer = tools.personal(1, 7, UUID.randomUUID(), "open", input);
+        var answer = tools.personal(1, 7, UUID.randomUUID(), "open", TALK);
         assertThat(answer.path("told")).singleElement().satisfies(one -> {
             assertThat(one.path("id").asString()).isEqualTo("c1");
             assertThat(one.path("words").asString())
@@ -249,12 +271,12 @@ class ToldMessagesTest {
 
         // A comment of a submitted review is a message of its pull request.
         now(Set.of("3"), said("3", "c1", "Hello."));
-        answer = tools.personal(1, 7, UUID.randomUUID(), "open", input);
+        answer = tools.personal(1, 7, UUID.randomUUID(), "open", TALK);
         assertThat(answer.path("told").path(0).path("item").asString()).isEqualTo("3");
 
         // Nobody can name the messages now. So the next comparison ends this copy.
         when(reader.discussion(any())).thenThrow(new AwayException(null, new IllegalStateException()));
-        answer = tools.personal(1, 7, UUID.randomUUID(), "open", input);
+        answer = tools.personal(1, 7, UUID.randomUUID(), "open", TALK);
         var unknown =
                 List.of(new Told("4", answer.path("told").path(0).path("id").asString(), "", null));
         assertThat(tools.compare(1, 7, unknown).gone()).isEmpty();

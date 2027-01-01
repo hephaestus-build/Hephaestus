@@ -208,11 +208,15 @@ What Hephaestus said stays. The model is told that the source can be gone.
 - One call reads eight items at the same time and ends after six seconds. The session makes two calls at most. The second call asks only for what the first one did not finish.
 - What is compared stays so for this turn for one minute. So another try does not start again from the beginning.
 - If an item of this conversation is still not compared, the session drops the transcripts and hears the news again. A note is only left out of this turn.
-- If a tool gives no answer, the session drops what that tool showed and starts the turn at once. It waits only for the tool where somebody asked.
-- It waits for that tool for ten minutes at most, and the question stays stored. It asks again after one second, and waits twice as long each time. If the tool names a later time, the session waits for that time. After ten minutes, it drops the words and starts the turn.
+- If a tool gives no answer, the session drops its transcripts and starts the turn at once. It waits only for the tool where somebody asked.
+- A question waits for that tool for ten minutes at most, and it stays stored. The session asks again after one second, and waits twice as long each time. If the tool names a later time, the session waits for that time. The last wait ends after the ten minutes. Then the session drops its transcripts and starts the turn.
 - The model hears which items its conversation lost (`Conversations.lost`), until it reads them again or one hour is over. If its answer needs such an item and the tool still gives no answer, it says so. If not, it does not mention it.
 
-A question comes as an address, and the session reads its words from the server. The server can need the tool for that. Without these words there is nothing to answer, so the question waits until the tool answers.
+**When nobody can read the question.** A question comes as an address, and the session reads its words from the server first. The server can need the tool for that.
+GitHub, GitLab and Figma then give one of two results:
+
+- The words are gone: somebody deleted or changed the comment, or Hephaestus lost its access. The question ends.
+- The tool gives no answer now (`away` in the result of `open`). The question waits, and the session keeps its transcripts. The pauses grow to five minutes. After 24 hours the question ends without an answer. The person gets no message about it, because the message would come too late to help.
 
 **People without a name.** GitHub and GitLab give the server an ID and no name for the writer of a comment.
 The session gives such a person a number, such as "Person 2" (`Conversations.named`).

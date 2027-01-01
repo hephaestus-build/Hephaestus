@@ -68,6 +68,11 @@ public interface ItemParts<A extends AccessParameters> {
         /** The local metadata of a current item, for a member looking at a list of work. */
         Optional<ItemContent> metadata(Address address);
 
+        /**
+         * What the part shows now.
+         *
+         * @throws AwayException to a session while the tool gives no answer. Others get {@link Gap#UNAVAILABLE}
+         */
         Answer open(Address address);
 
         /** The part that holds what people wrote about an item of this kind. */

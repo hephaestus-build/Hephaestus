@@ -668,6 +668,9 @@ public class WorkTools {
             };
         } catch (SecurityException denied) {
             return gap(Gap.REFUSED);
+        } catch (ItemParts.AwayException away) {
+            // A session asks again. Without this it cannot tell a tool that is down from words that are gone.
+            return gap(Gap.UNAVAILABLE).put("away", true);
         } catch (NumberFormatException invalid) {
             return gap(Gap.UNSUPPORTED);
         }

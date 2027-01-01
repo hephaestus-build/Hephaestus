@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.figma;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -9,14 +10,20 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Reader;
+import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Request;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.AwayException;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.PartReads;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.work.evidence.ReviewDescriptors;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaFileRepository.Access;
 import de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaFileRepository.Selected;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -79,5 +86,22 @@ class FigmaMetadataTest {
         assertThat(view.metadata(TITLE)).isEmpty();
         assertThat(view.metadata(TITLE)).isEmpty();
         verifyNoInteractions(clients);
+    }
+
+    /** A limit says nothing about a comment. Only a session asks for comments again, so only they report it. */
+    @Test
+    void aLimitOfFigmaIsNoAnswerAboutAComment() {
+        var source = new FigmaRead(files, clients, mock(), mock(), mock());
+        when(files.item(any(), eq("9"))).thenReturn(Optional.of(file));
+        when(clients.open(any(Receiver.class))).thenThrow(new ProviderReply.ThrottleException(Instant.EPOCH));
+        ItemReads.ItemAccess<Access> access = mock();
+        when(access.parameters())
+                .thenReturn(new Access(
+                        new Reader(1, 2, 3, "https://www.figma.com", new ConnectionVersion(1, 1), Set.of()),
+                        new Request("SHARED", Set.of())));
+        var comment = new Address("figma.file", "9", "comments", Optional.of("101"), Optional.of("v1"));
+        assertThatThrownBy(() -> source.open(access, comment)).isInstanceOf(AwayException.class);
+        var pages = new Address("figma.file", "9", "pages", Optional.empty(), Optional.empty());
+        assertThat(source.open(access, pages)).isEqualTo(Gap.UNAVAILABLE);
     }
 }
