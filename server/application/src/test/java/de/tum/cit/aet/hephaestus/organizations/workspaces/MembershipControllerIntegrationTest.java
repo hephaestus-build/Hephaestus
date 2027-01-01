@@ -954,20 +954,21 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(updated.getRole()).isEqualTo(WorkspaceRole.ADMIN);
     }
 
-    /** An instance admin manages every role below OWNER, and needs no membership for it. */
     @Test
-    void shouldLetAnInstanceAdminWithoutAMembershipChangeAndRemoveAMember() {
+    void shouldLetAnInstanceAdminWithEmergencyAccessChangeAndRemoveAMember() {
         Workspace workspace = createWorkspace(
                 "elevated-space", "Elevated space", "elevated", AccountType.ORG, persistUser("elevated-owner"));
         ProviderUser target = persistUser("elevated-target");
         ensureMembership(workspace, target, WorkspaceRole.MEMBER);
         long targetId = accountId(target);
-        String token = "mock-jwt-admin-"
-                + Objects.requireNonNull(persistInstanceAdmin("Instance admin").getId());
+        long admin =
+                Objects.requireNonNull(persistInstanceAdmin("Instance admin").getId());
+        grantEmergencyAccess(workspace, admin);
+        String token = "mock-jwt-verified-admin-" + admin;
 
         webTestClient
                 .put()
-                .uri("/workspaces/{slug}/people/member.{id}/membership", workspace.getWorkspaceSlug(), targetId)
+                .uri("/workspaces/{slug}/people/member.{id}/membership", emergencyAddress(workspace), targetId)
                 .headers(headers -> headers.setBearerAuth(token))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(Map.of("role", WorkspaceRole.ADMIN))
@@ -980,7 +981,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
 
         webTestClient
                 .delete()
-                .uri("/workspaces/{slug}/people/member.{id}/membership", workspace.getWorkspaceSlug(), targetId)
+                .uri("/workspaces/{slug}/people/member.{id}/membership", emergencyAddress(workspace), targetId)
                 .headers(headers -> headers.setBearerAuth(token))
                 .exchange()
                 .expectStatus()

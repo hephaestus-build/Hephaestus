@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEvent;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventRepository;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -261,10 +262,13 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
             assertThat(keys(read("/people?hidden=true", admin), "$.content[*].key"))
                     .containsExactly(key);
             assertThat(keys(read("/people", admin), "$.content[*].key")).contains(key);
-            assertThat(keys(read("/people", instanceAdmin), "$.content[?(@.hidden==true)].key"))
-                    .as("an instance admin who is only a member here is told that the person is hidden")
+            assertThat(keys(read("/people", instanceAdmin), "$.content[*].key"))
+                    .as("an instance admin who enters as a member has only the member's access")
+                    .doesNotContain(key);
+            refused(path, instanceAdmin, 404);
+            assertThat(keys(read("/people", admin), "$.content[?(@.hidden==true)].key"))
                     .containsExactly(key);
-            assertThat(read(path, instanceAdmin)).contains("\"hidden\":true");
+            assertThat(read(path, admin)).contains("\"hidden\":true");
 
             change(HttpMethod.PATCH, path, "{\"hidden\":false}", admin, 204);
             assertThat(read(path, as(reader))).doesNotContain("\"hidden\"");
@@ -463,8 +467,10 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         teamMemberships.save(new TeamMembership(team, reader, TeamMembership.Role.MEMBER));
         long instanceAdmin =
                 Objects.requireNonNull(persistInstanceAdmin("Instance admin").getId());
-        Consumer<HttpHeaders> outside = headers -> headers.setBearerAuth("mock-jwt-admin-" + instanceAdmin);
+        grantEmergencyAccess(workspace, instanceAdmin);
+        var outside = new EmergencyAdmin(instanceAdmin, true);
 
+        refused("/people", headers -> headers.setBearerAuth("mock-jwt-verified-admin-" + instanceAdmin), 404);
         String people = read("/people", outside);
         assertThat(keys(people, "$.content[*].key"))
                 .contains(memberKey(reader))
@@ -489,7 +495,8 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldGiveAnInstanceAdminOutsideTheWorkspaceTheWordsOfEachToolAndNoWordOnWhatIsConnected() {
         long instanceAdmin =
                 Objects.requireNonNull(persistInstanceAdmin("Instance admin").getId());
-        Consumer<HttpHeaders> outside = headers -> headers.setBearerAuth("mock-jwt-admin-" + instanceAdmin);
+        grantEmergencyAccess(workspace, instanceAdmin);
+        var outside = new EmergencyAdmin(instanceAdmin, true);
         long stranger = Objects.requireNonNull(persistAccount("Stranger").getId());
         refused("/tools", headers -> headers.setBearerAuth("mock-jwt-user-sub-" + stranger), 404);
 
@@ -504,9 +511,10 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(elevations(instanceAdmin)).isOne();
 
         jdbc.update("UPDATE workspace SET admin_passkey_required = TRUE WHERE id = ?", workspace.getId());
-        refused("/tools", outside, 403);
+        refused("/tools", new EmergencyAdmin(instanceAdmin, false), 403);
 
         workspace = createWorkspace("bare", "Bare", "bare", AccountType.ORG, persistUser("bare-owner"));
+        grantEmergencyAccess(workspace, instanceAdmin);
         assertThat(read("/tools", outside)).isEqualTo(tools);
     }
 
@@ -541,7 +549,8 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         long instanceAdmin =
                 Objects.requireNonNull(persistInstanceAdmin("Instance admin").getId());
-        Consumer<HttpHeaders> outside = headers -> headers.setBearerAuth("mock-jwt-admin-" + instanceAdmin);
+        grantEmergencyAccess(workspace, instanceAdmin);
+        var outside = new EmergencyAdmin(instanceAdmin, true);
         assertThat(read(person(colleague), outside)).doesNotContain("links", "gitlab", "T-ONE");
         refused("/people/me", outside, 404);
         refused("/people?unlinked=SLACK", outside, 400);
@@ -906,12 +915,14 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         openIssue(restricted, stranger, 2);
         long me = accountId(reader);
 
-        assertThat(people.accounts(workspace.getId(), me, "github.account." + visitor.getId()))
-                .extracting(ProviderReference.Visible::id)
-                .containsExactly(visitor.getId().toString());
-        assertThat(people.accounts(workspace.getId(), me, "github.account." + stranger.getId()))
-                .isEmpty();
-        assertThat(people.accounts(workspace.getId(), me, "member.0")).isEmpty();
+        OrganizationJobs.workspace(workspace.getId()).run(() -> {
+            assertThat(people.accounts(workspace.getId(), me, "github.account." + visitor.getId()))
+                    .extracting(ProviderReference.Visible::id)
+                    .containsExactly(visitor.getId().toString());
+            assertThat(people.accounts(workspace.getId(), me, "github.account." + stranger.getId()))
+                    .isEmpty();
+            assertThat(people.accounts(workspace.getId(), me, "member.0")).isEmpty();
+        });
     }
 
     @Test
@@ -961,13 +972,24 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .statements();
     }
 
+    private record EmergencyAdmin(long account, boolean verified) implements Consumer<HttpHeaders> {
+        @Override
+        public void accept(HttpHeaders headers) {
+            headers.setBearerAuth((verified ? "mock-jwt-verified-admin-" : "mock-jwt-admin-") + account);
+        }
+    }
+
+    private String address(Consumer<HttpHeaders> who) {
+        return who instanceof EmergencyAdmin ? emergencyAddress(workspace) : workspace.getWorkspaceSlug();
+    }
+
     private String read(String path, Consumer<HttpHeaders> who) {
         return read(webTestClient, path, who);
     }
 
     private String read(WebTestClient client, String path, Consumer<HttpHeaders> who) {
         return Objects.requireNonNull(client.get()
-                .uri("/workspaces/" + workspace.getWorkspaceSlug() + path)
+                .uri("/workspaces/" + address(who) + path)
                 .headers(who)
                 .exchange()
                 .expectStatus()
@@ -980,7 +1002,7 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private void refused(String path, Consumer<HttpHeaders> who, int status) {
         webTestClient
                 .get()
-                .uri("/workspaces/" + workspace.getWorkspaceSlug() + path)
+                .uri("/workspaces/" + address(who) + path)
                 .headers(who)
                 .exchange()
                 .expectStatus()
@@ -991,7 +1013,7 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private void change(HttpMethod method, String path, @Nullable String body, Consumer<HttpHeaders> who, int status) {
         var request = webTestClient
                 .method(method)
-                .uri("/workspaces/" + workspace.getWorkspaceSlug() + path)
+                .uri("/workspaces/" + address(who) + path)
                 .headers(who);
         if (body != null) request.contentType(MediaType.APPLICATION_JSON).bodyValue(body);
         assertThat(request.exchange()
@@ -1067,6 +1089,10 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         provider.setType(LoginProvider.ProviderType.valueOf(type));
         provider.setDisplayName(registrationId);
         provider.setBaseUrl(server);
+        provider.setServerId(Objects.requireNonNull(gitProviderRepository
+                .findByTypeAndServerUrl(IdentityProviderType.valueOf(type), server)
+                .orElseThrow()
+                .getId()));
         provider.setClientId("test-client-id");
         provider.replaceClientSecret("test-client-secret", secrets);
         provider.setScopes("read_user");

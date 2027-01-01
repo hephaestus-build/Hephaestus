@@ -342,7 +342,6 @@ class RoleChangeEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
         ProviderUser owner = persistUser("self-grant-owner");
         Workspace workspace = createWorkspace("self-grant", "Self grant", "self-grant", AccountType.ORG, owner);
         ProviderUser actor = persistUser("admin");
-        // A former member, whom the instance role lets into the administration of the workspace.
         ensureMembership(workspace, actor, WorkspaceRole.MEMBER);
         workspaceMembershipService.leave(workspace.getId(), accountId(actor));
         var actorAccount = accountRepository.findById(accountId(actor)).orElseThrow();
@@ -351,7 +350,17 @@ class RoleChangeEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
         verified(accountId(owner));
         verified(accountId(actor));
 
-        assign(workspace, actor, WorkspaceRole.ADMIN);
+        grantEmergencyAccess(workspace, accountId(actor));
+        webTestClient
+                .put()
+                .uri("/workspaces/{slug}/people/member.{id}/membership", emergencyAddress(workspace), accountId(actor))
+                .headers(headers -> headers.setBearerAuth("mock-jwt-verified-admin-" + accountId(actor)))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("role", WorkspaceRole.ADMIN))
+                .exchange()
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
 
         assertThat(recipients(accountId(actor))).containsExactlyInAnyOrder(accountId(actor), accountId(owner));
     }
