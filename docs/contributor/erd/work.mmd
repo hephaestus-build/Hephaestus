@@ -682,9 +682,9 @@ erDiagram
     }
 
     GithubWorkspaceOrganization {
-        BIGINT organization_id PK,FK
-        BIGINT workspace_id FK "NOT NULL"
-        BIGINT connection_id FK
+        BIGINT organization_id FK "NOT NULL"
+        BIGINT workspace_id PK,FK
+        BIGINT connection_id PK,FK
     }
 
     GitlabApproval {
