@@ -480,7 +480,6 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(day.path("checks").asLong()).isEqualTo(2);
     }
 
-
     @Test
     void shouldGiveTheCallsOfAReviewOnlyToAnAdminOfItsWorkspace() {
         var review = data.operationalCheck(readableWork(), CheckOutcome.MET, now);

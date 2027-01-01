@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
@@ -21,10 +19,11 @@ import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.ToolRows;
 import de.tum.cit.aet.hephaestus.testconfig.WithUser;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.PersonSettings;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReaderListing;
 import de.tum.cit.aet.hephaestus.work.spi.WorkActivityReader;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
@@ -106,9 +105,8 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 jdbc, place, false, 8, "One issue", null, reader.getId(), Instant.parse("2026-03-05T12:00:00Z"));
         long space = Objects.requireNonNull(workspace.getId());
         var root = StoredWorkFixtures.selectPlace(space, WorkspaceTestFixtures.sourceId(space), place.id());
-        var item =
-                Long.toString(StoredWorkFixtures.selectWork(space, root.itemId(), issue.id())
-                        .itemId());
+        var item = Long.toString(
+                StoredWorkFixtures.selectWork(space, root.itemId(), issue.id()).itemId());
         var base = lab ? "/gitlab/" : "/github/";
         var changes = base + (lab ? "merge-requests" : "pull-requests");
         var issues = base + "issues";
@@ -633,9 +631,13 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         StoredWorkFixtures.connect(jdbc, space, two, shared);
         var root = StoredWorkFixtures.selectPlace(space, two, shared.id());
         String nativeId = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT native_id FROM item WHERE workspace_id=? AND id=?", String.class, space, Long.parseLong(first)));
-        String second = Long.toString(WorkFixtures.supply(space, two, new ItemKind(ItemKind.GITHUB_PULL_REQUEST),
-                nativeId, root.itemId()).itemId());
+                "SELECT native_id FROM item WHERE workspace_id=? AND id=?",
+                String.class,
+                space,
+                Long.parseLong(first)));
+        String second = Long.toString(
+                WorkFixtures.supply(space, two, new ItemKind(ItemKind.GITHUB_PULL_REQUEST), nativeId, root.itemId())
+                        .itemId());
         assertThat(second).isEqualTo(first);
 
         listed(workspace, one, shared, reader);
@@ -681,9 +683,15 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .isEqualTo(two);
 
         // The work is deleted in the tool, so no connection shows it.
-        jdbc.update("UPDATE github.pull_request SET deleted_at=now() WHERE provider_id=? AND native_id=?", shared.providerId(), Long.parseLong(nativeId));
+        jdbc.update(
+                "UPDATE github.pull_request SET deleted_at=now() WHERE provider_id=? AND native_id=?",
+                shared.providerId(),
+                Long.parseLong(nativeId));
         assertThat(ids(workspace)).isEmpty();
-        jdbc.update("UPDATE github.pull_request SET deleted_at=NULL WHERE provider_id=? AND native_id=?", shared.providerId(), Long.parseLong(nativeId));
+        jdbc.update(
+                "UPDATE github.pull_request SET deleted_at=NULL WHERE provider_id=? AND native_id=?",
+                shared.providerId(),
+                Long.parseLong(nativeId));
         assertThat(ids(workspace)).containsExactly(first);
 
         listed(workspace, two, shared);
@@ -1032,9 +1040,8 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                         "closed_at", at));
         long space = Objects.requireNonNull(workspace.getId());
         var root = StoredWorkFixtures.selectPlace(space, WorkspaceTestFixtures.sourceId(space), repository.id());
-        String id =
-                Long.toString(StoredWorkFixtures.selectWork(space, root.itemId(), issue.id())
-                        .itemId());
+        String id = Long.toString(
+                StoredWorkFixtures.selectWork(space, root.itemId(), issue.id()).itemId());
 
         assertThat(as(workspace, account, "/items/" + id))
                 .hasEntrySatisfying("item", item -> assertThat(asMap(item)).containsEntry("id", id))

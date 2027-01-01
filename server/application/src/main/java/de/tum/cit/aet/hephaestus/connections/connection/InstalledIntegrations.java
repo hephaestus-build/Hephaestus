@@ -1,11 +1,10 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import java.util.Collections;
-
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationTables;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderTransport;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.SmartInitializingSingleton;

@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRe
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.GitHubReaderRemovals;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
@@ -363,7 +362,8 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
     /** The pull request as the reader opens it from a list. */
     private Opened open(StoredWorkFixtures.Work work) {
         long space = id(workspace);
-        var root = StoredWorkFixtures.selectPlace(space, WorkspaceTestFixtures.sourceId(space), work.place().id());
+        var root = StoredWorkFixtures.selectPlace(
+                space, WorkspaceTestFixtures.sourceId(space), work.place().id());
         var item = StoredWorkFixtures.selectWork(space, root.itemId(), work.id());
         // A measured read is read-only, so it cannot create the account.
         long account = accountId(reader);

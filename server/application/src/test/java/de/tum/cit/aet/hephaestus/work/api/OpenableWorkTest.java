@@ -123,7 +123,15 @@ class OpenableWorkTest extends BaseUnitTest {
                         "submission:DRAW", "DRAW", "Draw", new ItemOrigins.Name("board", "boards"))));
         when(rows.current(WORKSPACE, READER, List.of(8L)))
                 .thenReturn(List.of(new Candidate(
-                        WORKSPACE, 8, "design.board", null, new Long[0], new Long[0], UUID.randomUUID(), Instant.EPOCH, "Mine")));
+                        WORKSPACE,
+                        8,
+                        "design.board",
+                        null,
+                        new Long[0],
+                        new Long[0],
+                        UUID.randomUUID(),
+                        Instant.EPOCH,
+                        "Mine")));
         assertThat(openable(tool).open(WORKSPACE, READER, List.of(8L)).items()).containsExactly(8L);
         assertThat(openable(tool).open(WORKSPACE, READER, List.of()).items()).isEmpty();
         verifyNoInteractions(tool);
@@ -149,7 +157,8 @@ class OpenableWorkTest extends BaseUnitTest {
     }
 
     private static Candidate row(long id) {
-        return new Candidate(WORKSPACE, id, KIND.value(), TOOL.name(), new Long[] {7L}, new Long[] {null}, null, null, null);
+        return new Candidate(
+                WORKSPACE, id, KIND.value(), TOOL.name(), new Long[] {7L}, new Long[] {null}, null, null, null);
     }
 
     private static Preview preview() {

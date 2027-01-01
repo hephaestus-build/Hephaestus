@@ -4,9 +4,9 @@ import { readSchemas, readResults } from "./src/contract/work.ts";
 
 writeFileSync(
 	new URL("../server/application/src/main/resources/contracts/work-reads.json", import.meta.url),
-	JSON.stringify(
+	`${JSON.stringify(
 		{ inputs: readSchemas, page: readResults.find, open: readResults.open },
 		null,
 		"\t",
-	) + "\n",
+	)}\n`,
 );

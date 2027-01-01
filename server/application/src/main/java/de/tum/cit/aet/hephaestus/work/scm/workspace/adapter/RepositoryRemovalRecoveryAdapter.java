@@ -1,18 +1,15 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.adapter;
 
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
-
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredRepositoryRemovals;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.ActiveGitLabStops;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.UnusedRepositories;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -20,7 +17,6 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
 import java.util.List;
-import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
@@ -86,7 +82,7 @@ class RepositoryRemovalRecoveryAdapter implements RestoredRepositoryRemovals {
                 || candidates.size() != 1
                 || (connectionId == null && candidates.getFirst().state() != ConnectionState.ACTIVE)) {
             // A skipped stop is recorded as replayed. A restored monitor could then grant access on its next sync.
-            if (places.holdsRepository(workspaceId,repositoryId))
+            if (places.holdsRepository(workspaceId, repositoryId))
                 throw new IllegalStateException("The workspace still indexes a project with an unresolved stop");
             if (nativeId != null) {
                 for (var source : candidates) {
@@ -111,10 +107,11 @@ class RepositoryRemovalRecoveryAdapter implements RestoredRepositoryRemovals {
         var item = items.find(workspaceId, itemId).orElse(null);
         if (item == null) return recordedConnectionId;
         var ref = item.ref();
-        if (!ref.kind().value().equals(ItemKind.GITLAB_PROJECT)) throw new IllegalStateException("Expected a GitLab project");
+        if (!ref.kind().value().equals(ItemKind.GITLAB_PROJECT))
+            throw new IllegalStateException("Expected a GitLab project");
         if (item.removed()) return recordedConnectionId;
-        var owners=places.roots(workspaceId,recordedConnectionId,new Long[]{repositoryId});
-        if(owners.size()!=1 || owners.getFirst().itemId()!=itemId)
+        var owners = places.roots(workspaceId, recordedConnectionId, new Long[] {repositoryId});
+        if (owners.size() != 1 || owners.getFirst().itemId() != itemId)
             throw new IllegalStateException("The selected project does not match the recorded removal");
         return owners.getFirst().connectionId();
     }

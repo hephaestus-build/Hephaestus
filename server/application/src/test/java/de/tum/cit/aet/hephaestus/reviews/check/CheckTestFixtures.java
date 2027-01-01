@@ -72,10 +72,7 @@ public final class CheckTestFixtures {
     }
 
     private static CheckFacts copy(
-            CheckFacts f,
-            long itemId,
-            @Nullable Long practiceVersionId,
-            @Nullable List<String> sourceKinds) {
+            CheckFacts f, long itemId, @Nullable Long practiceVersionId, @Nullable List<String> sourceKinds) {
         return new CheckFacts(
                 f.id(),
                 f.workspaceId(),

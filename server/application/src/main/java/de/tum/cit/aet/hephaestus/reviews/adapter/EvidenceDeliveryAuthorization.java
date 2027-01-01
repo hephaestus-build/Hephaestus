@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
-import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.context.CitedSourceAccess;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.CitationVerification;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckEvidenceQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
@@ -55,16 +55,17 @@ public class EvidenceDeliveryAuthorization implements EvidenceAuthorization {
         Map<UUID, ReviewCheck> byId = checks.stream()
                 .filter(check -> check.getId() != null)
                 .collect(Collectors.toMap(ReviewCheck::getId, Function.identity(), (first, second) -> first));
-        return permitted(workspaceId, byId.values().stream().map(ReviewCheck::facts).toList(), purpose, proven -> {
-            var citations = evidence.citations(
-                    workspaceId,
-                    proven.stream()
-                            .map(id -> Objects.requireNonNull(byId.get(id)))
-                            .toList());
-            return proven.stream()
-                    .filter(id -> sendable(citations.getOrDefault(id, List.of()), purpose))
-                    .collect(Collectors.toSet());
-        });
+        return permitted(
+                workspaceId, byId.values().stream().map(ReviewCheck::facts).toList(), purpose, proven -> {
+                    var citations = evidence.citations(
+                            workspaceId,
+                            proven.stream()
+                                    .map(id -> Objects.requireNonNull(byId.get(id)))
+                                    .toList());
+                    return proven.stream()
+                            .filter(id -> sendable(citations.getOrDefault(id, List.of()), purpose))
+                            .collect(Collectors.toSet());
+                });
     }
 
     @Override

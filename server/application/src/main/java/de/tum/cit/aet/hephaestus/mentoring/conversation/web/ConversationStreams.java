@@ -50,7 +50,9 @@ class ConversationStreams implements SmartLifecycle {
     private volatile boolean running;
 
     ConversationStreams(
-            ConversationTimeline timeline, ObjectMapper json, @Qualifier("monitoringExecutor") AsyncTaskExecutor executor) {
+            ConversationTimeline timeline,
+            ObjectMapper json,
+            @Qualifier("monitoringExecutor") AsyncTaskExecutor executor) {
         this.timeline = timeline;
         this.json = json;
         this.executor = executor;

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.group;
 
-import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import static de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GitLabGroupAnswers.NO_GROUP;
 import static de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GitLabGroupAnswers.PENDING_INVITATION;
 import static de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GitLabGroupAnswers.above;
@@ -54,6 +53,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceRequest;
@@ -83,7 +83,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjec
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectWriteAccess;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabRouteTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ToolOrganizationRoster;
@@ -750,7 +749,8 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     void shouldAdmitAnInheritedAuthorOnASelectedProjectAndBaseBranch() {
         String path = TEAM_1_PATH + "/project";
         var project = storeProject(7002L, path, null);
-        long projectItemId = StoredWorkFixtures.selectPlace(workspace.getId(), connect(path, 7002L).connectionId(), project.getId())
+        long projectItemId = StoredWorkFixtures.selectPlace(
+                        workspace.getId(), connect(path, 7002L).connectionId(), project.getId())
                 .itemId();
         var reviewWorkspace = ReviewSettingsFixtures.replace(
                 reviewSettings,

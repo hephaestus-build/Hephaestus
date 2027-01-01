@@ -15,12 +15,12 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.submission.document.SubmittedDraftReader;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
-import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -49,7 +49,8 @@ class CapturedWorkServiceTest {
                 removals,
                 owners,
                 mock(ItemIndexService.class),
-                events, new Retention(24, 90));
+                events,
+                new Retention(24, 90));
         var sender = mock(PersonAct.class);
         var board = UUID.randomUUID();
         when(owners.fromPrincipal(sender)).thenReturn(7L);

@@ -186,9 +186,7 @@ class EndedVersionCheckSweeper {
         Map<ReviewedVersion, SubmittedVersions.Ref> refs = new LinkedHashMap<>();
         for (var review : reviewed) {
             var item = itemRows.get(review.getItemId());
-            var ref = item == null
-                    ? null
-                    : SubmittedVersions.Ref.of(item, review.getItemVersion());
+            var ref = item == null ? null : SubmittedVersions.Ref.of(item, review.getItemVersion());
             if (ref == null) verdicts.put(review.getReviewId(), Verdict.UNKNOWN);
             else refs.put(review, ref);
         }

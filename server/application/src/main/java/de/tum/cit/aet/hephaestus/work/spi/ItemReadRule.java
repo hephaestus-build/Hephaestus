@@ -1,13 +1,12 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
-import java.util.Objects;
-
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -139,7 +138,7 @@ public final class ItemReadRule {
                 child.workspaceId() == parent.workspaceId()
                         && child.connectionId() != null
                         && child.connectionId().equals(parent.connectionId())
-                        && Objects.equals(child.sourceTool(),parent.sourceTool()),
+                        && Objects.equals(child.sourceTool(), parent.sourceTool()),
                 Refusal.WRONG_PARENT);
     }
 

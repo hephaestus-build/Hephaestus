@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.work.integrations.outline.domain;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.work.api.ItemImports;
 import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.work.spi.ItemErasure.Reason;
-import de.tum.cit.aet.hephaestus.work.api.ItemImports;
 import java.util.List;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -25,8 +25,11 @@ public class OutlineDocumentErasure {
     private final OutlineActivityService activity;
 
     public OutlineDocumentErasure(
-            OutlineDocumentRepository documents, List<ItemErasure> modules, OutlineActivityService activity, ItemImports imports) {
-        this.imports=imports;
+            OutlineDocumentRepository documents,
+            List<ItemErasure> modules,
+            OutlineActivityService activity,
+            ItemImports imports) {
+        this.imports = imports;
         this.activity = activity;
         this.documents = documents;
         this.modules = modules;
@@ -75,11 +78,11 @@ public class OutlineDocumentErasure {
     @Transactional(propagation = Propagation.MANDATORY)
     public long eraseConnection(long workspaceId, long connectionId) {
         var lockedIds = documents.lockIdsOfConnection(workspaceId, connectionId);
-        if(lockedIds.isEmpty()) return 0;
-        var source = new WorkspaceConnectionRef(IntegrationKind.OUTLINE,workspaceId,null,connectionId);
-        var selected=documents.itemIds(workspaceId,connectionId,lockedIds.toArray(Long[]::new));
-        long count=delete(workspaceId,lockedIds);
-        selected.forEach(id -> imports.withdraw(source,id));
+        if (lockedIds.isEmpty()) return 0;
+        var source = new WorkspaceConnectionRef(IntegrationKind.OUTLINE, workspaceId, null, connectionId);
+        var selected = documents.itemIds(workspaceId, connectionId, lockedIds.toArray(Long[]::new));
+        long count = delete(workspaceId, lockedIds);
+        selected.forEach(id -> imports.withdraw(source, id));
         return count;
     }
 
@@ -91,9 +94,9 @@ public class OutlineDocumentErasure {
         if (reason == Reason.DELETED_AT_TOOL) activity.withdraw(workspaceId, connectionId, ids);
         var source = new WorkspaceConnectionRef(IntegrationKind.OUTLINE, workspaceId, null, connectionId);
         var keys = ids.toArray(Long[]::new);
-        var selected = documents.itemIds(workspaceId,connectionId,keys);
+        var selected = documents.itemIds(workspaceId, connectionId, keys);
         modules.forEach(module -> module.eraseDocuments(source, selected, reason));
-        if(reason==Reason.DELETED_AT_TOOL) documents.detachDeleted(workspaceId,connectionId,keys);
-        selected.forEach(id -> imports.withdraw(source,id));
+        if (reason == Reason.DELETED_AT_TOOL) documents.detachDeleted(workspaceId, connectionId, keys);
+        selected.forEach(id -> imports.withdraw(source, id));
     }
 }

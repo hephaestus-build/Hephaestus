@@ -794,7 +794,11 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     private static ItemRef item(long workspaceId, OutlineDocument document) {
-        return new ItemRef(workspaceId, document.getItemId(), DocumentEvents.DOCUMENT, document.getConnectionId());
+        return new ItemRef(
+                workspaceId,
+                Objects.requireNonNull(document.getItemId()),
+                DocumentEvents.DOCUMENT,
+                document.getConnectionId());
     }
 
     private void collection(

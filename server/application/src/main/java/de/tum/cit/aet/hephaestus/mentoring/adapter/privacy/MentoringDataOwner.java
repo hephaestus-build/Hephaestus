@@ -17,7 +17,9 @@ final class MentoringDataOwner implements DataOwner {
     private final ConversationExport personal;
 
     MentoringDataOwner(
-            PersonDataCatalog.ConversationStores[] catalogs, ConversationExport personal, List<ConversationAccountErasure> references) {
+            PersonDataCatalog.ConversationStores[] catalogs,
+            ConversationExport personal,
+            List<ConversationAccountErasure> references) {
         local = OwnedStores.of(catalogs);
         this.personal = personal;
         this.references = List.copyOf(references);

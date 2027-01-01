@@ -1,9 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.item;
 
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
-
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceItems;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -24,8 +23,7 @@ public class SourceItemsAdapter implements SourceItems {
         return jdbc.query(
                 """
                 WITH sources AS (
-                    SELECT i.workspace_id,i.id FROM item i JOIN\s"""
-                + ScmItemQueryRepository.WORK + """
+                    SELECT i.workspace_id,i.id FROM item i JOIN\s""" + ScmItemQueryRepository.WORK + """
                      w ON w.kind=i.kind AND w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
                     WHERE w.id=ANY(:issues) AND i.kind IN ('github.issue','github.pull_request','gitlab.work_item','gitlab.merge_request')
                     UNION ALL SELECT workspace_id,item_id FROM slack.thread WHERE id=ANY(:threads)

@@ -311,10 +311,11 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 			"PUT /practice-drafts/{practiceSlug} practices",
 		],
 	"This suite does not open a calibration session.": ["sessionId"],
-	"The two accounts have no saved notes.": [
-		"DELETE /mentor/notes/{id} id",
-		"PUT /mentor/notes/{id} id",
+	"This suite has no Outline collection or group.": [
+		"GET /work/outline/collections/{id}/members id",
+		"GET /work/outline/groups/{id}/members id",
 	],
+	"The two accounts have no saved notes.": ["DELETE /notes/{id} id", "PUT /notes/{id} id"],
 	"A workspace runs one trial at a time, and no trial here ends.": [
 		"POST /practice-trials practiceVersionId",
 	],

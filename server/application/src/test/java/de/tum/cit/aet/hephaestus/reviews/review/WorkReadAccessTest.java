@@ -58,12 +58,12 @@ class WorkReadAccessTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         when(items.findAlsoRemoved(eq(WORKSPACE), anyLong())).thenReturn(Optional.empty());
-        item(REPOSITORY_ITEM, "scm.repository", REPOSITORY, null);
+        item(REPOSITORY_ITEM, "scm.repository");
     }
 
     @Test
     void shouldAskForTheRepositoryThatHoldsThePullRequest() {
-        item(PULL_REQUEST, "scm.pull_request", 9, REPOSITORY_ITEM);
+        item(PULL_REQUEST, "scm.pull_request");
 
         assertThat(access.permits(WORKSPACE, new Reviewed(null, PULL_REQUEST), READER))
                 .isFalse();
@@ -113,7 +113,7 @@ class WorkReadAccessTest extends BaseUnitTest {
 
     @Test
     void shouldRejectACycleAndAParentFromAnotherImport() {
-        item(PULL_REQUEST, "scm.pull_request", 9, REPOSITORY_ITEM);
+        item(PULL_REQUEST, "scm.pull_request");
         when(repositories.features(WORKSPACE, READER))
                 .thenReturn(Map.of(new Source(7, REPOSITORY), Feature.ALL, new Source(22, REPOSITORY), Feature.ALL));
         when(items.findAlsoRemoved(WORKSPACE, REPOSITORY_ITEM))
@@ -121,14 +121,14 @@ class WorkReadAccessTest extends BaseUnitTest {
         assertThat(access.permits(WORKSPACE, new Reviewed(null, PULL_REQUEST), READER))
                 .isFalse();
 
-        item(REPOSITORY_ITEM, "scm.pull_request_review", 10, PULL_REQUEST);
+        item(REPOSITORY_ITEM, "scm.pull_request_review");
         assertThat(access.permits(WORKSPACE, new Reviewed(null, PULL_REQUEST), READER))
                 .isFalse();
     }
 
     @Test
     void shouldRefuseAPullRequestWithoutAKnownRepositoryAndUnknownWork() {
-        item(PULL_REQUEST, "scm.pull_request", 9, null);
+        item(PULL_REQUEST, "scm.pull_request");
 
         assertThat(access.permits(WORKSPACE, new Reviewed(null, PULL_REQUEST), READER))
                 .isFalse();
@@ -137,15 +137,14 @@ class WorkReadAccessTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseWorkThatNoRepositoryHolds() {
-        item(60, "docs.document", 3, null);
+        item(60, "docs.document");
 
         assertThat(access.permits(WORKSPACE, new Reviewed(null, 60), READER)).isFalse();
     }
 
     @Test
     void shouldUseTheSameImportAndKindForCasesAndResults() {
-        var root =
-                new ItemRef(WORKSPACE, REPOSITORY_ITEM, new ItemKind("scm.repository"), 7L);
+        var root = new ItemRef(WORKSPACE, REPOSITORY_ITEM, new ItemKind("scm.repository"), 7L);
         var issue = new ItemRef(WORKSPACE, 52, new ItemKind("scm.issue"), 7L);
         var pull = new ItemRef(WORKSPACE, PULL_REQUEST, new ItemKind("scm.pull_request"), 7L);
         var ids = Set.of(REPOSITORY_ITEM, PULL_REQUEST, 52L);
@@ -183,12 +182,11 @@ class WorkReadAccessTest extends BaseUnitTest {
 
     @Test
     void shouldOpenOnlyTheReviewsWhoseCopyWasMadeWithoutAnIssueWhenIssuesAreOff() {
-        var root =
-                new ItemRef(WORKSPACE, REPOSITORY_ITEM, new ItemKind("scm.repository"), 7L);
+        var root = new ItemRef(WORKSPACE, REPOSITORY_ITEM, new ItemKind("scm.repository"), 7L);
         var pull = new ItemRef(WORKSPACE, PULL_REQUEST, change.kind(), 7L);
         when(items.findAll(WORKSPACE, Set.of(PULL_REQUEST))).thenReturn(Map.of(PULL_REQUEST, pull));
         when(items.findAll(WORKSPACE, Set.of(REPOSITORY_ITEM))).thenReturn(Map.of(REPOSITORY_ITEM, root));
-        item(PULL_REQUEST, "scm.pull_request", 12, REPOSITORY_ITEM);
+        item(PULL_REQUEST, "scm.pull_request");
         var source = new Source(7, REPOSITORY);
         when(repositories.features(WORKSPACE, READER))
                 .thenReturn(Map.of(source, Set.of(Feature.CHANGES, Feature.FILES)));
@@ -267,7 +265,7 @@ class WorkReadAccessTest extends BaseUnitTest {
         }
     }
 
-    private void item(long id, String kind, long source, @Nullable Long parent) {
+    private void item(long id, String kind) {
         when(items.findAlsoRemoved(WORKSPACE, id))
                 .thenReturn(Optional.of(new ItemRef(WORKSPACE, id, new ItemKind(kind), 7L)));
     }

@@ -401,7 +401,11 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var selected = new ItemKind(kind);
         long ws = scenario.workspace().getId();
         var item = WorkFixtures.supply(
-                ws, WorkFixtures.active(ws, selected), selected, UUID.randomUUID().toString(), null);
+                ws,
+                WorkFixtures.active(ws, selected),
+                selected,
+                UUID.randomUUID().toString(),
+                null);
         doThrow(new AssertionError("Current source materialization is outside this work contract"))
                 .when(productItems)
                 .pin(item, null);
@@ -1610,7 +1614,8 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var workspace = scenario.workspace().getId();
         var item = scenario.item().getId();
         var eventId = Objects.requireNonNull(new TransactionTemplate(transactions).execute(ignored -> {
-            WorkFixtures.withdraw(workspace, Objects.requireNonNull(scenario.item().getActingConnectionId()), item);
+            WorkFixtures.withdraw(
+                    workspace, Objects.requireNonNull(scenario.item().getActingConnectionId()), item);
             return itemIndex.record(new ItemEventInput(
                     workspace,
                     item,

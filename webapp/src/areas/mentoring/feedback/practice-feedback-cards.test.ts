@@ -55,7 +55,6 @@ const evidence = (n: number, recordedAt: string): PracticePageEvidence => ({
 });
 
 const feedback: PracticePageFeedback = {
-	unverifiedHistory: false,
 	kind: "FEEDBACK",
 	copy: null,
 	id: "f1",
@@ -157,7 +156,7 @@ describe("toFeedbackCard", () => {
 		}));
 		const card = toFeedbackCard({ ...feedback, evidence: checks }, [group]);
 		expect(card.reviewedWork).toMatchObject(
-			checks.map(({ item, checkId }) => ({ ref: item, checkId: checkId })),
+			checks.map(({ item, checkId }) => ({ ref: item, checkId })),
 		);
 	});
 

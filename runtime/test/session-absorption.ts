@@ -35,7 +35,12 @@ const input = async (person: string, key: string, body: object) =>
 		world.personal(person),
 		"event",
 		key,
-		{ to: world.personal(person), at, cause: { source: "person", id: person, at, root: key }, body },
+		{
+			to: world.personal(person),
+			at,
+			cause: { source: "person", id: person, at, root: key },
+			body,
+		},
 		person,
 	);
 const surface = (channel: string) => ({ kind: "tool", connection: "T1", channel });
@@ -61,7 +66,9 @@ const page = async (person: string) => {
 				}),
 			),
 		})
-		.parse(await world.inspect(world.personal(person), { op: "timeline", section: "page" }, person));
+		.parse(
+			await world.inspect(world.personal(person), { op: "timeline", section: "page" }, person),
+		);
 	return content;
 };
 const texts = async (person: string) => {

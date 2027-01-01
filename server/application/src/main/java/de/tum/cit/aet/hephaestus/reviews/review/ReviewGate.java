@@ -63,10 +63,19 @@ public class ReviewGate {
 
     record Candidate(PracticeFacts practice, PracticeDefinition definition) {}
 
-    static GateDecision select(ReviewWorkspace workspace, Map<String, String> state, ReviewOrigin origin,
-            Set<ItemEventName> occasions, Set<Long> carried, List<Candidate> candidates) {
+    static GateDecision select(
+            ReviewWorkspace workspace,
+            Map<String, String> state,
+            ReviewOrigin origin,
+            Set<ItemEventName> occasions,
+            Set<Long> carried,
+            List<Candidate> candidates) {
         var matched = candidates.stream()
-                .filter(candidate -> runnable(candidate.definition(), state, origin, occasions,
+                .filter(candidate -> runnable(
+                        candidate.definition(),
+                        state,
+                        origin,
+                        occasions,
                         carried.contains(candidate.practice().id())))
                 .map(Candidate::practice)
                 .toList();

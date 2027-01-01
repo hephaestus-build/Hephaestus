@@ -22,8 +22,8 @@ import org.junit.jupiter.api.Test;
  */
 class HistoryOnlyValuesTest extends BaseUnitTest {
 
-    private static final Map<String, Set<String>> ALLOWED = Map.of(
-            "LEGACY_REVIEW_UNBOUND", Set.of("work/spi/ReviewRequestReason.java"));
+    private static final Map<String, Set<String>> ALLOWED =
+            Map.of("LEGACY_REVIEW_UNBOUND", Set.of("work/spi/ReviewRequestReason.java"));
 
     @Test
     void shouldNameEachValueOnlyWhereItIsDeclaredOrReadWhenCodeIsScanned() throws IOException {

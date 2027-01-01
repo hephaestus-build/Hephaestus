@@ -75,10 +75,8 @@ public final class ScmCaptureFixtures {
                 review,
                 reviewer);
         var kind = new ItemKind(issue ? "scm.issue" : review == null ? "scm.pull_request" : "scm.pull_request_review");
-        var item = new ItemRef(integration.workspaceId(),
-                review == null ? source : source + 1,
-                kind,
-                integration.connectionId());
+        var item = new ItemRef(
+                integration.workspaceId(), review == null ? source : source + 1, kind, integration.connectionId());
         var version = new ItemVersion(fixture.path("itemVersion").asString("fixture"), null);
         var snapshot = ItemFixtures.snapshot(item, Map.of())
                 .version(version)

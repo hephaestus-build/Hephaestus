@@ -21,11 +21,11 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.installation.InstallationRepositoryListing.InstallationRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.GitLabStoppedProjectService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.ActiveGitLabStops;
-import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
@@ -110,7 +110,6 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private IdentityProviderRepository providers;
 
-
     @Autowired
     private ApplicationEventPublisher publisher;
 
@@ -147,8 +146,11 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         assertThat(repositoryItemIds(fixture)).containsExactly(itemId);
         long change = memberId(fixture.workspace(), ScmItemEvents.PULL_REQUEST, pullId, itemId);
         assertThat(jdbc.queryForList(
-                "SELECT connection_id FROM item_connection WHERE workspace_id=? AND item_id=?",
-                Long.class, fixture.workspace().getId(), change)).containsExactly(monitor.connectionId());
+                        "SELECT connection_id FROM item_connection WHERE workspace_id=? AND item_id=?",
+                        Long.class,
+                        fixture.workspace().getId(),
+                        change))
+                .containsExactly(monitor.connectionId());
     }
 
     @ParameterizedTest
@@ -173,13 +175,12 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
 
         reconcile(otherMonitor, fixture.repository());
 
-        long holder = connectedPlace(other.getId(), WorkspaceTestFixtures.sourceId(other.getId()), fixture.repository());
+        long holder =
+                connectedPlace(other.getId(), WorkspaceTestFixtures.sourceId(other.getId()), fixture.repository());
         long pullItem = memberId(other, ScmItemEvents.PULL_REQUEST, pullId, holder);
         long issueItem = memberId(other, ScmItemEvents.ISSUE, issueId, holder);
-        assertThat(selectedWork(other.getId(), deletedId))
-                .isEmpty();
-        assertThat(selectedWork(fixture.workspace().getId(), pullId))
-                .isEmpty();
+        assertThat(selectedWork(other.getId(), deletedId)).isEmpty();
+        assertThat(selectedWork(fixture.workspace().getId(), pullId)).isEmpty();
 
         reconcile(monitor, fixture.repository());
         reconcile(otherMonitor, fixture.repository());
@@ -239,8 +240,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         assertThat(named(pullItem)).isNull();
         assertThat(people(pullItem)).isZero();
         long issueId = mirroredIssue(fixture.repository(), 2, false);
-        assertThat(selectedWork(fixture.workspace().getId(), issueId))
-                .isEmpty();
+        assertThat(selectedWork(fixture.workspace().getId(), issueId)).isEmpty();
         transactions.executeWithoutResult(status -> {
             publisher.publishEvent(new ScmDomainEvent.IssueDeleted(
                     deletedId, EventContext.forSync(fixture.workspace().getId(), null, type, Instant.now())));
@@ -277,7 +277,8 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                         .orElseThrow()
                         .getServerUrl());
         reconcile(monitor(other, fixture.repository()), fixture.repository());
-        long otherItemId = connectedPlace(other.getId(), WorkspaceTestFixtures.sourceId(other.getId()), fixture.repository());
+        long otherItemId =
+                connectedPlace(other.getId(), WorkspaceTestFixtures.sourceId(other.getId()), fixture.repository());
 
         syncTargets.removeSyncTarget(monitor.id());
 
@@ -451,7 +452,10 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         assertThat(named(issue)).isEqualTo("#1 Mirrored issue");
         assertThat(jdbc.queryForList(
                         "SELECT connection_id FROM item_connection WHERE workspace_id=? AND item_id=?",
-                        Long.class, space, issue)).containsExactly(second.connectionId());
+                        Long.class,
+                        space,
+                        issue))
+                .containsExactly(second.connectionId());
         assertThatThrownBy(() -> access.authorize(
                         space,
                         first.connectionId(),
@@ -607,7 +611,10 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                 providers.findById(stopped.providerId()).orElseThrow(),
                 fixture.workspace().getAccountLogin() + "/sibling");
         reconcile(monitor(fixture.workspace(), sibling), sibling);
-        long siblingItem = connectedPlace(fixture.workspace().getId(), WorkspaceTestFixtures.sourceId(fixture.workspace().getId()), sibling);
+        long siblingItem = connectedPlace(
+                fixture.workspace().getId(),
+                WorkspaceTestFixtures.sourceId(fixture.workspace().getId()),
+                sibling);
         assertThat(scope.repositories(fixture.workspace().getId())).containsKeys(holder, siblingItem);
         access.authorize(
                 fixture.workspace().getId(),
@@ -722,7 +729,8 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
 
         // A sync of a repository that the workspace still monitors brings an ended import back.
         boolean back = newWork && endFirst;
-        long pullItem = back ? memberId(fixture.workspace(), ScmItemEvents.PULL_REQUEST, pullId, holder)
+        long pullItem = back
+                ? memberId(fixture.workspace(), ScmItemEvents.PULL_REQUEST, pullId, holder)
                 : selectedWork(fixture.workspace().getId(), pullId).getFirst();
         assertActive(fixture.workspace(), holder, back);
         assertThat(named(pullItem)).isEqualTo(back ? "#1 Mirrored pull request" : null);
@@ -838,8 +846,12 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
     private void assertUnindexed(Workspace workspace, Place repository) {
         assertThat(places(workspace.getId(), repository)).singleElement().satisfies(item -> {
             assertActive(workspace, item, false);
-            assertThat(jdbc.queryForList("SELECT connection_id FROM item_connection WHERE workspace_id=? AND item_id=?",
-                    Long.class, workspace.getId(), item)).isEmpty();
+            assertThat(jdbc.queryForList(
+                            "SELECT connection_id FROM item_connection WHERE workspace_id=? AND item_id=?",
+                            Long.class,
+                            workspace.getId(),
+                            item))
+                    .isEmpty();
         });
     }
 
@@ -904,13 +916,11 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         reconcile(monitor, fixture.repository());
 
         assertThat(repositoryItemIds(fixture)).hasSize(1);
-        assertThat(places(fixture.workspace().getId(), foreign))
-                .isEmpty();
+        assertThat(places(fixture.workspace().getId(), foreign)).isEmpty();
         jdbc.update(
                 "UPDATE " + foreign.connectedTable() + " SET native_id=? WHERE id=?", foreign.nativeId(), monitor.id());
         reconcile(monitor, foreign);
-        assertThat(places(fixture.workspace().getId(), foreign))
-                .isEmpty();
+        assertThat(places(fixture.workspace().getId(), foreign)).isEmpty();
     }
 
     private Fixture fixture(IdentityProviderType type) {
@@ -1046,10 +1056,18 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
 
     private List<Long> selectedWork(long workspaceId, long rowId) {
         String table = workTable(jdbc, rowId);
-        return jdbc.queryForList("SELECT i.id FROM item i JOIN " + table
-                + " w ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id"
-                + " WHERE i.workspace_id=? AND i.kind=? AND w.id=?",
-                Long.class, workspaceId, table.equals("gitlab.issue") ? ItemKind.GITLAB_WORK_ITEM : table, rowId);
+        return jdbc
+                .queryForList(
+                        "SELECT i.id FROM item i JOIN " + table
+                                + " w ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id"
+                                + " WHERE i.workspace_id=? AND i.kind=? AND w.id=?",
+                        Long.class,
+                        workspaceId,
+                        table.equals("gitlab.issue") ? ItemKind.GITLAB_WORK_ITEM : table,
+                        rowId)
+                .stream()
+                .map(Objects::requireNonNull)
+                .toList();
     }
 
     private long memberId(Workspace workspace, ItemKind kind, long rowId, long parentId) {
@@ -1059,22 +1077,37 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForList("""
                 SELECT DISTINCT i.kind FROM item i JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
                 WHERE i.workspace_id=? AND i.id=? AND c.parent_item_id=? AND i.removed_at IS NULL
-                """, String.class, workspace.getId(), id, parentId)).singleElement().satisfies(selected ->
-                assertThat(new ItemKind(selected).isChange()).isEqualTo(kind.equals(ScmItemEvents.PULL_REQUEST)));
+                """, String.class, workspace.getId(), id, parentId))
+                .singleElement()
+                .satisfies(selected -> assertThat(new ItemKind(selected).isChange())
+                        .isEqualTo(kind.equals(ScmItemEvents.PULL_REQUEST)));
         return id;
     }
 
     private long connectedPlace(long workspaceId, long connectionId, Place place) {
         var ids = places(workspaceId, place);
         assertThat(ids).hasSize(1);
-        assertThat(jdbc.queryForList("SELECT connection_id FROM item_connection WHERE workspace_id=? AND item_id=?",
-                Long.class, workspaceId, ids.getFirst())).contains(connectionId);
+        assertThat(jdbc.queryForList(
+                        "SELECT connection_id FROM item_connection WHERE workspace_id=? AND item_id=?",
+                        Long.class,
+                        workspaceId,
+                        ids.getFirst()))
+                .contains(connectionId);
         return ids.getFirst();
     }
 
     private List<Long> places(long workspaceId, Place place) {
-        return jdbc.queryForList("SELECT id FROM item WHERE workspace_id=? AND server_id=? AND kind=? AND native_id=?",
-                Long.class, workspaceId, place.providerId(), place.table(), Long.toString(place.nativeId()));
+        return jdbc
+                .queryForList(
+                        "SELECT id FROM item WHERE workspace_id=? AND server_id=? AND kind=? AND native_id=?",
+                        Long.class,
+                        workspaceId,
+                        place.providerId(),
+                        place.table(),
+                        Long.toString(place.nativeId()))
+                .stream()
+                .map(Objects::requireNonNull)
+                .toList();
     }
 
     private List<Long> repositoryItemIds(Fixture fixture) {

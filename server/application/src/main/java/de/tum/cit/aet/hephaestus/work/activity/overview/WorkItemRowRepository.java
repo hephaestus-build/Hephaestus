@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
-
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.TimeIdCursor;
@@ -10,7 +8,7 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemRowDTO.Perso
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemRowDTO.WorkPersonDTO;
 import de.tum.cit.aet.hephaestus.work.people.PersonKeys;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ReadableItems;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemReferences;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.place.ScmPlaces;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.place.ToolPlaces;
@@ -79,8 +77,7 @@ class WorkItemRowRepository {
      * The repository is one of those of the chosen teams or groups. No two tools give a repository the same number, but
      * something that is no repository can have it.
      */
-    private static final String OF_TEAMS =
-            "place.id=ANY(CAST(:%s AS bigint[]))";
+    private static final String OF_TEAMS = "place.id=ANY(CAST(:%s AS bigint[]))";
 
     static final int LATEST = 3;
     private static final String PEOPLE = " FROM " + ReadableItems.PARTICIPANTS + " p WHERE true";
@@ -98,8 +95,8 @@ class WorkItemRowRepository {
                     + " AND p.user_id=ANY(CAST(:persons AS bigint[])))";
 
     /** The submitted reviews by somebody else than the author. If the author is not known, nobody can say that. */
-    private static final String REVIEWS = " FROM " + ReadableItems.PARTICIPANTS
-            + " v WHERE w.author_id<>v.user_id AND v.role='REVIEWED'";
+    private static final String REVIEWS =
+            " FROM " + ReadableItems.PARTICIPANTS + " v WHERE w.author_id<>v.user_id AND v.role='REVIEWED'";
     /** The first code review by another person. An automated account is no person. */
     private static final String FIRST_REVIEW = "(SELECT min(v.since)" + REVIEWS
             + " AND EXISTS (SELECT 1 FROM \"user\" a WHERE a.id=v.user_id AND a.type='USER')"
@@ -571,14 +568,16 @@ class WorkItemRowRepository {
         record Standing(long user, String role, @Nullable Instant asked) {}
         var standing = new HashMap<Long, List<Standing>>();
         for (var row : session()
-                .createNativeQuery("""
+                .createNativeQuery(
+                        """
                     SELECT i.id,CASE p.role WHEN 'AUTHOR' THEN 'author' WHEN 'ASSIGNEE' THEN 'assignee' ELSE 'reviewer' END,
                         p.user_id,p.since
                     """ + ReadableItems.NATIVE_WORK + " CROSS JOIN " + ReadableItems.PARTICIPANTS + """
                      p WHERE i.workspace_id=:workspaceId AND i.id=ANY(CAST(:items AS bigint[]))
                       AND p.role<>'REVIEWED'
                     ORDER BY CASE p.role WHEN 'AUTHOR' THEN 1 WHEN 'ASSIGNEE' THEN 2 ELSE 3 END,p.user_id
-                    """, Object[].class)
+                    """,
+                        Object[].class)
                 .setParameter("workspaceId", workspaceId)
                 .setParameter("items", items, Long[].class)
                 .getResultList()) {
@@ -869,7 +868,7 @@ class WorkItemRowRepository {
                     .setParameter("checks", query.all("status").equals(List.of("failed")))
                     .setParameter("types", words.get("types"), String[].class)
                     .setParameter("places", words.get("places"), String[].class);
-            for (var name : List.of("connections","repositories", "issues", "changes", "teams", "groups"))
+            for (var name : List.of("connections", "repositories", "issues", "changes", "teams", "groups"))
                 asked.setParameter(name, numbers.get(name), Long[].class);
             if (query.tool() != null)
                 for (var name : query.tool().places().keySet())
