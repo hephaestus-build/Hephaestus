@@ -594,7 +594,8 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
         var recorded = data.check(work, CheckOutcome.NOT_MET, Instant.now(), Instant.now(), storedVersion(work));
         describe(
                 StoredWorkFixtures.mirrorId(
-                        jdbc, work.workspace().getId(), work.item().getId()),
+                        fixtureRows, work.workspace().getId(), work.item().getId()),
+                IdentityProviderType.GITHUB,
                 "Description that now explains why");
         assertThat(storedVersion(work)).isNotEqualTo(recorded.getRevision());
         assertStoredWorkVersion(recorded, "DIFFERENT");
@@ -654,22 +655,25 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
         // Only the own review recorded a time, and the other check of the same work must not take it.
         readAt(own, capturedAt);
 
-        var rows = history.forDeveloper(workspace, scenarioAccountId, Instant.EPOCH, 20);
-        assertThat(rows).extracting(CheckHistoryEntry::checkId).containsExactly(own.getId(), other.getId());
-        assertThat(rows.getFirst().capturedAt())
-                .isEqualTo(capturedAt)
-                .isNotEqualTo(rows.getFirst().recordedAt());
-        assertThat(rows.getLast().capturedAt()).isNull();
-        assertThat(rows.getLast().lapsed()).isEqualTo(NoLongerHolds.NEWER_CHECK);
-        assertThat(rows)
-                .extracting(CheckHistoryEntry::storedWorkVersion)
-                .containsOnly(CheckHistoryEntry.StoredWorkVersion.SAME);
-        // One read compares the shared work once.
-        verify(productItems).currentWorkVersion(workspace, work.item().getId());
-        var detail = history.find(workspace, own.getId(), scenarioAccountId, SourceUsePurpose.CONVERSATIONAL_MENTORING)
-                .orElseThrow();
-        assertThat(detail.capturedAt()).isEqualTo(capturedAt);
-        assertThat(detail.storedWorkVersion()).isEqualTo(CheckHistoryEntry.StoredWorkVersion.SAME);
+        OrganizationJobs.workspace(workspace).run(() -> {
+            var rows = history.forDeveloper(workspace, scenarioAccountId, Instant.EPOCH, 20);
+            assertThat(rows).extracting(CheckHistoryEntry::checkId).containsExactly(own.getId(), other.getId());
+            assertThat(rows.getFirst().capturedAt())
+                    .isEqualTo(capturedAt)
+                    .isNotEqualTo(rows.getFirst().recordedAt());
+            assertThat(rows.getLast().capturedAt()).isNull();
+            assertThat(rows.getLast().lapsed()).isEqualTo(NoLongerHolds.NEWER_CHECK);
+            assertThat(rows)
+                    .extracting(CheckHistoryEntry::storedWorkVersion)
+                    .containsOnly(CheckHistoryEntry.StoredWorkVersion.SAME);
+            // One read compares the shared work once.
+            verify(productItems).currentWorkVersion(workspace, work.item().getId());
+            var detail = history.find(
+                            workspace, own.getId(), scenarioAccountId, SourceUsePurpose.CONVERSATIONAL_MENTORING)
+                    .orElseThrow();
+            assertThat(detail.capturedAt()).isEqualTo(capturedAt);
+            assertThat(detail.storedWorkVersion()).isEqualTo(CheckHistoryEntry.StoredWorkVersion.SAME);
+        });
     }
 
     private void readAt(ReviewCheck recorded, Instant time) {
@@ -696,20 +700,19 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
 
         var item = itemRows.findById(recorded.getItemId()).orElseThrow();
         describe(
-                StoredWorkFixtures.mirrorId(jdbc, item.getWorkspaceId(), item.getId()),
+                StoredWorkFixtures.mirrorId(fixtureRows, item.getWorkspaceId(), item.getId()),
+                provider,
                 "The revised description explains the changed work.");
 
         assertCurrentness(recorded, Currentness.STALE);
         assertOpenProblem(recorded, 0);
     }
 
-    private void describe(long work, String description) {
-        String table = StoredWorkFixtures.workTable(jdbc, work);
-        fixtureRows.update(
-                "UPDATE " + table + " SET " + (table.startsWith("github.") ? "body" : "description")
-                        + " = ? WHERE id = ?",
-                description,
-                work);
+    private void describe(long work, IdentityProviderType provider, String description) {
+        String sql = provider == IdentityProviderType.GITHUB
+                ? "UPDATE github.pull_request SET body = ? WHERE id = ?"
+                : "UPDATE gitlab.merge_request SET description = ? WHERE id = ?";
+        assertThat(fixtureRows.update(sql, description, work)).isOne();
     }
 
     /** A check on monitored work whose captured sources still match the stored work. */
@@ -789,20 +792,23 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
 
     /** The conversation's overview and its detail read state the same comparison. */
     private void assertStoredWorkVersion(ReviewCheck recorded, String expected) {
-        JsonNode fact = json.valueToTree(expected);
-        var overview = history.forDeveloper(recorded.getWorkspaceId(), scenarioAccountId, Instant.EPOCH, 20).stream()
-                .filter(entry -> entry.checkId().equals(recorded.getId()))
-                .findFirst()
-                .orElseThrow();
-        var detail = history.find(
-                        recorded.getWorkspaceId(),
-                        recorded.getId(),
-                        scenarioAccountId,
-                        SourceUsePurpose.CONVERSATIONAL_MENTORING)
-                .orElseThrow();
-        for (var entry : List.of(overview, detail)) {
-            JsonNode row = json.valueToTree(entry);
-            assertThat(row.get("storedWorkVersion")).isEqualTo(fact);
-        }
+        OrganizationJobs.workspace(recorded.getWorkspaceId()).run(() -> {
+            JsonNode fact = json.valueToTree(expected);
+            var overview =
+                    history.forDeveloper(recorded.getWorkspaceId(), scenarioAccountId, Instant.EPOCH, 20).stream()
+                            .filter(entry -> entry.checkId().equals(recorded.getId()))
+                            .findFirst()
+                            .orElseThrow();
+            var detail = history.find(
+                            recorded.getWorkspaceId(),
+                            recorded.getId(),
+                            scenarioAccountId,
+                            SourceUsePurpose.CONVERSATIONAL_MENTORING)
+                    .orElseThrow();
+            for (var entry : List.of(overview, detail)) {
+                JsonNode row = json.valueToTree(entry);
+                assertThat(row.get("storedWorkVersion")).isEqualTo(fact);
+            }
+        });
     }
 }
