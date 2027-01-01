@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /** Replay the bounded reads before trusting a receipt. A directory listing cannot substantiate a quote. */
 final class EvidenceCoverage {
@@ -18,10 +19,10 @@ final class EvidenceCoverage {
     private final Function<JsonNode, JsonNode> replayRead;
     private final Map<String, SourceOperations.Entry> entries = new HashMap<>();
     private final Map<String, String> located = new HashMap<>();
-    private final Set<JsonNode> searches = new HashSet<>();
+    private final Map<JsonNode, String> searches = new HashMap<>();
     private final List<Span> presented = new ArrayList<>();
     private final Map<String, PinnedSources.Entry> cited = new HashMap<>();
-    private final Set<String> continuations = new HashSet<>();
+    private final Set<JsonNode> continuations = new HashSet<>();
 
     Map<String, PinnedSources.Entry> cited() {
         return Map.copyOf(cited);
@@ -78,11 +79,11 @@ final class EvidenceCoverage {
         step.path("omitted").forEach(omitted::add);
         for (var receipt : step.path("receipts")) {
             var query = receipt.path("query");
-            if (query.has("cursor") && !continuations.contains(EvidenceQuery.text(query, "cursor")))
-                throw EvidenceQuery.invalid();
+            if (query.has("cursor") && !continuations.contains(query)) throw EvidenceQuery.invalid();
             var replay = replayRead.apply(query);
             if (!receipt.equals(replay.path("receipt"))) throw EvidenceQuery.invalid();
-            if (receipt.has("cursor")) continuations.add(EvidenceQuery.text(receipt, "cursor"));
+            if (receipt.has("cursor") && query instanceof ObjectNode request)
+                continuations.add(request.deepCopy().put("cursor", EvidenceQuery.text(receipt, "cursor")));
             for (var gap : receipt.path("omitted")) if (!omitted.contains(gap)) throw EvidenceQuery.invalid();
             boolean list = query.path("op").asString().equals("list");
             for (var page : replay.path("pages")) {
@@ -109,15 +110,26 @@ final class EvidenceCoverage {
                 returned.add(span);
                 if (!list) citable.add(span);
             }
-            if (query.path("op").asString().equals("search")
-                    && (query.path("mode").asString().equals("literal")
-                            || EvidenceQuery.referenceSearch(query)
-                            || (PartReceipt.accepts(query)
-                                    && replay.path("result").hasNonNull("completeAt")))
+            if (!query.has("cursor")
                     && !query.has("glob")
-                    && !query.has("cursor")
                     && receipt.path("status").asString().equals("complete")
-                    && receipt.path("matches").asInt() == 0) searches.add(receipt);
+                    && receipt.path("matches").asInt() == 0) {
+                if (PartReceipt.accepts(query)) {
+                    if (!replay.path("result").hasNonNull("completeAt")
+                            || query.has("member")
+                            || !query.path("item").equals(work.pin().path("work"))
+                            || !query.path("part").equals(receipt.path("scope"))) continue;
+                    if (query.path("op").asString().equals("search"))
+                        searches.put(receipt, EvidenceQuery.text(query, "text"));
+                    if (query.path("op").asString().equals("follow")
+                            && query.path("part").asString().equals("record")
+                            && query.path("relation").asString().equals("issues")
+                            && !query.path("incoming").asBoolean(false)) searches.put(receipt, "issue reference");
+                } else if (query.path("op").asString().equals("search")
+                        && (query.path("mode").asString().equals("literal") || EvidenceQuery.referenceSearch(query))) {
+                    searches.put(receipt, EvidenceQuery.text(query, "pattern"));
+                }
+            }
         }
         var inspected = new ArrayList<Span>();
         for (var range : step.path("read")) {
@@ -151,12 +163,8 @@ final class EvidenceCoverage {
             switch (EvidenceQuery.text(claim, "kind")) {
                 case "missing" -> {
                     var search = claim.path("search");
-                    if (!searches.contains(search)
-                            || !claim.path("scope").equals(search.path("scope"))
-                            || !claim.path("expected")
-                                    .equals(search.path("query")
-                                            .path(PartReceipt.accepts(search.path("query")) ? "text" : "pattern")))
-                        return false;
+                    if (!claim.path("scope").equals(search.path("scope"))
+                            || !EvidenceQuery.text(claim, "expected").equals(searches.get(search))) return false;
                 }
                 case "observed" -> {}
                 default -> {

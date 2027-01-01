@@ -23,16 +23,22 @@ import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Reader;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Request;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Candidates;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Follow;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Kind;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Located;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Search;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads;
+import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.connections.integrations.PartReads;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.notebook.Note;
 import de.tum.cit.aet.hephaestus.connections.integrations.notebook.NotebookProvider;
 import de.tum.cit.aet.hephaestus.connections.integrations.notebook.NotebookTables;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
+import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Opened;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Owner;
@@ -56,6 +62,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import tools.jackson.databind.JsonNode;
 
 @Tag("unit")
@@ -377,5 +384,115 @@ class ItemEvidenceTest {
         blocked = 3;
         assertThat(tools.invoke(read, fixed, "open", open).path("reason").asString())
                 .isEqualTo("refused");
+    }
+
+    @Test
+    void pinsOnlyTheAuthenticatedDecimalRootAndReadsEveryCharacterOfALongPart() throws IOException {
+        var items = mock(WorkItems.class);
+        when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "note"));
+        when(items.items(1, Set.of(3L))).thenReturn(List.of(new WorkItems.Stored(3, "note", null, 2L, null, null)));
+        var read = read(3, "REVIEW");
+        when(bindings.bind(1, 2, 3, ItemReaders.Purpose.REVIEW)).thenReturn(read.reader());
+        var access = new PinnedSources.Access(1, 3, "run", UUID.randomUUID().toString(), 1, "PERSONAL");
+        var tools = new WorkTools(evidence, items, bindings);
+        var text = "a".repeat(32767) + "🔎" + "tail";
+        provider.stored().put("3", new Note("3", "book", "author", text, Instant.EPOCH, "v1", true));
+        var input = EvidenceService.JSON.createObjectNode().put("item", "3").put("part", "body");
+        var first = tools.pinned(access, read.cause(), 3, "v1", "open", input);
+        assertThat(first.required("item").asString()).isEqualTo("3");
+        assertThat(first.required("gap").asString()).isEqualTo("incomplete");
+        var next = input.deepCopy().put("cursor", first.required("cursor").asString());
+        var last = tools.pinned(access, read.cause(), 3, "v1", "open", next);
+        assertThat(last.has("gap")).isFalse();
+        assertThat(first.at("/content/0/content").asString()
+                        + last.at("/content/0/content").asString())
+                .isEqualTo(text);
+        assertThat(last.required("evidence")).isEqualTo(first.required("evidence"));
+        assertThat(tools.pinned(access, read.cause(), 3, "v1", "open", input.put("item", "4"))
+                        .has("content"))
+                .isFalse();
+        assertThat(tools.pinned(access, read.cause(), 3, "v1", "open", input.put("item", "item:3"))
+                        .required("item")
+                        .asString())
+                .isEqualTo("item:3");
+        blocked = 3;
+        assertThat(tools.pinned(access, read.cause(), 3, "v1", "open", next).has("content"))
+                .isFalse();
+    }
+
+    @Test
+    void capturesEveryChangedMemberAtArrivalAndKeepsTheGapOnAnUnprovedLastPage() {
+        var revision = ADDRESS.at("v1");
+        var first = new Address("note", "3", "body", Optional.of("a"), revision.version());
+        var second = new Address("note", "3", "body", Optional.of("b"), revision.version());
+        var read = read(0, "WORK");
+        when(bindings.bind(1, 2, 0, ItemReaders.Purpose.WORK)).thenReturn(read.reader());
+        doReturn(Optional.of("published")).when(provider).visibility(any(), any());
+        var more = new Page(1, 100);
+        doReturn(new Candidates(List.of(first), Optional.of(Gap.INCOMPLETE), Optional.of(more), Optional.empty()))
+                .when(provider)
+                .query(any(), eq(new Search(revision, "", new Page(0, 100))));
+        doReturn(new Candidates(List.of(second), Optional.of(Gap.INCOMPLETE), Optional.empty(), Optional.empty()))
+                .when(provider)
+                .query(any(), eq(new Search(revision, "", more)));
+        var captured = evidence.captureChanges(1, 2, read.cause(), revision);
+        assertThat(captured.opened()).isEqualTo(2);
+        assertThat(captured.gap()).contains(Gap.INCOMPLETE);
+        assertThat(rows).hasSize(2);
+        var retry = evidence.captureChanges(1, 2, read.cause(), revision);
+        assertThat(retry).isEqualTo(captured);
+        verify(objects, times(2)).put(eq(1L), any(), any());
+        assertThatThrownBy(() -> evidence.captureChanges(1, 2, read.cause(), ADDRESS))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void aVerifiedRevisionStoresItsChangedFilesBeforeTheEventReturns() {
+        var items = mock(WorkItems.class);
+        when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "note"));
+        doReturn(Map.of(
+                        "note",
+                        new Kind(
+                                "change",
+                                "Read the changes.",
+                                "Choose a revision.",
+                                Map.of("change", "Files at the verified revision."),
+                                Map.of())))
+                .when(provider)
+                .kinds();
+        var revision = new Address("note", "3", "change", Optional.empty(), Optional.of("v1"));
+        var file = new Address("note", "3", "change", Optional.of("file"), Optional.of("v1"));
+        doReturn(Optional.of("published")).when(provider).visibility(any(), any());
+        doReturn(new Candidates(List.of(file), Optional.empty(), Optional.empty(), revision.version()))
+                .when(provider)
+                .query(any(), eq(new Search(revision, "", new Page(0, 100))));
+        var reader = read(0, "WORK").reader();
+        when(bindings.bind(1, 2, 0, ItemReaders.Purpose.WORK)).thenReturn(reader);
+        var source = new Observation.Cause(new Receiver(1, 2), Optional.empty(), "inbox:3:0", Instant.EPOCH);
+        var event = new Observation(
+                Observation.Kind.VERSION,
+                "3",
+                "open",
+                revision.version(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Observation.Actor.PERSON,
+                Optional.empty(),
+                Optional.of(Instant.EPOCH),
+                Observation.Address.SHARED);
+        try (var context = new AnnotationConfigApplicationContext()) {
+            context.registerBean(ChangedFiles.class, () -> new ChangedFiles(items, evidence));
+            context.refresh();
+            context.publishEvent(new Observation.Observed(source, Optional.empty(), event));
+            assertThat(rows).isEmpty();
+            var delivery = new Observation.Observed(source, Optional.of("3"), event);
+            context.publishEvent(delivery);
+            assertThat(rows).hasSize(1);
+            assertThat(receipts).hasSize(1);
+            context.publishEvent(delivery);
+            assertThat(receipts).hasSize(1);
+            verify(objects, times(1)).put(eq(1L), any(), any());
+        }
     }
 }

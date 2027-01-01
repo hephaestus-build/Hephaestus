@@ -61,9 +61,8 @@ final class PartReceipt {
         var omitted = receipt.putArray("omitted");
         receipt.put("scanned", count).put("matches", count);
         boolean complete = !result.has("cursor")
-                && !query.has("cursor")
                 && !result.has("gap")
-                && (opened || (candidates && result.hasNonNull("completeAt")));
+                && (opened || (candidates && !query.has("cursor") && result.hasNonNull("completeAt")));
         if (complete) receipt.put("status", "complete").put("total", count);
         else {
             var status = opened || candidates
