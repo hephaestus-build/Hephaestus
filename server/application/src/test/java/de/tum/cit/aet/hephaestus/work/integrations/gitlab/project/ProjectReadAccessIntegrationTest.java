@@ -204,9 +204,13 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(review.reader().open(privateText)).isEqualTo(ItemParts.Gap.REFUSED);
         listed(workspace, other);
 
-        fixtureRows.update("UPDATE gitlab.project SET issues_access='DISABLED' WHERE id=?", project.getId());
+        project.setIssuesAccess(ProjectFeatureAccess.DISABLED);
+        projects.saveAndFlush(project);
+        featuresWereRead(project);
         assertThat(review.reader().open(target)).isEqualTo(ItemParts.Gap.REFUSED);
-        fixtureRows.update("UPDATE gitlab.project SET issues_access='ENABLED' WHERE id=?", project.getId());
+        project.setIssuesAccess(ProjectFeatureAccess.ENABLED);
+        projects.saveAndFlush(project);
+        featuresWereRead(project);
         assertThat(review.reader().open(target)).isInstanceOf(ItemParts.Content.class);
         StoredWorkFixtures.change(fixtureRows, issue, Map.of("confidential", true));
         assertThat(review.reader().open(target)).isEqualTo(ItemParts.Gap.REFUSED);

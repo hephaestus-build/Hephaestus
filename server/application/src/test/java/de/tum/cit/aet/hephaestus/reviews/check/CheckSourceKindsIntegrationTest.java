@@ -83,7 +83,8 @@ class CheckSourceKindsIntegrationTest extends BaseIntegrationTest {
         var recorded = queries.findById(id).orElseThrow();
         assertThat(recorded.getItemKind()).isEqualTo(scenario.item().getKind().value());
         assertThat(kinds(workspaceId, id)).containsExactly(KIND, "work.part");
-        var read = statements.measure(() -> history(workspaceId, pending.developerId()));
+        var read = Objects.requireNonNull(new TransactionTemplate(transactions)
+                .execute(status -> statements.measure(() -> history(workspaceId, pending.developerId()))));
         // The light row says what the full record says.
         assertThat(read.value()).isEqualTo(queries.findById(id).orElseThrow().facts());
         assertThat(read.value().sourceKinds()).containsExactly(KIND, "work.part");
