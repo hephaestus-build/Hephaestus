@@ -196,9 +196,7 @@ public class WorkTools {
             }
             var bound = new Read(source, read.cause(), read.owner());
             var requested = new Address(kind, id, part, member, version);
-            var prior = version.isEmpty() || declaration.independentVersions().contains(part)
-                    ? work.previous(bound, requested)
-                    : Optional.<WorkReads.Reference>empty();
+            var prior = work.previous(bound, requested);
             var address = prior.map(WorkReads.Reference::address).orElse(requested);
             if (!source.covers(address)) return gap(Gap.REFUSED);
             return switch (operation) {

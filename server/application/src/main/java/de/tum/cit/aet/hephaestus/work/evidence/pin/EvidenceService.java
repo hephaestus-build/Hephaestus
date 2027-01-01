@@ -1,14 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.evidence.pin;
 
-import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.evidence.CaseEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
-import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.StrictJson;
 import de.tum.cit.aet.hephaestus.work.evidence.UnreadEvidence;
@@ -16,14 +13,10 @@ import de.tum.cit.aet.hephaestus.work.evidence.WorkTools;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
-import java.time.Duration;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -44,18 +37,7 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
     private final @Nullable EvidenceObjects objects;
     private final PersonDataCopyFence fence;
     private final Clock clock;
-    private final Retention retention;
     private final WorkTools tools;
-    /** Answers from an immutable commit. Each use passes the access checks before and after, as every other read. */
-    private final Cache<PinnedRead.Asked, JsonNode> repositoryReads = Caffeine.newBuilder()
-            .maximumWeight(64L * 1024 * 1024)
-            .weigher((PinnedRead.Asked key, JsonNode value) -> 1024
-                    + value.path("pages")
-                            .valueStream()
-                            .mapToInt(page -> 2 * page.path("text").asString("").length())
-                            .sum())
-            .expireAfterWrite(Duration.ofMinutes(15))
-            .build();
 
     EvidenceService(
             @Nullable SourceOperations sources,
@@ -63,51 +45,16 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
             @Nullable EvidenceObjects objects,
             PersonDataCopyFence fence,
             Clock clock,
-            Retention retention,
             WorkTools tools) {
         this.sources = sources;
         this.index = index;
         this.objects = objects;
         this.fence = fence;
         this.clock = clock;
-        this.retention = retention;
         this.tools = tools;
     }
 
     record Manifest(UUID nonce, SourceOperations.Snapshot snapshot) {}
-
-    @Override
-    public JsonNode resolve(PinnedSources.Access access, String key, JsonNode body) {
-        if (!Set.copyOf(body.propertyNames()).equals(Set.of("owner", "audience", "work", "revision"))
-                || key.isBlank()
-                || key.length() > 1024) throw EvidenceQuery.invalid();
-        String authority = EvidenceKeys.session(access, body);
-        String work = EvidenceQuery.text(body, "work");
-        long item = Long.parseLong(work);
-        if (item <= 0 || !Long.toString(item).equals(work)) throw EvidenceQuery.invalid();
-        String revision = body.path("revision").isNull() ? null : EvidenceQuery.text(body, "revision");
-        var request = new CanonicalDigest()
-                .add("resolve")
-                .add(access.ownerKind())
-                .add(access.ownerId())
-                .add(key)
-                .hex();
-        var result = JSON.createObjectNode();
-        var pin = capture(access, request, work, authority, revision, false);
-        result.put("state", "available").set("value", pin);
-        return result;
-    }
-
-    @Override
-    public JsonNode read(PinnedSources.Access access, JsonNode body) {
-        if (!Set.copyOf(body.propertyNames()).equals(Set.of("owner", "audience", "pin", "query")))
-            throw EvidenceQuery.invalid();
-        String authority = EvidenceKeys.session(access, body);
-        var pin = body.path("pin");
-        UUID id = UUID.fromString(EvidenceQuery.text(pin.path("manifest"), "id"));
-        var request = index.requestFor(access.workspaceId(), id).orElseThrow(SecurityException::new);
-        return use(access, authority, request, pin, work -> work.read(body.path("query")));
-    }
 
     @Override
     public boolean permitsCase(PinnedSources.Access access, UUID id, JsonNode pin) {
@@ -179,18 +126,13 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
     }
 
     private JsonNode capture(
-            PinnedSources.Access access,
-            String key,
-            String work,
-            String authority,
-            @Nullable String revision,
-            boolean saved) {
+            PinnedSources.Access access, String key, String work, String authority, String revision, boolean saved) {
         long workspace = access.workspaceId();
         String input = new CanonicalDigest()
                 .add(key)
                 .add(authority)
                 .add(work)
-                .addNullable(revision)
+                .add(revision)
                 .hex();
         try (var _ = fence.capture()) {
             var existing = index.find(workspace, key);
@@ -203,12 +145,12 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
                 return metadata.pin();
             }
             var snapshot = (saved
-                            ? operations().captureCase(access.authority(), work, Objects.requireNonNull(revision))
+                            ? operations().captureCase(access.authority(), work, revision)
                             : operations().capture(access.authority(), work, revision))
                     .orElseThrow(SecurityException::new);
             SnapshotCheck.require(snapshot, access);
-            if ((revision != null && !revision.equals(snapshot.revision()))
-                    || !clock.instant().isBefore(snapshot.expiresAt())) throw new SecurityException();
+            if (!revision.equals(snapshot.revision()) || !clock.instant().isBefore(snapshot.expiresAt()))
+                throw new SecurityException();
             UUID id = UUID.randomUUID();
             String body = JSON.writeValueAsString(new Manifest(UUID.randomUUID(), snapshot));
             byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
@@ -229,18 +171,13 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
                     access.ownerKind().equals("review") ? UUID.fromString(access.ownerId()) : null);
             var store = storage();
             check(access, metadata);
-            // Only a personal resolve has no Review or Case to release it.
-            var expires = access.ownerKind().equals("personal")
-                    ? clock.instant().plus(Duration.ofDays(retention.traceDays()))
-                    : null;
             // Reserve the random address before PUT, so a lost response leaves a discoverable copy.
-            if (!index.begin(workspace, key, id, expires, metadata)) throw new IllegalStateException("Capture pending");
+            if (!index.begin(workspace, key, id, null, metadata)) throw new IllegalStateException("Capture pending");
             // The first object becomes ready last. A reader never sees a copy whose other objects are missing.
             for (int at = ObjectKey.CAPACITY, part = 2; at < bytes.length; at += metadata.bytes(), part++)
                 putPart(
                         workspace,
                         EvidenceKeys.part(key, part),
-                        expires,
                         metadata,
                         Arrays.copyOfRange(bytes, at, Math.min(bytes.length, at + metadata.bytes())));
             String version = metadata.key().put(store, workspace, id, Arrays.copyOf(bytes, metadata.bytes()));
@@ -252,14 +189,12 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
     }
 
     private void retain(PinnedSources.Access access, UUID manifest, String authority) {
-        if (access.ownerKind().equals("personal")) return;
         String kind = access.ownerKind().equals("case") ? "CASE" : "TRACE";
         index.retainCapture(access.workspaceId(), manifest, kind, UUID.fromString(access.ownerId()), authority);
     }
 
-    /** Each object has its own row with the same people, sources and expiry, so an erasure finds all of them. */
-    private void putPart(
-            long workspace, String key, @Nullable Instant expires, ArtifactIndex.Metadata capture, byte[] bytes) {
+    /** Each object has its own row with the same people and sources, so an erasure finds all of them. */
+    private void putPart(long workspace, String key, ArtifactIndex.Metadata capture, byte[] bytes) {
         var id = UUID.randomUUID();
         var metadata = new ArtifactIndex.Metadata(
                 capture.requestDigest(),
@@ -269,7 +204,7 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
                 capture.accounts(),
                 capture.dependencies(),
                 capture.reviewId());
-        if (!index.begin(workspace, key, id, expires, metadata)) throw new IllegalStateException("Capture pending");
+        if (!index.begin(workspace, key, id, null, metadata)) throw new IllegalStateException("Capture pending");
         if (!index.publish(workspace, id, metadata.key().put(storage(), workspace, id, bytes)))
             throw new SecurityException();
     }
@@ -294,14 +229,6 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
     }
 
     @Override
-    public JsonNode read(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode body) {
-        if (!Set.copyOf(body.propertyNames()).equals(Set.of("owner", "audience", "query", "pin"))
-                || !body.path("owner").equals(JSON.valueToTree(Map.of("kind", "run", "id", runId.toString())))
-                || !access.audience().equals(EvidenceQuery.text(body, "audience"))) throw new SecurityException();
-        return use(access, reviewId, runId, body.path("pin"), work -> work.read(body.path("query")));
-    }
-
-    @Override
     public JsonNode read(
             PinnedSources.Access access, UUID reviewId, UUID runId, String operation, JsonNode pin, JsonNode input) {
         var query = PartReceipt.query(operation, input);
@@ -315,8 +242,7 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
     }
 
     private WorkTools.Answer read(PinnedSources.Access access, UUID cause, PinnedRead work, JsonNode query) {
-        if (!PartReceipt.accepts(query)) return new WorkTools.Answer(work.read(query), List.of());
-        if (!(query instanceof ObjectNode request)) throw EvidenceQuery.invalid();
+        if (!PartReceipt.accepts(query) || !(query instanceof ObjectNode request)) throw EvidenceQuery.invalid();
         var operation = EvidenceQuery.text(request, "op");
         var input = request.deepCopy();
         input.remove("op");
@@ -480,15 +406,7 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
                 .add(access.ownerKind())
                 .add(access.ownerId())
                 .hex();
-        return new PinnedRead(
-                pin,
-                binding,
-                snapshot,
-                access.workspaceId(),
-                tree -> operations()
-                        .files(access.authority(), EvidenceQuery.text(pin, "work"), snapshot.revision(), tree)
-                        .orElseThrow(SecurityException::new),
-                repositoryReads);
+        return new PinnedRead(pin, binding, snapshot);
     }
 
     private ArtifactIndex.Metadata permitted(PinnedSources.Access access, String authority, ArtifactIndex.Stored row) {
