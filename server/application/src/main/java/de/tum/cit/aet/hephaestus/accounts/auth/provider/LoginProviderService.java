@@ -471,11 +471,10 @@ public class LoginProviderService implements SystemSecretOwner {
         return saved;
     }
 
-    // GitHub login endpoints are fixed to github.com; self-hosted GitLab and Outline origins require SSRF validation.
     private String resolveBaseUrl(LoginProvider.ProviderType type, @Nullable String baseUrl) {
         // The operator app origin was validated at startup. No admin request may supply it.
         if (type.operatorPinned()) return Objects.requireNonNull(baseUrl);
-        if (type == LoginProvider.ProviderType.GITHUB) {
+        if (type == LoginProvider.ProviderType.GITHUB && (baseUrl == null || baseUrl.isBlank())) {
             return GITHUB_COM;
         }
         if (type == LoginProvider.ProviderType.OIDC) {
@@ -494,7 +493,8 @@ public class LoginProviderService implements SystemSecretOwner {
         }
         String value = baseUrl == null ? "" : baseUrl.trim();
         try {
-            if (type == LoginProvider.ProviderType.GITLAB) scmEndpoints.validate(value);
+            if (type == LoginProvider.ProviderType.GITLAB || type == LoginProvider.ProviderType.GITHUB)
+                scmEndpoints.validate(value);
             else ServerUrlValidator.validate(value);
         } catch (InvalidInputException e) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage(), e);
