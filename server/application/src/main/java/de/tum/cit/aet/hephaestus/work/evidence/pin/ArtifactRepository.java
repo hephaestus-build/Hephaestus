@@ -39,6 +39,10 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
         Long[] getPeople();
     }
 
+    interface ErasableRow extends StoredRow {
+        String[] getMembers();
+    }
+
     interface CandidateRow {
         UUID getId();
 
@@ -88,7 +92,7 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
     Optional<Instant> firstWork(
             long workspaceId, @Nullable Long account, Long[] users, Long[] documents, String[] writers);
 
-    String STORED = """
+    String FIELDS = """
             SELECT a.id,a.request_key AS requestKey,a.expires_at AS expiresAt,a.state,a.object_version AS objectVersion,
               CAST(a.metadata AS text) AS metadata,a.review_id AS reviewId,a.object_key AS objectKey,
               EXISTS (SELECT FROM artifact_reference r WHERE r.workspace_id=a.workspace_id AND r.artifact_id=a.id) AS retained,
@@ -100,8 +104,9 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
                     WHERE d.workspace_id=a.workspace_id AND d.artifact_id=a.id AND d.account_id IS NOT NULL
                       AND d.ordinal<0
                     ORDER BY d.ordinal DESC) AS people
-            FROM artifact a WHERE a.workspace_id=:workspaceId
             """;
+    String FROM_WORKSPACE = " FROM artifact a WHERE a.workspace_id=:workspaceId ";
+    String STORED = FIELDS + FROM_WORKSPACE;
 
     @NativeQuery(STORED + " AND a.request_key=:requestKey")
     Optional<StoredRow> find(@Param("workspaceId") long workspaceId, @Param("requestKey") String requestKey);
@@ -352,7 +357,7 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
             UPDATE artifact a SET state=CASE WHEN :expired THEN 'expired' ELSE 'deleted' END,
                    metadata=NULL,object_version=NULL,object_key=NULL,
                    erased_at=CASE WHEN a.metadata->'pin'->>'ciphertext' IS NOT NULL THEN now() ELSE a.erased_at END,
-                   request_key=CASE WHEN :expired AND a.metadata->>'authority'='part'
+                   request_key=CASE WHEN :expired AND a.metadata->>'authority' IN ('part','inventory','receipt')
                                     THEN CAST(a.id AS text) ELSE a.request_key END,
                    review_id=CASE WHEN due.keep_link THEN a.review_id END
             FROM due WHERE a.workspace_id=due.workspace_id AND a.id=due.id
@@ -433,17 +438,21 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
             """)
     int removed(@Param("workspaceId") long workspaceId, @Param("id") UUID id);
 
-    @NativeQuery(STORED + """
+    @NativeQuery(FIELDS + """
+              ,ARRAY(SELECT DISTINCT r.address->'address'->>'member' FROM artifact_reference r
+                     WHERE r.workspace_id=a.workspace_id AND r.artifact_id=a.id
+                       AND r.address->'address'->>'member' IS NOT NULL) AS members
+            """ + FROM_WORKSPACE + """
               AND a.id>CAST(:after AS uuid) AND a.state='ready'
               AND (a.expires_at IS NULL OR a.expires_at>clock_timestamp())
-              AND (a.metadata->>'authority' IN ('part','run-detail') OR
+              AND (a.metadata->>'authority' IN ('part','run-detail','receipt','inventory') OR
                    a.metadata->'pin'->'manifest'->>'id'=CAST(a.id AS text))
               AND :own = EXISTS (SELECT 1 FROM artifact_dependency writer
                     WHERE writer.workspace_id=:workspaceId AND writer.artifact_id=a.id
                       AND writer.source_key=ANY(CAST(:writers AS text[])))
             ORDER BY a.id LIMIT 100
             """)
-    List<StoredRow> page(
+    List<ErasableRow> page(
             @Param("workspaceId") long workspaceId,
             @Param("after") UUID after,
             @Param("writers") String[] writers,

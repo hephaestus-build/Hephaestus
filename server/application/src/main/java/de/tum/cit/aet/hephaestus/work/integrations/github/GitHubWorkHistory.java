@@ -19,8 +19,8 @@ class GitHubWorkHistory implements ToolWorkHistory {
     private final GitHubWorkRowsRepository rows;
 
     @Override
-    public List<Event> history(ItemKind kind, long sourceId, int maximum) {
-        return rows.history(type(kind), sourceId, maximum).stream()
+    public List<Event> history(ItemKind kind, long sourceId, int offset, int maximum) {
+        return rows.history(type(kind), sourceId, offset, maximum).stream()
                 .map(row -> new Event(
                         row.getEventId(),
                         row.getKind(),

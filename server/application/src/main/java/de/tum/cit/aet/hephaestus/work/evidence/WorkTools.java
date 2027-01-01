@@ -254,8 +254,9 @@ public class WorkTools {
             connections.put(root.connectionId(), root);
             readers.linked(root).forEach(reader -> connections.put(reader.connectionId(), reader));
             var cursor = input.path("cursor").asString("0");
-            if (!cursor.matches("0|[1-9][0-9]{0,8}")) return gap(Gap.UNSUPPORTED);
-            var page = new Page(Integer.parseInt(cursor), 25);
+            var parsed = Page.from(cursor);
+            if (parsed.isEmpty()) return gap(Gap.UNSUPPORTED);
+            var page = parsed.get();
             if (operation.equals("find")) return find(connections, input, page);
 
             String token = input.required("item").asString();

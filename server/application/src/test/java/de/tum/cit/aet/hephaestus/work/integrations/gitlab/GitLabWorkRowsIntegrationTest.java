@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.work.evidence.pin.ArtifactRecords;
+import de.tum.cit.aet.hephaestus.work.evidence.pin.ChangeCopies;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.Discussion;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.Approval;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
@@ -11,6 +13,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ToolWorkHistory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ToolWorkRows;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -22,6 +25,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 class GitLabWorkRowsIntegrationTest extends GitLabTablesIntegrationTest {
     @Autowired
     private GitLabWorkRows rows;
+
+    @Test
+    void keepsTheCurrentChangeAndTheOneWithTheThread(@Autowired ArtifactRecords records) {
+        var change = mergeRequest(7, true);
+        note(change, discussion(change), reviewer, "Discuss the original change.");
+        jdbc.update("UPDATE gitlab.merge_request SET head_sha=? WHERE id=?", "c".repeat(40), change.getId());
+        new ChangeCopies(records, item(new ItemKind(ItemKind.GITLAB_MERGE_REQUEST), change)).verifyRelease();
+    }
 
     @Test
     void shouldShowAMergeRequestAndCountItsFilesOnlyAfterItWasReadWhole() {
@@ -110,7 +121,7 @@ class GitLabWorkRowsIntegrationTest extends GitLabTablesIntegrationTest {
                 """, change.getId(), person().getId());
         erase(erased);
 
-        var history = rows.happened().history(ScmItemEvents.MERGE_REQUEST, change.getId(), 50);
+        var history = rows.happened().history(ScmItemEvents.MERGE_REQUEST, change.getId(), 0, 50);
 
         assertThat(history)
                 .extracting(ToolWorkHistory.Event::kind, ToolWorkHistory.Event::body, ToolWorkHistory.Event::decision)
@@ -125,8 +136,10 @@ class GitLabWorkRowsIntegrationTest extends GitLabTablesIntegrationTest {
                 .filteredOn(event -> event.kind().equals("CODE_COMMENTED"))
                 .extracting(ToolWorkHistory.Event::threadId)
                 .containsExactly(theirs.getNativeId());
-        assertThat(rows.happened().history(ScmItemEvents.MERGE_REQUEST, change.getId(), 2))
+        assertThat(rows.happened().history(ScmItemEvents.MERGE_REQUEST, change.getId(), 0, 2))
                 .isEqualTo(history.subList(0, 2));
+        assertThat(rows.happened().history(ScmItemEvents.MERGE_REQUEST, change.getId(), 2, 50))
+                .isEqualTo(history.subList(2, history.size()));
     }
 
     @Test

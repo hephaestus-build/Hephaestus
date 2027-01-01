@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ToolChangeEvidence;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -20,6 +21,11 @@ class GitHubChangeEvidence implements ToolChangeEvidence {
             ItemKind.GITHUB_REPOSITORY);
 
     private final GitHubChangeEvidenceRepository rows;
+
+    @Override
+    public List<UUID> superseded(long workspaceId, int limit) {
+        return rows.superseded(workspaceId, KINDS.change(), limit);
+    }
 
     @Override
     public Optional<Work> work(long workspaceId, long connectionId, long itemId, String tool, boolean header) {

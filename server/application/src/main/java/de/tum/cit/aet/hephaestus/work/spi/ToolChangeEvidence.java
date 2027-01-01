@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.spi;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -55,6 +56,9 @@ public interface ToolChangeEvidence {
      * with its author, its text and its thread. No partial index can establish an occurrence in the ordered record.
      */
     boolean boundedComments(long workspaceId, long connectionId, long changeId);
+
+    /** Work no longer owns these captures. A newer head is stored and no review thread needs the old one. */
+    List<UUID> superseded(long workspaceId, int limit);
 
     /** The submitted comments of one thread, without those of erased authors. */
     List<ThreadState> thread(long workspaceId, long connectionId, long changeId, long threadId);
