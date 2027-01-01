@@ -88,6 +88,21 @@ class LearningEntryLookup implements LearningEntries {
     }
 
     @Override
+    public Map<Long, CompetencyName> competencyNames(Collection<Long> ids) {
+        return jdbc
+                .sql("SELECT competency_id,workspace_slug,key,name FROM public.competency_names(:ids)")
+                .param("ids", ids.toArray(Long[]::new))
+                .query((row, _) -> new CompetencyName(
+                        row.getLong("competency_id"),
+                        row.getString("workspace_slug"),
+                        row.getString("key"),
+                        row.getString("name")))
+                .list()
+                .stream()
+                .collect(Collectors.toMap(CompetencyName::id, Function.identity()));
+    }
+
+    @Override
     public Optional<Entry> holdCompetency(long workspaceId, String key) {
         return jdbc.sql("""
                 SELECT id FROM public.learning_entry

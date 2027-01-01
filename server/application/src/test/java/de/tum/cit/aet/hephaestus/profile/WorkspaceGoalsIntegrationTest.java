@@ -250,6 +250,8 @@ class WorkspaceGoalsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         refused("sfk_learning_goal_competency", account, null, id(workspace), practice);
         refused("sfk_learning_goal_competency", account, null, id(other), testing);
         refused("uk_learning_goal_active", account, "Words", id(workspace), testing);
+        assertThatThrownBy(() -> owner.update("UPDATE learning_goal SET competency_id = NULL, workspace_id = NULL"))
+                .hasMessageContaining("ck_learning_goal_named");
         assertThatThrownBy(() -> owner.update("UPDATE learning_goal SET competency_kind = 'PRACTICE'"))
                 .hasMessageContaining("ck_learning_goal_kind");
     }

@@ -49,6 +49,9 @@ public interface LearningEntries {
             String summary,
             @Nullable String page) {}
 
+    /** @param workspaceSlug the workspace that the competency belongs to */
+    record CompetencyName(long id, String workspaceSlug, String key, String name) {}
+
     List<Entry> withKeys(long workspaceId, Collection<String> keys);
 
     List<Entry> withIds(long workspaceId, Collection<Long> ids);
@@ -58,6 +61,12 @@ public interface LearningEntries {
 
     /** These published versions by their id, also those of an archived entry. A draft is missing. */
     Map<Long, Version> versions(long workspaceId, Collection<Long> versionIds);
+
+    /**
+     * The names that these competencies have now, by id, in every workspace of the bound organization. For a person who
+     * reads their goals of all workspaces at once, so the caller has bound the person and no workspace.
+     */
+    Map<Long, CompetencyName> competencyNames(Collection<Long> ids);
 
     /** The competency with this key. Nobody can delete it until the transaction of the caller ends. */
     Optional<Entry> holdCompetency(long workspaceId, String key);

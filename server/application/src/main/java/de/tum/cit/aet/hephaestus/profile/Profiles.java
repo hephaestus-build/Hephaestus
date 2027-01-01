@@ -27,7 +27,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Predicate;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -97,19 +96,23 @@ public class Profiles {
     }
 
     private List<LearningGoalDTO> goals(long account, Predicate<LearningGoal> wanted) {
-        var named = goals.ownCompetencies().stream()
-                .collect(Collectors.toMap(
-                        GoalCompetency::getGoalId,
-                        one -> new LearningGoalCompetencyDTO(one.getWorkspaceSlug(), one.getKey(), one.getName())));
-        return goals.findByAccountIdOrderByCreatedAtAscIdAsc(account).stream()
+        var stored = goals.findByAccountIdOrderByCreatedAtAscIdAsc(account).stream()
                 .filter(wanted)
+                .toList();
+        var names = learning.competencyNames(stored.stream()
+                .flatMap(goal -> Optional.ofNullable(goal.getCompetencyId()).stream())
+                .toList());
+        return stored.stream()
                 .map(goal -> new LearningGoalDTO(
                         goal.getId(),
                         goal.getRevision(),
                         goal.getStartedBy(),
                         goal.getState(),
                         goal.getWords(),
-                        named.get(goal.getId())))
+                        Optional.ofNullable(goal.getCompetencyId())
+                                .map(names::get)
+                                .map(one -> new LearningGoalCompetencyDTO(one.workspaceSlug(), one.key(), one.name()))
+                                .orElse(null)))
                 .toList();
     }
 
