@@ -136,6 +136,7 @@ try {
 	sql(
 		source,
 		"CREATE TABLE restore_qualification(id bigint PRIMARY KEY, value text NOT NULL); INSERT INTO restore_qualification VALUES (1, 'preserved')",
+		"hephaestus_owner",
 	);
 	sql(source, seedRestoreProbe);
 	sql(source, "CALL partman.run_maintenance_proc()");
