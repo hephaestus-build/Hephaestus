@@ -234,11 +234,11 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
     }
 
     /**
-     * Everybody can send a request here, so a refused one costs no database work and tells nothing. Only the reference
-     * of the request differs, where tracing is on.
+     * Before authentication only the host and signing key can be resolved. No delivery may reach a workspace.
+     * Only the request reference differs where tracing is on.
      */
     @Test
-    void shouldGiveOneAnswerToEachRefusedDeliveryAndNotAskTheDatabase() {
+    void shouldGiveOneAnswerToEachRefusedDeliveryAndReadOnlyRoutingAndProof() {
         var connection = connect(ConnectionState.ACTIVE);
         var signed = delivery(connection, handledEvent(), UUID.randomUUID().toString());
         var refused = new ArrayList<>(List.of(unsigned(signed), forged(signed)));
@@ -250,7 +250,25 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
         var answers = new HashSet<String>();
         for (var delivery : refused) {
             var measured = trace.measure(http, client -> answer(client, delivery));
-            assertThat(measured.sent()).as(delivery.path()).isEmpty();
+            var queries = measured.sent().stream()
+                    .map(statement -> statement.sql().strip())
+                    .toList();
+            String host = "SELECT id, host, first_organization, state FROM organization WHERE host = ?";
+            if (kind().equals(IntegrationKind.SLACK) && delivery.path().equals(signed.path())) {
+                assertThat(queries)
+                        .as(delivery.path())
+                        .containsExactly(
+                                host,
+                                """
+                        SELECT pg_catalog.set_config('row_security', 'on', true),
+                               pg_catalog.set_config('hephaestus.organization_id', ?, true),
+                               pg_catalog.set_config('hephaestus.owner_workspace', ?, true)
+                        """.strip(),
+                                "SELECT set_config('hephaestus.webhook_registration', 'on', true)",
+                                "SELECT native_app_id, signing_secret FROM public.webhook_registration(?)");
+            } else {
+                assertThat(queries).as(delivery.path()).containsExactly(host);
+            }
             answers.add(measured.value()
                     .replace(delivery.path(), "<address>")
                     .replaceAll(",\"" + RequestReference.PROPERTY + "\":\"[0-9a-f]{32}\"", ""));

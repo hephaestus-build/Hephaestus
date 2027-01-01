@@ -237,15 +237,15 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
                 {"team_id":"%s","event":{"type":"message","channel":"%s","ts":"700.1","user":"U3","text":"hi"}}
                 """.formatted(team, channel);
 
-            var event = ProviderEvents.event(
-                    "slack." + team + "." + channel + ".message", payload.getBytes(StandardCharsets.UTF_8));
+            var event = JsonMapper.shared().readTree(payload);
             try (gateway) {
                 var handler = handler(gateway);
                 if (restricted == null) {
-                    assertThatThrownBy(() -> handle(handler, event))
+                    assertThatThrownBy(() ->
+                                    handleOn(workspaceId, source.connection().connectionId(), handler, event))
                             .isInstanceOf(SlackMembershipUnavailableException.class);
                 } else {
-                    handle(handler, event);
+                    handleOn(workspaceId, source.connection().connectionId(), handler, event);
                 }
             }
 
@@ -269,10 +269,11 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
             {"team_id":"%s","event":{"type":"message","channel":"%s","ts":"500.1","user":"U1","text":"hi"}}
             """.formatted(team, channel);
 
-        handle(
+        handleOn(
+                workspaceId,
+                source.connection().connectionId(),
                 handler(slack),
-                ProviderEvents.event(
-                        "slack." + team + "." + channel + ".message", payload.getBytes(StandardCharsets.UTF_8)));
+                JsonMapper.shared().readTree(payload));
 
         assertThat(transactionOpenAtLookup).containsExactly(false);
         assertThat(jdbc.queryForObject("""
@@ -293,10 +294,11 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
             {"team_id":"%s","event":{"type":"message","channel":"%s","ts":"600.1","user":"U2","text":"bye"}}
             """.formatted(team, channel);
 
-        handle(
+        handleOn(
+                workspaceId,
+                source.connection().connectionId(),
                 handler(slack),
-                ProviderEvents.event(
-                        "slack." + team + "." + channel + ".message", payload.getBytes(StandardCharsets.UTF_8)));
+                JsonMapper.shared().readTree(payload));
 
         assertThat(transactionOpenAtLookup).containsExactly(false);
         assertThat(messages.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, channel, "600.1"))
@@ -311,10 +313,9 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
                         + "\"text\":\"changed\",\"edited\":{\"ts\":\"800.5\"}}");
         long other = stored("\"ts\":\"800.2\",\"user\":\"U1\",\"text\":\"stays\"");
 
-        var deletion = ProviderEvents.event(
-                "slack." + team + "." + channel + ".message",
-                envelope("\"subtype\":\"message_deleted\",\"ts\":\"800.9\",\"deleted_ts\":\"800.1\""));
-        handle(handler(slack), deletion);
+        var deletion = JsonMapper.shared()
+                .readTree(envelope("\"subtype\":\"message_deleted\",\"ts\":\"800.9\",\"deleted_ts\":\"800.1\""));
+        handleOn(workspaceId, source.connection().connectionId(), handler(slack), deletion);
 
         assertThat(stateAndSize(message)).isEqualTo("DONE/0");
         assertThat(stateAndSize(edit)).isEqualTo("DONE/0");
