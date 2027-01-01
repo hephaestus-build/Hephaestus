@@ -111,6 +111,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceLifecycleServ
 import de.tum.cit.aet.hephaestus.organizations.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceRoots;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobAspect;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import java.time.Instant;
@@ -127,6 +128,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.dao.CannotAcquireLockException;
@@ -139,6 +141,9 @@ import reactor.core.publisher.Mono;
 
 /** Stored jobs, full repository bodies and row writes; only provider responses are controlled. */
 class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    @Autowired
+    private OrganizationJobAspect organizationJobs;
+
     @Autowired
     private ApplicationContext application;
 
@@ -1121,7 +1126,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     }
 
     private SyncRuns server(SyncJobService serverJobs, GitHubIntegrationSyncRunner runner) {
-        return new SyncRuns(
+        var scheduled = new AspectJProxyFactory(new SyncRuns(
                 serverJobs,
                 rows,
                 jobRepository,
@@ -1129,7 +1134,11 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 requests,
                 transactions,
                 new ConcurrentTaskExecutor(Runnable::run),
-                SyncTestSchedules.of(connections, Map.of(IntegrationKind.GITHUB, runner)));
+                SyncTestSchedules.of(connections, Map.of(IntegrationKind.GITHUB, runner))));
+        scheduled.setProxyTargetClass(true);
+        // The pass of the schedule selects its organizations itself.
+        scheduled.addAspect(organizationJobs);
+        return scheduled.getProxy();
     }
 
     private record Run(

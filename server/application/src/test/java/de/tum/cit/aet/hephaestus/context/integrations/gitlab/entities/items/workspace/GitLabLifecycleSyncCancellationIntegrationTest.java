@@ -104,10 +104,13 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceLifecycleServ
 import de.tum.cit.aet.hephaestus.organizations.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobAspect;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
+import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.time.Instant;
@@ -121,12 +124,15 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.core.task.support.TaskExecutorAdapter;
@@ -136,8 +142,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 import reactor.core.publisher.Mono;
 
 /** Runs the first read over the one GitLab sync body and real job transactions; provider responses are controlled. */
-class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIntegrationTest {
+class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIntegrationTest
+        implements ServiceWorkspace {
     private static final OffsetDateTime AFTER_THE_LAST_CHANGE = OffsetDateTime.parse("2026-03-01T00:00:00Z");
+
+    @Autowired
+    private OrganizationJobAspect organizationJobs;
 
     @Autowired
     private GitLabProjectAdmission projectAdmission;
@@ -723,7 +733,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
 
     private SyncRuns server(SyncJobService jobs) {
         var runner = runner();
-        return new SyncRuns(
+        var scheduled = new AspectJProxyFactory(new SyncRuns(
                 jobs,
                 runs,
                 jobRepository,
@@ -731,48 +741,11 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 requests,
                 transactions,
                 new TaskExecutorAdapter(Runnable::run),
-                SyncTestSchedules.of(connections, Map.of(IntegrationKind.GITLAB, runner)));
-    }
-
-    @UnboundEntryPoint
-    @Test
-    void shouldContinueTheSameGitLabJobAtItsCursorAfterAPause() {
-        groupSync = groups;
-        initialization = initializationWith(syncTargetProvider, activeDiscoveryConfig());
-        var firstServer = new SyncJobService(jobRepository, runs, connections, requests, transactions);
-        var windows = new ArrayList<RecentWindow>();
-        doAnswer(call -> {
-                    RecentWindow window = call.getArgument(3);
-                    if (window == null) {
-                        firstServer.stop();
-                        return new RecentSyncResult(SyncResult.abortedError(1), "continue-here");
-                    }
-                    windows.add(window);
-                    return new RecentSyncResult(SyncResult.completed(1), null);
-                })
-                .when(issues)
-                .syncIssues(
-                        anyLong(),
-                        argThat(repo -> repo != null && first.getId().equals(repo.getId())),
-                        any(),
-                        any(),
-                        any());
-
-        var job = server(firstServer).request(initialRequest(), null).orElseThrow();
-        long jobId = Objects.requireNonNull(job.getId());
-        assertThat(jobRepository.findById(jobId).orElseThrow().getStatus()).isEqualTo(SyncJobStatus.PENDING);
-        assertThat(monitor(first).getIssueRecentCursor()).isEqualTo("continue-here");
-        lifecycle.suspendWorkspace(workspace.getWorkspaceSlug());
-        var next = server(jobService);
-        next.tick();
-        assertThat(windows).isEmpty();
-        lifecycle.resumeWorkspace(workspace.getWorkspaceSlug());
-        next.tick();
-
-        verify(groups).syncGroupProjects(workspace.getId(), workspace.getAccountLogin(), gitLabConfig.serverUrl());
-        assertThat(windows).extracting(RecentWindow::resumeCursor).containsExactly("continue-here");
-        assertThat(monitor(first).getIssueRecentCursor()).isNull();
-        assertThat(jobRepository.findById(jobId).orElseThrow().getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED);
+                SyncTestSchedules.of(connections, Map.of(IntegrationKind.GITLAB, runner))));
+        scheduled.setProxyTargetClass(true);
+        // The pass of the schedule selects its organizations itself.
+        scheduled.addAspect(organizationJobs);
+        return scheduled.getProxy();
     }
 
     private SyncJob startNewProjectRead(SyncJobService jobs) {
@@ -785,36 +758,6 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 null);
         var job = server(jobs).request(request, null).orElseThrow();
         return jobRepository.findById(job.getId()).orElseThrow();
-    }
-
-    @UnboundEntryPoint
-    @Test
-    void shouldResumeSubIssuesWithoutReadingIssuesAgainWhenTheServerStopsAfterTheProjectRead() {
-        connectedProjects.delete(monitor(second));
-        var previous = new SyncJobService(jobRepository, runs, connections, requests, transactions);
-        var subIssues = mock(GitLabSubIssueSyncService.class);
-        when(subIssues.syncSubIssuesForRepository(anyLong(), eq(first), any()))
-                .thenAnswer(call -> {
-                    previous.stop();
-                    Thread.currentThread().interrupt();
-                    return SyncResult.abortedError(0);
-                })
-                .thenReturn(SyncResult.completed(1));
-        subIssueSync = subIssues;
-        initialization = initializationWith(syncTargetProvider, discoveryConfig);
-
-        var job = startNewProjectRead(previous);
-        assertThat(job.getStatus()).isEqualTo(SyncJobStatus.PENDING);
-        assertThat(monitor(first).getRepositorySyncedAt()).isNotNull();
-        assertThat(runner().sourcesWait(new Receiver(workspace.getId(), connection.getId())))
-                .isFalse();
-
-        server(jobService).tick();
-
-        assertThat(lastJob().getId()).isEqualTo(job.getId());
-        assertSuccessfulJob();
-        verify(subIssues, times(2)).syncSubIssuesForRepository(anyLong(), eq(first), any());
-        assertThat(processedRepositories).containsExactly(first.getId());
     }
 
     @Test
@@ -835,39 +778,6 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         verify(members).project(workspace.getId());
         assertThat(jobRepository.findById(job.getId()).orElseThrow().getStatus())
                 .isEqualTo(SyncJobStatus.PENDING);
-    }
-
-    @UnboundEntryPoint
-    @Test
-    void shouldFinishANewProjectWhenThePreviousServerStoppedAfterBothItemReads() {
-        connectedProjects.delete(monitor(second));
-        var previous = new SyncJobService(jobRepository, runs, connections, requests, transactions);
-        var members = mock(ProjectMemberSync.class);
-        when(members.sync(anyLong(), any(), any()))
-                .thenAnswer(call -> {
-                    previous.stop();
-                    Thread.currentThread().interrupt();
-                    return SyncResult.abortedError(0);
-                })
-                .thenReturn(SyncResult.completed(1));
-        memberSync = members;
-        initialization = initializationWith(syncTargetProvider, discoveryConfig);
-
-        var job = startNewProjectRead(previous);
-        assertThat(job.getStatus()).isEqualTo(SyncJobStatus.PENDING);
-        var partial = monitor(first);
-        assertThat(partial.getIssuesSyncedAt()).isNotNull();
-        assertThat(partial.getMergeRequestsSyncedAt()).isNotNull();
-        assertThat(partial.getRepositorySyncedAt()).isNull();
-        assertThat(runner().sourcesWait(new Receiver(workspace.getId(), connection.getId())))
-                .isFalse();
-
-        server(jobService).tick();
-
-        assertThat(lastJob().getId()).isEqualTo(job.getId());
-        assertSuccessfulJob();
-        assertRepositoryCompleted(first);
-        verify(members, times(2)).sync(anyLong(), any(), any());
     }
 
     @Test
@@ -926,85 +836,6 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 .isNotBlank();
         assertThat(recentReads.waitingRepositories(workspaceId, connectionId, IntegrationKind.GITLAB, null))
                 .noneMatch(target -> target.id() == monitorId);
-    }
-
-    @UnboundEntryPoint
-    @Test
-    void shouldReadOnlyTheProjectAddedDuringTheJobRightAfterIt() {
-        connectedProjects.delete(monitor(second));
-        var server = server(jobService);
-        doAnswer(call -> {
-                    Project repository = call.getArgument(1);
-                    processedRepositories.add(repository.getId());
-                    if (processedRepositories.size() == 1) {
-                        follow(second);
-                        server.onSourceAdded(new SyncRuns.SourceAdded(
-                                workspace.getId(), connection.getId(), IntegrationKind.GITLAB));
-                    }
-                    return new RecentSyncResult(SyncResult.completed(1), null);
-                })
-                .when(issues)
-                .syncIssues(anyLong(), any(Project.class), any(), any(), any());
-
-        var initial = server.request(initialRequest(), null).orElseThrow();
-
-        assertThat(processedRepositories).containsExactly(first.getId(), second.getId());
-        assertRepositoryCompleted(first);
-        assertRepositoryCompleted(second);
-        var next = lastJob();
-        assertThat(next.getId()).isNotEqualTo(initial.getId());
-        assertThat(next.getTrigger()).isEqualTo(SyncJobTrigger.SYSTEM);
-        assertThat(next.getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED);
-
-        var newerMergeRequestMark = monitor(first);
-        Instant issueMark = Objects.requireNonNull(newerMergeRequestMark.getIssuesSyncedAt())
-                .minusSeconds(10);
-        newerMergeRequestMark.setIssuesSyncedAt(issueMark);
-        newerMergeRequestMark.setRepositorySyncedAt(issueMark);
-        connectedProjects.saveAndFlush(newerMergeRequestMark);
-        var olderMonitor = monitor(second);
-        jdbc.update(
-                "UPDATE gitlab.connected_project SET repository_synced_at = NULL WHERE id = ?", olderMonitor.getId());
-
-        long workspaceId = workspace.getId();
-        long connectionId = connection.getId();
-        assertThat(recentReads.waitingRepositories(workspaceId, connectionId, IntegrationKind.GITLAB, null))
-                .extracting(SyncTargetProvider.SyncTarget::id)
-                .containsExactlyInAnyOrder(newerMergeRequestMark.getId(), olderMonitor.getId());
-        assertThat(runner().sourcesWait(new Receiver(workspaceId, connectionId)))
-                .isFalse();
-    }
-
-    @UnboundEntryPoint
-    @Test
-    void shouldCatchUpOnceAfterTheServerMissedTwoDailyGitLabReads() {
-        groupSync = groups;
-        initialization = initializationWith(syncTargetProvider, activeDiscoveryConfig());
-        jdbc.update("""
-                UPDATE sync_job
-                   SET created_at = now() - interval '49 hours', finished_at = now() - interval '49 hours'
-                 WHERE workspace_id = ? AND connection_id = ?
-                """, workspace.getId(), connection.getId());
-
-        var next = server(jobService);
-        next.tick();
-        next.tick();
-
-        assertThat(processedRepositories).containsExactly(first.getId(), second.getId());
-        verify(groups).syncGroupProjects(workspace.getId(), workspace.getAccountLogin(), gitLabConfig.serverUrl());
-        assertThat(lastJob().getTrigger()).isEqualTo(SyncJobTrigger.SCHEDULED);
-        assertThat(lastJob().getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED);
-    }
-
-    @UnboundEntryPoint
-    @Test
-    void shouldLeaveAPendingGitLabJobCancelledWhenTheConnectionEnds() {
-        var job = requests.request(initialRequest(), null).orElseThrow();
-        ConnectionFixtures.end(connectionLifecycle, connection);
-        server(jobService).tick();
-        assertThat(processedRepositories).isEmpty();
-        assertThat(jobRepository.findById(job.getId()).orElseThrow().getStatus())
-                .isEqualTo(SyncJobStatus.CANCELLED);
     }
 
     @Test
@@ -1653,5 +1484,236 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         assertThat(monitor.getMergeRequestsSyncedAt()).isNull();
         assertThat(monitor.getRepositorySyncedAt()).isNull();
         assertThat(monitor.getSyncErrorSummary()).isNull();
+    }
+
+    @Override
+    public long serviceWorkspaceId() {
+        return workspace.getId();
+    }
+
+    private <T> T inWorkspace(Supplier<T> work) {
+        return fixtureSql
+                .first()
+                .bind()
+                .call(() -> OrganizationJobs.workspace(workspace.getId()).call(work::get));
+    }
+
+    private void inWorkspace(Runnable work) {
+        fixtureSql
+                .first()
+                .bind()
+                .run(() -> OrganizationJobs.workspace(workspace.getId()).run(work));
+    }
+
+    /** The schedule has no caller, so only the statements around it name the workspace. */
+    @Nested
+    class WithoutACaller {
+        @UnboundEntryPoint
+        @Test
+        void shouldContinueTheSameGitLabJobAtItsCursorAfterAPause() {
+            groupSync = groups;
+            initialization = initializationWith(syncTargetProvider, activeDiscoveryConfig());
+            var firstServer = new SyncJobService(jobRepository, runs, connections, requests, transactions);
+            var windows = new ArrayList<RecentWindow>();
+            doAnswer(call -> {
+                        RecentWindow window = call.getArgument(3);
+                        if (window == null) {
+                            firstServer.stop();
+                            return new RecentSyncResult(SyncResult.abortedError(1), "continue-here");
+                        }
+                        windows.add(window);
+                        return new RecentSyncResult(SyncResult.completed(1), null);
+                    })
+                    .when(issues)
+                    .syncIssues(
+                            anyLong(),
+                            argThat(repo -> repo != null && first.getId().equals(repo.getId())),
+                            any(),
+                            any(),
+                            any());
+
+            long jobId = inWorkspace(() -> {
+                var job = server(firstServer).request(initialRequest(), null).orElseThrow();
+                long id = Objects.requireNonNull(job.getId());
+                assertThat(jobRepository.findById(id).orElseThrow().getStatus()).isEqualTo(SyncJobStatus.PENDING);
+                assertThat(monitor(first).getIssueRecentCursor()).isEqualTo("continue-here");
+                lifecycle.suspendWorkspace(workspace.getWorkspaceSlug());
+                return id;
+            });
+            var next = server(jobService);
+            next.tick();
+            assertThat(windows).isEmpty();
+            inWorkspace(() -> lifecycle.resumeWorkspace(workspace.getWorkspaceSlug()));
+            next.tick();
+
+            verify(groups).syncGroupProjects(workspace.getId(), workspace.getAccountLogin(), gitLabConfig.serverUrl());
+            assertThat(windows).extracting(RecentWindow::resumeCursor).containsExactly("continue-here");
+            inWorkspace(() -> {
+                assertThat(monitor(first).getIssueRecentCursor()).isNull();
+                assertThat(jobRepository.findById(jobId).orElseThrow().getStatus())
+                        .isEqualTo(SyncJobStatus.SUCCEEDED);
+            });
+        }
+
+        @UnboundEntryPoint
+        @Test
+        void shouldResumeSubIssuesWithoutReadingIssuesAgainWhenTheServerStopsAfterTheProjectRead() {
+            inWorkspace(() -> connectedProjects.delete(monitor(second)));
+            var previous = new SyncJobService(jobRepository, runs, connections, requests, transactions);
+            var subIssues = mock(GitLabSubIssueSyncService.class);
+            when(subIssues.syncSubIssuesForRepository(anyLong(), eq(first), any()))
+                    .thenAnswer(call -> {
+                        previous.stop();
+                        Thread.currentThread().interrupt();
+                        return SyncResult.abortedError(0);
+                    })
+                    .thenReturn(SyncResult.completed(1));
+            subIssueSync = subIssues;
+            initialization = initializationWith(syncTargetProvider, discoveryConfig);
+
+            var job = inWorkspace(() -> {
+                var started = startNewProjectRead(previous);
+                assertThat(started.getStatus()).isEqualTo(SyncJobStatus.PENDING);
+                assertThat(monitor(first).getRepositorySyncedAt()).isNotNull();
+                assertThat(runner().sourcesWait(new Receiver(workspace.getId(), connection.getId())))
+                        .isFalse();
+                return started;
+            });
+
+            server(jobService).tick();
+
+            inWorkspace(() -> {
+                assertThat(lastJob().getId()).isEqualTo(job.getId());
+                assertSuccessfulJob();
+            });
+            verify(subIssues, times(2)).syncSubIssuesForRepository(anyLong(), eq(first), any());
+            assertThat(processedRepositories).containsExactly(first.getId());
+        }
+
+        @UnboundEntryPoint
+        @Test
+        void shouldFinishANewProjectWhenThePreviousServerStoppedAfterBothItemReads() {
+            inWorkspace(() -> connectedProjects.delete(monitor(second)));
+            var previous = new SyncJobService(jobRepository, runs, connections, requests, transactions);
+            var members = mock(ProjectMemberSync.class);
+            when(members.sync(anyLong(), any(), any()))
+                    .thenAnswer(call -> {
+                        previous.stop();
+                        Thread.currentThread().interrupt();
+                        return SyncResult.abortedError(0);
+                    })
+                    .thenReturn(SyncResult.completed(1));
+            memberSync = members;
+            initialization = initializationWith(syncTargetProvider, discoveryConfig);
+
+            var job = inWorkspace(() -> {
+                var started = startNewProjectRead(previous);
+                assertThat(started.getStatus()).isEqualTo(SyncJobStatus.PENDING);
+                var partial = monitor(first);
+                assertThat(partial.getIssuesSyncedAt()).isNotNull();
+                assertThat(partial.getMergeRequestsSyncedAt()).isNotNull();
+                assertThat(partial.getRepositorySyncedAt()).isNull();
+                assertThat(runner().sourcesWait(new Receiver(workspace.getId(), connection.getId())))
+                        .isFalse();
+                return started;
+            });
+
+            server(jobService).tick();
+
+            inWorkspace(() -> {
+                assertThat(lastJob().getId()).isEqualTo(job.getId());
+                assertSuccessfulJob();
+                assertRepositoryCompleted(first);
+            });
+            verify(members, times(2)).sync(anyLong(), any(), any());
+        }
+
+        @UnboundEntryPoint
+        @Test
+        void shouldReadOnlyTheProjectAddedDuringTheJobRightAfterIt() {
+            inWorkspace(() -> {
+                connectedProjects.delete(monitor(second));
+                var server = server(jobService);
+                doAnswer(call -> {
+                            Project repository = call.getArgument(1);
+                            processedRepositories.add(repository.getId());
+                            if (processedRepositories.size() == 1) {
+                                follow(second);
+                                server.onSourceAdded(new SyncRuns.SourceAdded(
+                                        workspace.getId(), connection.getId(), IntegrationKind.GITLAB));
+                            }
+                            return new RecentSyncResult(SyncResult.completed(1), null);
+                        })
+                        .when(issues)
+                        .syncIssues(anyLong(), any(Project.class), any(), any(), any());
+
+                var initial = server.request(initialRequest(), null).orElseThrow();
+
+                assertThat(processedRepositories).containsExactly(first.getId(), second.getId());
+                assertRepositoryCompleted(first);
+                assertRepositoryCompleted(second);
+                var next = lastJob();
+                assertThat(next.getId()).isNotEqualTo(initial.getId());
+                assertThat(next.getTrigger()).isEqualTo(SyncJobTrigger.SYSTEM);
+                assertThat(next.getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED);
+
+                var newerMergeRequestMark = monitor(first);
+                Instant issueMark = Objects.requireNonNull(newerMergeRequestMark.getIssuesSyncedAt())
+                        .minusSeconds(10);
+                newerMergeRequestMark.setIssuesSyncedAt(issueMark);
+                newerMergeRequestMark.setRepositorySyncedAt(issueMark);
+                connectedProjects.saveAndFlush(newerMergeRequestMark);
+                var olderMonitor = monitor(second);
+                jdbc.update(
+                        "UPDATE gitlab.connected_project SET repository_synced_at = NULL WHERE id = ?",
+                        olderMonitor.getId());
+
+                long workspaceId = workspace.getId();
+                long connectionId = connection.getId();
+                assertThat(recentReads.waitingRepositories(workspaceId, connectionId, IntegrationKind.GITLAB, null))
+                        .extracting(SyncTargetProvider.SyncTarget::id)
+                        .containsExactlyInAnyOrder(newerMergeRequestMark.getId(), olderMonitor.getId());
+                assertThat(runner().sourcesWait(new Receiver(workspaceId, connectionId)))
+                        .isFalse();
+            });
+        }
+
+        @UnboundEntryPoint
+        @Test
+        void shouldCatchUpOnceAfterTheServerMissedTwoDailyGitLabReads() {
+            groupSync = groups;
+            initialization = initializationWith(syncTargetProvider, activeDiscoveryConfig());
+            inWorkspace(() -> jdbc.update("""
+                UPDATE sync_job
+                   SET created_at = now() - interval '49 hours', finished_at = now() - interval '49 hours'
+                 WHERE workspace_id = ? AND connection_id = ?
+                """, workspace.getId(), connection.getId()));
+
+            var next = server(jobService);
+            next.tick();
+            next.tick();
+
+            assertThat(processedRepositories).containsExactly(first.getId(), second.getId());
+            verify(groups).syncGroupProjects(workspace.getId(), workspace.getAccountLogin(), gitLabConfig.serverUrl());
+            inWorkspace(() -> {
+                assertThat(lastJob().getTrigger()).isEqualTo(SyncJobTrigger.SCHEDULED);
+                assertThat(lastJob().getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED);
+            });
+        }
+
+        @UnboundEntryPoint
+        @Test
+        void shouldLeaveAPendingGitLabJobCancelledWhenTheConnectionEnds() {
+            var job = inWorkspace(() -> {
+                var pending = requests.request(initialRequest(), null).orElseThrow();
+                ConnectionFixtures.end(connectionLifecycle, connection);
+                return pending;
+            });
+            server(jobService).tick();
+            assertThat(processedRepositories).isEmpty();
+            inWorkspace(() -> assertThat(
+                            jobRepository.findById(job.getId()).orElseThrow().getStatus())
+                    .isEqualTo(SyncJobStatus.CANCELLED));
+        }
     }
 }
