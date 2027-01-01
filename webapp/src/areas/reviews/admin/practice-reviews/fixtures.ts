@@ -40,7 +40,7 @@ import type {
 	ReviewResult,
 	ReviewResultCounts,
 	ReviewStatusCounts,
-	ReviewResultDetail,
+	ReviewCheckDetail,
 	ReviewSummary,
 	ReviewTiming,
 	ReviewTrace,
@@ -491,7 +491,7 @@ interface ResultSpec {
 	problems?: ProblemSpec[];
 	openQuestions?: OpenQuestion[];
 	example?: ResultExample;
-	facts?: ReviewResultDetail["facts"];
+	facts?: ReviewCheckDetail["facts"];
 	inapplicability?: { prerequisite: string; ruledOutBy: string; consulted: string[] };
 	marks?: MarkSpec[];
 }
@@ -2212,7 +2212,7 @@ export function boundFeedbackOf(feedback: ReviewFeedback): ReviewBoundFeedback {
 	};
 }
 
-export function resultDetail(input: string | Partial<ReviewResultDetail> = {}): ReviewResultDetail {
+export function resultDetail(input: string | Partial<ReviewCheckDetail> = {}): ReviewCheckDetail {
 	const resultId = typeof input === "string" ? input : "66666666-6666-6666-6666-666666666666";
 	const { review, result: spec } = resultSpec(resultId);
 	const {

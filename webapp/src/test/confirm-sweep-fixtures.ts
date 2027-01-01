@@ -1101,8 +1101,8 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback/:feedbackId", ({ params }) =>
 			HttpResponse.json(feedbackDetail(String(params.feedbackId))),
 		),
-		http.get("*/workspaces/:workspaceSlug/practices/reviews/results/:resultId", ({ params }) =>
-			HttpResponse.json(resultDetail(String(params.resultId))),
+		http.get("*/workspaces/:workspaceSlug/practices/reviews/checks/:checkId", ({ params }) =>
+			HttpResponse.json(resultDetail(String(params.checkId))),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback", () =>
 			HttpResponse.json(page(reviewFeedback)),

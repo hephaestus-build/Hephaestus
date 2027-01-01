@@ -553,7 +553,7 @@ function storeInventory(revision: string): StoreInventory {
 	return personDataStores(new Map(annotated.map((file) => [file, show(revision, file)])), constant);
 }
 
-function checkCompatibility() {
+function releaseToCompare() {
 	const usage =
 		"Usage: node scripts/check-changelog-compatibility.ts [--base vX.Y.Z[-rc.N]] [head]";
 	const args = process.argv.slice(2);
@@ -574,6 +574,11 @@ function checkCompatibility() {
 	) {
 		throw new Error(`${release} is not a release tag of this repository. ${usage}`);
 	}
+	return { release, head, version };
+}
+
+function checkCompatibility() {
+	const { release, head, version } = releaseToCompare();
 	if (compareVersions(version, { major: 1, minor: 0, patch: 0 }) < 0) {
 		console.log("Compatibility checks start with 1.0.0. Install 1.0 with an empty database.");
 		return;
@@ -623,4 +628,6 @@ function checkCompatibility() {
 	}
 }
 
-if (import.meta.main) checkCompatibility();
+if (import.meta.main) {
+	checkCompatibility();
+}

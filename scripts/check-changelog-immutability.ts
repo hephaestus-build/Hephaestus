@@ -197,6 +197,19 @@ function ownerPolicyProblems(before: ChangelogSnapshot, after: ChangelogSnapshot
 		);
 }
 
+function changedMigrations(before: ChangelogSnapshot, after: ChangelogSnapshot) {
+	const errors: string[] = [];
+	if (after.blobs.get(master) !== before.blobs.get(master)) {
+		errors.push(`Released migration changed: ${master}`);
+	}
+	for (const [path, blob] of before.blobs) {
+		if (path.startsWith(directory) && after.blobs.get(path) !== blob) {
+			errors.push(`Released migration changed: ${path}`);
+		}
+	}
+	return errors;
+}
+
 /** With `ordered: false`, a new migration can sort before the history: another check or a later run compares the order. */
 export function violations(
 	before: ChangelogSnapshot,
@@ -213,13 +226,8 @@ export function violations(
 		return [`Invalid changelog: ${error instanceof Error ? error.message : String(error)}`];
 	}
 	const firstInstall = installsFirstSchema(before.blobs.get(master), after.blobs.get(master));
-	if (!firstInstall && after.blobs.get(master) !== before.blobs.get(master)) {
-		errors.push("Released migration changed: " + master);
-	}
-	for (const [path, blob] of before.blobs) {
-		if (!firstInstall && path.startsWith(directory) && after.blobs.get(path) !== blob) {
-			errors.push(`Released migration changed: ${path}`);
-		}
+	if (!firstInstall) {
+		errors.push(...changedMigrations(before, after));
 	}
 	if (
 		newIncludes.length !== oldIncludes.length ||
