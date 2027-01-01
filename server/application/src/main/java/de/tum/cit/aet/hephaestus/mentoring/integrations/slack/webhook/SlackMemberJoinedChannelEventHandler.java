@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook;
 
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.mentoring.handler.events.MentorEventHandling;
+import de.tum.cit.aet.hephaestus.mentoring.handler.events.MentoringEventHandling;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelJoinNoticeHandler;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Clock;
@@ -15,7 +15,7 @@ import tools.jackson.databind.JsonNode;
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
-public class SlackMemberJoinedChannelEventHandler extends MentorEventHandling<JsonNode> {
+public class SlackMemberJoinedChannelEventHandler extends MentoringEventHandling<JsonNode> {
 
     private static final Duration MAX_NOTICE_EVENT_AGE = Duration.ofMinutes(10);
 

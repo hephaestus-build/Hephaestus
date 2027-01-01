@@ -256,7 +256,7 @@ public interface CheckRepository extends JpaRepository<ReviewCheck, UUID>, Check
             @Param("from") Instant from,
             @Param("to") Instant to);
 
-    /** The checks of a board review whose feedback the personal writes. */
+    /** The checks of a board review whose feedback Hephaestus writes. */
     @Query(value = """
         SELECT r.* FROM review_check r
           JOIN review v ON v.id = r.review_id AND v.workspace_id = r.workspace_id
@@ -268,7 +268,7 @@ public interface CheckRepository extends JpaRepository<ReviewCheck, UUID>, Check
             @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("reviewId") UUID reviewId);
 
     /**
-     * The latest review of the board whose feedback the personal writes and that recorded its first check before
+     * The latest review of the board whose feedback Hephaestus writes and that recorded its first check before
      * {@code reviewId} did. A review without such feedback in between is skipped.
      */
     @Query(value = """

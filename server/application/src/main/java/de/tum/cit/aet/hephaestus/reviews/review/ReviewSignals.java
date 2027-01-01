@@ -31,7 +31,7 @@ import org.springframework.web.server.ResponseStatusException;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ReviewSignals {
-    // Bound the keys passed between Reviews, Work and Mentor. Never return counts for a partial selection.
+    // Bound the keys passed between Reviews, Work and Mentoring. Never return counts for a partial selection.
     static final int MAX_ROWS = 4096;
 
     private final ReviewRepository reviews;

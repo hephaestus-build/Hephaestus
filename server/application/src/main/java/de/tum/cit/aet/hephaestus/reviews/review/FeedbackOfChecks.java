@@ -11,7 +11,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
 /**
- * The feedback that rests on checks, for the trace of a review. The personal owns feedback and implements this read.
+ * The feedback that rests on checks, for the trace of a review. Mentoring owns feedback and implements this read.
  *
  * <p>The read of pieces for staff can fail on its own. Call it outside a transaction, and never show a failed read as a check without
  * feedback.

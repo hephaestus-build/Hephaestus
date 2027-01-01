@@ -11,7 +11,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 /** Reads the payload before the handler starts its work. */
-public abstract class MentorEventHandling<T> implements EventHandler {
+public abstract class MentoringEventHandling<T> implements EventHandler {
     private @Nullable ObjectMapper eventMapper;
     private @Nullable TransactionTemplate eventTransactions;
 

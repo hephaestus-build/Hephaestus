@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
  * helpers, classes that read the stores through {@link OwnedStores}, and their nested classes. No other class
  * calls into it. The SPI reaches the adapters, and other Mentor code follows the rules in full.
  */
-class MentorPrivacyArchitectureTest extends HephaestusArchitectureTest {
+class MentoringPrivacyArchitectureTest extends HephaestusArchitectureTest {
     private static final String SPI = BASE_PACKAGE + ".accounts.privacy.spi";
 
     @Test

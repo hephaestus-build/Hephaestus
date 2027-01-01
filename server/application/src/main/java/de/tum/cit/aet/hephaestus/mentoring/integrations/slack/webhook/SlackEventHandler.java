@@ -2,11 +2,11 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook;
 
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.mentoring.handler.events.MentorEventHandling;
+import de.tum.cit.aet.hephaestus.mentoring.handler.events.MentoringEventHandling;
 import tools.jackson.databind.JsonNode;
 
 /** Handles one type of Slack event with one call. */
-final class SlackEventHandler extends MentorEventHandling<JsonNode> {
+final class SlackEventHandler extends MentoringEventHandling<JsonNode> {
     private final String eventType;
     private final Handling handling;
 

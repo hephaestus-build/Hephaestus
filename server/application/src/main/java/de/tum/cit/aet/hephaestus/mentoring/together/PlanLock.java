@@ -33,7 +33,7 @@ class PlanLock {
     static final String STARTED_REVIEW = "review started";
     static final String ENDED_REVIEW = "review ended";
     static final String COMPLETED_REVIEW = "completed review";
-    /** They stop no send. The shared session and Hephaestuss of the people with an open private entry learn them. */
+    /** They stop no send. The shared session and the personal sessions with an open entry learn them. */
     private static final Set<String> WAKING = Set.of(STARTED_REVIEW, COMPLETED_REVIEW, ENDED_REVIEW);
 
     private final OwnerScope owners;
@@ -333,10 +333,10 @@ class PlanLock {
             }
             PlanProblem problem = problems.get(entry.problemId());
             boolean open = problem != null && problem.getState() == Problem.State.OPEN;
-            boolean mentorGone = entry.place() == Place.PRIVATE && gone.contains(writerOf(entry));
-            if (open && !mentorGone) {
+            boolean personalSessionGone = entry.place() == Place.PRIVATE && gone.contains(writerOf(entry));
+            if (open && !personalSessionGone) {
                 entry.freeAgain(true, null);
-            } else if (mentorGone) {
+            } else if (personalSessionGone) {
                 entry.freeAgain(false, PERSONAL_SESSION_ENDED);
             } else {
                 entry.freeAgain(false, problem == null ? null : name(problem.getState()));

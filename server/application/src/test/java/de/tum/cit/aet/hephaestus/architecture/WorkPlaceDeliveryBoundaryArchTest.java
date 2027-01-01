@@ -113,7 +113,7 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
             new Door(
                     SLACK + "conversation.SlackNoticeActions",
                     Set.of("reply"),
-                    // The answer of a person's own Mentor, in their direct message.
+                    // The answer of a person's personal session, in their direct message.
                     Set.of(SLACK + "conversation.")),
             new Door(
                     SLACK + "messaging.SlackInteractiveReplyAdapter",

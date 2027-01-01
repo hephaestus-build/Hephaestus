@@ -35,7 +35,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** A person who asks for a review by a comment gets a review, or the personal is told why none started. */
+/** A person who asks for a review by a comment gets a review, or the shared session is told why none started. */
 class ReviewCommandListenerTest extends BaseUnitTest {
     private static final ReviewRequest.CommentAnswer COMMAND =
             new ReviewRequest.CommentAnswer(IntegrationKind.GITLAB, 44L, "gid://gitlab/MergeRequest/7 gid://d/abc");
