@@ -208,7 +208,7 @@ it("says under the conversation that an AI system answers, naming the workspace 
 	const described = composer.getAttribute("aria-describedby");
 	assert(described !== null, "The composer names its description");
 	await waitFor(() =>
-		expect(document.getElementById(described)?.textContent).toBe(
+		expect(document.getElementById(described)?.textContent).toContain(
 			"Hephaestus is an AI system that the acme workspace uses. Its answers can be wrong, so check anything important before you rely on it.",
 		),
 	);

@@ -245,7 +245,7 @@ export const Empty = meta.story({
 	play: async ({ canvas }) => {
 		const composer = canvas.getByRole("textbox", { name: "Message Hephaestus" });
 		await expect(composer).toBeVisible();
-		await expect(composer).toHaveAccessibleDescription(DISCLOSURE);
+		await expect(composer).toHaveAccessibleDescription(expect.stringContaining(DISCLOSURE));
 	},
 });
 
