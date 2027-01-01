@@ -84,7 +84,7 @@ export interface DirectoryEntry {
 	isYou?: boolean;
 	/** Only workspace and instance admins get it. */
 	hidden?: boolean;
-	/** The connected tools in which this member has no account yet. Only they and workspace admins get it. */
+	/** The connected tools in which this member has not connected an account. Only they and workspace admins get it. */
 	toConnect?: { tool: LibraryAdapter; host?: string }[];
 	accounts: {
 		key: string;

@@ -723,7 +723,7 @@ It shows the skeleton instead in three cases:
 A value that arrives after the page is on screen keeps its place.
 Reserve the space of the value before it arrives, or hold back the region below it until the read ends.
 `ShowTurnedOffSwitch` reserves the width of its count with digits of one width.
-People holds its list until the strip above it is read, because an empty strip takes no space.
+The first time, People holds its list until the strip above it is read, because an empty strip takes no space.
 Do not put a placeholder of a fixed height where the usual result is nothing: the placeholder then moves the page each time.
 
 ### A page that writes when it loads

@@ -7,7 +7,7 @@ export const EXCEPTION_TEXT: Record<
 > = {
 	"accounts-without-member": {
 		label: "Accounts without a member",
-		next: "No member connected these accounts. Some belong to people outside this workspace. To add a person, invite them, or ask the member to connect the account.",
+		next: "No member connected these accounts. Some can belong to people outside this workspace. To add a person, invite them, or ask the member to connect the account.",
 		show: "Show these accounts",
 		none: "There is no account without a member to show.",
 		unnamed: "Unnamed account",
