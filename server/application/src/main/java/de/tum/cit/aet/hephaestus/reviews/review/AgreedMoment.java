@@ -45,6 +45,33 @@ public class AgreedMoment {
     @Column(name = "due_at", nullable = false)
     private Instant dueAt;
 
+    @Column(name = "item_id")
+    private @Nullable Long itemId;
+
+    @Column(name = "connection_id")
+    private @Nullable Long connectionId;
+
+    @Column(name = "account_id")
+    private @Nullable Long accountId;
+
+    public static AgreedMoment session(
+            long workspace,
+            long connection,
+            long item,
+            @Nullable Long person,
+            UUID instruction,
+            String cause,
+            Instant due,
+            @Nullable String event) {
+        var row = new AgreedMoment(workspace, null, event == null ? "follow-up" : "automation", cause, due);
+        row.itemId = item;
+        row.connectionId = connection;
+        row.accountId = person;
+        row.step = instruction.toString();
+        row.selector = event;
+        return row;
+    }
+
     @Column(name = "workflow_id")
     private @Nullable UUID workflowId;
 

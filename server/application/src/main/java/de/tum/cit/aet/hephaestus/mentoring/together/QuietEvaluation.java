@@ -11,9 +11,11 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class QuietEvaluation implements EvaluationClockStep {
     private final QuietClock quiet;
+    private final SessionMoments sessions;
 
     @Override
     public void advance(Instant now) {
         quiet.end(now);
+        sessions.advance(now);
     }
 }

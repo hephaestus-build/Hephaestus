@@ -350,13 +350,29 @@ public class IntegrationActions implements ActionAdapter {
         return new CheckResult.Unprovable("unconfirmed");
     }
 
+    public record Settling(Source source) {}
+
+    public record Settled(Source source, ActionState state, ActionStopReason reason, Optional<String> nativeId) {}
+
+    private Optional<Source> decision(@Nullable Long workspace, UUID id) {
+        if (workspace == null) return Optional.empty();
+        return rows.integrationDecision(workspace, id)
+                .map(json -> mapper.readValue(json, Source.class))
+                .filter(source -> source.owner().workspace() == workspace);
+    }
+
     @Override
     public void holdOwner(ActionRef action) {
-        // The receipt belongs to the action row itself.
+        decision(action.workspaceId(), action.id()).ifPresent(source -> events.publishEvent(new Settling(source)));
     }
 
     @Override
     public void ended(ActionEnded ended) {
-        events.publishEvent(ended);
+        decision(ended.workspaceId(), ended.id()).ifPresent(source -> {
+            var nativeId = Optional.ofNullable(ended.readbackRef())
+                    .map(raw -> mapper.readValue(raw, Receipt.class))
+                    .map(receipt -> receipt.parts().getFirst().location().object());
+            events.publishEvent(new Settled(source, ended.state(), ended.reason(), nativeId));
+        });
     }
 }
