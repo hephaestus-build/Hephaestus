@@ -189,14 +189,15 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
 
     @BeforeEach
     void setUp() {
-        fixtureSql.first().bind().run(this::prepareReports);
-    }
-
-    private void prepareReports() {
         mail.failWith(null);
         mail.sent().clear();
         rows = new IssueRows(jdbc, actions, reportIssues, transactions);
-        admin = account(Account.AppRole.APP_ADMIN);
+        var organization = fixtureSql.first().bind();
+        admin = organization.call(() -> account(Account.AppRole.APP_ADMIN));
+        organization.run(this::prepareReports);
+    }
+
+    private void prepareReports() {
         var before = destinationRows.findById(ProductFeedbackDestination.SINGLETON);
         previousPublic =
                 before.map(ProductFeedbackDestination::getPublicRepository).orElse(null);
