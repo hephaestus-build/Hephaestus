@@ -1,7 +1,8 @@
 import { mockAdmin } from "@/mocks/fixtures/practice";
+import { bundledGuidance } from "@/stories/practice-guidance-story-mock-data";
 import { daysBefore, hoursBefore } from "@/stories/story-clock";
 
-import type { LearningRef, ManagedEntry } from "./learning-api";
+import type { DraftContent, EntryVersion, LearningRef, ManagedEntry } from "./learning-api";
 
 const ref = ({ key, kind, name, state }: LearningRef): LearningRef => ({ key, kind, name, state });
 
@@ -129,3 +130,61 @@ export const entryByKey = (key: string): ManagedEntry => {
 	}
 	return found;
 };
+
+/** A second admin, for a draft that somebody else saved. */
+export const otherAdmin: typeof mockAdmin = { ...mockAdmin, id: "8", displayName: "Grace Hopper" };
+
+/** The text of a practice with one picture, as a draft or a version carries it. */
+export const practiceText: DraftContent = {
+	name: "Keep each commit to one logical change",
+	summary: "Each commit does one thing, so a reviewer can follow the change step by step.",
+	page: bundledGuidance.guide.markdown.replaceAll("figures/split-order.svg", "split-order.svg"),
+	pictures: [{ fileName: "split-order.svg", svg: bundledGuidance.guide.figures["split-order"] }],
+};
+
+/** A competency can have no page. */
+export const competencyText: DraftContent = {
+	name: "Working together",
+	summary: "How a team shares work, asks for help and decides.",
+	page: null,
+	pictures: [],
+};
+
+const catalogText: DraftContent = {
+	...practiceText,
+	summary: "Each commit does one thing.",
+	page: "## How to do it\n\nCommit one logical change at a time.",
+	pictures: [],
+};
+
+/** Newest first: the text of the workspace in use, and two texts of the catalog before it. */
+export const entryVersions: EntryVersion[] = [
+	{
+		...practiceText,
+		number: 3,
+		publishedAt: daysBefore(2),
+		createdBy: mockAdmin,
+		current: true,
+		fromCatalog: false,
+		sourceCommit: null,
+	},
+	{
+		...catalogText,
+		number: 2,
+		publishedAt: daysBefore(30),
+		createdBy: null,
+		current: false,
+		fromCatalog: true,
+		sourceCommit: "4f2a9c1",
+	},
+	{
+		...catalogText,
+		name: "Keep commits small",
+		number: 1,
+		publishedAt: daysBefore(90),
+		createdBy: null,
+		current: false,
+		fromCatalog: true,
+		sourceCommit: "a81c03e",
+	},
+];

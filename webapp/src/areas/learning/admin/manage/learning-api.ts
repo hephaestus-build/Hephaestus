@@ -44,3 +44,37 @@ export interface ManagedEntry extends LearningRef {
 	competencies: LearningRef[];
 	namedBy: LearningEntryUse[];
 }
+
+/** The page names a picture by its file name: `![description](fix-order.svg)`. */
+export interface LearningPicture {
+	fileName: string;
+	svg: string;
+}
+
+/** The text of an entry: what a draft holds, and what a version published. */
+export interface DraftContent {
+	name: string;
+	summary: string;
+	page: string | null;
+	pictures: LearningPicture[];
+}
+
+export interface EntryVersion extends DraftContent {
+	number: number;
+	publishedAt: Date;
+	createdBy: AccountRef | null;
+	/** Members see this version. */
+	current: boolean;
+	fromCatalog: boolean;
+	sourceCommit: string | null;
+}
+
+/**
+ * Why the server refused to save or publish a draft. `CHANGED`: another admin saved the draft since
+ * this one was read. `GONE`: the draft was published or discarded.
+ */
+export interface DraftConflict {
+	reason: "CHANGED" | "GONE";
+	updatedBy: AccountRef | null;
+	updatedAt: Date | null;
+}
