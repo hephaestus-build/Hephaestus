@@ -89,6 +89,11 @@ public final class WorkFixtures {
         return write(jdbc -> new ItemImports(jdbc).withdraw(source(jdbc, workspaceId, connectionId), itemId));
     }
 
+    /** A real sync needs the server before it supplies its first item. */
+    public static void registerServer(long workspaceId, long connectionId) {
+        write(jdbc -> source(jdbc, workspaceId, connectionId));
+    }
+
     private static WorkspaceConnectionRef source(JdbcClient jdbc, long workspaceId, long connectionId) {
         var tool = jdbc.sql("SELECT kind FROM connection WHERE workspace_id=? AND id=?")
                 .params(workspaceId, connectionId)
