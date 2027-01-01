@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Search;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.work.ChangePage;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Opened;
@@ -33,6 +34,10 @@ record ChangeInventory(WorkReads work, SharedParts store) {
     record Listing(List<File> files, Optional<Gap> gap) {}
 
     Listing load(Read read, Address root) {
+        return ChangePage.capture(() -> listing(read, root));
+    }
+
+    private Listing listing(Read read, Address root) {
         var reader = read.reader();
         var visibility = reader.visibility(root).orElseThrow(SecurityException::new);
         long workspace = reader.workspaceId();
@@ -63,12 +68,18 @@ record ChangeInventory(WorkReads work, SharedParts store) {
             var gap = Optional.<Gap>empty();
             while (true) {
                 var response = reader.search(new Search(root, "", page));
+                if (response.gap().equals(Optional.of(Gap.REFUSED))) throw new SecurityException();
                 for (var address : response.items()) {
                     var path = address.member();
-                    if (path.isEmpty() || !paths.add(path.orElseThrow()))
+                    if (path.isEmpty() || !paths.add(path.orElseThrow())
+                            || !address.kind().equals(root.kind()) || !address.item().equals(root.item())
+                            || !address.part().equals(root.part()) || !address.version().equals(root.version()))
                         return new Listing(files, Optional.of(Gap.INCOMPLETE));
                     var answer = work.open(read, address);
-                    if (answer instanceof Unread missing) return new Listing(files, Optional.of(missing.reason()));
+                    if (answer instanceof Unread missing) {
+                        if (missing.reason() == Gap.REFUSED) throw new SecurityException();
+                        return new Listing(files, Optional.of(missing.reason()));
+                    }
                     var opened = (Opened) answer;
                     if (opened.gap().isPresent()) gap = opened.gap();
                     opened.writers().forEach(writer -> dependencies.add(SourceDependencies.writer(writer)));
@@ -79,7 +90,9 @@ record ChangeInventory(WorkReads work, SharedParts store) {
                         return new Listing(files, response.gap().or(() -> Optional.of(Gap.INCOMPLETE)));
                     break;
                 }
-                page = response.next().orElseThrow();
+                var next = response.next().orElseThrow();
+                if (next.offset() <= page.offset()) return new Listing(files, Optional.of(Gap.INCOMPLETE));
+                page = next;
             }
             listing = new Listing(files, gap);
             var text = EvidenceService.JSON.writeValueAsString(listing);

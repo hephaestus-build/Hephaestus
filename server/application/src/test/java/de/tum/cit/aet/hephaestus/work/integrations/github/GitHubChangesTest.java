@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.github;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
@@ -19,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubWorkReque
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubWorkRequests.Ref;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubWorkRequests.Revision;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.ChangePage;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Instant;
 import java.util.List;
@@ -57,7 +59,7 @@ class GitHubChangesTest extends BaseUnitTest {
     }
 
     @Test
-    void pinsTheSecondPageAndDiscardsThePageWhenDeliveryEnds() {
+    void pinsTheSecondPageAndDiscardsThePageWhenCaptureEnds() {
         var client = client();
         when(client.send(GitHubWorkRequests.REVISION, PULL.conversation())).thenReturn(revision(HEAD, 101));
         when(client.send(GitHubWorkRequests.FILES, new Files(PULL.conversation(), 1)))
@@ -66,7 +68,7 @@ class GitHubChangesTest extends BaseUnitTest {
                         .toList());
         when(client.send(GitHubWorkRequests.FILES, new Files(PULL.conversation(), 2)))
                 .thenReturn(List.of(file(100)));
-        GitHubChanges.duringDelivery(() -> {
+        ChangePage.capture(() -> {
             var first = changes.search(PULL, new Search(ROOT, "", new Page(0, 100)));
             assertThat(first.items()).hasSize(100);
             assertThat(first.completeAt()).isEmpty();
@@ -81,7 +83,10 @@ class GitHubChangesTest extends BaseUnitTest {
             assertThat(rest.next()).isEmpty();
             assertThat(rest.completeAt()).contains(HEAD);
             assertThat(rest.gap()).isEmpty();
+            return rest;
         });
+        verify(client).send(GitHubWorkRequests.FILES, new Files(PULL.conversation(), 1));
+        verify(client).send(GitHubWorkRequests.FILES, new Files(PULL.conversation(), 2));
         when(client.send(GitHubWorkRequests.REVISION, PULL.conversation())).thenReturn(revision("new", 101));
         assertThat(changes.search(PULL, new Search(ROOT, "", new Page(100, 100)))
                         .gap())

@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
-import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubChanges;
 import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubDeliveries;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubTimeline;
@@ -81,7 +80,7 @@ public class GitHubPullRequestEventHandler extends WorkEventHandling<GitHubPullR
             syncService.refreshPullRequest(context.scopeId(), context.repository(), prDto.number(), attempt);
         }
         if (context != null && context.repository() != null)
-            GitHubChanges.duringDelivery(() -> deliveries.pull(delivery, event, attempt));
+            deliveries.pull(delivery, event, attempt);
     }
 
     /** The actions after which the closing references, the rollup or the decision may have moved. */

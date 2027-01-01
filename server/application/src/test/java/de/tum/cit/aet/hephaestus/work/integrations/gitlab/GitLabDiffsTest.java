@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabWorkReque
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabWorkRequests.Revision;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabWorkRequests.Subject;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.ChangePage;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Instant;
 import java.util.List;
@@ -64,7 +65,7 @@ class GitLabDiffsTest extends BaseUnitTest {
     }
 
     @Test
-    void pinsTheSecondPageAndDiscardsThePageWhenDeliveryEnds() {
+    void pinsTheSecondPageAndDiscardsThePageWhenCaptureEnds() {
         var client = client();
         when(client.send(GitLabWorkRequests.REVISION, MERGE.subject())).thenReturn(revision(HEAD, 101));
         when(client.send(GitLabWorkRequests.DIFFS, new Diffs(MERGE.subject(), 1)))
@@ -72,7 +73,7 @@ class GitLabDiffsTest extends BaseUnitTest {
                         IntStream.range(0, 100).mapToObj(GitLabDiffsTest::file).toList());
         when(client.send(GitLabWorkRequests.DIFFS, new Diffs(MERGE.subject(), 2)))
                 .thenReturn(List.of(file(100)));
-        GitLabDiffs.duringDelivery(() -> {
+        ChangePage.capture(() -> {
             var first = changes.search(MERGE, new Search(ROOT, "", new Page(0, 100)));
             assertThat(first.items()).hasSize(100);
             assertThat(first.completeAt()).isEmpty();
@@ -87,7 +88,10 @@ class GitLabDiffsTest extends BaseUnitTest {
             assertThat(rest.next()).isEmpty();
             assertThat(rest.completeAt()).contains(HEAD);
             assertThat(rest.gap()).isEmpty();
+            return rest;
         });
+        verify(client).send(GitLabWorkRequests.DIFFS, new Diffs(MERGE.subject(), 1));
+        verify(client).send(GitLabWorkRequests.DIFFS, new Diffs(MERGE.subject(), 2));
         when(client.send(GitLabWorkRequests.REVISION, MERGE.subject())).thenReturn(revision("new", 101));
         assertThat(changes.search(MERGE, new Search(ROOT, "", new Page(100, 100)))
                         .gap())
@@ -131,10 +135,11 @@ class GitLabDiffsTest extends BaseUnitTest {
         when(client.send(GitLabWorkRequests.REVISION, MERGE.subject())).thenReturn(revision(HEAD, 1));
         var page = new Diffs(MERGE.subject(), 1);
         when(client.send(GitLabWorkRequests.DIFFS, page)).thenReturn(List.of()).thenReturn(List.of(file(1)));
-        GitLabDiffs.duringDelivery(() -> {
+        ChangePage.capture(() -> {
             var result = changes.search(MERGE, new Search(ROOT, "", new Page(0, 100)));
             assertThat(result.completeAt()).contains(HEAD);
             assertThat(changes.open(MERGE, result.items().getFirst())).isInstanceOf(Content.class);
+            return result;
         });
         verify(client, times(2)).send(GitLabWorkRequests.DIFFS, page);
     }

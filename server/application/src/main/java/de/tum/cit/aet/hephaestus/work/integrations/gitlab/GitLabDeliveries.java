@@ -43,7 +43,7 @@ public class GitLabDeliveries {
                 payload.objectAttributes().authorId()).orElse(null);
         if (subject == null) return;
         var change = new GitLabObservations.Merge(subject.id(), subject.actor(), stored, payload);
-        GitLabDiffs.duringDelivery(() -> IntegrationEvents.deliver(integration, change, event, steps, transactions, routing));
+        IntegrationEvents.deliver(integration, change, event, steps, transactions, routing);
     }
 
     public void note(Event event, GitLabNoteEventDTO payload, EventSteps steps) {
