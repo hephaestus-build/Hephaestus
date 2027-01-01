@@ -51,6 +51,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumerProperti
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabServers;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
@@ -180,6 +181,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
@@ -639,7 +641,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 .workspaceId(workspace)
                 .itemId(late.itemId())
                 .kind(ReviewKind.ITEM)
-                .version(source.pin(late, null).version())
+                .version(pin(late, null).version())
                 .practiceIds(List.of())
                 .origin(ReviewOrigin.REQUEST)
                 .requestedById(requester)
@@ -682,10 +684,8 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     }
 
     private void roleHolderBecomes(Prepared prepared, User.Type type) {
-        var identity = source.pin(prepared.item(), prepared.version())
-                .roles()
-                .getFirst()
-                .identity();
+        var identity =
+                pin(prepared.item(), prepared.version()).roles().getFirst().identity();
         var holder = users.findByNativeIdAndProviderId(Long.parseLong(identity.subject()), identity.providerId())
                 .orElseThrow();
         holder.setType(type);
@@ -732,7 +732,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             pulls.saveAndFlush(changed);
             publisher.publishEvent(new ScmDomainEvent.PullRequestUpdated(changed.data(), Set.of("body"), context));
         });
-        var canonical = source.pin(item, null).version();
+        var canonical = pin(item, null).version();
         assertThat(canonical).isNotEqualTo(prepared.version());
         var incumbent = checkData.check(
                 scenario, CheckOutcome.MET, Instant.now().minusSeconds(60), Instant.now(), canonical.value());
@@ -784,7 +784,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 .admit(newer, admissions.candidate(newer, CheckOutcome.MET))
                 .getFirst();
         jdbc.update("UPDATE " + table(type) + " SET base_sha=NULL WHERE id=?", pull.getId());
-        assertThatThrownBy(() -> source.pin(item, null)).isInstanceOf(ItemCaptureException.class);
+        assertThatThrownBy(() -> pin(item, null)).isInstanceOf(ItemCaptureException.class);
         running(older);
 
         var historical = admissions
@@ -848,7 +848,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                             type,
                             author.getId())));
         });
-        var canonical = source.pin(item, null).version();
+        var canonical = pin(item, null).version();
         assertThat(canonical.value()).isNotEqualTo(prepared.version().value());
         assertThat(canonical.baseVersion()).isEqualTo(prepared.version().baseVersion());
         assertThat(ScmVersion.reviewedHead(canonical)).isEqualTo(ScmVersion.reviewedHead(prepared.version()));
@@ -936,7 +936,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             var receipt = admitted.get(20, TimeUnit.SECONDS);
             sourceWrite.get(20, TimeUnit.SECONDS);
 
-            assertThat(source.pin(item, null).version()).isNotEqualTo(prepared.version());
+            assertThat(pin(item, null).version()).isNotEqualTo(prepared.version());
             var historical = checkRows.findById(receipt.getFirst()).orElseThrow();
             assertThat(historical.getRevision()).isEqualTo(prepared.version().value());
             assertThat(lapsed(historical.getId())).isEqualTo(NoLongerHolds.WORK_CHANGED);
@@ -1056,7 +1056,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                     Objects.requireNonNull(changed.getAuthor()).getId());
             publisher.publishEvent(new ScmDomainEvent.PullRequestSynchronized(changed.data(), context));
         });
-        assertThat(source.pin(item, null).version()).isNotEqualTo(prepared.version());
+        assertThat(pin(item, null).version()).isNotEqualTo(prepared.version());
         var unchanged = pulls.review(Objects.requireNonNull(nativeReview.id()));
         assertThat(unchanged.commit()).isEqualTo(submittedCommit);
         assertThat(unchanged.body()).isEqualTo(nativeReview.body());
@@ -1103,7 +1103,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                     Objects.requireNonNull(changed.author()).getId());
             publisher.publishEvent(new ScmDomainEvent.ReviewSubmitted(pulls.data(changed), context));
         });
-        assertThat(source.pin(item, null).version()).isNotEqualTo(prepared.version());
+        assertThat(pin(item, null).version()).isNotEqualTo(prepared.version());
         assertThat(lapsed(current.getId())).isEqualTo(NoLongerHolds.WORK_CHANGED);
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM item_event WHERE workspace_id=? AND item_id=?",
@@ -1199,9 +1199,9 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                         prepared.item().workspaceId(), prepared.item().itemId()))
                 .extracting(row -> row.getId())
                 .containsExactly(admitted.getId());
-        assertThat(source.pin(prepared.item(), prepared.version()).version()).isEqualTo(prepared.version());
-        assertThatThrownBy(() -> source.pin(
-                        prepared.item(), new ItemVersion(prepared.version().value(), "c".repeat(40))))
+        assertThat(pin(prepared.item(), prepared.version()).version()).isEqualTo(prepared.version());
+        assertThatThrownBy(() ->
+                        pin(prepared.item(), new ItemVersion(prepared.version().value(), "c".repeat(40))))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.VERSION_UNAVAILABLE));
@@ -1211,8 +1211,8 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var changed = pulls.findById(pullId).orElseThrow();
         changed.setBody("A changed description");
         pulls.saveAndFlush(changed);
-        assertThatThrownBy(() -> source.pin(
-                        prepared.item(), new ItemVersion(prepared.version().value(), null)))
+        assertThatThrownBy(() ->
+                        pin(prepared.item(), new ItemVersion(prepared.version().value(), null)))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.VERSION_UNAVAILABLE));
@@ -1269,7 +1269,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             publisher.publishEvent(new ScmDomainEvent.PullRequestSynchronized(data, context(prepared)));
         });
         // An ordinary pin still reads only the current work.
-        assertThatThrownBy(() -> source.pin(prepared.item(), prepared.version()))
+        assertThatThrownBy(() -> pin(prepared.item(), prepared.version()))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.VERSION_UNAVAILABLE));
@@ -1318,7 +1318,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 .orElseThrow();
         moveWork(prepared);
 
-        var pinned = source.pinOccasion(
+        var pinned = pinOccasion(
                 prepared.item(),
                 new ItemVersion(Objects.requireNonNull(occasion.getItemVersion()), null),
                 occasion.getId());
@@ -1334,16 +1334,16 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var prepared = prepare(type, false);
         publish(prepared);
         var occasion = event(prepared);
-        var pinned = source.pinOccasion(prepared.item(), prepared.version(), occasion.getId());
+        var pinned = pinOccasion(prepared.item(), prepared.version(), occasion.getId());
         transactions.executeWithoutResult(ignored -> {
             var pull =
                     pulls.findById(StoredWorkFixtures.mirrorId(prepared.item())).orElseThrow();
             pull.getAssignees().add(Objects.requireNonNull(pull.getAuthor()));
             pulls.saveAndFlush(pull);
         });
-        assertThat(source.pin(prepared.item(), null).version()).isEqualTo(prepared.version());
+        assertThat(pin(prepared.item(), null).version()).isEqualTo(prepared.version());
 
-        assertThat(source.pinOccasion(prepared.item(), prepared.version(), occasion.getId())
+        assertThat(pinOccasion(prepared.item(), prepared.version(), occasion.getId())
                         .version())
                 .isEqualTo(pinned.version());
     }
@@ -1365,9 +1365,9 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             edited.setState(PullRequestReview.State.APPROVED);
             context.getBean(PullRequestReviewRepository.class).saveAndFlush(edited);
         });
-        assertThat(source.pin(prepared.item(), null).state()).containsEntry("reviewState", "APPROVED");
+        assertThat(pin(prepared.item(), null).state()).containsEntry("reviewState", "APPROVED");
 
-        var pinned = source.pinOccasion(prepared.item(), prepared.version(), occasion.getId());
+        var pinned = pinOccasion(prepared.item(), prepared.version(), occasion.getId());
         assertThat(pinned.version().value()).isEqualTo(admitted.getItemVersion());
         assertThat(pinned.state()).containsEntry("reviewState", "COMMENTED");
     }
@@ -1425,8 +1425,8 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             publisher.publishEvent(new ScmDomainEvent.PullRequestUpdated(data, Set.of("title", "body"), later));
             publisher.publishEvent(new ScmDomainEvent.PullRequestSynchronized(data, later));
         });
-        assertThat(source.pin(prepared.item(), null).version()).isNotEqualTo(prepared.version());
-        assertThatThrownBy(() -> source.pin(prepared.item(), prepared.version()))
+        assertThat(pin(prepared.item(), null).version()).isNotEqualTo(prepared.version());
+        assertThatThrownBy(() -> pin(prepared.item(), prepared.version()))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.VERSION_UNAVAILABLE));
@@ -1463,7 +1463,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 .as("the feedback is about the person who merged, not the author or a later pusher")
                 .isEqualTo(Long.toString(mergerAccount));
 
-        var pinned = source.pinOccasion(
+        var pinned = pinOccasion(
                 prepared.item(),
                 new ItemVersion(Objects.requireNonNull(occasion.getItemVersion()), null),
                 occasion.getId());
@@ -1482,7 +1482,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     }
 
     private void assertOccasionUnavailable(Prepared prepared, ItemVersion version, UUID occasion) {
-        assertThatThrownBy(() -> source.pinOccasion(prepared.item(), version, occasion))
+        assertThatThrownBy(() -> pinOccasion(prepared.item(), version, occasion))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.OCCASION_EVIDENCE_UNAVAILABLE));
@@ -1496,7 +1496,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     @Test
     void shouldKeepTheFirstRecordedStateAndRolesWhenTheOccasionIsRedeliveredAfterTheyChange() {
         var prepared = prepare(IdentityProviderType.GITHUB, false);
-        var original = source.pin(prepared.item(), null);
+        var original = pin(prepared.item(), null);
         publish(prepared);
         var occasion = event(prepared);
         var provider = providers
@@ -1512,14 +1512,14 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             pull.getAssignees().add(users.findById(assignee.getId()).orElseThrow());
             pulls.saveAndFlush(pull);
         });
-        var current = source.pin(prepared.item(), null);
+        var current = pin(prepared.item(), null);
         assertThat(current.version()).isEqualTo(prepared.version());
         assertThat(current.state()).isNotEqualTo(original.state());
         assertThat(current.roles()).extracting(role -> role.role()).contains(AboutRole.ASSIGNEE);
         publish(prepared);
 
         assertThat(event(prepared).getId()).isEqualTo(occasion.getId());
-        var retained = source.pinOccasion(prepared.item(), prepared.version(), occasion.getId());
+        var retained = pinOccasion(prepared.item(), prepared.version(), occasion.getId());
         assertThat(retained.state()).isEqualTo(original.state());
         assertThat(retained.roles()).isEqualTo(original.roles());
 
@@ -1527,7 +1527,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         transactions.executeWithoutResult(ignored -> itemEvents.forgetEvidence(
                 prepared.item().workspaceId(), prepared.item().itemId()));
         assertOccasionUnavailable(prepared, prepared.version(), occasion.getId());
-        assertThat(source.pin(prepared.item(), prepared.version()).state()).isEqualTo(current.state());
+        assertThat(pin(prepared.item(), prepared.version()).state()).isEqualTo(current.state());
     }
 
     @Test
@@ -1762,7 +1762,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             pull.setHeadRefOid("c".repeat(40));
             return pulls.saveAndFlush(pull).data();
         }));
-        var version = source.pin(item, null).version();
+        var version = pin(item, null).version();
         // The practice that also reads the checks has a current check at the pushed version.
         var at = Instant.now().minusSeconds(30);
         var current = checkData.check(authorScenario(prepared), CheckOutcome.MET, at, at, version.value());
@@ -1909,7 +1909,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 "UPDATE item_event SET evidence = jsonb_set(evidence, '{integration,connectionId}', '987654321')"
                         + " WHERE id = ?",
                 occasion.getId());
-        assertThatThrownBy(() -> source.pinOccasion(prepared.item(), prepared.version(), occasion.getId()))
+        assertThatThrownBy(() -> pinOccasion(prepared.item(), prepared.version(), occasion.getId()))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.VERSION_UNAVAILABLE));
@@ -1938,7 +1938,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 "UPDATE item_event SET evidence = jsonb_set(evidence, CAST(? AS text[]), '0') WHERE id = ?",
                 path,
                 occasion.getId());
-        assertThatThrownBy(() -> source.pinOccasion(prepared.item(), prepared.version(), occasion.getId()))
+        assertThatThrownBy(() -> pinOccasion(prepared.item(), prepared.version(), occasion.getId()))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.STORED_RECORD_INVALID));
@@ -1963,7 +1963,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                         + "left(evidence->>'itemVersion', -1) || CASE WHEN right(evidence->>'itemVersion', 1) = '0'"
                         + " THEN '1' ELSE '0' END)) WHERE id = ?",
                 occasion.getId());
-        assertThatThrownBy(() -> source.pinOccasion(prepared.item(), prepared.version(), occasion.getId()))
+        assertThatThrownBy(() -> pinOccasion(prepared.item(), prepared.version(), occasion.getId()))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.STORED_RECORD_INVALID));
@@ -1989,7 +1989,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 "UPDATE item_event SET evidence = jsonb_set(jsonb_set(jsonb_set(evidence, '{itemVersion}', 'null'),"
                         + " '{baseVersion}', 'null'), '{work,base}', 'null') WHERE id = ?",
                 occasion.getId());
-        assertThatThrownBy(() -> source.pinOccasion(prepared.item(), prepared.version(), occasion.getId()))
+        assertThatThrownBy(() -> pinOccasion(prepared.item(), prepared.version(), occasion.getId()))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.STORED_RECORD_INVALID));
@@ -2557,10 +2557,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     /** What an admin who did not write the work can do with it. */
     private List<ItemActions.ItemAction> actionsForAnAdmin(Prepared prepared) {
         long workspace = prepared.item().workspaceId();
-        var holder = source.pin(prepared.item(), prepared.version())
-                .roles()
-                .getFirst()
-                .identity();
+        var holder = pin(prepared.item(), prepared.version()).roles().getFirst().identity();
         var admin = users.saveAndFlush(TestUserFactory.createUser(
                 nativeId(),
                 "admin-" + UUID.randomUUID(),
@@ -3886,7 +3883,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 .isPresent();
         assertThat(occasion.getEvidence()).isNotNull();
         moveWork(prepared);
-        assertThat(source.pinOccasion(prepared.item(), prepared.version(), occasion.getId())
+        assertThat(pinOccasion(prepared.item(), prepared.version(), occasion.getId())
                         .version())
                 .isEqualTo(prepared.version());
 
@@ -3908,7 +3905,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                             .orElseThrow()
                             .eventId())
                     .isEqualTo(occasion.getId());
-            assertThat(source.pinOccasion(prepared.item(), prepared.version(), occasion.getId())
+            assertThat(pinOccasion(prepared.item(), prepared.version(), occasion.getId())
                             .version())
                     .isEqualTo(prepared.version());
         }
@@ -3997,7 +3994,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         publish(prepared);
         var occasion = event(prepared);
         jdbc.update("UPDATE item_event SET evidence = NULL WHERE id = ?", occasion.getId());
-        assertThat(source.pin(prepared.item(), prepared.version()).version()).isEqualTo(prepared.version());
+        assertThat(pin(prepared.item(), prepared.version()).version()).isEqualTo(prepared.version());
         assertOccasionUnavailable(prepared, prepared.version(), occasion.getId());
     }
 
@@ -4055,7 +4052,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
         // A corrupt record is no missing original, and no retry repairs it: the occasion is withheld with no usable
         // record, an operator reads an error, and the publication completes.
-        assertThatThrownBy(() -> source.pinOccasion(prepared.item(), prepared.version(), occasion.getId()))
+        assertThatThrownBy(() -> pinOccasion(prepared.item(), prepared.version(), occasion.getId()))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.STORED_RECORD_INVALID));
@@ -4082,7 +4079,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             pull.getAssignees().add(users.findById(assignee.getId()).orElseThrow());
             pulls.saveAndFlush(pull);
         });
-        var withAssignee = source.pin(prepared.item(), null);
+        var withAssignee = pin(prepared.item(), null);
         var occasion = recordOccasion(prepared, withAssignee.version());
         transactions.executeWithoutResult(ignored -> {
             var pull = pulls.findById(pullId).orElseThrow();
@@ -4120,7 +4117,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             pull.setBody("é".repeat(600_000));
             pulls.saveAndFlush(pull);
         });
-        var oversized = source.pin(prepared.item(), null);
+        var oversized = pin(prepared.item(), null);
         var occasion = recordOccasion(prepared, oversized.version());
 
         assertThat(unretained(occasion)).isEqualTo("SIZE_LIMIT");
@@ -4186,7 +4183,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var pinned = onlyEvent(prepared);
         assertThat(pinned.getId()).isEqualTo(pending.getId());
         assertThat(pinned.getItemVersion()).isEqualTo(prepared.version().value());
-        assertThat(source.pinOccasion(prepared.item(), prepared.version(), pinned.getId())
+        assertThat(pinOccasion(prepared.item(), prepared.version(), pinned.getId())
                         .version())
                 .isEqualTo(prepared.version());
     }
@@ -4267,7 +4264,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         assertThat(completed.path("roles")).isEqualTo(retained.path("roles"));
         assertThat(completed.path("participants")).isEqualTo(retained.path("participants"));
         moveWork(prepared);
-        var occasion = source.pinOccasion(prepared.item(), prepared.version(), pending.getId());
+        var occasion = pinOccasion(prepared.item(), prepared.version(), pending.getId());
         assertThat(occasion.version()).isEqualTo(prepared.version());
         assertThat(occasion.roles()).extracting(role -> role.role()).doesNotContain(AboutRole.ASSIGNEE);
     }
@@ -4886,7 +4883,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         assertThat(reviews.findByWorkspaceIdAndEventId(item.workspaceId(), original.getId()))
                 .isEmpty();
         synchronizeHead(prepared, "c".repeat(40), false);
-        var intervening = source.pin(item, null).version();
+        var intervening = pin(item, null).version();
         assertThat(intervening).isNotEqualTo(prepared.version());
         var at = Instant.now();
         var current = checkData.check(scenario, CheckOutcome.MET, at, at, intervening.value());
@@ -4946,7 +4943,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                         .filter(event -> event.workspaceId() == item.workspaceId())
                         .count())
                 .isEqualTo(recorded + 1);
-        assertThat(source.pin(item, null).version()).isEqualTo(prepared.version());
+        assertThat(pin(item, null).version()).isEqualTo(prepared.version());
         var retired = checkRows.findById(current.getId()).orElseThrow();
         assertThat(retired.getRevision()).isEqualTo(intervening.value());
         assertThat(lapsed(retired.getId())).isEqualTo(NoLongerHolds.WORK_CHANGED);
@@ -5026,7 +5023,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 prepared.item().itemId(),
                 ScmItemEvents.PULL_REQUEST_EDITED.value());
         assertThat(edit)
-                .isEqualTo(source.pin(prepared.item(), null).version().value())
+                .isEqualTo(pin(prepared.item(), null).version().value())
                 .isNotEqualTo(prepared.version().value());
         assertThat(itemReviews(prepared)).isEmpty();
     }
@@ -5744,8 +5741,17 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 .orElseThrow();
     }
 
+    private ItemSnapshot pin(ItemRef item, @Nullable ItemVersion requested) {
+        return OrganizationJobs.workspace(item.workspaceId()).call(() -> source.pin(item, requested));
+    }
+
+    private ItemSnapshot pinOccasion(ItemRef item, ItemVersion requested, UUID occasion) {
+        return OrganizationJobs.workspace(item.workspaceId()).call(() -> source.pinOccasion(item, requested, occasion));
+    }
+
     private void publish(Prepared prepared) {
-        transactions.executeWithoutResult(ignored -> publisher.publishEvent(prepared.event()));
+        OrganizationJobs.workspace(prepared.item().workspaceId())
+                .run(() -> transactions.executeWithoutResult(ignored -> publisher.publishEvent(prepared.event())));
     }
 
     private Prepared prepare(IdentityProviderType type, boolean reviewed) {
@@ -5925,7 +5931,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         } else {
             event = new ScmDomainEvent.PullRequestCreated(pull.data(), context);
         }
-        return new Prepared(ref, source.pin(ref, null).version(), name, event);
+        return new Prepared(ref, pin(ref, null).version(), name, event);
     }
 
     /**
@@ -5996,7 +6002,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 type,
                 merger.getId());
         var event = new ScmDomainEvent.PullRequestMerged(pull.data(), context);
-        var prepared = new Prepared(ref, source.pin(ref, null).version(), ScmItemEvents.PULL_REQUEST_MERGED, event);
+        var prepared = new Prepared(ref, pin(ref, null).version(), ScmItemEvents.PULL_REQUEST_MERGED, event);
         return new MergedWork(prepared, fixture.provider(), author, merger, approver, approval, approvedAt, mergedAt);
     }
 
@@ -6370,7 +6376,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                     closeDueWindows();
                 }
 
-                var version = source.pin(item, null).version();
+                var version = pin(item, null).version();
                 assertThat(version.value()).isEqualTo(newest.itemVersion());
                 assertThat(itemReviews(prepared))
                         .filteredOn(review -> review.getOrigin() == ReviewOrigin.EVENT)
@@ -6535,7 +6541,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
             advance(Duration.ofMinutes(15));
             closeDueWindows();
-            var current = source.pin(changing.item(), null).version();
+            var current = pin(changing.item(), null).version();
             assertThat(current.value()).isEqualTo(third.getItemVersion());
             assertThat(itemReviews(changing)).singleElement().satisfies(review -> {
                 assertThat(review.getOrigin()).isEqualTo(ReviewOrigin.EVENT);
@@ -6563,7 +6569,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                     pullRequestPayload(prepared, headOid, clock.instant().plusSeconds(60)),
                     before.repeat(40),
                     clock.instant());
-            var version = source.pin(item, null).version();
+            var version = pin(item, null).version();
             assertThat(ScmVersion.reviewedHead(version)).isEqualTo(headOid);
             return events.findByWorkspaceIdAndItemIdAndNameAndItemVersion(
                             item.workspaceId(),
