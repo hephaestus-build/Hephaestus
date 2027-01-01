@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.outline;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -22,12 +21,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 @Component
-@OwnerScope.StoredOwnerOperation
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class OutlinePersonSourceIdentityContributor implements SourcePeople.Documents {
     private final OutlineDocumentRepository repository;
-    private final OwnerScope owners;
     private final OutlinePersonSubjects subjects;
     private final OutlineDocumentPermission permission;
 
@@ -51,13 +48,12 @@ public class OutlinePersonSourceIdentityContributor implements SourcePeople.Docu
         return Set.of(DocumentEvents.DOCUMENT.value());
     }
 
+    /** The caller has bound the person, and the row policies then show the rows that name this person. */
     @Override
     public List<Long> sourceIds(PersonScope person) {
         var ids = new TreeSet<Long>();
         for (var at : subjects.of(person)) {
-            owners.inWorkspaceJob(
-                    at.workspaceId(),
-                    () -> ids.addAll(repository.findIdsOfPerson(at.workspaceId(), at.connectionId(), at.subject())));
+            ids.addAll(repository.findIdsOfPerson(at.workspaceId(), at.connectionId(), at.subject()));
         }
         return List.copyOf(ids);
     }

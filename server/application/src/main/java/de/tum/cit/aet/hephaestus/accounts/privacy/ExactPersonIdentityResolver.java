@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Owner;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
@@ -30,17 +31,23 @@ import org.springframework.web.server.ResponseStatusException;
 /** Exact provider-key closure, including disabled links. Cached actor ids are never ownership proof. */
 @Component
 @ConditionalOnServerRole
+@OwnerScope.StoredOwnerOperation
 public class ExactPersonIdentityResolver implements PersonIdentityResolver {
 
     private final JdbcTemplate jdbc;
+    private final OwnerScope binding;
     private final List<ProviderPersonLookup> mirrors;
 
     // Source attribution can consult this resolver for current account controls.
     private final ObjectProvider<PersonDataRegistry> modules;
 
     public ExactPersonIdentityResolver(
-            JdbcTemplate jdbc, ObjectProvider<PersonDataRegistry> modules, List<ProviderPersonLookup> mirrors) {
+            JdbcTemplate jdbc,
+            OwnerScope binding,
+            ObjectProvider<PersonDataRegistry> modules,
+            List<ProviderPersonLookup> mirrors) {
         this.jdbc = jdbc;
+        this.binding = binding;
         this.mirrors = List.copyOf(mirrors);
         this.modules = modules;
     }
@@ -156,6 +163,8 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
                 .distinct()
                 .sorted()
                 .toList();
+        // The stores of an integration show a person's rows only after this, and an integration never binds an owner.
+        binding.ofPerson(resolvedAccount, ordered);
         return modules.getObject().withSources(Owner.WORK, new PersonScope(resolvedAccount, ordered, userIds, names));
     }
 

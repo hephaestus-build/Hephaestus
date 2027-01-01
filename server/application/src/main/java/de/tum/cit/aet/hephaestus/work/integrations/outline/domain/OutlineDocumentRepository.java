@@ -474,13 +474,17 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
         String getCollectionName();
     }
 
-    /** The documents of one connection that this person created, edited or worked on. */
+    /**
+     * The documents of one connection that this person created, edited or worked on. A caller that bound the person
+     * sees the collaborator's own row and not the document of it, so the two are not joined.
+     */
     @Query(value = """
         SELECT d.id FROM outline.document d
         WHERE d.workspace_id=:workspaceId AND d.connection_id=:connectionId
-          AND (:subject IN (d.created_by_subject,d.updated_by_subject) OR EXISTS (SELECT 1 FROM outline.document_collaborator a
-                WHERE a.workspace_id=d.workspace_id AND a.connection_id=d.connection_id
-                  AND a.document_id=d.id AND a.collaborator_subject=:subject))
+          AND :subject IN (d.created_by_subject,d.updated_by_subject)
+        UNION
+        SELECT a.document_id FROM outline.document_collaborator a
+        WHERE a.workspace_id=:workspaceId AND a.connection_id=:connectionId AND a.collaborator_subject=:subject
         """, nativeQuery = true)
     List<Long> findIdsOfPerson(
             @Param("workspaceId") long workspaceId,

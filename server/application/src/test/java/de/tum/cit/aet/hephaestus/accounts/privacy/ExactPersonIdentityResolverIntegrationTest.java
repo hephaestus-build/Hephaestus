@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -120,7 +121,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         var beans = new StaticListableBeanFactory();
         beans.addBean("registry", TestDataOwner.registry());
         var resolverAtReadCommitted = new ExactPersonIdentityResolver(
-                orderedJdbc, beans.getBeanProvider(PersonDataRegistry.class), List.of());
+                orderedJdbc, new OwnerScope(orderedJdbc), beans.getBeanProvider(PersonDataRegistry.class), List.of());
         var scope = Objects.requireNonNull(reader.execute(
                 status -> resolverAtReadCommitted.resolve(null, List.of(identity(canonical, "42", null)))));
 
