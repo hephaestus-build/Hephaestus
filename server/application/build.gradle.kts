@@ -1093,9 +1093,7 @@ for ((taskName, command) in
             args("--changelog-file=db/master.xml")
         } else {
             mustRunAfter("liquibaseUpdate")
-            args(
-                "--changelog-file=${layout.buildDirectory.file("changelog_new.xml").get().asFile}",
-            )
+            args("--changelog-file=${layout.buildDirectory.file("changelog_new.xml").get().asFile}")
         }
     }
 }
