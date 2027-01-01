@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
@@ -60,8 +61,11 @@ public class FigmaFileController {
     private final WorkReads reads;
     private final Clock clock;
 
+    @Schema(name="FigmaFileList")
     public record FigmaFileListDTO(@NonNull List<AdmittedWorkItemDTO> files,@Nullable Integer nextOffset,boolean incomplete) {}
+    @Schema(name="FigmaPart")
     public record FigmaPartDTO(@NonNull String place,ItemContent.@NonNull Kind kind,@NonNull String content) {}
+    @Schema(name="FigmaFilePage")
     public record FigmaFilePageDTO(@NonNull WorkItemPageDTO work,@NonNull List<FigmaPartDTO> parts,@Nullable Gap gap) {}
 
     private static Optional<AdmittedWorkItemDTO> file(Authorized reader,String item,Address target) {
@@ -70,8 +74,13 @@ public class FigmaFileController {
         var link = reader.link(new Target(target,target.member()));
         if (link.isEmpty()) return Optional.empty();
         var origin = Origin.connection(reader.connectionId(),IntegrationKind.FIGMA,FigmaApi.ORIGIN.toString());
-        var reference = new Visible("AVAILABLE",item,FigmaSync.KIND,origin,new Noun("file","files"),null,
-                content.value().parts().getFirst().content(),null,link.orElseThrow().toASCIIString(),null,null,null,null,item);
+        var fields = content.value().parts();
+        var noun = fields.get(1).content().equalsIgnoreCase("figjam")
+                ? new Noun("FigJam board","FigJam boards") : new Noun("Figma design","Figma designs");
+        var scope = fields.get(2).content();
+        String project = scope.startsWith("folder:") ? "Project "+scope.substring(7) : null;
+        var reference = new Visible("AVAILABLE",item,FigmaSync.KIND,origin,noun,null,
+                fields.getFirst().content(),project,link.orElseThrow().toASCIIString(),null,null,null,null,item);
         return Optional.of(new AdmittedWorkItemDTO(item,FigmaSync.KIND,reference,null,null));
     }
 

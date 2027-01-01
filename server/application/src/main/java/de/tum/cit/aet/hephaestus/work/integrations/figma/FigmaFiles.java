@@ -27,9 +27,11 @@ record FigmaFiles(JdbcClient jdbc) {
         }
     }
 
-    record Selected(String item, String key, String name, String editor, String version, UUID selection, boolean shared) {
+    record Selected(String item, String key, String name, String editor, String version, UUID selection, boolean shared,String scope) {
         ItemContent title() {
-            return new ItemContent(item,version,List.of(new ItemContent.Part("name",ItemContent.Kind.TEXT,name,List.of())));
+            return new ItemContent(item,version,List.of(new ItemContent.Part("name",ItemContent.Kind.TEXT,name,List.of()),
+                    new ItemContent.Part("editor",ItemContent.Kind.TEXT,editor,List.of()),
+                    new ItemContent.Part("scope",ItemContent.Kind.TEXT,scope,List.of())));
         }
 
         String projection() { return "figma:"+selection; }
@@ -43,11 +45,11 @@ record FigmaFiles(JdbcClient jdbc) {
              WHERE f.workspace_id=? AND f.connection_id=?
             """;
 
-    private static final String COLUMNS = "SELECT f.item_id,i.native_id,f.name,f.editor_type,f.version,s.id,s.workspace_visible ";
+    private static final String COLUMNS = "SELECT f.item_id,i.native_id,f.name,f.editor_type,f.version,s.id,s.workspace_visible,s.scope ";
 
     private static Selected read(ResultSet row,int index) throws SQLException {
         return new Selected(row.getString(1),row.getString(2),row.getString(3),row.getString(4),
-                row.getString(5),row.getObject(6,UUID.class),row.getBoolean(7));
+                row.getString(5),row.getObject(6,UUID.class),row.getBoolean(7),row.getString(8));
     }
 
     private JdbcClient.StatementSpec visible(ItemAccess<Access> access,String columns,String suffix) {
@@ -77,6 +79,9 @@ record FigmaFiles(JdbcClient jdbc) {
     }
 
     List<Selected> find(ItemAccess<Access> access,String filter,int offset,int limit) {
+        if (filter.matches("folder:[0-9]{1,30}"))
+            return visible(access,COLUMNS," AND s.scope=? ORDER BY f.name,f.item_id OFFSET ? LIMIT ?")
+                    .params(filter,offset,limit).query(FigmaFiles::read).list();
         return visible(access,COLUMNS," AND strpos(lower(f.name),lower(?))>0 ORDER BY f.name,f.item_id OFFSET ? LIMIT ?")
                 .params(filter,offset,limit).query(FigmaFiles::read).list();
     }

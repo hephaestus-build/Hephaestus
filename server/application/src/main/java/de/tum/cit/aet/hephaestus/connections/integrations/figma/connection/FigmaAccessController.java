@@ -16,6 +16,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.net.URI;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.NonNull;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -34,7 +35,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 public class FigmaAccessController {
     private final FigmaMemberAccess access;
 
-    public record FigmaAuthorizationDTO(URI url) {
+    public record FigmaAuthorizationDTO(@NonNull URI url) {
         @Override public String toString() { return "Figma authorization"; }
     }
     public record FigmaReturnDTO(@NotBlank @Size(max=4096) String code,@NotBlank @Size(max=64) String state) {

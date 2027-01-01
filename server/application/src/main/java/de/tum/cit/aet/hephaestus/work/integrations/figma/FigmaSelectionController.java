@@ -32,6 +32,7 @@ import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaScopes;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.NonNull;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -70,8 +71,8 @@ public class FigmaSelectionController {
     private final JdbcClient jdbc;
     private final TransactionTemplate transactions;
 
-    public record FigmaCheckDTO(String name,int files) {}
-    public record FigmaSelectionDTO(UUID id,String scope,boolean workspaceVisible) {}
+    public record FigmaCheckDTO(@NonNull String name,int files) {}
+    public record FigmaSelectionDTO(@NonNull UUID id,@NonNull String scope,boolean workspaceVisible) {}
     public record SelectFigmaFilesDTO(@NotBlank @Pattern(regexp=SCOPE) String scope,@NotNull Boolean workspaceVisible) {}
 
     @GetMapping("/check")

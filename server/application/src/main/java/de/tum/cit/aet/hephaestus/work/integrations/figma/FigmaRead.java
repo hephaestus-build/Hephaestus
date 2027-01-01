@@ -49,7 +49,7 @@ record FigmaRead(FigmaFiles files, ConnectionClients clients, FigmaSync refresh,
 
     @Override public Map<String,Kind> kinds() {
         return Map.of(KIND,new Kind("design","Open a frame by its node ID to read its text, components and picture.",
-                "Match the file name.",
+                "Match the file name or use folder: followed by a folder ID.",
                 Map.of("metadata","File name and the latest version seen in Work.",
                         "pages","Pages and top-level frames or sections. Use the node ID to open a subtree.",
                         "frame","A node and its contents, with a rendered picture.",
