@@ -238,7 +238,8 @@ When that network is not private to the cluster, use a network plugin that encry
 | Provider event inbox, in PostgreSQL | 3 days for handled events, 30 days for failed events | Fixed in the chart. [How long the inbox keeps an event](./webhook-ingestion-operations#how-long-the-inbox-keeps-an-event) |
 | Server Git mirrors and repository snapshots | `emptyDir` size limit on the node, for each server | `server.gitCache.sizeLimit` |
 | AI spend ledger | Retention | `config.llmUsageRetention` |
-| Conversations, feedback and practice results | Retention | `config.feedbackRetention` |
+| Conversations and Profile | No age limit | None |
+| Feedback and practice results | Retention | `hephaestus.retention.history-months` |
 | Temporary files | `emptyDir` size limit | Fixed in the templates |
 
 [Webhook ingestion operations](./webhook-ingestion-operations) gives the durability guarantee of the inbox.
