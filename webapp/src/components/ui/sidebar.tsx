@@ -180,14 +180,11 @@ function Sidebar({
 	className,
 	children,
 	dir,
-	finalFocus,
 	...props
 }: React.ComponentProps<"div"> & {
 	side?: "left" | "right";
 	variant?: "sidebar" | "floating" | "inset";
 	collapsible?: "offcanvas" | "icon" | "none";
-	/** Where focus goes when the sheet of a phone closes. Without it, to the button that opened it. */
-	finalFocus?: React.ComponentProps<typeof DrawerContent>["finalFocus"];
 }) {
 	const { isMobile, state, openMobile, setOpenMobile, shortcut } = useSidebar();
 	const sheet = useRef<HTMLDivElement>(null);
@@ -225,7 +222,6 @@ function Sidebar({
 					ref={sheet}
 					// The panel, not its first link: a tap must not leave a focus ring on the logo.
 					initialFocus="content"
-					finalFocus={finalFocus}
 					size="navigation"
 					render={<div {...props} />}
 					dir={dir}
