@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends;
 import de.tum.cit.aet.hephaestus.mentoring.together.Place;
 import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
 import de.tum.cit.aet.hephaestus.mentoring.together.TogetherCalls;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
@@ -378,8 +379,10 @@ public class ReviewIntegrationData {
     }
 
     String revision(Scenario scenario) {
-        var current = productItems.currentWorkVersion(
-                scenario.workspace().getId(), scenario.item().getId());
+        long workspace = Objects.requireNonNull(scenario.workspace().getId());
+        var current = OrganizationJobs.workspace(workspace)
+                .call(() -> productItems.currentWorkVersion(
+                        workspace, scenario.item().getId()));
         return current instanceof ProductItemQuery.CurrentWorkVersion.Known known
                 ? known.value()
                 : "version-" + UUID.randomUUID();

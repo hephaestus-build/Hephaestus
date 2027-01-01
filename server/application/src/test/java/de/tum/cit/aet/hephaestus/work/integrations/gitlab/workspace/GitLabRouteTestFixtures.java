@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabProofFixture;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -156,6 +157,16 @@ public final class GitLabRouteTestFixtures {
         }
 
         private <T> @Nullable T call(
+                GitLabEventPreparation.AdmittedRoute route,
+                Function<GitLabProjectAdmission.ConnectionRead, Optional<GitLabProjectAdmission.ProjectRead>> capture,
+                Object event,
+                Supplier<@Nullable T> handling) {
+            // The dispatch of a stored event binds the workspace that the event names.
+            return OrganizationJobs.workspace(route.workspaceId())
+                    .call(() -> callInWorkspace(route, capture, event, handling));
+        }
+
+        private <T> @Nullable T callInWorkspace(
                 GitLabEventPreparation.AdmittedRoute route,
                 Function<GitLabProjectAdmission.ConnectionRead, Optional<GitLabProjectAdmission.ProjectRead>> capture,
                 Object event,

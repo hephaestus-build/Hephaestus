@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderEventHandling;
 import de.tum.cit.aet.hephaestus.mentoring.handler.events.MentoringEventHandling;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import java.time.Instant;
 import java.util.Objects;
@@ -41,7 +42,8 @@ public record TestEventAttempt(Instant eventReceipt, TransactionTemplate transac
         var transaction =
                 steps instanceof TestEventAttempt test ? test.transactions() : new PassThroughTransactionTemplate();
         configure(handler, transaction);
-        ReflectionTestUtils.invokeMethod(
+        // The dispatch of a stored event binds the workspace that the event names.
+        Runnable handling = () -> ReflectionTestUtils.invokeMethod(
                 handler,
                 "handlePayload",
                 new Event(
@@ -54,6 +56,8 @@ public record TestEventAttempt(Instant eventReceipt, TransactionTemplate transac
                         connectionId),
                 payload,
                 steps);
+        if (workspaceId == null) handling.run();
+        else OrganizationJobs.workspace(workspaceId).run(handling);
     }
 
     public static <T> void handleTooLate(EventHandler handler, T payload) {
