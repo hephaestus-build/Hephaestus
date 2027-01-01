@@ -9,7 +9,11 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { SidebarProvider } from "@/components/ui/sidebar";
-import { instanceEntries, workspaceAdminEntries } from "@/lib/commands/admin-pages";
+import {
+	organizationEntries,
+	instanceEntries,
+	workspaceAdminEntries,
+} from "@/lib/commands/admin-pages";
 import { memberEntries } from "@/lib/commands/member-pages";
 import type { NavigationEntry } from "@/lib/commands/navigation-entry";
 import { ROUTER_SEARCH } from "@/lib/router-search";
@@ -52,22 +56,24 @@ const WORKSPACE_DESTINATIONS: Destination[] = [
 
 const INSTANCE_DESTINATIONS: Destination[] = [
 	["/admin", "Overview"],
-	["/admin/workspaces", "Workspaces"],
 	["/admin/github-installations", "Workspaces"],
 	["/admin/failed-events", "Workspaces"],
-	["/admin/users", "People"],
-	["/admin/person-data", "People"],
 	["/admin/catalog", "Practice catalog"],
 	["/admin/models", "AI models"],
 	["/admin/usage", "AI models"],
 	["/admin/feedback", "Product feedback"],
 	["/admin/settings", "Settings"],
-	["/admin/login-providers", "Settings"],
-	["/admin/audit", "Settings"],
 	["/admin/provider-resource-cleanup", "Settings"],
 	["/admin/research", "Research"],
 ];
 
+const ORGANIZATION_DESTINATIONS: Destination[] = [
+	["/admin/workspaces", "Workspaces"],
+	["/admin/users", "People"],
+	["/admin/person-data", "People"],
+	["/admin/login-providers", "Settings"],
+	["/admin/audit", "Settings"],
+];
 const WORKSPACE_ENTRIES = [
 	...memberEntries({
 		workspaceSlug: "acme",
@@ -100,7 +106,16 @@ function renderEntries(entries: readonly NavigationEntry[], address: string) {
 describe("NavEntries", () => {
 	it.each([
 		...WORKSPACE_DESTINATIONS.map(([path, entry]) => ({ path, entry, entries: WORKSPACE_ENTRIES })),
-		...INSTANCE_DESTINATIONS.map(([path, entry]) => ({ path, entry, entries: instanceEntries() })),
+		...ORGANIZATION_DESTINATIONS.map(([path, entry]) => ({
+			path,
+			entry,
+			entries: organizationEntries(),
+		})),
+		...INSTANCE_DESTINATIONS.map(([path, entry]) => ({
+			path,
+			entry,
+			entries: instanceEntries(),
+		})),
 	])("marks only $entry as current on $path", async ({ path, entry, entries }) => {
 		renderEntries(entries, path);
 		await screen.findByRole("list", { name: "Entries" });

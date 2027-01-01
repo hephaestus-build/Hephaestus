@@ -39,7 +39,7 @@ export interface AdminUsersTableProps {
 	totalLoaded: number;
 	/** Id of the signed-in admin, who cannot revoke their own admin role. Undefined until loaded. */
 	currentUserId: number | undefined;
-	onChangeRole: (user: AdminAccountView) => void;
+	onChangeRole?: (user: AdminAccountView) => void;
 	onForceSignOut: (user: AdminAccountView) => void;
 	/** Asks to block an active account or to unblock a blocked one. */
 	onChangeStatus: (user: AdminAccountView) => void;
@@ -212,24 +212,29 @@ function UserRows({
 						<DropdownMenuContent align="end">
 							<DropdownMenuGroup>
 								<DropdownMenuLabel className="max-w-64 wrap-anywhere">{name}</DropdownMenuLabel>
-								<DropdownMenuItem
-									disabled={isSelfAdmin}
-									onSelect={() => {
-										if (!isSelfAdmin) {
-											onChangeRole(user);
-										}
-									}}
-								>
-									<UserCog className="size-4" />
-									{changeRoleLabel(isSelfAdmin, user.appRole)}
-								</DropdownMenuItem>
-								<DropdownMenuSeparator />
+								{onChangeRole && (
+									<>
+										{" "}
+										<DropdownMenuItem
+											disabled={isSelfAdmin}
+											onSelect={() => {
+												if (!isSelfAdmin) {
+													onChangeRole(user);
+												}
+											}}
+										>
+											<UserCog className="size-4" />
+											{changeRoleLabel(isSelfAdmin, user.appRole)}
+										</DropdownMenuItem>
+										<DropdownMenuSeparator />
+									</>
+								)}
 								<DropdownMenuItem variant="destructive" onSelect={() => onForceSignOut(user)}>
 									<LogOut className="size-4" />
 									Force sign out
 								</DropdownMenuItem>
 								{/* An admin never blocks themselves, so the action is hidden, not disabled. */}
-								{user.status === "ACTIVE" && !isSelf && (
+								{user.status === "ACTIVE" && !isSelf && user.appRole !== "APP_ADMIN" && (
 									<DropdownMenuItem variant="destructive" onSelect={() => onChangeStatus(user)}>
 										<Ban className="size-4" />
 										Block account
