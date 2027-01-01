@@ -116,6 +116,9 @@ function graph(raw: string) {
 	const operation = /^\s*query\s+(?<operation>\w+)/mu.exec(query)?.groups?.operation;
 	const { after } = variables;
 	const user = { ...author, id: "gid://gitlab/User/42", webUrl: author.web_url };
+	if (operation === "GetTokenUserType") {
+		return { data: { currentUser: { type: "PROJECT_BOT" } } };
+	}
 	if (operation === "GetUsersByIds") {
 		const ids = asArray(variables.ids, "requested users");
 		const people = [user, { ...bot, id: "gid://gitlab/User/43", webUrl: bot.web_url }];
@@ -256,9 +259,45 @@ const groups = "/api/v4/groups/";
 const unknown = new Set<string>();
 const hooks = new Map<string, Record<string, unknown>>();
 
-function reply(method: string, path: string, raw: string, login: boolean) {
+function model(method: string, path: string, raw: string) {
 	if (method === "GET" && path === "/model/v1/models") {
 		return { object: "list", data: [{ id: "stand-in", object: "model" }] };
+	}
+	if (method === "POST" && path === "/model/v1/chat/completions") {
+		const input = asRecord(parseJson(raw), "model request");
+		const messages = asArray(input.messages, "messages");
+		const probe =
+			messages.length === 1 && asRecord(messages[0], "message").content === "Call probe.";
+		if (probe) {
+			assert.equal(input.model, "stand-in");
+			return {
+				id: "probe",
+				model: "stand-in",
+				object: "chat.completion",
+				choices: [
+					{
+						index: 0,
+						finish_reason: "tool_calls",
+						message: {
+							role: "assistant",
+							content: null,
+							tool_calls: [
+								{ id: "check", type: "function", function: { name: "probe", arguments: "{}" } },
+							],
+						},
+					},
+				],
+				usage: { prompt_tokens: 10, completion_tokens: 3, total_tokens: 13 },
+			};
+		}
+	}
+	unknown.add(`${method} ${path}`);
+	return null;
+}
+
+function reply(method: string, path: string, raw: string, login: boolean) {
+	if (path.startsWith("/model/")) {
+		return model(method, path, raw);
 	}
 	if (path === "/api/graphql") {
 		return graph(raw);
@@ -276,13 +315,24 @@ function reply(method: string, path: string, raw: string, login: boolean) {
 		return login ? author : bot;
 	}
 	if (path === "/api/v4/personal_access_tokens/self") {
-		return { id: 51, active: true, revoked: false, user_id: bot.id, scopes: ["api"] };
+		return {
+			id: 51,
+			active: true,
+			revoked: false,
+			expires_at: null,
+			user_id: bot.id,
+			scopes: ["api"],
+		};
 	}
 	if (path === `${groups}21` || path === `${groups}course`) {
 		return { ...group, permissions: { group_access: { access_level: 50 } } };
 	}
 	if (path === `${groups}21/projects` || path === `${groups}course/projects`) {
 		return [project];
+	}
+	if (method === "GET" && path === "/api/v4/projects/35/repository/commits") {
+		reads.add("commits");
+		return [];
 	}
 	if (path === "/api/v4/projects/35/users") {
 		return [author];
@@ -518,7 +568,11 @@ async function course() {
 			if (initial?.finishedAt == null) {
 				return;
 			}
-			assert.equal(initial.status, "SUCCEEDED");
+			assert.equal(initial.status, "SUCCEEDED", JSON.stringify(initial.progress));
+			assert.ok(
+				reads.has("commits"),
+				"Read the default branch through GitLab when local checkout is off",
+			);
 			return true;
 		},
 		{ seconds: 75, pause: 750 },
