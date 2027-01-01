@@ -163,6 +163,8 @@ export interface WorkspaceConnectionEntriesProps {
 	onEnd: (entry: ConnectionEntry) => void;
 }
 
+const ENTRY_ACTIONS = ["activate", "pause", "resume", "act", "end"];
+
 /** An entry without a state has its name and the tool's own id, and the id tells it from the others. */
 function labelOf({ name, path, state, nativeId }: ConnectionEntry) {
 	const label = path ?? name;
@@ -200,9 +202,13 @@ function EntryRow({
 	const synced = state === "importing" ? undefined : updatedAt;
 	// "Active" promises a sync. The notice of the connection says why none runs.
 	const claimsSync = state === "reading" && syncStopped;
+	// One action has room beside the record on a phone. Two take the room of its text.
+	const actions =
+		ENTRY_ACTIONS.filter((action) => can.includes(action)).length +
+		(onViewHistory === undefined ? 0 : 1);
 	return (
 		<Item size="sm" role="listitem">
-			<ItemContent>
+			<ItemContent measure={actions > 1 ? "sentence" : "name"}>
 				<ItemTitle>
 					{url === undefined ? label : <InlineLink href={url}>{label}</InlineLink>}
 					{state !== undefined && !claimsSync && <StatusBadge def={stateDef(state, tool, kind)} />}

@@ -1,4 +1,4 @@
-import { expect, fn, screen, userEvent, within } from "storybook/test";
+import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
@@ -300,6 +300,28 @@ export const Removing = meta.story({
 		const dialog = within(await screen.findByRole("alertdialog"));
 		await expect(dialog.getByRole("button", { name: "Removing…" })).toBeVisible();
 		await expect(dialog.getByRole("button", { name: "Cancel" })).toBeDisabled();
+	},
+});
+
+/**
+ * On a phone, the two actions of a paused project stand below its text. One action stays beside
+ * the text, so the button does not move when its spinner starts.
+ */
+export const TwoActionsOnAPhone = meta.story({
+	args: { pendingId: api.nativeId },
+	globals: { viewport: { value: "mobile" } },
+	play: async ({ canvas }) => {
+		const [ofApi, ofDocs] = canvas.getAllByText(/^Last synced/u);
+		await expect(
+			canvas.getByRole("button", { name: "Resume acme/platform/docs" }).getBoundingClientRect().top,
+		).toBeGreaterThanOrEqual(ofDocs?.getBoundingClientRect().bottom ?? Infinity);
+		const pause = canvas.getByRole("button", { name: "Pause acme/platform/api" });
+		await waitFor(async () => expect(pause.querySelector('[data-slot="spinner"]')).not.toBeNull(), {
+			timeout: 3000,
+		});
+		await expect(pause.getBoundingClientRect().top).toBeLessThan(
+			ofApi?.getBoundingClientRect().bottom ?? 0,
+		);
 	},
 });
 
