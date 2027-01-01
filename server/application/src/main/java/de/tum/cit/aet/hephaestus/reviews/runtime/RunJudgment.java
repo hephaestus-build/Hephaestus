@@ -67,9 +67,10 @@ record RunJudgment(
                 && !receipt.has("cursor")
                 && switch (query.path("op").asString("")) {
                     case "open" -> receipt.path("scope").equals(query.path("part"));
-                    case "follow" -> query.path("relation").isString()
-                            && receipt.path("scope").equals(query.path("relation"))
-                            && !query.path("incoming").asBoolean(false);
+                    case "follow" ->
+                        query.path("relation").isString()
+                                && receipt.path("scope").equals(query.path("relation"))
+                                && !query.path("incoming").asBoolean(false);
                     default -> false;
                 }
                 && work.isString()
