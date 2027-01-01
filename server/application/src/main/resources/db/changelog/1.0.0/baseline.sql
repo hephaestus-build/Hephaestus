@@ -8823,7 +8823,7 @@ GRANT SELECT ON github.place_row, gitlab.place_row, public.scm_place_row,
 -- An index entry can still name work whose text was erased. Lists omit that work, and the index keeps its identity.
 CREATE VIEW github.work_row (
     id, server_id, native_id, kind, repository_id, author_id, title, reference, created_at,
-    changed_at, closed_at, status, checks, visible, authored_text_erased, url, updated_at, body
+    changed_at, closed_at, status, checks, visible, authored_text_erased, url, updated_at, body, draft
 ) WITH (security_invoker = true) AS
     SELECT w.id,w.server_id,w.native_id,'github.issue' AS kind,w.repository_id,w.author_id,
        w.title,'#'||w.number AS reference,w.created_at,coalesce(w.updated_at,w.created_at) AS changed_at,
@@ -8831,7 +8831,7 @@ CREATE VIEW github.work_row (
        CASE WHEN w.state='CLOSED' THEN 'closed'
             WHEN w.comments_count<=(SELECT count(*) FROM github.comment c WHERE c.issue_id=w.id AND c.author_id=w.author_id)
                 THEN 'no_reply' WHEN w.state IS NOT NULL THEN 'open' END AS status,CAST(NULL AS text) AS checks,
-       w.deleted_at IS NULL, w.authored_text_erased, CAST(w.html_url AS text), w.updated_at, w.body
+       w.deleted_at IS NULL, w.authored_text_erased, CAST(w.html_url AS text), w.updated_at, w.body, CAST(NULL AS boolean)
     FROM github.issue w
     UNION ALL
     SELECT w.id,w.server_id,w.native_id,'github.pull_request',w.repository_id,w.author_id,
@@ -8844,12 +8844,12 @@ CREATE VIEW github.work_row (
               OR EXISTS(SELECT FROM github.requested_team q WHERE q.pull_request_id=w.id) THEN 'review'
             WHEN w.review_decision='APPROVED' THEN 'merge' ELSE 'open' END,
        CAST(CASE WHEN w.checks_sha=w.head_sha THEN w.checks_state END AS text),
-       w.deleted_at IS NULL, w.authored_text_erased, CAST(w.html_url AS text), w.updated_at, w.body
+       w.deleted_at IS NULL, w.authored_text_erased, CAST(w.html_url AS text), w.updated_at, w.body, w.draft
     FROM github.pull_request w;
 
 CREATE VIEW gitlab.work_row (
     id, server_id, native_id, kind, repository_id, author_id, title, reference, created_at,
-    changed_at, closed_at, status, checks, visible, authored_text_erased, url, updated_at, body
+    changed_at, closed_at, status, checks, visible, authored_text_erased, url, updated_at, body, draft
 ) WITH (security_invoker = true) AS
     SELECT w.id,w.server_id,w.native_id,'gitlab.work_item',w.project_id,w.author_id,
        w.title,'#'||w.iid,w.created_at,coalesce(w.updated_at,w.created_at),
@@ -8857,7 +8857,7 @@ CREATE VIEW gitlab.work_row (
        CASE WHEN w.state='closed' THEN 'closed'
             WHEN w.user_notes_count<=(SELECT count(*) FROM gitlab.note n WHERE n.issue_id=w.id AND n.author_id=w.author_id)
                 THEN 'no_reply' WHEN w.state IS NOT NULL THEN 'open' END,NULL,
-       w.deleted_at IS NULL AND NOT w.confidential, w.authored_text_erased, w.web_url, w.updated_at, w.description
+       w.deleted_at IS NULL AND NOT w.confidential, w.authored_text_erased, w.web_url, w.updated_at, w.description, CAST(NULL AS boolean)
     FROM gitlab.issue w
     UNION ALL
     SELECT w.id,w.server_id,w.native_id,'gitlab.merge_request',w.project_id,w.author_id,
@@ -8870,16 +8870,16 @@ CREATE VIEW gitlab.work_row (
                      AND (q.state IS NULL OR q.state IN ('UNREVIEWED','REVIEW_STARTED'))) THEN 'review'
             WHEN w.approved THEN 'merge' ELSE 'open' END,
        CASE WHEN w.head_pipeline_sha=w.head_sha AND w.head_pipeline_status='failed' THEN 'FAILURE' END,
-       w.deleted_at IS NULL, w.authored_text_erased, w.web_url, w.updated_at, w.description
+       w.deleted_at IS NULL, w.authored_text_erased, w.web_url, w.updated_at, w.description, w.draft
     FROM gitlab.merge_request w;
 
 CREATE VIEW public.scm_work_row WITH (security_invoker = true) AS
     SELECT id, server_id, native_id, kind, repository_id, author_id, title, reference, created_at,
-           changed_at, closed_at, status, checks, visible, authored_text_erased, url, updated_at, body
+           changed_at, closed_at, status, checks, visible, authored_text_erased, url, updated_at, body, draft
     FROM github.work_row
     UNION ALL
     SELECT id, server_id, native_id, kind, repository_id, author_id, title, reference, created_at,
-           changed_at, closed_at, status, checks, visible, authored_text_erased, url, updated_at, body
+           changed_at, closed_at, status, checks, visible, authored_text_erased, url, updated_at, body, draft
     FROM gitlab.work_row;
 
 REVOKE ALL ON github.work_row, gitlab.work_row, public.scm_work_row FROM hephaestus_app;
