@@ -59,6 +59,8 @@ class EmergencyStopAdminControllerIntegrationTest extends AbstractWorkspaceInteg
     void signInAnAdmin() {
         adminId = Objects.requireNonNull(
                 persistInstanceAdmin("Emergency stop admin").getId());
+        // The organization owns silent mode, and the installation owns the emergency stop.
+        fixtureRows.update("UPDATE account SET organization_admin = TRUE WHERE id = ?", adminId);
         admin = "mock-jwt-admin-" + adminId;
         fixtureRows.update("DELETE FROM emergency_stop WHERE id = 1");
         SilentModeRows.turnOff(fixtureSql);
