@@ -14321,9 +14321,6 @@ BEGIN
     IF EXISTS (SELECT FROM public.captured_work WHERE workspace_id=ANY(spaces)) THEN
         RAISE EXCEPTION 'Organization purge is incomplete in captured_work' USING ERRCODE='55000', TABLE='captured_work';
     END IF;
-    IF EXISTS (SELECT FROM public.thread_message WHERE workspace_id=ANY(spaces)) THEN
-        RAISE EXCEPTION 'Organization purge is incomplete in thread_message' USING ERRCODE='55000', TABLE='thread_message';
-    END IF;
     IF EXISTS (SELECT FROM public.item WHERE workspace_id=ANY(spaces)) THEN
         RAISE EXCEPTION 'Organization purge is incomplete in item' USING ERRCODE='55000', TABLE='item';
     END IF;
@@ -14365,7 +14362,6 @@ BEGIN
     DELETE FROM public.workspace_sync_state WHERE workspace_id=ANY(spaces);
     DELETE FROM public.sync_job WHERE workspace_id=ANY(spaces);
     DELETE FROM github.connected_repository WHERE workspace_id=ANY(spaces);
-    DELETE FROM github.stopped_repository WHERE workspace_id=ANY(spaces);
     DELETE FROM github.workspace_organization WHERE workspace_id=ANY(spaces);
     DELETE FROM gitlab.connected_project WHERE workspace_id=ANY(spaces);
     DELETE FROM gitlab.stopped_project WHERE workspace_id=ANY(spaces);

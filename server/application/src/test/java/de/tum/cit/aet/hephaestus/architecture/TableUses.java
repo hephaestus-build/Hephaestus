@@ -77,7 +77,6 @@ final class TableUses {
             "github.connected_repository",
             "github.organization",
             "github.repository",
-            "github.stopped_repository",
             "github.team",
             "github.team_member",
             "github.team_repository",

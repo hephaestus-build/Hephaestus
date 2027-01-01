@@ -11,11 +11,9 @@ artifact_trace
 board_feedback
 board_feedback_source
 calibration_capture
-calibration_file
 calibration_session
 captured_version
 captured_work
-card_command
 case_expectation
 check_mark
 client_session
@@ -39,7 +37,6 @@ feedback_plan_problem
 feedback_preference
 feedback_response
 feedback_settings
-feedback_thread_resolution
 figma.file
 figma.file_access
 figma.member_grant
@@ -51,7 +48,6 @@ github.deleted_item
 github.installation
 github.issue
 github.issue_assignee
-github.issue_blocking
 github.issue_label
 github.issue_type
 github.label
@@ -59,7 +55,6 @@ github.milestone
 github.organization_member
 github.pull_request
 github.pull_request_assignee
-github.pull_request_closing_issue
 github.pull_request_commit
 github.pull_request_label
 github.repository_access
@@ -76,13 +71,11 @@ gitlab.discussion
 gitlab.group_member
 gitlab.issue
 gitlab.issue_assignee
-gitlab.issue_blocking
 gitlab.issue_label
 gitlab.item_retry
 gitlab.label
 gitlab.merge_request
 gitlab.merge_request_assignee
-gitlab.merge_request_closing_issue
 gitlab.merge_request_commit
 gitlab.merge_request_label
 gitlab.milestone
@@ -166,13 +159,12 @@ silent_mode
 slack.channel
 slack.channel_consent_event
 slack.channel_member
+slack.direct_message_grant
 slack.message
 slack.participant_consent
-slack.personal_context_grant
 slack.team_member
 slack.thread
 text_source
-thread_message
 tool_action
 workflow_decision
 workflow_head
