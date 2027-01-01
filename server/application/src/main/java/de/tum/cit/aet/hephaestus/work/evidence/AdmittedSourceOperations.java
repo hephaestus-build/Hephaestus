@@ -125,15 +125,6 @@ class AdmittedSourceOperations implements SourceOperations {
     }
 
     @Override
-    @Transactional(propagation = Propagation.NEVER)
-    public Optional<Files> files(Access access, String work, String revision, Tree tree) {
-        if (!validRevision(revision)) return Optional.empty();
-        return resolve(access, work, clock.instant())
-                .filter(read -> read.operation().outputs().containsKey(tree.kind()))
-                .flatMap(read -> read.operation().reader().files(access, read.item(), revision, tree));
-    }
-
-    @Override
     public boolean permits(Access access, String work, String revision, List<String> dependencies) {
         if (!validRevision(revision) || dependencies.isEmpty()) return false;
         if (access.automaticReview())

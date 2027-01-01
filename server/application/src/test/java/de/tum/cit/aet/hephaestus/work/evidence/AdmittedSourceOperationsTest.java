@@ -25,7 +25,9 @@ import de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Access;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Entry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Section;
+import de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaFileDescriptor;
 import de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaReviewReader;
+import de.tum.cit.aet.hephaestus.work.integrations.figma.manifest.FigmaManifest;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
@@ -133,6 +135,22 @@ class AdmittedSourceOperationsTest {
         assertThat(operations.capture(owner, "9", "v2")).isEmpty();
         assertThat(operations.permits(run, "9", "v2", keys)).isFalse();
         verifyNoInteractions(reader);
+    }
+
+    @Test
+    void distinguishesConnectedFilesFromSubmittedBoardsInTheSameIntegration() {
+        var figma = new FigmaManifest();
+        var file = new FigmaFileDescriptor();
+        var board = new CapturedBoardDescriptor();
+        when(manifest.kind()).thenReturn(figma.kind());
+        when(manifest.submittedKinds()).thenReturn(figma.submittedKinds());
+        when(manifest.reviewContribution()).thenReturn(figma.reviewContribution());
+        when(manifest.reader(any())).thenReturn(Optional.of(reader));
+        var purpose = SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
+        assertThat(SourceOperation.declare(manifest, file, false, purpose)).isPresent();
+        assertThat(SourceOperation.declare(manifest, board, true, purpose)).isPresent();
+        assertThat(SourceOperation.declare(manifest, file, true, purpose)).isEmpty();
+        assertThat(SourceOperation.declare(manifest, board, false, purpose)).isEmpty();
     }
 
     @Test

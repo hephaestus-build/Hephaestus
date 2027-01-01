@@ -1,9 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Access;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Files;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Section;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Tree;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -44,11 +42,6 @@ public interface SourceOperationManifest extends IntegrationManifest {
          * what is missing in words that a reader understands.
          */
         List<Section> read(Access access, ItemSnapshot pinned);
-
-        /** The files of a {@link Tree} that {@link #read} returned for this revision. Called outside transactions. */
-        default Optional<Files> files(Access access, ItemRef item, String revision, Tree tree) {
-            return Optional.empty();
-        }
     }
 
     /**

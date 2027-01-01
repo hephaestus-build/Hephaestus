@@ -30,7 +30,6 @@ class ScmCaptureRoleContextTest extends BaseUnitTest {
                 .withBean(Clock.class, Clock::systemUTC)
                 .withBean(ScmItemAccess.class, () -> mock(ScmItemAccess.class))
                 .withBean(ScmRepositoryAccess.class, () -> mock(ScmRepositoryAccess.class))
-                .withBean(ScmGitTree.class, () -> mock(ScmGitTree.class))
                 .withBean(ScmWorkLookup.class, () -> mock(ScmWorkLookup.class))
                 .withBean(IssueEvidenceVersion.class, () -> mock(IssueEvidenceVersion.class))
                 .withBean(ScmWorkCapture.class, () -> mock(ScmWorkCapture.class))
