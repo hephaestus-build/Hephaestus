@@ -26,11 +26,11 @@ public record NotePosition(
         return new NotePosition(
                 GitLabFieldUtils.asString(given.get("old_path")),
                 GitLabFieldUtils.asString(given.get("new_path")),
-                GitLabFieldUtils.toInteger(given.get("old_line")),
-                GitLabFieldUtils.toInteger(given.get("new_line")),
+                line(given.get("old_line")),
+                line(given.get("new_line")),
                 GitLabFieldUtils.asString(given.get("head_sha")),
-                GitLabFieldUtils.toInteger(start.get("old_line")),
-                GitLabFieldUtils.toInteger(start.get("new_line")));
+                line(start.get("old_line")),
+                line(start.get("new_line")));
     }
 
     /** The {@code position} of a GraphQL note, or null for a note on the whole merge request. */
@@ -41,10 +41,20 @@ public record NotePosition(
         return new NotePosition(
                 oldPath,
                 newPath == null && oldPath == null ? GitLabFieldUtils.asString(given.get("filePath")) : newPath,
-                GitLabFieldUtils.toInteger(given.get("oldLine")),
-                GitLabFieldUtils.toInteger(given.get("newLine")),
+                line(given.get("oldLine")),
+                line(given.get("newLine")),
                 given.get("diffRefs") instanceof Map<?, ?> refs ? GitLabFieldUtils.asString(refs.get("headSha")) : null,
                 null,
                 null);
+    }
+
+    private static @Nullable Integer line(@Nullable Object value) {
+        if (!(value instanceof Number || value instanceof String)) return null;
+        try {
+            int line = Integer.parseInt(value.toString());
+            return line > 0 ? line : null;
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
     }
 }
