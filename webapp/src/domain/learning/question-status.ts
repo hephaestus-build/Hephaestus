@@ -10,9 +10,11 @@ import type { ReactElement } from "react";
 
 import {
 	definitionFor,
+	isKnownValue,
 	type StatusDefs,
 	statusToneClass,
 	statusValues,
+	UNKNOWN_STATUS_DEF,
 } from "@/components/patterns/status/status-def";
 
 /**
@@ -172,14 +174,27 @@ const statusColorClass = (status: QuestionStatus) =>
 		? "text-muted-foreground/75"
 		: statusToneClass(definitionFor(QUESTION_STATUS_DEFS, status).badgeVariant);
 
-/** Each status that has a question, in the order of the registry. */
+/**
+ * Each status that has a question, in the order of the registry. A newer server can send a status
+ * that this build does not name. Its questions count as Unknown, last, so that the parts still add
+ * up to the number of questions.
+ */
 export function questionStatusSegments(counts: QuestionStatusCounts) {
-	return statusValues(QUESTION_STATUS_DEFS)
-		.map((status) => ({
+	const unknown = Object.entries(counts)
+		.filter(([status]) => !isKnownValue(QUESTION_STATUS_DEFS, status))
+		.reduce((sum, [, count]) => sum + count, 0);
+	return [
+		...statusValues(QUESTION_STATUS_DEFS).map((status) => ({
 			status,
 			count: counts[status] ?? 0,
 			colorClass: statusColorClass(status),
 			...QUESTION_STATUS_DEFS[status],
-		}))
-		.filter(({ count }) => count > 0);
+		})),
+		{
+			status: "UNKNOWN" as const,
+			count: unknown,
+			colorClass: "text-muted-foreground/75",
+			...UNKNOWN_STATUS_DEF,
+		},
+	].filter(({ count }) => count > 0);
 }
