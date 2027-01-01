@@ -12,11 +12,12 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
-@Component
+@Repository
 @ConditionalOnServerRole
 @OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
@@ -67,6 +68,91 @@ class PersonalMessagePlaces {
                 .param(id)
                 .query(PersonalMessagePlaces::place)
                 .optional();
+    }
+
+    record Attempt(boolean send, String state, @Nullable String nativeId) {}
+
+    private record Receipt(
+            UUID place, String key, String state, @Nullable String nativeId) {}
+
+    /** Commit the claim before the network call. An unknown outcome cannot safely be retried as a new post. */
+    Attempt claim(Place place, UUID message, String key, boolean removing) {
+        long workspace = place.receiver().workspaceId();
+        owners.keepWorkspaceJob(workspace);
+        var refused = new Attempt(false, "refused", null);
+        if ((place.removed() && !removing)
+                || jdbc.sql("""
+                SELECT * FROM personal_message_place
+                WHERE workspace_id=? AND account_id=? AND id=? AND organization_id=current_organization()
+                FOR UPDATE
+                """)
+                        .param(workspace)
+                        .param(place.account())
+                        .param(place.id())
+                        .query(PersonalMessagePlaces::place)
+                        .optional()
+                        .filter(place::equals)
+                        .isEmpty()) return refused;
+        String state = removing ? "removed" : "sending";
+        int inserted = jdbc.sql("""
+                INSERT INTO personal_message_delivery
+                    (workspace_id,account_id,message_id,place_id,connection_id,channel,delivery_key,state,updated_at)
+                VALUES (?,?,?,?,?,?,?,?,now()) ON CONFLICT DO NOTHING
+                """)
+                .param(workspace)
+                .param(place.account())
+                .param(message)
+                .param(place.id())
+                .param(place.receiver().connectionId())
+                .param(place.channel())
+                .param(key)
+                .param(state)
+                .update();
+        if (inserted == 1) return new Attempt(!removing, state, null);
+        var previous = jdbc.sql("""
+                SELECT place_id AS place,delivery_key AS key,state,native_id FROM personal_message_delivery
+                WHERE organization_id=current_organization() AND workspace_id=? AND account_id=? AND message_id=?
+                FOR UPDATE
+                """)
+                .param(workspace)
+                .param(place.account())
+                .param(message)
+                .query(Receipt.class)
+                .single();
+        if (!previous.place().equals(place.id())) return refused;
+        if (previous.key().equals(key)
+                || previous.state().equals("sending")
+                || previous.state().equals("removed")) return new Attempt(false, previous.state(), previous.nativeId());
+        if (previous.nativeId() == null) return refused;
+        jdbc.sql("""
+                UPDATE personal_message_delivery SET state='sending',delivery_key=?,updated_at=now()
+                WHERE organization_id=current_organization() AND workspace_id=? AND account_id=? AND message_id=? AND place_id=?
+                """)
+                .param(key)
+                .param(workspace)
+                .param(place.account())
+                .param(message)
+                .param(place.id())
+                .update();
+        return new Attempt(true, "sending", previous.nativeId());
+    }
+
+    void complete(Place place, UUID message, String key, @Nullable String sent, boolean removing) {
+        long workspace = place.receiver().workspaceId();
+        owners.keepWorkspaceJob(workspace);
+        jdbc.sql("""
+                UPDATE personal_message_delivery SET state=?,native_id=coalesce(?,native_id),updated_at=now()
+                WHERE organization_id=current_organization() AND workspace_id=? AND account_id=? AND message_id=?
+                  AND place_id=? AND delivery_key=? AND state='sending'
+                """)
+                .param(sent == null ? "refused" : removing ? "removed" : "confirmed")
+                .param(sent)
+                .param(workspace)
+                .param(place.account())
+                .param(message)
+                .param(place.id())
+                .param(key)
+                .update();
     }
 
     private static Place place(ResultSet row, int index) throws SQLException {
