@@ -934,7 +934,9 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<PersonIdentity> peopleOf(ItemRef item) {
-        return people.identitiesForSource(item.workspaceId(), item.kind().value(), item.itemId());
+        return OrganizationJobs.workspace(item.workspaceId())
+                .call(() -> transactions.execute(status -> people.identitiesForSource(
+                        item.workspaceId(), item.kind().value(), item.itemId())));
     }
 
     private ItemRef selectPull(long workspaceId, long pullRequest) {
@@ -997,7 +999,8 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                                 "state",
                                 "OPEN",
                                 "number",
-                                (int) (item % 100_000),
+                                // An issue and a pull request of one repository never share a number.
+                                (int) (item % 100_000) + (parent.equals("github.issue") ? 100_000 : 200_000),
                                 "native_id",
                                 item,
                                 "server_id",

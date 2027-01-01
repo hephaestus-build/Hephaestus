@@ -55,6 +55,7 @@ import org.springframework.transaction.support.TransactionTemplate;
     AccountPurger.class,
     ClientSessionDatabaseTest.ClockConfiguration.class,
     OwnerScope.class,
+    FixtureSql.class,
     PrivacyJournalTestConfiguration.class
 })
 @Transactional(propagation = Propagation.NOT_SUPPORTED)

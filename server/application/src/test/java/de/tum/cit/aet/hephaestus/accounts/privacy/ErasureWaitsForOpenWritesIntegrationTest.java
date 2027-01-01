@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -305,9 +306,11 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
                 transactions, jdbc, () -> jdbc.queryForObject("SELECT pg_current_xact_id()::text", String.class));
         try {
             UUID request = admit();
-            var deleting = CompletableFuture.runAsync(() -> personData.eraseForAccount(account));
+            var deleting =
+                    CompletableFuture.runAsync(OrganizationJobs.capture(() -> personData.eraseForAccount(account)));
             await().atMost(Duration.ofSeconds(10))
                     .pollInterval(Duration.ofMillis(20))
+                    .pollInSameThread()
                     .until(() -> request(request).getOpenWritesBound() != null);
             ErasureFixtures.pastTheOpenWrites(jdbc, request);
 
@@ -439,11 +442,13 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
                 transactions, jdbc, () -> jdbc.queryForObject("SELECT pg_current_xact_id()::text", String.class));
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             var first = HeldTransaction.holdIn(transactions, jdbc, capture);
-            var resume = executor.submit(() -> personData.requestErasure(request, administrator, false, false));
+            var resume = executor.submit(
+                    OrganizationJobs.capture(() -> personData.requestErasure(request, administrator, false, false)));
             awaitFenceWaiters(1);
-            var second = executor.submit(() -> HeldTransaction.holdIn(transactions, jdbc, capture));
+            var second = executor.submit(
+                    OrganizationJobs.captureCall(() -> HeldTransaction.holdIn(transactions, jdbc, capture)));
             awaitFenceWaiters(2);
-            var pass = executor.submit(() -> personData.run(request));
+            var pass = executor.submit(OrganizationJobs.capture(() -> personData.run(request)));
             awaitFenceWaiters(3);
             commit(first);
             resume.get(30, TimeUnit.SECONDS);

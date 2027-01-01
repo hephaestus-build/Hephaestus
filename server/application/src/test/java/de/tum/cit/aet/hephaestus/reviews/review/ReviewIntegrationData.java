@@ -328,7 +328,11 @@ public class ReviewIntegrationData {
     /** The same developer and practice in the same workspace, on another piece of work. */
     @Transactional
     public Scenario onOtherWork(Scenario s) {
-        return onOtherWork(s, s.item().getKind(), ThreadLocalRandom.current().nextLong(1000000000000L, Long.MAX_VALUE));
+        return onOtherWork(
+                s,
+                s.item().getKind(),
+                ThreadLocalRandom.current().nextLong(1000000000000L, Long.MAX_VALUE),
+                s.item().getActingConnectionId());
     }
 
     /** The same developer and practice in the same workspace, on the work {@code nativeId} of {@code kind}. */

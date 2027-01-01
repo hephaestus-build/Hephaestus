@@ -488,10 +488,11 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
             join(one.account(), other.workspace(), Membership.WorkspaceRole.MEMBER);
         }
 
-        int withThree = cost(token, "/user/work", "url", UNKNOWN_WORK);
+        var ofThree = statements(token, "/user/work", "url", UNKNOWN_WORK);
+        int withThree = ofThree.size();
 
         // Two more workspaces, at one to six statements each.
-        assertThat(withThree - withOne).isBetween(2, 12);
+        assertThat(withThree - withOne).as(String.join("\n", ofThree)).isBetween(2, 12);
     }
 
     /**
@@ -545,7 +546,11 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
 
     /** The statements of one request, after a first one has loaded what later requests reuse. */
     int cost(String token, String path, String... query) {
-        int statements = 0;
+        return statements(token, path, query).size();
+    }
+
+    private List<String> statements(String token, String path, String... query) {
+        List<String> statements = List.of();
         for (int attempt = 0; attempt < 2; attempt++) {
             statements = trace.measure(
                             http,
@@ -561,8 +566,7 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
                                     .isOk()
                                     .expectBody(Void.class)
                                     .returnResult())
-                    .sql()
-                    .size();
+                    .sql();
         }
         return statements;
     }

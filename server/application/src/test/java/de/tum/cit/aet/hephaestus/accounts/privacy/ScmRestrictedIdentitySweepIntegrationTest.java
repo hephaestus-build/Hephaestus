@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureRequestRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -273,20 +274,22 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         var release = new CountDownLatch(1);
         try (var executor = Executors.newFixedThreadPool(2)) {
             // A Resume holds the request's row while it rebuilds the selection, and freezes the late edge.
-            var resume = executor.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
-                fixtureRows.queryForObject(
-                        "SELECT id FROM person_data_request WHERE id=? FOR UPDATE", UUID.class, requestId);
-                fixtureRows.update("UPDATE person_data_request SET selections_json=? WHERE id=?", frozen, requestId);
-                resumePid.set(
-                        Objects.requireNonNull(fixtureRows.queryForObject("SELECT pg_backend_pid()", Integer.class)));
-                resumed.countDown();
-                try {
-                    if (!release.await(30, TimeUnit.SECONDS))
-                        throw new IllegalStateException("The pass did not reach the request");
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                }
-            }));
+            var resume = executor.submit(OrganizationJobs.capture(() -> new TransactionTemplate(transactions)
+                    .executeWithoutResult(status -> {
+                        fixtureRows.queryForObject(
+                                "SELECT id FROM person_data_request WHERE id=? FOR UPDATE", UUID.class, requestId);
+                        fixtureRows.update(
+                                "UPDATE person_data_request SET selections_json=? WHERE id=?", frozen, requestId);
+                        resumePid.set(Objects.requireNonNull(
+                                fixtureRows.queryForObject("SELECT pg_backend_pid()", Integer.class)));
+                        resumed.countDown();
+                        try {
+                            if (!release.await(30, TimeUnit.SECONDS))
+                                throw new IllegalStateException("The pass did not reach the request");
+                        } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                        }
+                    })));
             assertThat(resumed.await(30, TimeUnit.SECONDS)).isTrue();
             var pass = executor.submit(() -> sweep.repairAll());
             // Released only once the pass waits for the request, or has already acted without it.
