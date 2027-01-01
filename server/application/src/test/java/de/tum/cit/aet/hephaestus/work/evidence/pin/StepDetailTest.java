@@ -53,13 +53,7 @@ class StepDetailTest {
     private final SourceOperations sources = mock(SourceOperations.class);
     private final PersonDataCopyFence fence = mock(PersonDataCopyFence.class);
     private final EvidenceService evidence = new EvidenceService(
-            sources,
-            index,
-            objects,
-            fence,
-            Clock.fixed(now, ZoneOffset.UTC),
-            new Retention(24, 90),
-            org.mockito.Mockito.mock());
+            sources, index, objects, fence, Clock.fixed(now, ZoneOffset.UTC), new Retention(24, 90), mock());
     private final StepDetails details = new StepDetailService(evidence, index, fence, Clock.fixed(now, ZoneOffset.UTC));
     private JsonNode pin;
 
