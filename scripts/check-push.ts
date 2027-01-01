@@ -77,9 +77,12 @@ export function toolingScopes(
 	return ["agents", ...trees];
 }
 
+// One push can name thousands of files. All scope decisions use the same workflow.
+const workflowFilters = ciFilters();
+
 export function pushScopes(
 	paths: string[] | undefined,
-	filters = ciFilters(),
+	filters = workflowFilters,
 ): Exclude<Scope, "full">[] {
 	const selected = new Set<Exclude<Scope, "full">>();
 	if (paths === undefined) {
@@ -474,7 +477,7 @@ async function main(): Promise<void> {
 	}
 	const since = startOfSelection(plan);
 	console.log(
-		`Push checks for ${paths === undefined ? "every changed path" : `${paths.length} changed ${paths.length === 1 ? "path" : "paths"}`}${since}: ${pushScopeReason(paths)}.`,
+		`Push checks for ${paths === undefined ? "every changed path" : `${paths.length} changed ${paths.length === 1 ? "path" : "paths"}`}${since}: ${plan.reason}.`,
 	);
 	const refusals: string[] = [];
 	const target = integrationTarget();

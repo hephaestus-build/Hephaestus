@@ -730,6 +730,22 @@ void test("a migration fragment selects the changeset checks, and the first line
 	assert.match(pushScopeReason(undefined), /because no merge base was found$/u);
 });
 
+void test("a move across every scope need not have a single file that selects all of them", () => {
+	const files = [
+		"android/build.gradle.kts",
+		"extension/src/index.ts",
+		"server/application/src/main/java/de/tum/cit/aet/hephaestus/Application.java",
+		"webapp/src/lib/clipboard.ts",
+		".migration/durable-compose-claim.md",
+		"scripts/check-push.ts",
+	];
+	assert.equal(
+		pushScopeReason(files),
+		"scopes agents, apps, changesets, docs, extension, server, webapp",
+	);
+	assert.match(pushScopeReason([...files, "README.md"]), /because README\.md selects them$/u);
+});
+
 void test("--plan stands beside --base in any order, and anything else is a usage error", () => {
 	assert.deepEqual(parsePushArguments([]), { base: "origin/main", plan: false });
 	assert.deepEqual(parsePushArguments(["--plan", "--base", "HEAD~2"]), {
