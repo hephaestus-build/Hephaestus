@@ -452,7 +452,8 @@ class SessionComments implements PersonalFeedback.Delivery {
                     send.seen(),
                     words,
                     List.of(),
-                    send.words());
+                    send.words(),
+                    send.looked());
         }
         if (blocked != null) return sends.notAllowed(ws, item, send, blocked.repair());
         var proof = provenance

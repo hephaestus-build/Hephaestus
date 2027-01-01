@@ -30,7 +30,7 @@ class ErasureMarksIntegrationTest implements IdempotentListenerIntegrationTest<E
     private static final Instant FIRST = Instant.parse("2026-01-01T00:00:00Z");
     private static final Instant SECOND = Instant.parse("2026-01-02T00:00:00Z");
 
-    private record Mark(long workspace, Instant from, List<Long> items) {}
+    private record Mark(long workspace, Instant from, List<String> items) {}
 
     private record Withdrawn(long workspace, long account) {}
 
@@ -43,7 +43,7 @@ class ErasureMarksIntegrationTest implements IdempotentListenerIntegrationTest<E
         var sessions = mock(SessionRecordRepository.class);
         when(sessions.findAddresses(anyLong())).thenReturn(List.of("personal:" + workspace + "/7"));
         when(sessions.findPeople(anyLong())).thenReturn(List.of(7L));
-        doAnswer(call -> marks.add(new Mark(workspace, call.getArgument(2), List.of(call.<Long[]>getArgument(4)))))
+        doAnswer(call -> marks.add(new Mark(workspace, call.getArgument(2), List.of(call.<String[]>getArgument(4)))))
                 .when(sessions)
                 .markCopies(anyLong(), any(), any(), any(), any());
         var exports = mock(ExportSources.class);
@@ -71,8 +71,8 @@ class ErasureMarksIntegrationTest implements IdempotentListenerIntegrationTest<E
     public Events<PersonWorkErased> newEvents() {
         subject++;
         return new Events<>(
-                new PersonWorkErased(UUID.randomUUID(), subject, FIRST),
-                new PersonWorkErased(UUID.randomUUID(), subject, SECOND));
+                new PersonWorkErased(UUID.randomUUID(), subject, FIRST, Set.of("4")),
+                new PersonWorkErased(UUID.randomUUID(), subject, SECOND, Set.of("4")));
     }
 
     @Override

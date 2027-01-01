@@ -76,6 +76,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import lombok.RequiredArgsConstructor;
@@ -237,7 +238,8 @@ public class ReviewIntegrationData {
                 seen,
                 words,
                 List.of(),
-                Map.of(entry, words));
+                Map.of(entry, words),
+                Set.of());
         if (!(sends.send(ws, item, send, Map.of(entry, finding)) instanceof Answer.Done<?>))
             throw new IllegalStateException("The shared session could not claim the Finding");
         sends.receipt(ws, item, key, receipt, List.of());

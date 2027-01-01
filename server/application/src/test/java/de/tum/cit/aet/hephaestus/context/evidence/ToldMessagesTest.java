@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Told
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartReads;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import java.io.IOException;
 import java.time.Duration;
@@ -40,6 +41,7 @@ import org.mockito.stubbing.Answer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.node.StringNode;
 
 /** A session asks at the start of a turn whether the messages that it was told still stand. */
 @Tag("unit")
@@ -50,12 +52,13 @@ class ToldMessagesTest {
     private final WorkItems items = mock(WorkItems.class);
     private final ItemReaders readers = mock(ItemReaders.class);
     private final PartReads<?> reader = mock(PartReads.class);
+    private final RecordedScmWork recorded = mock(RecordedScmWork.class);
     private final WorkTools tools;
 
     ToldMessagesTest() throws IOException {
         var descriptors = mock(ItemDescriptorRegistry.class);
         when(descriptors.all()).thenReturn(List.of());
-        tools = new WorkTools(reads, items, readers, descriptors, mock(), mock(), mock());
+        tools = new WorkTools(reads, items, readers, descriptors, mock(), mock(), mock(), recorded);
     }
 
     private static Posted said(String item, String id, String text) {
@@ -218,7 +221,13 @@ class ToldMessagesTest {
     private static final JsonNode TALK = new JsonMapper().readTree("{\"item\":\"item:4\",\"part\":\"talk\"}");
 
     private void openable() {
-        var kind = new Kind("note", "Read.", "Find.", Map.of("talk", "The comments."), Map.of(), Set.of("talk"));
+        var kind = new Kind(
+                "note",
+                "Read.",
+                "Find.",
+                Map.of("talk", "The comments.", "change", "The changed files."),
+                Map.of(),
+                Set.of("talk"));
         when(reader.workspaceId()).thenReturn(1L);
         when(reader.purpose()).thenReturn("PERSONAL");
         when(reader.kinds()).thenReturn(Map.of("note", kind));
@@ -242,6 +251,37 @@ class ToldMessagesTest {
         assertThat(gone.has("away")).isFalse();
         assertThat(tools.personal(1, 7, UUID.randomUUID(), "open", TALK))
                 .isEqualTo(((ObjectNode) gone.deepCopy()).put("away", true));
+    }
+
+    /** The code is the work of more people than the change names, so an erasure asks which repository a session read. */
+    @Test
+    void namesTheRepositoryOnlyOfAnAnswerWithItsCode() {
+        openable();
+        now(Set.of("4"));
+        when(reads.open(any(), any(Address.class))).thenAnswer(call -> {
+            var address = call.<Address>getArgument(1);
+            var part = new ItemContent.Part("one", ItemContent.Kind.TEXT, "Hello.", List.of());
+            return new WorkReads.Opened(
+                    new WorkReads.Reference(address, UUID.randomUUID()),
+                    new ItemContent("4", "v1", List.of(part)),
+                    Optional.empty(),
+                    Optional.empty(),
+                    List.of());
+        });
+        when(recorded.repositoryItem(1, 4)).thenReturn(Optional.of(40L));
+        var change = new JsonMapper().readTree("{\"item\":\"item:4\",\"part\":\"change\"}");
+
+        assertThat(tools.personal(1, 7, UUID.randomUUID(), "open", change)
+                        .path("code")
+                        .asString())
+                .isEqualTo("40");
+        assertThat(tools.personal(1, 7, UUID.randomUUID(), "open", TALK).has("code"))
+                .isFalse();
+
+        when(recorded.repositoryItem(1, 4)).thenReturn(Optional.empty());
+        assertThat(tools.personal(1, 7, UUID.randomUUID(), "open", change).get("code"))
+                .as("code of a repository that nobody can name")
+                .isEqualTo(StringNode.valueOf(""));
     }
 
     /** The places of an opened part carry the field too. Only the messages that it shows count as told. */

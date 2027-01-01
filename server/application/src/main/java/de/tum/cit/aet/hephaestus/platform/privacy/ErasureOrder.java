@@ -207,6 +207,8 @@ final class ErasureOrder {
             new Step(ACCOUNTS, "passkey_recovery_code"),
             new Step(ACCOUNTS, "person_data_request_administration"),
             new Step(ACCOUNTS, "person_data_store_administration"),
+            // The step waits until each tool has answered about its comments. So what needs no tool goes first.
+            new Step(MENTORING, "resting_comment"),
             // After every step whose rows these copies find.
             // After every store whose rows can be in the personal space, and before the account.
             new Step(WORKSPACES, "workspace"),

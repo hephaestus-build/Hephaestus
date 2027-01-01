@@ -207,7 +207,9 @@ class QuestionDuringErasureIntegrationTest extends AbstractCheckAdmissionIntegra
         ToolDisconnects listeners = AopTestUtils.getTargetObject(disconnects);
         var since = Instant.now().minus(Duration.ofDays(1));
         switch (erasure) {
-            case PERSON -> listeners.forget(new PersonWorkErased(UUID.randomUUID(), workspace, since));
+            case PERSON ->
+                listeners.forget(
+                        new PersonWorkErased(UUID.randomUUID(), workspace, since, Set.of(Long.toString(item))));
             case DELETED_SOURCE ->
                 listeners.forget(new ItemsErased(UUID.randomUUID(), workspace, Set.of(item + 1), since, null));
             case SOURCE_OF_A_LOOK -> listeners.forget(new ForgetLooks(UUID.randomUUID(), workspace, since, null, null));

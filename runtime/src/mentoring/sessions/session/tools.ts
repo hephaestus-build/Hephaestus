@@ -112,8 +112,16 @@ export const itemId = (text: string) =>
 		.replace(/^item:(?<item>\d+):[a-f0-9]{64}$/u, "$<item>")
 		.replace(/^item:/u, "")
 		.replace(/^\+?0*(?=[1-9]\d*$)/u, "");
+// Undefined: nobody can say what the answer showed. An erasure then counts it as a look at everything.
 export function shownItems(input: object, result: Awaited<ReturnType<typeof readWork>>) {
 	const items = new Set<string>();
+	if (result.state !== "gap" && result.code !== undefined) {
+		if (result.code === "") {
+			return;
+		}
+		// A change shows code of more people than it names.
+		items.add(`code:${result.code}`);
+	}
 	if ("item" in input && typeof input.item === "string") {
 		items.add(itemId(input.item));
 	}
@@ -497,7 +505,10 @@ export function shared(desk: Desk) {
 			conversations.timeline.progress(turn, conversations.next(), "TOOL", op);
 			const result = await readWork(java, { turn: turn.id, cause: turn.cause }, op, input, api);
 			conversations.timeline.used(turn, "FILES", result.state === "opened");
-			desk.showed.set(api.callId, shownItems(input, result));
+			const items = shownItems(input, result);
+			if (items) {
+				desk.showed.set(api.callId, items);
+			}
 			if (result.state === "opened") {
 				storage.transactionSync(() =>
 					conversations.tell(result.told ?? [], conversations.transcriptOf(turn)),

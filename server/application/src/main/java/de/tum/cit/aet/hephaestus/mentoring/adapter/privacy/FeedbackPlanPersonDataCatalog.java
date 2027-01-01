@@ -1,10 +1,12 @@
 package de.tum.cit.aet.hephaestus.mentoring.adapter.privacy;
 
+import de.tum.cit.aet.hephaestus.context.evidence.ShownWork;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.SendPlaces;
 import de.tum.cit.aet.hephaestus.mentoring.together.Intent;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionSubject;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyUnresolved;
@@ -24,6 +26,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -41,9 +44,11 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
+@OwnerScope.StoredOwnerOperation
 @PersonDataStores({
     "feedback_plan",
     "send_intent",
+    RestingComments.STORE,
     "item_news",
     "person_quiet",
     "send_pass",
@@ -55,6 +60,8 @@ import tools.jackson.databind.ObjectMapper;
     "feedback_plan.account_id",
     "person_quiet.account_id",
     "send_intent.settled_by",
+    "send_intent.writer_keys",
+    "send_intent.writer_account_ids",
     "send_pass.sender",
     "session_person.subject"
 })
@@ -65,6 +72,9 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.Conversa
     private final ObjectMapper mapper;
     private final ApplicationEventPublisher events;
     private final SendPlaces places;
+    private final ShownWork shown;
+    private final OwnerScope owners;
+    private final TransactionTemplate transactions;
 
     @Override
     public List<PersonDataContributor> contributors() {
@@ -77,6 +87,7 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.Conversa
                         "item_id,workspace_id,problem_id,finding_id,person,place,state,receipt,delivered_at,page_read_at,owes,took_back,unsure,elsewhere,"
                                 + "reason,because"),
                 new Sends(),
+                new RestingComments(jdbc, mapper, events, places, shown, owners, transactions),
                 new PlanRows(jdbc, mapper, "item_news", "item_id,n", "item_id,workspace_id,n,what"),
                 new PlanRows(jdbc, mapper, "person_quiet", "workspace_id,account_id", "workspace_id,due_at"),
                 new PlanRows(jdbc, mapper, "send_pass", "item_id,sender", "item_id,workspace_id,n"),

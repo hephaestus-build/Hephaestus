@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.context.evidence.PersonWorkErased;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackTeamUsers;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;
@@ -11,19 +10,12 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ProviderTable;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.TellsReaders;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -42,6 +34,17 @@ import tools.jackson.databind.node.ObjectNode;
 @ErasesColumns({"slack.message.author_slack_user_id", "slack.participant_consent.slack_user_id"})
 public class IntegrationSlackPersonDataCatalog
         implements PersonDataCatalog.ConversationStores, PersonDataCatalog.ProviderStores {
+    /** The message {@code t} is of the person. */
+    static final String WRITTEN = """
+            t.author_account_id = :account OR EXISTS (SELECT 1 FROM jsonb_to_recordset(CAST(:identities AS jsonb))
+                AS i("serverId" bigint,subject text,"teamId" text)
+                JOIN integration_server_view p ON p.id=i."serverId"
+                WHERE p.type='SLACK' AND p.server_url='https://slack.com' AND EXISTS (SELECT 1 FROM slack.channel ch
+                    WHERE ch.workspace_id=t.workspace_id AND ch.connection_id=t.connection_id
+                      AND ch.slack_team_id=t.slack_team_id AND ch.slack_channel_id=t.slack_channel_id
+                      AND ch.server_id=p.id)
+                  AND i.subject=t.author_slack_user_id AND i."teamId"=t.slack_team_id)""";
+
     @Override
     public List<ProviderTable> providerTables() {
         return List.of(
@@ -58,7 +61,6 @@ public class IntegrationSlackPersonDataCatalog
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final IdentityProviderLookup providers;
-    private final ApplicationEventPublisher events;
 
     @Override
     public List<PersonDataContributor> contributors() {
@@ -84,19 +86,6 @@ public class IntegrationSlackPersonDataCatalog
                         "id,workspace_id,slack_team_id,slack_channel_id,channel_name,consent_state,consent_announced_at,created_at,last_history_synced_ts,history_synced_at,history_gap_ts,last_sync_error",
                         "id",
                         ""));
-    }
-
-    /** A session that looked at one of these messages can repeat it, and no look was before the first message. */
-    private void announce(PersonDataSelection selection) {
-        var messages = selection.rows().stream()
-                .map(row -> Long.valueOf(Objects.requireNonNull(row.columns().get("id"))))
-                .toArray();
-        jdbc.query(
-                "SELECT workspace_id,min(to_timestamp(slack_ts::double precision)) FROM slack.message"
-                        + " WHERE id=ANY(:messages) GROUP BY workspace_id",
-                Map.of("messages", new SqlArrayValue("bigint", messages)),
-                (RowCallbackHandler) row -> events.publishEvent(new PersonWorkErased(
-                        UUID.randomUUID(), row.getLong(1), row.getTimestamp(2).toInstant())));
     }
 
     private SlackTeamUsers users() {
@@ -149,36 +138,17 @@ public class IntegrationSlackPersonDataCatalog
         return new PersonDataSelection(List.copyOf(keys));
     }
 
-    private final class Messages extends JdbcPersonDataStore implements TellsReaders {
+    private final class Messages extends JdbcPersonDataStore {
         Messages() {
             super(
                     jdbc,
                     mapper,
                     "slack_message",
                     "slack.message",
-                    "t.author_account_id = :account OR EXISTS (SELECT 1 FROM jsonb_to_recordset(CAST(:identities"
-                            + " AS jsonb)) AS i(\"serverId\" bigint,subject text,\"teamId\" text) JOIN"
-                            + " integration_server_view p ON p.id=i.\"serverId\" WHERE p.type='SLACK' AND"
-                            + " p.server_url='https://slack.com' AND EXISTS (SELECT 1 FROM slack.channel ch"
-                            + " WHERE ch.workspace_id=t.workspace_id AND ch.connection_id=t.connection_id"
-                            + " AND ch.slack_team_id=t.slack_team_id AND ch.slack_channel_id=t.slack_channel_id"
-                            + " AND ch.server_id=p.id)"
-                            + " AND i.subject=t.author_slack_user_id AND"
-                            + " i.\"teamId\"=t.slack_team_id)",
+                    WRITTEN,
                     "id,workspace_id,slack_team_id,slack_channel_id,slack_ts,slack_thread_ts,author_slack_user_id,text,edited_at,deleted_at,ingested_at,author_account_id,current_details",
                     "id",
                     "");
-        }
-
-        @Override
-        public void admitErasure(PersonDataSelection selection, PersonScope scope) {
-            announce(selection);
-        }
-
-        @Override
-        public long erase(PersonDataSelection selection, PersonScope scope) {
-            announce(selection);
-            return super.erase(selection, scope);
         }
 
         @Override

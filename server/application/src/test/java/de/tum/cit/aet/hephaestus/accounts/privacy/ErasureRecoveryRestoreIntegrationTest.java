@@ -2138,9 +2138,10 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         theirs.seedFeedbackPlan(workspace.getId(), item, account);
         var owner = PostgreSQLTestContainer.ownerJdbc();
         owner.update(
-                "UPDATE send_intent SET state='ATTEMPTING' WHERE workspace_id=? AND item_id=?",
+                "UPDATE send_intent SET state='ATTEMPTING' WHERE workspace_id=? AND item_id=? AND intent_key=?",
                 workspace.getId(),
-                item);
+                item,
+                Long.toString(account));
         long administrator = Objects.requireNonNull(persistOrganizationAdmin("Person data admin " + UUID.randomUUID())
                 .getId());
         UUID request =
@@ -2159,9 +2160,10 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 .isNotEmpty();
 
         owner.update(
-                "UPDATE send_intent SET state='CONFIRMED',receipt='note-41' WHERE workspace_id=? AND item_id=?",
+                "UPDATE send_intent SET state='CONFIRMED',receipt='note-41' WHERE workspace_id=? AND item_id=? AND intent_key=?",
                 workspace.getId(),
-                item);
+                item,
+                Long.toString(account));
         assertThatThrownBy(() -> service.requestErasure(request, administrator, false, false))
                 .as("the comment arrived, and no confirmation covers it yet")
                 .isInstanceOf(ExternalCopiesFoundOnResume.class);

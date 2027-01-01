@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
@@ -144,6 +145,58 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject(
                         "SELECT head_ref_name FROM github.pull_request t WHERE t.id = ?", String.class, otherChange))
                 .isEqualTo("work-" + other);
+    }
+
+    /** An answer that read only these facts of the repository did not use the work of the person. */
+    @Test
+    void shouldNameTheItemsWithWordsOfThePersonAndTheCodeOnlyAfterACommit(@Autowired RecordedScmWork recorded) {
+        long workspace = id();
+        jdbc.update("""
+                INSERT INTO workspace(id,account_login,account_type,display_name,slug,status)
+                VALUES (?,?,'ORG','Shown',?,'ACTIVE')
+                """, workspace, "shown-" + workspace, "shown-" + workspace);
+        long repository = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT repository_id FROM github.pull_request WHERE id=?", Long.class, otherChange));
+        long issue = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT id FROM github.issue WHERE repository_id=?", Long.class, repository));
+        long repositoryItem = item(workspace, "github.repository", "repository", repository);
+        long changeItem = item(workspace, "github.pull_request", "pull_request", otherChange);
+        long issueItem = item(workspace, "github.issue", "issue", issue);
+        var scope = new PersonScope(null, List.of(), List.of(person));
+        assertThat(recorded.showing(workspace, scope)).isEmpty();
+        assertThat(recorded.repositoryItem(workspace, changeItem)).contains(repositoryItem);
+        assertThat(recorded.repositoryItem(workspace + 1, changeItem)).isEmpty();
+
+        jdbc.update(
+                "INSERT INTO github.comment (id,native_id,server_id,issue_id,author_id,body) VALUES (?,?,?,?,?,'Mine')",
+                id(),
+                nativeId(),
+                serverId,
+                issue,
+                person);
+        assertThat(recorded.showing(workspace, scope))
+                .extracting(RecordedScmWork.Stored::itemId, RecordedScmWork.Stored::code)
+                .as("only the issue with their comment")
+                .containsExactly(tuple(issueItem, false));
+
+        jdbc.update("""
+                INSERT INTO git_commit (id,repository_id,sha,message,authored_at,committed_at,additions,deletions,
+                    changed_files,author_id) VALUES (?,?,?,'Patch',now(),now(),1,0,1,?)
+                """, id(), repository, "b".repeat(40), person);
+        assertThat(recorded.showing(workspace, scope))
+                .extracting(RecordedScmWork.Stored::itemId, RecordedScmWork.Stored::code)
+                .containsExactlyInAnyOrder(tuple(issueItem, false), tuple(repositoryItem, true));
+    }
+
+    private long item(long workspace, String kind, String table, long row) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO item(workspace_id,kind,server_id,source_tool,native_id)"
+                        + " SELECT ?,?,server_id,'GITHUB',native_id::text FROM github." + table
+                        + " WHERE id=? RETURNING id",
+                Long.class,
+                workspace,
+                kind,
+                row));
     }
 
     private void assertRedacted() {

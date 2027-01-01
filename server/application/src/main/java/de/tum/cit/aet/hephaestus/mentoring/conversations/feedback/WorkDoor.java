@@ -228,7 +228,16 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
         if (refusal != null) return no(workspaceId, itemId, send, refusal);
         // The packet shows that the decision rests on the present results, so older news of the item stops nothing.
         var decision = new Send(
-                send.key(), send.by(), send.kind(), List.of(), List.of(), read, send.text(), List.of(), Map.of());
+                send.key(),
+                send.by(),
+                send.kind(),
+                List.of(),
+                List.of(),
+                read,
+                send.text(),
+                List.of(),
+                Map.of(),
+                send.looked());
         // News that arrived just now undoes all of this, and the runtime asks again with the same key.
         if (!(sends.send(workspaceId, itemId, decision) instanceof Answer.Done<Intent>))
             throw new IllegalStateException("The plan of the board changed meanwhile");
@@ -304,7 +313,8 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
                     n,
                     text,
                     List.of(),
-                    Map.of());
+                    Map.of(),
+                    Set.of());
             if (!(send(workspaceId, itemId, send, COMMENT, Map.of("text", text), null)
                     instanceof Answer.Refused<Intent> no)) return;
             why = Objects.requireNonNullElseGet(no.why(), () -> no.reason().name());
@@ -488,7 +498,8 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
                 send.seen(),
                 send.text(),
                 send.notes(),
-                send.words());
+                send.words(),
+                send.looked());
     }
 
     @Override

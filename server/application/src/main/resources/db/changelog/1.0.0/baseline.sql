@@ -1647,7 +1647,8 @@ BEGIN
           AND e.person = before
         UNION SELECT i.item_id FROM public.send_intent i
             WHERE i.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
-              AND EXISTS (SELECT FROM unnest(i.covers || i.depends_on) x WHERE public.plan_text_names(x, ARRAY[before]))
+              AND (i.writer_account_ids @> ARRAY[p_unclaimed]
+                OR EXISTS (SELECT FROM unnest(i.covers || i.depends_on) x WHERE public.plan_text_names(x, ARRAY[before])))
         UNION SELECT n.item_id FROM public.item_news n
             WHERE n.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
               AND (split_part(n.news_id, '|', 2) = before
@@ -1663,7 +1664,8 @@ BEGIN
             depends_on = ARRAY(SELECT CASE WHEN x = 'quiet:' || before
                     THEN 'quiet:' || now_named
                     ELSE replace(x, '|' || before || '|', '|' || now_named || '|') END
-                FROM unnest(i.depends_on) WITH ORDINALITY one(x, place) GROUP BY 1 ORDER BY min(place))
+                FROM unnest(i.depends_on) WITH ORDINALITY one(x, place) GROUP BY 1 ORDER BY min(place)),
+            writer_account_ids = array_replace(i.writer_account_ids, p_unclaimed, p_claimed)
         WHERE i.item_id = ANY(items);
     UPDATE public.item_news n SET
             news_id = replace(n.news_id, '|' || before || '|', '|' || now_named || '|'),
@@ -3467,6 +3469,79 @@ END $$;
 
 ALTER FUNCTION public.person_plan_rows(p_table text) OWNER TO hephaestus_owner;
 
+CREATE FUNCTION public.person_resting_comments(p_writers text[], p_looked text[]) RETURNS SETOF jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+    -- A comment on the work can rest on the words or the work of people whom it does not tell. The rows that tell the
+    -- person are in person_plan_rows. A removal names the comment that it takes back.
+    SELECT jsonb_build_object('workspace_id', t.workspace_id, 'item_id', t.item_id, 'intent_key', t.intent_key,
+        'state', t.state, 'receipt', t.receipt, 'removal', COALESCE((
+            SELECT CASE WHEN bool_or(gone.state = 'CONFIRMED') THEN 'DONE'
+                WHEN bool_or(gone.state IN ('SAVED', 'ATTEMPTING')) THEN 'OPEN'
+                WHEN bool_or(gone.by_session = 'erasure') THEN 'FAILED' END
+            FROM public.send_intent gone
+            WHERE gone.workspace_id = t.workspace_id AND gone.item_id = t.item_id AND gone.kind = 'TAKE_BACK'
+              AND 'comment:' || t.receipt = ANY(gone.depends_on)), 'NONE'))
+    FROM public.send_intent t
+    WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+      AND t.kind = 'TELL'
+      AND (t.writer_keys && p_writers OR t.looked && p_looked
+        OR t.writer_account_ids @> ARRAY[public.current_owner_account()])
+      AND (public.current_owner_account() IS NULL OR NOT EXISTS (
+          SELECT FROM unnest(t.covers || t.depends_on) x
+          WHERE public.plan_text_names(x, ARRAY[public.current_owner_account()::text, 'tool:' || public.current_owner_account()])))
+$$;
+
+ALTER FUNCTION public.person_resting_comments(p_writers text[], p_looked text[]) OWNER TO hephaestus_owner;
+
+CREATE FUNCTION public.hold_person_resting_comments(p_writers text[], p_looked text[]) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+    reader bigint := public.current_owner_account();
+BEGIN
+    PERFORM FROM public.item_news_head h
+        WHERE h.item_id IN (SELECT t.item_id FROM public.send_intent t
+            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+              AND t.looked && p_looked)
+        ORDER BY h.item_id FOR UPDATE;
+    -- The erasure deletes the rows that say which work is theirs. So the comment names the person until its own step.
+    UPDATE public.send_intent t SET
+            writer_keys = ARRAY(SELECT DISTINCT unnest(t.writer_keys || p_writers)),
+            writer_account_ids = CASE WHEN reader IS NULL THEN t.writer_account_ids
+                ELSE ARRAY(SELECT DISTINCT unnest(t.writer_account_ids || reader)) END
+        WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+          AND t.looked && p_looked;
+END $$;
+
+ALTER FUNCTION public.hold_person_resting_comments(p_writers text[], p_looked text[]) OWNER TO hephaestus_owner;
+
+CREATE FUNCTION public.erase_person_resting_comments(p_writers text[]) RETURNS bigint
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+    reader bigint := public.current_owner_account();
+    changed bigint;
+BEGIN
+    PERFORM FROM public.item_news_head h
+        WHERE h.item_id IN (SELECT t.item_id FROM public.send_intent t
+            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+              AND (t.writer_keys && p_writers OR t.writer_account_ids @> ARRAY[reader]))
+        ORDER BY h.item_id FOR UPDATE;
+    UPDATE public.send_intent t SET
+            writer_keys = ARRAY(SELECT x FROM unnest(t.writer_keys) x WHERE x <> ALL(p_writers)),
+            writer_account_ids = array_remove(t.writer_account_ids, reader)
+        WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+          AND (t.writer_keys && p_writers OR t.writer_account_ids @> ARRAY[reader]);
+    GET DIAGNOSTICS changed = ROW_COUNT;
+    RETURN changed;
+END $$;
+
+ALTER FUNCTION public.erase_person_resting_comments(p_writers text[]) OWNER TO hephaestus_owner;
+
 CREATE TABLE public.practice_version_publication (
     practice_version_id bigint NOT NULL,
     workspace_id bigint NOT NULL,
@@ -4414,7 +4489,7 @@ CREATE TABLE public.session (
     model_wait_until timestamp with time zone,
     copies_gone_from timestamp with time zone,
     copies_gone_to timestamp with time zone,
-    copies_gone_items bigint[],
+    copies_gone_items text[],
     CONSTRAINT ck_session_address CHECK (
 CASE
     WHEN (account_id IS NULL) THEN ((address ~ '^shared:[1-9][0-9]{0,18}$'::text) OR (address ~ (('^shared:'::text || (workspace_id)::text) || '/[^[:space:]]{1,180}$'::text)))
@@ -8158,6 +8233,9 @@ CREATE TABLE public.send_intent (
     receipt text,
     settled_by bigint,
     settled_at timestamp with time zone,
+    writer_keys text[] DEFAULT '{}'::text[] NOT NULL,
+    writer_account_ids bigint[] DEFAULT '{}'::bigint[] NOT NULL,
+    looked text[] DEFAULT '{}'::text[] NOT NULL,
     CONSTRAINT ck_send_intent_kind CHECK (((kind)::text = ANY ((ARRAY['TELL'::character varying, 'TAKE_BACK'::character varying])::text[]))),
     CONSTRAINT ck_send_intent_parts CHECK ((cardinality(parts) = cardinality(covers))),
     CONSTRAINT ck_send_intent_reason CHECK (((reason IS NULL) OR ((state)::text = ANY ((ARRAY['FAILED'::character varying, 'NOT_ATTEMPTED'::character varying])::text[])))),
@@ -13025,6 +13103,12 @@ REVOKE ALL ON FUNCTION public.person_feedback_copy_locations(identities jsonb) F
 REVOKE ALL ON FUNCTION public.person_mentoring_plans() FROM PUBLIC;
 
 REVOKE ALL ON FUNCTION public.person_plan_rows(p_table text) FROM PUBLIC;
+
+REVOKE ALL ON FUNCTION public.person_resting_comments(p_writers text[], p_looked text[]) FROM PUBLIC;
+
+REVOKE ALL ON FUNCTION public.hold_person_resting_comments(p_writers text[], p_looked text[]) FROM PUBLIC;
+
+REVOKE ALL ON FUNCTION public.erase_person_resting_comments(p_writers text[]) FROM PUBLIC;
 
 REVOKE ALL ON FUNCTION public.person_practice_publications() FROM PUBLIC;
 

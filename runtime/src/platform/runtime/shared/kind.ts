@@ -125,6 +125,7 @@ export function tools(desk: Desk, offers: readonly Offer[]) {
 						text,
 						notes,
 						words: Object.fromEntries(a.words.map((one) => [one.entry, one.text])),
+						looked: desk.conversations.restsOn(desk.conversations.transcriptOf(turn), item),
 						action: { name: offer.name, input },
 					} satisfies Together["say"]["request"]);
 					const said = await java.together("say", key, request);

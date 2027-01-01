@@ -1021,6 +1021,12 @@ final class PersonErasureAllStoresFixture {
                 INSERT INTO send_intent(item_id,workspace_id,intent_key,by_session,kind,covers,parts,depends_on,seen,state)
                 VALUES (?,?,?,?,'TELL',ARRAY[?],ARRAY[''],'{}',1,'SAVED')
                 """, item, workspace, name, mentor, entry);
+        // A comment about somebody else that can show words of the person. It never arrived, so no tool has to remove
+        // it.
+        owner.update("""
+                INSERT INTO send_intent(item_id,workspace_id,intent_key,by_session,kind,covers,parts,depends_on,seen,
+                    state,writer_account_ids) VALUES (?,?,?,?,'TELL','{}','{}','{}',1,'FAILED',ARRAY[?])
+                """, item, workspace, "resting:" + name, "shared:" + item, account);
         owner.update("""
                 INSERT INTO item_news(item_id,workspace_id,n,news_id,what,touches,stops,by_session)
                 VALUES (?,?,?,?,'being said',ARRAY['entry:' || ?],'NEVER',?)

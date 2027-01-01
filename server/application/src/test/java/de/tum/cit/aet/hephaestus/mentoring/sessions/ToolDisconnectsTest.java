@@ -142,7 +142,7 @@ class ToolDisconnectsTest {
                     asked.add(call.getArgument(2));
                     return TAKEN;
                 });
-        var event = new PersonWorkErased(UUID.randomUUID(), 11, Instant.EPOCH);
+        var event = new PersonWorkErased(UUID.randomUUID(), 11, Instant.EPOCH, Set.of("4"));
 
         assertThatThrownBy(() -> disconnects.forget(event)).isInstanceOf(ResponseStatusException.class);
         disconnects.forget(event);
@@ -165,7 +165,8 @@ class ToolDisconnectsTest {
                     return TAKEN;
                 });
 
-        assertThatThrownBy(() -> disconnects.forget(new PersonWorkErased(UUID.randomUUID(), 11, Instant.EPOCH)))
+        assertThatThrownBy(() ->
+                        disconnects.forget(new PersonWorkErased(UUID.randomUUID(), 11, Instant.EPOCH, Set.of("4"))))
                 .isInstanceOf(ResponseStatusException.class);
 
         assertThat(asked).containsExactly("session:shared:4");
@@ -199,7 +200,7 @@ class ToolDisconnectsTest {
         when(sessions.findAddresses(11)).thenReturn(List.of("shared:4"));
         when(runtime.post(eq("event"), eq(11L), any(), eq("system"), any(), any()))
                 .thenReturn(TAKEN);
-        disconnects.forget(new PersonWorkErased(UUID.randomUUID(), 11, at));
+        disconnects.forget(new PersonWorkErased(UUID.randomUUID(), 11, at, Set.of("4")));
         var order = inOrder(words, reviews, runtime);
         order.verify(words).forget(11);
         order.verify(reviews).eraseQuestions(11, at, copies.until());
@@ -308,7 +309,7 @@ class ToolDisconnectsTest {
     void shouldEndEveryLookWhenOneOfTheOpenEndsNamesNoItem() {
         var since = Instant.parse("2026-01-01T00:00:00Z");
         when(sessions.findAddresses(11)).thenReturn(List.of("personal:11/7"));
-        assertThatThrownBy(() -> disconnects.forget(new PersonWorkErased(UUID.randomUUID(), 11, since)))
+        assertThatThrownBy(() -> disconnects.forget(new PersonWorkErased(UUID.randomUUID(), 11, since, Set.of("4"))))
                 .isInstanceOf(ResponseStatusException.class);
         var runtime = mock(RuntimeClient.class);
         beans.registerSingleton("runtime", runtime);
@@ -404,14 +405,14 @@ class ToolDisconnectsTest {
         var all = List.of("personal:11/7", "personal:11/8", "shared:4");
         when(sessions.findAddresses(11)).thenReturn(all);
         when(sessions.findPeople(11)).thenReturn(List.of(7L, 8L));
-        new ErasureMarks(copies).mark(new PersonWorkErased(UUID.randomUUID(), 11, from));
+        new ErasureMarks(copies).mark(new PersonWorkErased(UUID.randomUUID(), 11, from, Set.of("4")));
         verify(sessions)
                 .markCopies(
                         eq(11L),
                         aryEq(all.toArray(String[]::new)),
                         eq(from),
                         argThat(to -> to.isAfter(at)),
-                        aryEq(new Long[0]));
+                        aryEq(new String[] {"4"}));
         verify(exports).withdrawReady(7);
         verify(exports).withdrawReady(8);
         verifyNoMoreInteractions(exports);
@@ -425,7 +426,8 @@ class ToolDisconnectsTest {
         when(sessions.findAddresses(11)).thenReturn(List.of("personal:11/7", "shared:4"));
         when(runtime.post(eq("event"), eq(11L), any(), eq("system"), any(), any()))
                 .thenReturn(TAKEN);
-        disconnects.forget(new PersonWorkErased(UUID.randomUUID(), 11, Instant.parse("2026-01-01T00:00:00Z")));
+        disconnects.forget(
+                new PersonWorkErased(UUID.randomUUID(), 11, Instant.parse("2026-01-01T00:00:00Z"), Set.of("4")));
         var order = inOrder(exports, runtime);
         order.verify(exports).changed(7);
         order.verify(runtime).post(any(), anyLong(), eq("session:personal:11/7"), any(), any(), any());
@@ -437,7 +439,7 @@ class ToolDisconnectsTest {
     /** The session gets the whole time that is open, and the mark stays until the session has confirmed it. */
     @Test
     void shouldKeepTheMarkUntilTheSessionHasEndedEverythingInIt() {
-        var event = new PersonWorkErased(UUID.randomUUID(), 11, Instant.parse("2026-01-01T00:00:00Z"));
+        var event = new PersonWorkErased(UUID.randomUUID(), 11, Instant.parse("2026-01-01T00:00:00Z"), Set.of("4"));
         when(sessions.findAddresses(11)).thenReturn(List.of("personal:11/7"));
         assertThatThrownBy(() -> disconnects.forget(event)).isInstanceOf(ResponseStatusException.class);
         assertThat(marks.isMarked("personal:11/7")).isTrue();
@@ -450,7 +452,8 @@ class ToolDisconnectsTest {
             told.add(call.<JsonNode>getArgument(5).at("/body/from").asString());
             return TAKEN;
         });
-        disconnects.forget(new PersonWorkErased(UUID.randomUUID(), 11, Instant.parse("2026-01-01T12:00:00Z")));
+        disconnects.forget(
+                new PersonWorkErased(UUID.randomUUID(), 11, Instant.parse("2026-01-01T12:00:00Z"), Set.of("4")));
         assertThat(told).containsExactly("2026-01-01T00:00:00Z");
         assertThat(marks.isMarked("personal:11/7")).isFalse();
     }

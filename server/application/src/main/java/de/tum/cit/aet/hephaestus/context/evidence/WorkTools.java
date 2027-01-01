@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkReads.Opened;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkReads.Read;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkReads.Unread;
@@ -78,6 +79,9 @@ import tools.jackson.databind.node.ObjectNode;
 public class WorkTools {
     private static final JsonMapper JSON =
             StrictJson.configure(JsonMapper.builder()).build();
+    /** The parts of a change that show the files or the commits of its repository. */
+    private static final Set<String> CODE = Set.of("repository", "change", "commits");
+
     private final JsonNode inputs;
     private final WorkReads work;
     private final WorkItems items;
@@ -87,6 +91,7 @@ public class WorkTools {
     private final PersonIdentityResolver people;
     private final WorkspaceMemberships members;
     private final RegisteredItemLabels labels;
+    private final RecordedScmWork recorded;
     private final ExecutorService comparisons = Executors.newVirtualThreadPerTaskExecutor();
 
     public WorkTools(
@@ -96,8 +101,10 @@ public class WorkTools {
             ItemDescriptorRegistry descriptors,
             PersonIdentityResolver people,
             WorkspaceMemberships members,
-            RegisteredItemLabels labels)
+            RegisteredItemLabels labels,
+            RecordedScmWork recorded)
             throws IOException {
+        this.recorded = recorded;
         this.labels = labels;
         this.people = people;
         this.members = members;
@@ -629,17 +636,18 @@ public class WorkTools {
                             case Gap reason -> gap(reason);
                         };
                     }
-                    boolean talk = Set.of("SHARED", "PERSONAL").contains(source.purpose())
-                            && source.discussionPart(kind).equals(Optional.of(part));
+                    boolean talk =
+                            inSession(source) && source.discussionPart(kind).equals(Optional.of(part));
                     // Before the part. So an edit between the two reads shows as a change, and never the other way.
                     var said = talk ? said(source, address) : Optional.<ItemParts.Messages>empty();
                     var opened = prior.isPresent() ? work.open(bound, prior.get()) : work.open(bound, address);
                     var answer = open(source, opened, page.offset(), token, onOpen);
                     if (talk && answer instanceof ObjectNode shown) told(shown, address, said);
+                    code(source, address, answer);
                     yield answer;
                 }
-                case "search" ->
-                    list(
+                case "search" -> {
+                    var answer = list(
                             connections,
                             Matches.local(
                                     source,
@@ -649,6 +657,9 @@ public class WorkTools {
                                                     address,
                                                     input.required("text").asString(),
                                                     page))));
+                    code(source, address, answer);
+                    yield answer;
+                }
                 case "follow" -> {
                     var relation = input.required("relation").asString();
                     var names = relations(declaration);
@@ -674,6 +685,26 @@ public class WorkTools {
         } catch (NumberFormatException invalid) {
             return gap(Gap.UNSUPPORTED);
         }
+    }
+
+    private static boolean inSession(Authorized source) {
+        return Set.of("SHARED", "PERSONAL").contains(source.purpose());
+    }
+
+    /**
+     * Names the repository whose code or history this answer shows. A session records it, because code is the work of more
+     * people than its change names. Empty when no stored row says which repository it is.
+     */
+    private void code(Authorized source, Address address, JsonNode answer) {
+        if (!inSession(source)
+                || !CODE.contains(address.part())
+                || !(answer instanceof ObjectNode shown)
+                || shown.path("state").asString("").equals("gap")) return;
+        shown.put(
+                "code",
+                recorded.repositoryItem(source.workspaceId(), Long.parseLong(address.item()))
+                        .map(Object::toString)
+                        .orElse(""));
     }
 
     private static Optional<ItemParts.Messages> said(Authorized source, Address address) {

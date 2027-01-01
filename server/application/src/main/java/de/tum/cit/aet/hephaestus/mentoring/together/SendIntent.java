@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.together;
 
+import de.tum.cit.aet.hephaestus.context.evidence.EvidenceWriters.Writers;
+import de.tum.cit.aet.hephaestus.context.evidence.Looked;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.EmbeddedId;
@@ -12,6 +14,7 @@ import jakarta.persistence.UniqueConstraint;
 import java.io.Serializable;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -88,6 +91,21 @@ class SendIntent {
     @Column(name = "settled_at")
     private @Nullable Instant settledAt;
 
+    /** Whose words the text rests on, by their key. It names people whom the text does not tell. */
+    @JdbcTypeCode(SqlTypes.ARRAY)
+    @Column(name = "writer_keys", nullable = false, columnDefinition = "text[]")
+    private String[] writerKeys;
+
+    /** Those of them who had an account. */
+    @JdbcTypeCode(SqlTypes.ARRAY)
+    @Column(name = "writer_account_ids", nullable = false, columnDefinition = "bigint[]")
+    private Long[] writerAccountIds;
+
+    /** What the sender had looked at before it wrote the text, by the {@link Looked names} of a look. */
+    @JdbcTypeCode(SqlTypes.ARRAY)
+    @Column(name = "looked", nullable = false, columnDefinition = "text[]")
+    private String[] looked;
+
     SendIntent(
             long workspaceId,
             long itemId,
@@ -97,7 +115,9 @@ class SendIntent {
             List<EntryKey> covers,
             List<List<String>> parts,
             List<String> dependsOn,
-            long seen) {
+            long seen,
+            Writers writers,
+            Set<String> looked) {
         this.id = new Id(itemId, key);
         this.workspaceId = workspaceId;
         this.by = by;
@@ -106,6 +126,9 @@ class SendIntent {
         this.parts = parts.stream().map(some -> String.join(",", some)).toArray(String[]::new);
         this.dependsOn = dependsOn.toArray(String[]::new);
         this.seen = seen;
+        this.writerKeys = writers.keys().toArray(String[]::new);
+        this.writerAccountIds = writers.accounts().toArray(Long[]::new);
+        this.looked = looked.stream().sorted().toArray(String[]::new);
         this.state = Intent.State.SAVED;
     }
 
@@ -145,9 +168,14 @@ class SendIntent {
         settledAt = at;
     }
 
-    /** Whether the author of the work wants it. No news and no session stops that. */
+    /** Whether a comment must go, because its author wants it or because of an erasure. No news and no session stops that. */
     boolean wish() {
-        return by.equals(Sessions.AUTHOR);
+        return by.equals(Sessions.AUTHOR) || by.equals(Sessions.ERASURE);
+    }
+
+    /** The comment of a {@link #wish}, for the news of the item. It does not say that somebody is erased. */
+    String unwanted() {
+        return by.equals(Sessions.AUTHOR) ? "the comment that the author wants removed" : "the comment that must go";
     }
 
     boolean open() {

@@ -466,6 +466,7 @@ class CascadeTableTest extends BaseUnitTest {
             "mentoring_plan_person_milestone",
             "feedback_plan",
             "send_intent",
+            "resting_comment",
             "item_news",
             "person_quiet",
             "send_pass",

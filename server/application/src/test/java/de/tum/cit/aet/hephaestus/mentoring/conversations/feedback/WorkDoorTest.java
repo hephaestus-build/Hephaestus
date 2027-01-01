@@ -59,6 +59,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -596,7 +597,7 @@ class WorkDoorTest extends BaseUnitTest {
     }
 
     private static Send send(Intent.Kind kind, List<EntryKey> covers, List<String> grounds) {
-        return new Send("w1", "shared:" + ITEM, kind, covers, grounds, 5, "words", List.of(), Map.of());
+        return new Send("w1", "shared:" + ITEM, kind, covers, grounds, 5, "words", List.of(), Map.of(), Set.of());
     }
 
     private static Intent intent(Send send) {

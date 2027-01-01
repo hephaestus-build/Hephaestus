@@ -75,7 +75,8 @@ class UnsettledSendPurgeIntegrationTest extends AbstractWorkspaceIntegrationTest
                                 plans.picture(ws, item).n(),
                                 "The nightly job has no error path.",
                                 List.of(),
-                                Map.of())))
+                                Map.of(),
+                                Set.of())))
                 .isInstanceOf(Answer.Done.class);
         sends.attempt(ws, item, "w1");
         sends.uncertain(ws, item, "w1");

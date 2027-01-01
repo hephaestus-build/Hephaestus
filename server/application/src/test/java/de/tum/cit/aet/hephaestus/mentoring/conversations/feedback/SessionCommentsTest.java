@@ -91,7 +91,8 @@ class SessionCommentsTest {
             3,
             "Corrected answer.",
             List.of(),
-            Map.of());
+            Map.of(),
+            Set.of());
 
     /** A disconnected connection or a stopped workspace refuses the client. The page of a check still opens. */
     @Test
@@ -244,7 +245,8 @@ class SessionCommentsTest {
                 3,
                 "The corrected answer.",
                 List.of(),
-                Map.of());
+                Map.of(),
+                Set.of());
         var reply = new IntegrationActions.Offered("reply", Integration.Operation.REPLY, "Answer.", false);
         var edit = new IntegrationActions.Offered("edit", Integration.Operation.EDIT, "Correct.", false);
         var current = new OnWork.Current(owner, 4, thread, seen, List.of(reply, edit), Set.of(), "first");
@@ -311,7 +313,8 @@ class SessionCommentsTest {
                 3,
                 "Describe the expected result.",
                 List.of(),
-                Map.of());
+                Map.of(),
+                Set.of());
         var offer = new IntegrationActions.Offered("comment", Integration.Operation.COMMENT, "Comment.", false);
         var current = new OnWork.Current(owner, 4, Optional.empty(), seen, List.of(offer), Set.of(), "first");
         var target = mock(DeliveryTarget.class);
@@ -351,7 +354,8 @@ class SessionCommentsTest {
                 3,
                 send.text(),
                 List.of(),
-                Map.of(entry, send.text()));
+                Map.of(entry, send.text()),
+                Set.of());
         when(sends.notAllowed(eq(1L), eq(4L), eq(correction), anyString()))
                 .thenReturn(new Answer.Refused<>(Answer.Reason.NOT_ALLOWED, 4, List.of()));
         when(sends.send(1, 4, correction, Map.of())).thenReturn(new Answer.Done<>(4, mock(Intent.class)));
@@ -470,7 +474,8 @@ class SessionCommentsTest {
                 3,
                 "The release is out.",
                 List.of(),
-                Map.of());
+                Map.of(),
+                Set.of());
         when(deliveries.question(1, 4, 2, event, new MessageId("m"), "asked", new ProviderVersion("head")))
                 .thenReturn(Optional.of(
                         new SessionDeliveries.Question(event, "asked", Optional.empty(), Optional.empty())));
@@ -515,7 +520,8 @@ class SessionCommentsTest {
                 3,
                 "[Decision](" + visible + ") and [details](" + hidden + ").",
                 List.of(),
-                Map.of());
+                Map.of(),
+                Set.of());
         var reply = new IntegrationActions.Offered("reply", Integration.Operation.REPLY, "Answer.", false);
         var inputs = Map.of("message", "m", "thread", "t", "text", answer.text());
         when(deliveries.question(1, 4, 2, event, new MessageId("m"), "t", new ProviderVersion("head")))

@@ -180,6 +180,22 @@ public interface IntegrationActions {
             @Nullable PersonIdentity recipient,
             Instant expiresAt);
 
+    /**
+     * Takes back one message of a session, also when its item has another version or other readers now.
+     *
+     * @param nativeId the id of the message in the tool
+     * @param decision the saved removal, which hears how it ends
+     */
+    TakeBack takeBack(long workspaceId, String item, String nativeId, String decision, Instant now);
+
+    enum TakeBack {
+        QUEUED,
+        /** An earlier removal is confirmed. */
+        GONE,
+        /** The tool has no way to remove it, or an earlier removal did not end well. */
+        IMPOSSIBLE
+    }
+
     void startMessage(long workspace, long account, UUID receipt, String text, Instant at);
 
     void acknowledge(

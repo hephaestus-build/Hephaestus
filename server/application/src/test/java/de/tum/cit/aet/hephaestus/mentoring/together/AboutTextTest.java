@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -142,7 +143,8 @@ class AboutTextTest extends BaseUnitTest {
                 0,
                 anchor == null ? text : "",
                 anchor == null ? List.of() : List.of(new ItemSends.Note(text, anchor)),
-                words);
+                words,
+                Set.of());
         for (int number : numbers) {
             Problem problem = problems.stream()
                     .filter(one -> one.id().equals(id(number)))

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.sessions;
 
+import de.tum.cit.aet.hephaestus.context.evidence.Looked;
 import de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -72,7 +73,7 @@ public class SessionRecord {
 
     private @Nullable Instant copiesGoneTo;
 
-    /** The items that such a look showed. Null means every look in this time. */
+    /** The {@link Looked names} of what such a look showed. Null means every look in this time. */
     @JdbcTypeCode(SqlTypes.ARRAY)
-    private long @Nullable [] copiesGoneItems;
+    private String @Nullable [] copiesGoneItems;
 }

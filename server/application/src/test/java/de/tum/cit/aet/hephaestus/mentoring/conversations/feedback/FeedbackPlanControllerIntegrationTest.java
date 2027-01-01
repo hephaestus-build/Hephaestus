@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -85,7 +86,8 @@ class FeedbackPlanControllerIntegrationTest extends AbstractWorkspaceIntegration
                         plans.picture(ws, item).n(),
                         "The nightly job has no error path.",
                         List.of(),
-                        Map.of()));
+                        Map.of(),
+                        Set.of()));
         sends.attempt(ws, item, "w1");
         sends.uncertain(ws, item, "w1");
     }

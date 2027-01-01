@@ -27,7 +27,7 @@ import { cause as source } from "#src/platform/runtime/schema.ts";
 import { questionEnd, type QuestionEnd } from "#src/reviews/workflows/contract/question.ts";
 import type { Envelope, PlaceNews } from "#src/reviews/workflows/contract/session.ts";
 import { AwayError, waits } from "./away.ts";
-import type { Conversations } from "./conversations.ts";
+import { questionTranscript, type Conversations } from "./conversations.ts";
 import { cx } from "./index.ts";
 import { news, offers, type Java } from "./java.ts";
 import { addressed, destination, lostText, messageOf, newsText, told } from "./place.ts";
@@ -212,6 +212,7 @@ async function reply(
 	name: string,
 	{ text, to }: NonNullable<ReturnType<typeof messageOf>>,
 	repair: boolean,
+	looked: readonly string[] | undefined,
 	signal: AbortSignal,
 ) {
 	const key = `reply:${cause.id}`;
@@ -229,6 +230,7 @@ async function reply(
 		dependsOn: ["revision", `thread:${thread}`],
 		seen,
 		text,
+		looked,
 		action: { name, input: { text, message, ...to } },
 	});
 	if (!result.ok) {
@@ -521,6 +523,7 @@ export function questions(
 							action,
 							message,
 							repair,
+							conversations.restsOn(questionTranscript(asked.room), task.input.item),
 							runtime.signal,
 						);
 					} catch (error) {

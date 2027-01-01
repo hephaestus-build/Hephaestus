@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -661,7 +662,8 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 n(),
                 "",
                 List.of(),
-                Map.of());
+                Map.of(),
+                Set.of());
         assertThat(sends.send(ws, item, takeBack)).isInstanceOf(Done.class);
         sends.attempt(ws, item, "w2");
         sends.receipt(ws, item, "w2", "comment-10", List.of());
@@ -911,7 +913,17 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(sends.send(
                         ws,
                         item,
-                        new Send("w1", work, Intent.Kind.TELL, both, List.of(), n(), text, List.of(), Map.of())))
+                        new Send(
+                                "w1",
+                                work,
+                                Intent.Kind.TELL,
+                                both,
+                                List.of(),
+                                n(),
+                                text,
+                                List.of(),
+                                Map.of(),
+                                Set.of())))
                 .isInstanceOfSatisfying(
                         Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.NOT_IN_TEXT));
 
@@ -935,7 +947,8 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
                                 n(),
                                 text,
                                 List.of(new ItemSends.Note(text, anchor)),
-                                Map.of())))
+                                Map.of(),
+                                Set.of())))
                 .isInstanceOf(Done.class);
     }
 
@@ -1105,7 +1118,8 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 seen,
                 String.join(" ", words.values()),
                 List.of(),
-                words);
+                words,
+                Set.of());
     }
 
     private static EntryKey key(UUID problem, long person, Place place) {

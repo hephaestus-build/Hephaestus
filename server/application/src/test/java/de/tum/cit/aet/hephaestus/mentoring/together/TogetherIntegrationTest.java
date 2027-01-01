@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -201,7 +202,8 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 plans.picture(ws, item).n(),
                 "The nightly job has no error path.",
                 List.of(),
-                Map.of());
+                Map.of(),
+                Set.of());
 
         var met = meetings.meet(
                 Tx.stopping(

@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import de.tum.cit.aet.hephaestus.accounts.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.context.evidence.Looked;
 import de.tum.cit.aet.hephaestus.mentoring.together.Answer.Done;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans.ProblemUpdate;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends.Send;
@@ -33,7 +34,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -136,6 +141,64 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .filteredOn(entry -> entry.key().person().equals(People.person(maya)))
                 .extracting(Entry::key, Entry::state)
                 .containsExactly(tuple(key(P1, maya, Place.WORK), Entry.State.SAID));
+    }
+
+    /** The comment tells jonas, and it can show words of somebody who had not signed in yet. */
+    @Test
+    void shouldFindTheCommentThatRestsOnAnUnclaimedAccountByThePersonWhoClaimsIt() {
+        var identity = notSignedInYet();
+        long unclaimed = people.ensureHuman(identity, "Not signed in yet").requireAccountId();
+        review(found(P1, People.person(jonas)));
+        assertThat(send("w1", key(P1, jonas, Place.WORK))).isInstanceOf(Done.class);
+        owner.update(
+                "UPDATE send_intent SET writer_account_ids = ARRAY[?]::bigint[] WHERE item_id = ?", unclaimed, item);
+
+        people.absorbUnclaimed(verifiedClaim(maya, unclaimed, identity));
+
+        assertThat(owner.queryForList(
+                        "SELECT unnest(writer_account_ids) FROM send_intent WHERE item_id = ?", Long.class, item))
+                .containsExactly(maya);
+    }
+
+    /** A text about a Finding keeps the work outside this item only. Every other text keeps all that its sender saw. */
+    @Test
+    void shouldKeepWhatATextCanRestOn() {
+        var looked = Set.of(Looked.item(item), Looked.item(item + 1), Looked.code(item + 2));
+        review(found(P1, People.person(jonas)), found(P2, People.person(maya)));
+
+        assertThat(sends.send(ws, item, looking("finding", looked, key(P1, jonas, Place.WORK))))
+                .isInstanceOf(Done.class);
+        assertThat(sends.send(ws, item, looking("answer", looked))).isInstanceOf(Done.class);
+        assertThat(sends.send(ws, item, looking("blind", null))).isInstanceOf(Done.class);
+        assertThat(sends.send(ws, item, looking("blind-finding", null, key(P2, maya, Place.WORK))))
+                .isInstanceOf(Done.class);
+
+        assertThat(lookedOf("finding")).containsExactly(Looked.item(item + 1));
+        assertThat(lookedOf("answer")).containsExactlyInAnyOrderElementsOf(looked);
+        assertThat(lookedOf("blind")).containsExactly(Looked.unknown(ws));
+        assertThat(lookedOf("blind-finding")).containsExactly(Looked.unknown(ws));
+    }
+
+    private Send looking(String key, @Nullable Set<String> looked, EntryKey... covers) {
+        return new Send(
+                key,
+                work,
+                Intent.Kind.TELL,
+                List.of(covers),
+                List.of(),
+                plans.picture(ws, item).n(),
+                "Some words.",
+                List.of(),
+                Stream.of(covers).collect(Collectors.toMap(Function.identity(), _ -> "Some words.")),
+                looked);
+    }
+
+    private List<String> lookedOf(String key) {
+        return owner.query(
+                "SELECT unnest(looked) FROM send_intent WHERE item_id = ? AND intent_key = ?",
+                (row, _) -> Objects.requireNonNull(row.getString(1)),
+                item,
+                key);
     }
 
     /** Both accounts were to be told the same problem on the work, and only one of them was told. */
@@ -501,7 +564,8 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         plans.picture(ws, item).n(),
                         String.join(". ", words.values()),
                         List.of(),
-                        words));
+                        words,
+                        Set.of()));
     }
 
     /** Sends one comment with a note for jonas, one for maya and one for a third person, and nobody can prove it. */
@@ -560,7 +624,8 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         words.values().stream()
                                 .map(text -> new ItemSends.Note(text, new Where("src/a.ts", 1, null)))
                                 .toList(),
-                        words));
+                        words,
+                        Set.of()));
     }
 
     @Test

@@ -218,7 +218,9 @@ These owner functions serve the transactions that span workspaces.
 
 - `person_plan_rows` returns the rows of one table that name the bound account.
 - `erase_person_plan_rows` takes the bound account out of one table. A row that also names others stays without the person.
-- `claim_person_plan_rows` gives the rows of an unclaimed account to the person who claims it. For two accounts, it requires the same admission as `person_row_sweep`. For one account, it requires that the account is active.
+- `claim_person_plan_rows` gives the rows of an unclaimed account to the person who claims it. For two accounts, it requires the same admission as `person_row_sweep`. For one account, it requires that the account is active. It also moves that account's id among the writers that a comment on someone else's work kept.
+- `person_resting_comments` finds comments on other people's work that show a person's words or may have used their work. Such a comment does not tell that person.
+- `hold_person_resting_comments` and `erase_person_resting_comments` mark and then clear the ids of a person that such a comment kept. The erasure calls them, and they take the comment back in its tool first.
 - `workspaces_with_quiet_over` returns only the workspace IDs where a quiet time is over. The clock ends each quiet time in its workspace.
 
 The purge of a team workspace binds the workspace.

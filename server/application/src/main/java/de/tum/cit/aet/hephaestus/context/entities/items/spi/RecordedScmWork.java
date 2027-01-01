@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.context.entities.items.spi;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -25,10 +26,19 @@ public interface RecordedScmWork {
     Set<Long> repositoriesWithUnlinkedAuthors(Collection<Long> repositoryIds);
 
     /**
-     * When Hephaestus stored the first item of this workspace that shows work of the person: an issue or a pull request
-     * that is theirs or names them in any part, or a repository with a commit of theirs.
+     * The items of this workspace that show work of the person: an issue or a pull request that is theirs or names them in
+     * any part, with its reviews, and a repository with a commit of theirs.
      */
-    Optional<Instant> firstStored(long workspaceId, PersonScope person);
+    List<Stored> showing(long workspaceId, PersonScope person);
+
+    /** The item of the repository that this issue, pull request or review belongs to. */
+    Optional<Long> repositoryItem(long workspaceId, long itemId);
+
+    /**
+     * @param code whether the item is a repository, which shows the work in its code and history
+     * @param since when Hephaestus stored the item
+     */
+    record Stored(long itemId, boolean code, Instant since) {}
 
     /** Repositories with a commit the person authored, committed or contributed to. An issue role alone does not count. */
     Set<Long> commitRepositoriesOf(PersonScope person);

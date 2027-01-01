@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Prepare;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelectionIncomplete;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStillRemoving;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure;
@@ -101,6 +102,15 @@ final class PersonDataRunner {
             throw pending;
         } catch (RuntimeException exception) {
             @Nullable String store = activeStore.get();
+            // The step is rolled back. Nothing failed, and a later pass continues from the store.
+            if (exception instanceof PersonDataStillRemoving) {
+                log.atInfo()
+                        .addKeyValue("event.name", "person_data.erasure.removing")
+                        .addKeyValue("person_data.request.id", id)
+                        .addKeyValue("person_data.store", store)
+                        .log("Person data erasure left for a later pass: a comment is still being removed");
+                return false;
+            }
             // Another transaction, such as a workspace purge, held a row or a lock past the bound. The pass ends
             // without a failure, and a later one continues from the store.
             if (isLockTimeout(exception)) {

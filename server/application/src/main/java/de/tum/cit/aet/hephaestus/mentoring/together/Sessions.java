@@ -8,6 +8,8 @@ public final class Sessions {
     private static final String SHARED = "shared:";
     /** The sender of a removal that the author of the work asked for. It is no session, and it names no person. */
     static final String AUTHOR = "author";
+    /** The sender of a removal that the erasure of a person needs. It is no session, and it names no person. */
+    static final String ERASURE = "erasure";
 
     private Sessions() {}
 

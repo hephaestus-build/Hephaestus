@@ -16,7 +16,7 @@ import org.mockito.invocation.InvocationOnMock;
 
 /** Gives a mock of the session rows the time that each session must still end. */
 final class MarkedSessions {
-    private record Mark(Instant from, Instant to, List<Long> items) {
+    private record Mark(Instant from, Instant to, List<String> items) {
         Mark with(Mark other) {
             var both = new TreeSet<>(items);
             both.addAll(other.items);
@@ -41,7 +41,7 @@ final class MarkedSessions {
     }
 
     private static Mark mark(InvocationOnMock call) {
-        return new Mark(call.getArgument(2), call.getArgument(3), List.of(call.<Long[]>getArgument(4)));
+        return new Mark(call.getArgument(2), call.getArgument(3), List.of(call.<String[]>getArgument(4)));
     }
 
     boolean isMarked(String address) {
@@ -63,9 +63,7 @@ final class MarkedSessions {
             when(row.getCopiesGoneFrom()).thenReturn(mark.from());
             when(row.getCopiesGoneTo()).thenReturn(mark.to());
             if (!mark.items().isEmpty())
-                when(row.getCopiesGoneItems())
-                        .thenReturn(
-                                mark.items().stream().mapToLong(Long::longValue).toArray());
+                when(row.getCopiesGoneItems()).thenReturn(mark.items().toArray(String[]::new));
         }
         return row;
     }

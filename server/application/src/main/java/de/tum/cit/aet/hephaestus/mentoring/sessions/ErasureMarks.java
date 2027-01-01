@@ -20,16 +20,16 @@ class ErasureMarks {
 
     @EventListener
     void mark(PersonWorkErased event) {
-        copies.mark(event.workspaceId(), event.since(), null);
+        copies.mark(event.workspaceId(), event.since(), event.looked());
     }
 
     @EventListener
     void mark(ChecksErased event) {
-        copies.mark(event.workspaceId(), event.since(), event.items());
+        copies.mark(event.workspaceId(), event.since(), SessionEnds.names(event.items()));
     }
 
     @EventListener
     void mark(ItemsErased event) {
-        copies.mark(event.workspaceId(), event.since(), event.items());
+        copies.mark(event.workspaceId(), event.since(), SessionEnds.names(event.items()));
     }
 }

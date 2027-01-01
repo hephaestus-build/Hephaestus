@@ -236,7 +236,7 @@ class ToolDisconnectsForgetIntegrationTest implements IdempotentListenerIntegrat
     @Nested
     class Copies implements IdempotentListenerIntegrationTest<ToolDisconnects, PersonWorkErased> {
         private PersonWorkErased event(String since) {
-            return new PersonWorkErased(UUID.randomUUID(), subject, Instant.parse(since));
+            return new PersonWorkErased(UUID.randomUUID(), subject, Instant.parse(since), Set.of("4"));
         }
 
         @Override

@@ -168,7 +168,7 @@ public class ToolDisconnects {
     }
 
     private void publishLooks(long workspace, Instant from, @Nullable Instant to, @Nullable Set<Long> items) {
-        copies.mark(workspace, from, items);
+        copies.mark(workspace, from, SessionEnds.names(items));
         events.publishEvent(new ForgetLooks(UUID.randomUUID(), workspace, from, to, items));
     }
 
@@ -214,12 +214,12 @@ public class ToolDisconnects {
                 event.workspaceId(),
                 event.from(),
                 Objects.requireNonNullElseGet(event.to(), copies::until),
-                event.items());
+                SessionEnds.names(event.items()));
     }
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void forget(PersonWorkErased event) {
-        endLooks(event.workspaceId(), event.since(), copies.until(), null);
+        endLooks(event.workspaceId(), event.since(), copies.until(), event.looked());
     }
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
@@ -228,7 +228,7 @@ public class ToolDisconnects {
                 event.workspaceId(),
                 event.since(),
                 Objects.requireNonNullElseGet(event.to(), copies::until),
-                event.items());
+                SessionEnds.names(event.items()));
     }
 
     /**
@@ -237,14 +237,14 @@ public class ToolDisconnects {
      */
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void forget(ChecksErased event) {
-        endLooks(event.workspaceId(), event.since(), copies.until(), event.items());
+        endLooks(event.workspaceId(), event.since(), copies.until(), SessionEnds.names(event.items()));
     }
 
     /**
      * No session may read the old words on a plan after it has ended its own. A session can write new ones until it is
      * told, so they go once more at the end. The same holds for the questions that a session asks a new review.
      */
-    private void endLooks(long workspace, Instant from, Instant to, @Nullable Set<Long> items) {
+    private void endLooks(long workspace, Instant from, Instant to, @Nullable Set<String> items) {
         words.forget(workspace);
         reviews.eraseQuestions(workspace, from, to);
         each(workspace, sessions::findAddresses, address -> copies.end(workspace, address, from, to, items));
