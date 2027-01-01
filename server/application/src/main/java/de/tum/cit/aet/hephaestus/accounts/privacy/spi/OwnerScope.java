@@ -41,7 +41,7 @@ public class OwnerScope {
 
     private void bindWorkspace(long workspace) {
         String scope = jdbc.queryForObject("""
-            SELECT CASE WHEN public.current_owner_account() IS NULL AND public.current_owner_board() IS NULL
+            SELECT CASE WHEN public.current_owner_board() IS NULL
                             AND NULLIF(pg_catalog.current_setting('hephaestus.owner_person', true), '') IS NULL
                             AND COALESCE(NULLIF(pg_catalog.current_setting('hephaestus.owner_slack_users', true), ''), '[]') = '[]'
                             AND COALESCE(public.current_owner_workspace(), ?) = ?
@@ -66,7 +66,7 @@ public class OwnerScope {
      * Runs one step of a maintenance transaction that spans workspaces, such as the removal of an item that two of them
      * import. The step keeps the locks and the rollback of its transaction: a second transaction would wait for them.
      * Write the pending changes of the entities before the step and at its end, because each write needs its own owner.
-     * An account or a board never changes its workspace.
+     * A board never changes its workspace.
      */
     public void inWorkspaceJob(long workspace, Runnable step) {
         requireTransaction();
@@ -76,7 +76,7 @@ public class OwnerScope {
             return;
         }
         String scope = jdbc.queryForObject("""
-            SELECT CASE WHEN public.current_owner_account() IS NULL AND public.current_owner_board() IS NULL
+            SELECT CASE WHEN public.current_owner_board() IS NULL
                         THEN pg_catalog.set_config('hephaestus.owner_workspace', ?::text, true) END
             """, String.class, workspace);
         if (scope == null) {
@@ -154,7 +154,6 @@ public class OwnerScope {
         requireTransaction();
         String scope = jdbc.queryForObject("""
             SELECT CASE WHEN COALESCE(public.current_owner_account(), ?) = ? AND public.current_owner_board() IS NULL
-                            AND public.current_owner_workspace() IS NULL
                         THEN pg_catalog.set_config('hephaestus.owner_account', ?::text, true) END
             """, String.class, account, account, account);
         if (scope == null) {
