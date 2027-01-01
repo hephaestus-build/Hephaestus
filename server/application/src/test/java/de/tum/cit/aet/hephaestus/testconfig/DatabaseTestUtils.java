@@ -87,10 +87,12 @@ public class DatabaseTestUtils {
      * one, because the erasure checks match a provider row exactly (#6185). Returns the named row's restriction.
      */
     public UUID erase(long providerId, String userKey, @Nullable String providerTeamId) {
-        UUID named = restrict(providerId, userKey, providerTeamId);
-        for (long alias : IdentityRestrictionService.equivalentProviders(jdbc, providerId))
-            restrict(alias, userKey, providerTeamId);
-        return named;
+        return Objects.requireNonNull(transactions.execute(status -> {
+            UUID named = restrict(providerId, userKey, providerTeamId);
+            for (long alias : IdentityRestrictionService.equivalentProviders(jdbc, providerId))
+                restrict(alias, userKey, providerTeamId);
+            return named;
+        }));
     }
 
     private UUID restrict(long providerId, String userKey, @Nullable String providerTeamId) {
