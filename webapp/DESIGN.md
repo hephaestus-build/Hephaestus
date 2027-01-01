@@ -755,6 +755,17 @@ The section that does not own the read shows no number while that read loads or 
 Set `keepMounted` on a panel that holds a form or a list that the reader can unfold.
 Thus, an answer in writing is still there after a look at the other tab.
 
+### An answer in writing
+
+A part that holds a form stays mounted while its data reads again. The text that the reader writes lives in that form.
+
+- A list that folds hides only a card that the reader has not seen (`FeedbackCardList`).
+  A newer card does not move a card with a form behind the fold.
+- A refresh that fails keeps the cards of the read before, under a notice with Retry.
+  Give the part `refreshFailure` beside its `ready` state. Do not put the error in the place of the cards.
+  `lastReadState` keeps the last read only after a lost connection or a server failure.
+- A refused read removes the cards, and a draft with them.
+
 ### A list that reads again
 
 A list keeps its rows while it reads for new filters, and marks them stale.
@@ -916,6 +927,8 @@ So an open question, a Check or a list of Findings of one reader never stays on 
 Do not reset one state for this. Give the key to the part.
 
 Show the reader's counts only beside a read that succeeded. Do not show them above a failure, a refusal, or an address that names nothing.
+The same rule holds for the name, the summary and the notices of an entry from an earlier read (`LearningEntryLevel`).
+A status that this build does not name counts as Unknown in the ring and in the list, so the parts add up.
 
 Draw a ring of shares with `ShareRing`. It is a picture only, so the same numbers stand beside it as text.
 
@@ -997,6 +1010,8 @@ Testing Library's role queries still find inert content, so a test scopes its qu
 
 A confirmed request keeps the reader's focus on the page:
 
+- A menu button that waits takes `disabled` and `focusableWhenDisabled` on its `DropdownMenuTrigger`, not only on the `Button` inside.
+  The trigger opens on Arrow Down and Arrow Up by its own state.
 - While the request runs, its control takes `pending`, not `disabled`. Chrome moves focus off a disabled button, to the page. `hephaestus/confirm-keeps-focus` refuses an `AlertDialogAction` that puts its request in `disabled`.
 - When a dialog closes after its trigger left, UI SDK returns focus to the trigger's neighbour.
 - A control can leave while it has focus, or its open dialog can unmount with it. Then `useFocusOnLeave` (`@/lib/hooks/use-focus-on-leave`) sends focus to a heading with `tabIndex={-1}`. Name the heading where the reader acts next. Clear in `FilterToolbar` sends focus to the toolbar.
