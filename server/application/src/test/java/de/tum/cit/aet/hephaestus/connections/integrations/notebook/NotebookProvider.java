@@ -6,9 +6,11 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Absence;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Location;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Performed;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Act;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Usage;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Target;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
@@ -37,6 +39,27 @@ public record NotebookProvider(Map<String, Note> stored, NotebookTables tables)
 
     public record Message(String item, Optional<String> thread, String originalKey, Location location, String body)
             implements ActionHandler.EditTarget {}
+
+    private static Message message(ActionInput input, Integration.State seen) {
+        var address = input.address();
+        var place = new Location(address.item(), address.thread().orElse("note"));
+        return switch (input) {
+            case ActionInput.Comment c ->
+                new Message(
+                        address.item(),
+                        address.thread(),
+                        "",
+                        new Location(address.item(), c.place().orElse("note")),
+                        c.text());
+            case ActionInput.React r -> new Message(address.item(), address.thread(), "", r.message(), r.emoji());
+            case ActionInput.Reply r -> new Message(address.item(), address.thread(), "", place, r.text());
+            case ActionInput.Edit e ->
+                new Message(address.item(), address.thread(), e.originalKey(), e.message(), e.text());
+            case ActionInput.Resolve ignored -> new Message(address.item(), address.thread(), "", place, "");
+            case ActionInput.Remove r -> new Message(address.item(), address.thread(), r.originalKey(), place, "");
+            default -> throw new IllegalArgumentException("Unknown notebook action");
+        };
+    }
 
     public record Write(String key, Message message) {}
 
@@ -78,35 +101,45 @@ public record NotebookProvider(Map<String, Note> stored, NotebookTables tables)
                 this,
                 this,
                 List.of(
-                        new Act<>(Operation.COMMENT, comment, Set.of(COMMENT), Set.of(REMOVE), false),
+                        new Act<>(
+                                Operation.COMMENT,
+                                comment,
+                                Set.of(COMMENT),
+                                Set.of(REMOVE),
+                                false,
+                                new Usage<>("Comment on one paragraph.", NotebookProvider::message)),
                         new Act<>(
                                 Operation.REPLY,
                                 new ActionHandler.Irreversible<>(
                                         "reply", Message.class, Absence.INCONCLUSIVE, new Post(REPLY)),
                                 Set.of(REPLY),
                                 Set.of(),
-                                false),
+                                false,
+                                new Usage<>("Reply in this thread.", NotebookProvider::message)),
                         new Act<>(
                                 Operation.EDIT,
                                 new ActionHandler.Edit<>(
                                         "edit", Message.class, Absence.INCONCLUSIVE, new Post(EDIT), comment),
                                 Set.of(EDIT),
                                 Set.of(),
-                                false),
+                                false,
+                                new Usage<>("Correct your own comment.", NotebookProvider::message)),
                         new Act<>(
                                 Operation.RESOLVE,
                                 new ActionHandler.Irreversible<>(
                                         "resolve", Message.class, Absence.INCONCLUSIVE, new Post(RESOLVE)),
                                 Set.of(RESOLVE),
                                 Set.of(),
-                                false),
+                                false,
+                                new Usage<>("Resolve a thread after checking the note.", NotebookProvider::message)),
                         new Act<>(
                                 Operation.REACT,
                                 new ActionHandler.ReversibleAction<>(
                                         "react", Message.class, Absence.PROVES_NO_EFFECT, new Post(REACT)),
                                 Set.of(REACT),
                                 Set.of(REMOVE),
-                                false)),
+                                false,
+                                new Usage<>("React to one message.", NotebookProvider::message))),
                 tables);
     }
 

@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionActions;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Location;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Finding;
@@ -181,7 +182,13 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
         for (var wrong : List.of(
                 new Message("other", Optional.empty(), "comment", COMMENT, "text"),
                 new Message("n", Optional.of("another-thread"), "comment", COMMENT, "text"))) {
-            assertThatThrownBy(() -> actions.enqueue(source, wrong, 4L, null, AT.plusSeconds(60)))
+            assertThatThrownBy(() -> actions.enqueue(
+                            source,
+                            new ActionInput.Comment(
+                                    new ActionInput.Address(wrong.item(), wrong.thread()), Optional.empty(), "text"),
+                            4L,
+                            null,
+                            AT.plusSeconds(60)))
                     .isInstanceOf(SecurityException.class);
             assertThatThrownBy(() -> send(source, false, wrong)).isInstanceOf(SecurityException.class);
             assertThatThrownBy(() -> send(source.withdrawal(), false, wrong)).isInstanceOf(SecurityException.class);
@@ -281,7 +288,12 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
     void shouldAdmitBothHalvesOfTheAcknowledgementInOrder() {
         var expires = AT.plusSeconds(60);
         var source = source("react", false);
-        actions.acknowledge(source, new Message("n", Optional.empty(), "comment", COMMENT, "👀"), 4L, null, expires);
+        actions.acknowledge(
+                source,
+                new ActionInput.React(new ActionInput.Address("n", Optional.empty()), COMMENT, "👀"),
+                4L,
+                null,
+                expires);
         var requests = ArgumentCaptor.forClass(ActionRequest.class);
         verify(queue, times(2)).enqueue(requests.capture());
         var first = requests.getAllValues().getFirst();
@@ -295,10 +307,23 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
     }
 
     @Test
+    void rejectsAnotherOperationAndRemovalOfAnotherMessage() {
+        var source = source("comment", false);
+        var address = new ActionInput.Address(source.item(), source.thread());
+        assertThatThrownBy(() -> actions.enqueue(source, new ActionInput.React(address, COMMENT, "👀"), 4L, null, AT))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() ->
+                        actions.enqueue(source.withdrawal(), new ActionInput.Remove(address, "other"), 4L, null, AT))
+                .isInstanceOf(SecurityException.class);
+    }
+
+    @Test
     void shouldOfferOnlyEnabledDeclaredActionsOfThisConnection() {
         when(permissions.enabled(OWNER))
                 .thenReturn(Set.of(Integration.Operation.COMMENT, Integration.Operation.REOPEN));
-        assertThat(actions.available(client(OWNER))).containsExactly("comment");
+        assertThat(actions.available(client(OWNER)))
+                .containsExactly(new IntegrationActions.Offered(
+                        "comment", Integration.Operation.COMMENT, "Comment on one paragraph.", true));
         when(permissions.enabled(OWNER)).thenReturn(Set.of());
         assertThat(actions.available(client(OWNER))).isEmpty();
     }

@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ActionDispatcher;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Location;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Performed;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Finding;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
@@ -115,16 +116,22 @@ public class IntegrationActions implements ActionAdapter {
 
     public record Changed(Source source, Optional<Integration.State> current) {}
 
+    public record Offered(String name, Operation operation, String instructions, boolean reversible) {}
+
     /** The session receives only actions the administrator and the current authenticated server both allow. */
-    public List<String> available(ConnectionClient client) {
+    public List<Offered> available(ConnectionClient client) {
         var owner = client.principal();
         var provider = provider(owner);
         var supported = provider.supported(client);
         var enabled = permissions.enabled(owner);
         return provider.actions().stream()
                 .filter(act -> supported.contains(act.operation()) && enabled.contains(act.operation()))
-                .map(act -> act.binding().name())
-                .sorted()
+                .map(act -> new Offered(
+                        act.binding().name(),
+                        act.operation(),
+                        act.usage().instructions(),
+                        !act.undo().isEmpty()))
+                .sorted(java.util.Comparator.comparing(Offered::name))
                 .toList();
     }
 
@@ -169,18 +176,32 @@ public class IntegrationActions implements ActionAdapter {
     @Transactional
     public UUID enqueue(
             Source source,
-            ActionHandler.Target target,
+            ActionInput input,
             @Nullable Long account,
             @Nullable PersonIdentity recipient,
             Instant expiresAt) {
-        return queue(source, target, account, recipient, expiresAt, false);
+        if (input instanceof ActionInput.DirectMessage dm
+                && (recipient == null
+                        || !recipient.subject().equals(dm.subject())
+                        || recipient.providerId() != source.owner().server()
+                        || !recipient.providerTeamId().equals(source.owner().team())))
+            throw new SecurityException("The private message belongs to another person");
+        return queue(source, map(source, input), account, recipient, expiresAt, false);
+    }
+
+    private ActionHandler.Target map(Source source, ActionInput input) {
+        requireAddress(source, input.address());
+        if (input instanceof ActionInput.Remove remove
+                ? !source.undo() || !source.key().equals(remove.originalKey())
+                : source.undo()) throw new SecurityException("Removal requires the original action key");
+        return dispatcher(source).declaration(source.action()).target(input, source.seen());
     }
 
     /** Both rows commit together. The withdrawal waits in the same lane even if the answering process exits. */
     @Transactional
     public void acknowledge(
             Source source,
-            ActionHandler.Target reaction,
+            ActionInput.React input,
             @Nullable Long account,
             @Nullable PersonIdentity recipient,
             Instant expiresAt) {
@@ -189,6 +210,7 @@ public class IntegrationActions implements ActionAdapter {
                 || declaration.operation() != Operation.REACT
                 || declaration.undo().isEmpty())
             throw new IllegalArgumentException("Only a reaction that can be removed can acknowledge a question");
+        var reaction = map(source, input);
         queue(source, reaction, account, recipient, expiresAt, true);
         queue(source.withdrawal(), reaction, account, recipient, null, true);
     }
