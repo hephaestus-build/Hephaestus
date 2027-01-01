@@ -6,7 +6,9 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
@@ -87,19 +89,42 @@ public class ItemPlans {
     public record Held(EntryKey key, @Nullable String hold) {}
 
     public record Delivery(
-            long item, EntryKey key, @Nullable UUID finding, String receipt, Instant deliveredAt) {}
+            long item, EntryKey key, @Nullable UUID finding, String receipt, Instant deliveredAt) {
+        private static Delivery of(PlanEntry row) {
+            return new Delivery(
+                    row.getId().itemId(),
+                    row.key(),
+                    row.getFindingId(),
+                    Objects.requireNonNull(row.getReceipt()),
+                    Objects.requireNonNull(row.getDeliveredAt()));
+        }
+    }
 
     @Transactional(readOnly = true)
     public List<Delivery> delivered(long workspaceId, long accountId) {
         locks.bind(workspaceId);
         return entryRows.delivered(workspaceId, accountId, Entry.State.SAID).stream()
-                .map(row -> new Delivery(
-                        row.getId().itemId(),
-                        row.key(),
-                        row.getFindingId(),
-                        Objects.requireNonNull(row.getReceipt()),
-                        Objects.requireNonNull(row.getDeliveredAt())))
+                .map(Delivery::of)
                 .toList();
+    }
+
+    /** Return the previous opening dates. A correction that arrived during the read stays new. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Map<UUID, Instant> openPage(long workspaceId, long accountId, Set<Delivery> shown) {
+        if (shown.isEmpty()) return Map.of();
+        locks.bind(workspaceId);
+        numbers.lockInIdOrder(workspaceId, shown.stream().map(Delivery::item).distinct().toArray(Long[]::new));
+        var previous = new HashMap<UUID, Instant>();
+        var unread = new ArrayList<PlanEntry.Id>();
+        for (var row : entryRows.delivered(workspaceId, accountId, Entry.State.SAID)) {
+            var finding = row.getFindingId();
+            if (finding == null || !shown.contains(Delivery.of(row))) continue;
+            var at = row.getPageReadAt();
+            if (at == null) unread.add(row.getId());
+            else previous.put(finding, at);
+        }
+        if (!unread.isEmpty()) entryRows.opened(workspaceId, accountId, unread, clock.instant());
+        return previous;
     }
 
     /** A new revision. It stops every send that was decided before it. */

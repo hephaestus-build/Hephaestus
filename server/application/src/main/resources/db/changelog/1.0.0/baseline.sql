@@ -2312,7 +2312,7 @@ BEGIN
      AND NOT (OLD.kind = 'FILE_ISSUE' AND OLD.wanted = 'GONE')
      AND ROW(NEW.id,NEW.workspace_id,NEW.kind,NEW.idempotency_key,NEW.lease_epoch,NEW.seen)
          IS NOT DISTINCT FROM ROW(OLD.id,OLD.workspace_id,OLD.kind,OLD.idempotency_key,OLD.lease_epoch,OLD.seen)
-     AND OLD.kind NOT IN ('WORK_COMMENT','WORK_THREAD')
+     AND OLD.kind <> 'WORK_COMMENT'
      AND NOT (OLD.kind = 'EMAIL' AND OLD.seen = 'UNKNOWN') THEN
    RETURN NEW;
   END IF;
@@ -4336,27 +4336,6 @@ END $$;
 
 ALTER FUNCTION public.take_sessions(rule text, subject_id bigint, other_id bigint) OWNER TO hephaestus_owner;
 
-CREATE TABLE public.thread_message (
-    workspace_id bigint NOT NULL,
-    id uuid NOT NULL,
-    generation integer NOT NULL,
-    wanted boolean,
-    seen boolean,
-    actor text,
-    provider character varying(16),
-    resolve_written boolean NOT NULL,
-    CONSTRAINT ck_thread_message_seen CHECK (((seen IS NULL) OR (wanted IS NOT NULL))),
-    CONSTRAINT ck_thread_message_written CHECK ((((actor IS NULL) OR (provider IS NOT NULL)) AND ((NOT resolve_written) OR (provider IS NOT NULL)))),
-    CONSTRAINT thread_message_generation_check CHECK ((generation > 0)),
-    CONSTRAINT thread_message_provider_check CHECK (((provider)::text = ANY ((ARRAY['FIGMA'::character varying, 'GITHUB'::character varying, 'GITLAB'::character varying, 'OUTLINE'::character varying, 'SLACK'::character varying])::text[])))
-);
-
-CREATE FUNCTION public.thread_receipt(w bigint, request_id uuid) RETURNS SETOF public.thread_message
-    LANGUAGE sql STABLE
-    AS $$
- SELECT m.* FROM public.thread_message m WHERE m.workspace_id=w AND m.id=request_id
-$$;
-
 CREATE FUNCTION public.unfinished_review_occasions(workspace_ids bigint[], lapse interval, enabled boolean) RETURNS TABLE(id uuid, state character varying, due_at timestamp with time zone)
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
@@ -6313,6 +6292,7 @@ CREATE TABLE public.feedback_decision (
 );
 
 CREATE TABLE public.feedback_plan (
+    page_read_at timestamptz,
     delivered_at timestamptz,
     item_id bigint NOT NULL,
     workspace_id bigint NOT NULL,
@@ -6393,17 +6373,6 @@ CREATE TABLE public.feedback_settings (
     delivery_status character varying(16) DEFAULT 'ACTIVE'::character varying NOT NULL,
     pause_count bigint DEFAULT 0 NOT NULL,
     CONSTRAINT ck_feedback_settings_delivery_status CHECK (((delivery_status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'PAUSED'::character varying])::text[])))
-);
-
-CREATE TABLE public.feedback_thread_resolution (
-    id uuid NOT NULL,
-    changed_at timestamp(6) with time zone NOT NULL,
-    copy_id uuid NOT NULL,
-    item_id bigint NOT NULL,
-    stop_reason character varying(32),
-    thread_ref text NOT NULL,
-    workspace_id bigint NOT NULL,
-    CONSTRAINT ck_feedback_thread_resolution_stop_reason CHECK (((stop_reason)::text = ANY ((ARRAY['FAILED'::character varying, 'GONE'::character varying, 'HUMAN_CONTROLLED'::character varying, 'NOT_PERMITTED'::character varying, 'PERSON_SUPPRESSED'::character varying, 'REPLIED'::character varying, 'UNAVAILABLE'::character varying, 'UNSUPPORTED'::character varying, 'WITHDRAWN'::character varying, 'WRITTEN_BY_ANOTHER_ACCOUNT'::character varying])::text[])))
 );
 
 CREATE TABLE public.fx_rate (
@@ -8137,19 +8106,6 @@ END)),
     CONSTRAINT ck_text_source_via CHECK (((via)::text = ANY ((ARRAY['ARCHIVE'::character varying, 'FETCH'::character varying, 'LOAD'::character varying, 'SITUATION'::character varying])::text[])))
 );
 
-CREATE VIEW public.thread_actor_receipt WITH (security_invoker='true') AS
- SELECT id,
-    workspace_id,
-    actor,
-    provider,
-    ( SELECT t.item_id
-           FROM public.feedback_thread_resolution t
-          WHERE ((t.workspace_id = m.workspace_id) AND (t.id = m.id))) AS item_id,
-    ( SELECT t.thread_ref
-           FROM public.feedback_thread_resolution t
-          WHERE ((t.workspace_id = m.workspace_id) AND (t.id = m.id))) AS thread_ref
-   FROM public.thread_message m;
-
 CREATE TABLE public.tool_action (
     workspace_id bigint NOT NULL,
     action_key character varying(200) NOT NULL,
@@ -9053,9 +9009,6 @@ ALTER TABLE ONLY public.feedback_response
 ALTER TABLE ONLY public.feedback_settings
     ADD CONSTRAINT "feedback_settingsPK" PRIMARY KEY (workspace_id);
 
-ALTER TABLE ONLY public.feedback_thread_resolution
-    ADD CONSTRAINT "feedback_thread_resolutionPK" PRIMARY KEY (id);
-
 ALTER TABLE ONLY public.git_repository
     ADD CONSTRAINT git_repository_pkey PRIMARY KEY (id);
 
@@ -9389,9 +9342,6 @@ ALTER TABLE ONLY public.system_secret
 ALTER TABLE ONLY public.text_source
     ADD CONSTRAINT text_source_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY public.thread_message
-    ADD CONSTRAINT thread_message_pkey PRIMARY KEY (workspace_id, id);
-
 ALTER TABLE ONLY public.account
     ADD CONSTRAINT uc_accountpasskey_user_handle_col UNIQUE (passkey_user_handle);
 
@@ -9469,9 +9419,6 @@ ALTER TABLE ONLY public.feedback
 
 ALTER TABLE ONLY public.feedback_response
     ADD CONSTRAINT uk_feedback_response_workspace_id UNIQUE (id, workspace_id);
-
-ALTER TABLE ONLY public.feedback_thread_resolution
-    ADD CONSTRAINT uk_feedback_thread_resolution_thread UNIQUE (workspace_id, item_id, thread_ref);
 
 ALTER TABLE ONLY public.feedback
     ADD CONSTRAINT uk_feedback_workspace_id UNIQUE (id, workspace_id);
@@ -10153,8 +10100,6 @@ CREATE INDEX idx_feedback_replaces ON public.feedback USING btree (replaces_id) 
 CREATE INDEX idx_feedback_response_latest ON public.feedback_response USING btree (feedback_id, created_at DESC, id DESC);
 
 CREATE INDEX idx_feedback_review ON public.feedback USING btree (workspace_id, review_id, destination, person_account_id);
-
-CREATE INDEX idx_feedback_thread_resolution_copy ON public.feedback_thread_resolution USING btree (copy_id, workspace_id);
 
 CREATE INDEX idx_git_commit_author_address ON public.git_commit USING btree (lower((author_email)::text), author_id) WHERE (author_id IS NOT NULL);
 
@@ -11780,9 +11725,6 @@ ALTER TABLE ONLY public.feedback
 ALTER TABLE ONLY public.feedback_settings
     ADD CONSTRAINT sfk_feedback_settings_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY public.feedback_thread_resolution
-    ADD CONSTRAINT sfk_feedback_thread_resolution_copy FOREIGN KEY (copy_id, workspace_id) REFERENCES public.feedback_copy(id, workspace_id) ON DELETE CASCADE;
-
 ALTER TABLE ONLY public.feedback
     ADD CONSTRAINT sfk_feedback_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE RESTRICT;
 
@@ -12225,9 +12167,6 @@ ALTER TABLE ONLY public.text_source
 ALTER TABLE ONLY public.text_source
     ADD CONSTRAINT sfk_text_source_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE RESTRICT;
 
-ALTER TABLE ONLY public.thread_message
-    ADD CONSTRAINT sfk_thread_message_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id);
-
 ALTER TABLE ONLY public.tool_action
     ADD CONSTRAINT sfk_tool_action_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE RESTRICT;
 
@@ -12573,10 +12512,6 @@ CREATE POLICY session_person_owner ON public.session_person TO hephaestus_app US
 ALTER TABLE public.finding ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY finding_owner ON public.finding TO hephaestus_app USING ((workspace_id = COALESCE(public.current_owner_workspace(), workspace_id))) WITH CHECK ((workspace_id = COALESCE(public.current_owner_workspace(), workspace_id)));
-
-ALTER TABLE public.thread_message ENABLE ROW LEVEL SECURITY;
-
-CREATE POLICY thread_message_owner ON public.thread_message TO hephaestus_app USING ((workspace_id = COALESCE(public.current_owner_workspace(), workspace_id))) WITH CHECK ((workspace_id = COALESCE(public.current_owner_workspace(), workspace_id)));
 
 ALTER TABLE public.tool_action ENABLE ROW LEVEL SECURITY;
 
@@ -12925,8 +12860,6 @@ REVOKE ALL ON FUNCTION public.review_people(ws bigint, review_key uuid) FROM PUB
 REVOKE ALL ON FUNCTION public.settled_review_occasions(ws bigint, work_id bigint, event_keys uuid[]) FROM PUBLIC;
 
 REVOKE ALL ON FUNCTION public.take_sessions(rule text, subject_id bigint, other_id bigint) FROM PUBLIC;
-
-REVOKE ALL ON FUNCTION public.thread_receipt(w bigint, request_id uuid) FROM PUBLIC;
 
 REVOKE ALL ON FUNCTION public.unfinished_review_occasions(workspace_ids bigint[], lapse interval, enabled boolean) FROM PUBLIC;
 

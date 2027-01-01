@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.thread.FeedbackThreadStopReason;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.metrics.WorkReason;
 import de.tum.cit.aet.hephaestus.platform.metrics.WorkReason.Conclusion;
@@ -32,7 +31,6 @@ class WorkReasonCatalogTest {
         for (var reason : ReviewStopReason.values()) registered.add(WorkReason.valueOf(reason.name()));
         register(registered, FeedbackStopReason.values());
         register(registered, CandidateRefusal.values());
-        for (var reason : FeedbackThreadStopReason.values()) registered.add(reason.workReason());
         for (var code : ReviewWithholdings.DELIBERATE)
             registered.add(WorkReason.valueOf(code.toUpperCase(Locale.ROOT)));
         registered.add(WorkReason.COPY_AUTHORITY_UNAVAILABLE);
@@ -49,9 +47,6 @@ class WorkReasonCatalogTest {
         assertThat(WorkReason.BOARD_REVIEWS_OFF.conclusion()).isEqualTo(Conclusion.WITHHELD);
         assertThat(WorkReason.PREPARATION_FAILED.conclusion()).isEqualTo(Conclusion.FAILED);
         assertThat(WorkReason.DELIVERY_UNCONFIRMED.conclusion()).isEqualTo(Conclusion.UNKNOWN);
-        assertThat(FeedbackThreadStopReason.FAILED.workReason().conclusion()).isEqualTo(Conclusion.UNKNOWN);
-        assertThat(FeedbackThreadStopReason.UNAVAILABLE.workReason().conclusion())
-                .isEqualTo(Conclusion.WITHHELD);
         assertThat(WorkReason.REPLACED.conclusion()).isEqualTo(Conclusion.CANCELLED);
         assertThat(WorkReason.NOTHING_NEW.conclusion()).isEqualTo(Conclusion.NOTHING_TO_DO);
         assertThat(WorkReason.COMPLETED.conclusion()).isEqualTo(Conclusion.DONE);

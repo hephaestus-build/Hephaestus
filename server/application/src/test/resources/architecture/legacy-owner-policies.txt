@@ -14,7 +14,6 @@ text_source
 feedback_copy
 feedback_decision
 feedback_response
-feedback_thread_resolution
 identity
 issued_jwt
 item

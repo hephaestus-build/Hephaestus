@@ -45,8 +45,6 @@ final class ErasureOrder {
             new Step(WORK, "captured_version"),
             new Step(MENTORING, "feedback_response"),
             // Clear the actor before the thread messages that name the actor are removed.
-            new Step(DELIVERY, "feedback_thread_resolution_actor"),
-            new Step(MENTORING, "feedback_thread_resolution"),
             // Before feedback_copy, whose rows name the replies.
             new Step(MENTORING, "slack_reply_deletion"),
             new Step(MENTORING, "work_copy_generation"),

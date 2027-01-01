@@ -82,11 +82,7 @@ public class FeedbackLineages {
         // A row that came in before the lock has no lock of its own: the next run takes the page.
         if (!locked.containsAll(
                 feedback.writtenByDeleteOf(workspaceId, array(feedback.lineageIds(workspaceId, array(page)))))) return;
-        // A thread write holds the feedback before the decision. Retention skips busy copies and decisions
-        // because their holders may need another row on this page. Lock copies first to prevent new decisions
-        // before the last check of the threads.
         var held = new HashSet<>(copies.lockCopiesAndFindHeld(workspaceId, array(lineages)));
-        held.addAll(copies.lockThreadsAndFindHeld(workspaceId, array(lineages)));
         var expired = new HashSet<>(feedback.stillExpired(workspaceId, array(lineages), cutoff));
         if (!held.isEmpty()) feedback.lineageIds(workspaceId, array(held)).forEach(expired::remove);
         var sending = sends.current(workspaceId, expired).values().stream()

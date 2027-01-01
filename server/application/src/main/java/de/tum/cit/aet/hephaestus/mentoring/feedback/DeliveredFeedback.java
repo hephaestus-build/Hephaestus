@@ -103,6 +103,11 @@ public class DeliveredFeedback {
         return read(workspace, account, plans.delivered(workspace, account));
     }
 
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Map<UUID, Instant> openPage(long workspace, long account, List<Card> shown) {
+        return plans.openPage(workspace, account, shown.stream().map(Card::delivery).collect(Collectors.toSet()));
+    }
+
     /** The extension gets the provider's comment handle and the version that was checked, without the words. */
     public record OnWork(UUID finding, long version, DeliveredWorkFeedbackCopyDTO copy) {}
 

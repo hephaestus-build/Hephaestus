@@ -375,14 +375,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                     .contains("ExternalFeedbackPersonDataStore");
         });
         required.remove("comment_placement");
-        // The resolution store exports the pair. Its erase step also deletes the message.
-        assertThat(required).contains("thread_message", "feedback_thread_resolution");
-        assertThat(TestDataOwner.contributors(catalogs)).anySatisfy(store -> {
-            assertThat(store.store()).isEqualTo("feedback_thread_resolution_actor");
-            assertThat(jdbcStore(store, 3).map(jdbc -> storeField(jdbc, "table")))
-                    .contains("thread_actor_receipt");
-        });
-        required.remove("thread_message");
         assertThat(declared).doesNotContain("learning_goal", "feedback_preference", "own_note", "session");
         assertThat(beans.getBeansWithAnnotation(ErasesColumns.class).values().stream()
                         .flatMap(bean -> declared(bean).stream()))

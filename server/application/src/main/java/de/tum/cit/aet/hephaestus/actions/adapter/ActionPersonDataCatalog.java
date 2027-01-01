@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.StillMatchingJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.List;
@@ -30,9 +29,9 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@PersonDataStores({"agent_action", "feedback_thread_resolution_actor"})
+@PersonDataStores({"agent_action"})
 // A row whose subject or native recipient is the person is deleted through the OWNED subquery.
-@ErasesColumns({"agent_action.native_recipient", "agent_action.subject_account_id", "thread_message.actor"})
+@ErasesColumns({"agent_action.native_recipient", "agent_action.subject_account_id"})
 public class ActionPersonDataCatalog implements PersonDataCatalog {
     /**
      * The rows that belong to the person: addressed to the account, or to one of the exact frozen native identities. The
@@ -84,19 +83,7 @@ public class ActionPersonDataCatalog implements PersonDataCatalog {
                     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
                         return eraseMatching(JdbcPersonDataStore.parameters(frozenScope, mapper));
                     }
-                },
-                // A personal token can resolve another developer's thread. Only the matching account goes.
-                new StillMatchingJdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "feedback_thread_resolution_actor",
-                        "thread_actor_receipt",
-                        "t.actor IN(SELECT i.provider_user_key FROM person_view i JOIN integration_server_view p"
-                                + " ON p.id=i.provider_id WHERE i.account_id=:account AND p.type=t.provider)",
-                        "id,workspace_id,item_id,thread_ref,actor,provider",
-                        "id,workspace_id",
-                        "actor=NULL",
-                        true));
+                });
     }
 
     /** Selected rows only: a row that is neither addressed nor natively owned was selected as a role reference. */

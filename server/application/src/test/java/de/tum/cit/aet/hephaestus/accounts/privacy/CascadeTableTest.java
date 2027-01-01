@@ -409,8 +409,6 @@ class CascadeTableTest extends BaseUnitTest {
             "feedback_decision",
             "feedback_decision_actor",
             "feedback_response",
-            "feedback_thread_resolution",
-            "feedback_thread_resolution_actor",
             "git_commit",
             "git_commit_authored_content",
             "git_commit_committer",

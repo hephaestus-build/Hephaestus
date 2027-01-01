@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequ
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.spi.ReviewThreadChangedEvent;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -18,7 +17,6 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,7 +34,6 @@ public class GitLabDiscussionWriter {
     private final NoteRepository storedNotes;
     private final GitLabNoteProcessor notes;
     private final GitLabReviewDecisions decisions;
-    private final ApplicationEventPublisher events;
 
     /** @param missed the notes that should be stored and are not. A note withheld or deleted on GitLab is not missed. */
     record Stored(int notes, int missed) {}
@@ -137,7 +134,6 @@ public class GitLabDiscussionWriter {
         boolean resolved = read.resolved();
         boolean before = Boolean.TRUE.equals(discussion.getResolved());
         boolean changed = before != resolved;
-        String actor = null;
         if (resolved) {
             var from = read.resolvedBy();
             // An erased person is linked to nothing again (#6188).
@@ -149,7 +145,6 @@ public class GitLabDiscussionWriter {
             if (again) discussion.setResolvedAt(read.resolvedAt());
             if (resolver != null || again) discussion.setResolvedBy(resolver);
             changed |= again;
-            if (resolver != null) actor = String.valueOf(resolver.getNativeId());
         } else {
             discussion.setResolvedBy(null);
             discussion.setResolvedAt(null);
@@ -157,11 +152,6 @@ public class GitLabDiscussionWriter {
         discussion.setResolved(resolved);
         if (changed)
             discussion.setResolutionChangedAt(resolved && read.resolvedAt() != null ? read.resolvedAt() : requestedAt);
-        if (before != resolved) {
-            for (var item : discussions.findItems(mergeRequest.getId()))
-                events.publishEvent(new ReviewThreadChangedEvent(
-                        item.getWorkspaceId(), item.getItemId(), read.nativeId(), resolved, actor));
-        }
     }
 
     /** A discussion from before GitLab had its own tables can miss GitLab's id. Its notes name it. */

@@ -30,8 +30,6 @@ export const WITHOUT_A_ROW: Reasons = {
 		"board_feedback",
 		"board_feedback_source",
 		"feedback_copy_location",
-		"feedback_thread_resolution",
-		"thread_message",
 		"review_item_copied_identity",
 		"work_copy_generation",
 	],

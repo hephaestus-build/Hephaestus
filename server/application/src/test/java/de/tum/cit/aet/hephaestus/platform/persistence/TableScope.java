@@ -165,8 +165,6 @@ enum TableScope {
                         "gitlab.workspace_group",
                         "gitlab.workspace_group_settings",
                         "review_settings",
-                        "feedback_thread_resolution",
-                        "thread_message",
                         "github.connected_repository",
                         "github.repository_access",
                         "github.workspace_organization",

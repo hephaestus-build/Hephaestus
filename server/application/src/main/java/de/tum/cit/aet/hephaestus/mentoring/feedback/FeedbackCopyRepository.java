@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
 import de.tum.cit.aet.hephaestus.actions.action.CommentPlacements;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryMarkers;
-import de.tum.cit.aet.hephaestus.actions.contract.Messages;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
@@ -30,7 +29,6 @@ public class FeedbackCopyRepository {
     private final CommentPlacements.Writes writes;
     private final CommentPlacements.Plans plans;
     private final CommentPlacements.Corrections corrections;
-    private final Messages.Threads threads;
     static final String SUPPORT_OF_COPY = FeedbackCopyRows.SUPPORT_OF_COPY;
     static final String RESTS_ON_INCORRECT_CHECK = FeedbackCopyRows.RESTS_ON_INCORRECT_CHECK;
     /**
@@ -71,13 +69,7 @@ public class FeedbackCopyRepository {
         UUID[] ids = selected.toArray(UUID[]::new);
         var comments = rows.commentsToDelete(workspaceId, ids, copiesOnly).toArray(UUID[]::new);
         placements.erase(workspaceId, comments);
-        threads.erase(workspaceId, rows.threadsOfCopies(workspaceId, ids, copiesOnly));
         return copiesOnly ? rows.eraseCopies(workspaceId, ids) : rows.eraseTexts(workspaceId, ids);
-    }
-
-    /** The caller deletes the thread decisions in the same transaction. A decision that is gone has no message. */
-    public void eraseThreadMessages(long workspaceId, Collection<UUID> threadIds) {
-        threads.erase(workspaceId, rows.threadsToDelete(workspaceId, threadIds.toArray(UUID[]::new)));
     }
 
     public void saveAll(List<FeedbackCopy> copies) {
@@ -222,10 +214,6 @@ public class FeedbackCopyRepository {
         return rows.lockCopiesAndFindHeld(workspaceId, feedbackIds);
     }
 
-    public List<UUID> lockThreadsAndFindHeld(long workspaceId, UUID[] feedbackIds) {
-        return rows.lockThreadsAndFindHeld(workspaceId, feedbackIds);
-    }
-
     public Set<UUID> incorrectCopyIdsOf(long workspaceId, Collection<UUID> feedbackIds) {
         return rows.incorrectCopyIdsOf(workspaceId, feedbackIds);
     }
@@ -267,10 +255,6 @@ public class FeedbackCopyRepository {
 
     public boolean hasNewerSummaryReceipt(long workspaceId, UUID feedbackId, String externalRef) {
         return rows.hasNewerSummaryReceipt(workspaceId, feedbackId, externalRef);
-    }
-
-    public List<UUID> findClosedAsFixed(long workspaceId, Collection<UUID> copyIds) {
-        return rows.findClosedAsFixed(workspaceId, copyIds);
     }
 
     public Set<UUID> incorrectCopyIds(long workspaceId, UUID feedbackId) {

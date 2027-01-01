@@ -159,12 +159,15 @@ class DeliveredFeedbackIntegrationTest extends AbstractCheckAdmissionIntegration
                 .put("deleted", false);
         when(sessions.inspect(ws, author, query)).thenReturn(transcript);
         page(root, token)
+                .jsonPath("$[0].readAt")
+                .isEmpty()
                 .jsonPath("$[0].id")
                 .isEqualTo(finding.getId().toString())
                 .jsonPath("$[0].body")
                 .isEqualTo(words)
                 .jsonPath("$[0].evidence[0].checkId")
                 .isEqualTo(check.toString());
+        page(root, token).jsonPath("$[0].readAt").isNotEmpty();
         card(root, token, finding.getId())
                 .expectStatus()
                 .isOk()

@@ -6,7 +6,7 @@ page_type: explanation
 
 Actions sends comments, replies and email. It also changes the state of a review thread.
 The owner of a message decides what the message says and whether the recipient should still get it.
-For example, the Mentor decides whether to resolve a thread. Actions makes the change at GitHub or GitLab.
+A shared session can ask to resolve or reopen a thread. Actions checks whether the provider permits the change.
 
 ## The four parts
 
@@ -51,14 +51,6 @@ Operations publishes the report events. Actions declares their types in `actions
 Notices sends email and lists connection problems for workspace admins. There is no list of undelivered messages for admins.
 See [Outbox](./outbox.mdx) for the order of writes and recovery after a crash or restore.
 See [Transactions](./transactions.mdx) for the locks that protect a write.
-
-## How a thread changes
-
-1. `Messages.Threads.want` stores the state that a thread should have. A review does not call it: these steps settle the requests that an earlier release stored.
-2. The Outbox gives the request to `ThreadMessageAdapter`. It asks `FeedbackThreadResolutionService`, the Mentor's implementation of `MessageOwner.Threads`, for the destination.
-3. The adapter checks the destination again before it calls the provider. If the answer is uncertain, it can read the thread state at the provider.
-4. Work also learns of changes from the provider. Its `ReviewThreadStateListener` sends a `ReviewThreadChangedEvent` to each workspace that indexes the work.
-   In the Mentor, `FeedbackThreadStateListener` checks who made the change. It protects a change that Hephaestus cannot identify as its own.
 
 ## Who uses Actions
 
