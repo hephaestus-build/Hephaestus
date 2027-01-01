@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.event.AccountDeletionRequestedEvent;
 import de.tum.cit.aet.hephaestus.accounts.event.AccountSecurityChangedEvent;
 import de.tum.cit.aet.hephaestus.accounts.event.RoleChangedEvent;
 import de.tum.cit.aet.hephaestus.accounts.privacy.AccountDeletion;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.LinkedIntegrationRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -49,6 +50,7 @@ public class AccountService implements AccountDeletion {
 
     private final AccountRepository accountRepository;
     private final IdentityRepository identityRepository;
+    private final LinkedIntegrationRows linkedRows;
     private final SessionRevocation sessionRevocation;
     private final AuthEventLogger authEventLogger;
     private final ApplicationEventPublisher eventPublisher;
@@ -64,6 +66,7 @@ public class AccountService implements AccountDeletion {
     public AccountService(
             AccountRepository accountRepository,
             IdentityRepository identityRepository,
+            LinkedIntegrationRows linkedRows,
             SessionRevocation sessionRevocation,
             AuthEventLogger authEventLogger,
             ApplicationEventPublisher eventPublisher,
@@ -81,6 +84,7 @@ public class AccountService implements AccountDeletion {
         this.signInProviders = signInProviders;
         this.accountRepository = accountRepository;
         this.identityRepository = identityRepository;
+        this.linkedRows = linkedRows;
         this.sessionRevocation = sessionRevocation;
         this.authEventLogger = authEventLogger;
         this.eventPublisher = eventPublisher;
@@ -205,7 +209,8 @@ public class AccountService implements AccountDeletion {
         target.setDisabledAt(clock.instant());
         // A disconnected identity serves no team placement, so its identifier is not kept (J5).
         target.setIdentifier(null);
-        identityRepository.save(target);
+        identityRepository.saveAndFlush(target);
+        linkedRows.delete(identityId);
         authEventLogger
                 .event(AuthEvent.EventType.IDENTITY_UNLINKED, AuthEvent.Result.SUCCESS)
                 .account(accountId)

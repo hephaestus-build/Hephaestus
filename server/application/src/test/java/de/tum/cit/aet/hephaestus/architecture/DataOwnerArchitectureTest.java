@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationTables;
 import java.util.List;
 import java.util.Locale;
 import org.junit.jupiter.api.Test;
@@ -29,7 +30,8 @@ class DataOwnerArchitectureTest extends HephaestusArchitectureTest {
                         .map(Enum::name)
                         .toList());
         var catalogs = classes.stream()
-                .filter(type -> type.isAnnotatedWith(PersonDataStores.class))
+                .filter(type -> type.isAnnotatedWith(PersonDataStores.class)
+                        || (type.isAssignableTo(IntegrationTables.class) && !type.isInterface()))
                 .toList();
         assertThat(owners.stream()
                         .flatMap(type -> type.getConstructors().stream())

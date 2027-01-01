@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationTables;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import de.tum.cit.aet.hephaestus.testconfig.SecurityRetentionDeletionProof;
@@ -355,7 +356,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
 
     @Test
     void everyPersonalTableHasARegisteredStore() throws IOException {
-        var inventory = PersonalDataInventoryArchTest.inventory();
+        var inventory = PersonalDataInventoryArchTest.inventory(catalogs);
+        PersonalDataInventoryArchTest.verifyCitations(Files.readString(PersonalDataInventoryArchTest.MAP), inventory);
         Set<String> declared = cataloguedTables(inventory);
         assertThat(inventory.dependents().keySet()).isSubsetOf(tableNames());
         Set<String> required = tableNames();
@@ -464,7 +466,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
     void everyPersonColumnOfACataloguedTableHasAnErasureAction() throws IOException {
         var reached = erasedColumns(TestDataOwner.contributors(catalogs), catalogs);
         var unerased =
-                unerasedColumns(personColumns(), cataloguedTables(PersonalDataInventoryArchTest.inventory()), reached);
+                unerasedColumns(personColumns(), cataloguedTables(PersonalDataInventoryArchTest.inventory(catalogs)), reached);
         assertThat(unerased)
                 .as("person columns that no registered erasure reaches: erase them in a store, or state why")
                 .isEmpty();
@@ -585,7 +587,11 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
     /** The {@code table.column} pairs that the registered stores and their catalogs erase. */
     private static Set<String> erasedColumns(List<? extends PersonDataContributor> stores, List<?> catalogs) {
         var erased = new TreeSet<String>();
-        for (Object catalog : catalogs) erased.addAll(declared(catalog));
+        for (Object catalog : catalogs) {
+            erased.addAll(declared(catalog));
+            if (catalog instanceof IntegrationTables tool)
+                tool.tables().forEach(table -> erased.addAll(table.erasedColumns()));
+        }
         for (var store : stores) {
             erased.addAll(declared(store));
             jdbcStore(store, 3).ifPresent(jdbc -> {

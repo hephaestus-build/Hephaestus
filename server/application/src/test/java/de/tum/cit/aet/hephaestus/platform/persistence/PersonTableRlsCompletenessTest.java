@@ -3,7 +3,11 @@ package de.tum.cit.aet.hephaestus.platform.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonOwned;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationSchema;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationSchema.Policy;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationTables;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -14,9 +18,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -54,6 +58,9 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private List<PersonDataCatalog> catalogs;
 
     @Test
     void shouldHoldEveryMarkedEntityToAnIndexedOwnerPolicyAndInvokerViews() {
@@ -180,6 +187,18 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
             assertInvokerViews(table);
             return;
         }
+        for (var catalog : catalogs) {
+            if (!(catalog instanceof IntegrationTables tool)) continue;
+            for (var declaration : tool.tables()) {
+                if (!declaration.table().equals(table)) continue;
+                new IntegrationSchema(jdbc)
+                        .checkPolicies(
+                                declaration,
+                                table.substring(0, table.indexOf('.')).toUpperCase(Locale.ROOT));
+                assertInvokerViews(table);
+                return;
+            }
+        }
         String policy = SHARED_WORKSPACE_TABLES.contains(table) ? SHARED_POLICY : WORKSPACE_POLICY;
         assertPolicies(table, List.of(new Policy("*", policy, policy)));
         assertInvokerViews(table);
@@ -294,24 +313,7 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
     }
 
     private void assertPolicies(String table, List<Policy> expected) {
-        assertThat(jdbc.query(
-                        """
-            SELECT CASE WHEN c.relrowsecurity AND NOT c.relforcerowsecurity
-                            AND p.polroles = ARRAY['hephaestus_app'::regrole::oid]
-                        THEN (CASE WHEN p.polpermissive THEN '' ELSE 'restrictive ' END) || p.polcmd::text
-                        ELSE 'unenforced' END AS command,
-                   regexp_replace(pg_get_expr(p.polqual, c.oid), '\\s+', ' ', 'g') AS qual,
-                   regexp_replace(pg_get_expr(p.polwithcheck, c.oid), '\\s+', ' ', 'g') AS check_expression
-            FROM pg_class c JOIN pg_policy p ON p.polrelid = c.oid
-            WHERE c.oid = to_regclass(?)
-            """,
-                        (row, number) -> new Policy(
-                                Objects.requireNonNull(row.getString("command")),
-                                row.getString("qual"),
-                                row.getString("check_expression")),
-                        qualified(table)))
-                .as("%s owner policy", table)
-                .containsExactlyInAnyOrderElementsOf(expected);
+        new IntegrationSchema(jdbc).assertPolicies(qualified(table), expected);
     }
 
     private void assertInvokerViews(String table) {
@@ -340,8 +342,4 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
         return table.contains(".") ? table : "public." + table;
     }
 
-    private record Policy(
-            String command,
-            @Nullable String using,
-            @Nullable String check) {}
 }

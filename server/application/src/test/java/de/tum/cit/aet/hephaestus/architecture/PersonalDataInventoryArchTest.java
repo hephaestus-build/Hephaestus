@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationTables;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -17,6 +18,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.util.ClassUtils;
 
 /** Checks the map against the production declarations without starting Spring or a database. */
 @Tag("architecture")
@@ -62,12 +64,7 @@ class PersonalDataInventoryArchTest {
         assertThat(missing).as("Update the missing evidence paths. %s", GUIDE).isEmpty();
     }
 
-    @Test
-    void everyPersonalStoreHasImplementedExportAndErasureCitations() throws IOException {
-        verifyCitations(Files.readString(MAP), inventory());
-    }
-
-    private static void verifyCitations(String map, Inventory declarations) {
+    static void verifyCitations(String map, Inventory declarations) {
         List<String> inventory = implementationRows(map);
         Set<String> documented = new TreeSet<>();
         for (String row : inventory) {
@@ -81,7 +78,7 @@ class PersonalDataInventoryArchTest {
                         .isTrue();
                 String citation = declarations.owners().get(store);
                 assertThat(citation)
-                        .as("Declare the owner of %s with @PersonDataStores. %s", store, GUIDE)
+                        .as("Declare the owner of %s with IntegrationTables or @PersonDataStores. %s", store, GUIDE)
                         .isNotNull();
                 assertThat(cells[2])
                         .as("Cite the export owner of %s. %s", store, GUIDE)
@@ -104,7 +101,7 @@ class PersonalDataInventoryArchTest {
 
     record Inventory(Map<String, String> owners, Map<String, String> dependents) {}
 
-    static Inventory inventory() throws IOException {
+    static Inventory inventory(List<PersonDataCatalog> catalogs) throws IOException {
         Map<String, String> dependents = new TreeMap<>();
         Map<String, String> owners = new TreeMap<>();
         for (Path source : productionSources()) {
@@ -127,6 +124,17 @@ class PersonalDataInventoryArchTest {
                 assertThat(declaration.value()).contains(dependent.store());
                 assertThat(dependents.putIfAbsent(dependent.table(), dependent.store()))
                         .as("Keep one erasure owner for %s. %s", dependent.table(), GUIDE)
+                        .isNull();
+            }
+        }
+        for (var catalog : catalogs) {
+            if (!(catalog instanceof IntegrationTables tool)) continue;
+            var type = ClassUtils.getUserClass(catalog);
+            String citation =
+                    "`server/application/src/main/java/" + type.getName().replace('.', '/') + ".java`";
+            for (var store : tool.contributors()) {
+                assertThat(owners.putIfAbsent(store.store(), citation))
+                        .as("Keep one contributor owner for %s. %s", store.store(), GUIDE)
                         .isNull();
             }
         }

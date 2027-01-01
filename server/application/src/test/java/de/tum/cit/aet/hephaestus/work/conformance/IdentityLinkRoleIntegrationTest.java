@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.work.conformance;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountService;
 import de.tum.cit.aet.hephaestus.accounts.auth.oauth.AccountLinkConflictException;
@@ -19,7 +21,9 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccount;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.LinkedIntegrationRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.contract.Connections;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import java.util.List;
@@ -35,6 +39,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.oauth2.core.user.OAuth2User;
+import org.springframework.test.util.AopTestUtils;
 
 /** Start at the authenticated provider principal and check the account that a live interaction can use. */
 class IdentityLinkRoleIntegrationTest extends RealAuthIntegrationTest {
@@ -64,6 +69,53 @@ class IdentityLinkRoleIntegrationTest extends RealAuthIntegrationTest {
 
     @Autowired
     private AccountIdentityQuery links;
+
+    @Autowired
+    private LinkedIntegrationRows data;
+
+    @Autowired
+    private Connections connections;
+
+    @Test
+    void shouldDeleteLinkedRowsEvenWhenTheToolIsDisabled() {
+        var kind = IntegrationKind.OUTLINE;
+        assertThat(Objects.requireNonNull(connections.tools().get(kind.path())).turnedOn())
+                .isFalse();
+        long owner = signIn(register(IntegrationKind.GITHUB), user("71"));
+        var provider = register(kind);
+        var linked = callback(provider, teamMember(kind, "T1"), AuthIntentCookie.Intent.link(owner, null));
+        long id = Objects.requireNonNull(linked.linkedIdentityId());
+        provider.setEnabled(false);
+        registrations.saveAndFlush(provider);
+
+        accounts.unlinkIdentity(owner, id);
+
+        verify(AopTestUtils.<LinkedIntegrationRows>getUltimateTargetObject(data)).delete(id);
+    }
+
+    @Test
+    void shouldRollBackUnlinkWhenAToolCannotDeleteItsData() {
+        long owner = signIn(register(IntegrationKind.GITHUB), user("71"));
+        var provider = register(IntegrationKind.GITLAB);
+        var principal = user("42");
+        var key = identity(provider, principal, null);
+        var linked = callback(provider, principal, AuthIntentCookie.Intent.link(owner, null));
+        long id = Objects.requireNonNull(linked.linkedIdentityId());
+        doAnswer(_ -> {
+                    assertThat(links.resolveActiveAccountId(key.providerId(), key.subject(), null))
+                            .isEmpty();
+                    throw new IllegalStateException("Tool cleanup failed");
+                })
+                .when(AopTestUtils.<LinkedIntegrationRows>getUltimateTargetObject(data))
+                .delete(id);
+
+        assertThatThrownBy(() -> accounts.unlinkIdentity(owner, id))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Tool cleanup failed");
+
+        assertThat(links.resolveActiveAccountId(key.providerId(), key.subject(), null))
+                .contains(owner);
+    }
 
     @ParameterizedTest
     @MethodSource("de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind#linked")
