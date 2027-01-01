@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
-import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.AccessToken;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.Objects;
@@ -30,7 +30,7 @@ public class ReplaceToken {
      */
     @Transactional
     public Optional<BearerTokenReplacement> replace(
-            long workspaceId, BearerToken bundle, ConnectionFencingToken expected, Cause cause) {
+            long workspaceId, AccessToken bundle, ConnectionFencingToken expected, Cause cause) {
         return connectionRepository
                 .findByIdAndWorkspaceId(expected.connectionId(), workspaceId)
                 .flatMap(c -> {
