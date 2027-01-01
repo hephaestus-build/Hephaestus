@@ -159,7 +159,8 @@ class CalibrationAccessTest {
             assertThatThrownBy(() -> operations.open(WS, ADMIN, body)).isInstanceOf(EntityNotFoundException.class);
         assertThatThrownBy(() -> operations.steer(WS, ADMIN, new CalibrationDTO.SteerDTO(CONVERSATION, "Go on", key)))
                 .isInstanceOf(EntityNotFoundException.class);
-        assertThatThrownBy(() -> operations.resume(WS, ADMIN, new CalibrationDTO.ConversationDTO(CONVERSATION)))
+        assertThatThrownBy(
+                        () -> operations.resume(WS, ADMIN, new CalibrationDTO.WorkflowConversationRefDTO(CONVERSATION)))
                 .isInstanceOf(EntityNotFoundException.class);
 
         verifyNoInteractions(trials);
@@ -169,7 +170,7 @@ class CalibrationAccessTest {
 
     @Test
     void shouldStopASessionButHideItsMessagesWhenTheAdminCannotOpenTheWorkAnyMore() {
-        var body = new CalibrationDTO.ConversationDTO(CONVERSATION);
+        var body = new CalibrationDTO.WorkflowConversationRefDTO(CONVERSATION);
         opens(true);
         assertThat(operations.conversation(WS, ADMIN, body).messages()).hasSize(1);
 

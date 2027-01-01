@@ -217,7 +217,7 @@ public class CalibrationController {
     @AuditExempt(reason = "Private calibration work changes no workspace settings")
     @Operation(operationId = "workflowConversation", summary = "Read your conversation")
     public CalibrationDTO.WorkflowConversationViewDTO conversation(
-            WorkspaceContext workspace, @Valid @RequestBody CalibrationDTO.ConversationDTO body) {
+            WorkspaceContext workspace, @Valid @RequestBody CalibrationDTO.WorkflowConversationRefDTO body) {
         return operations.conversation(workspace.id(), PersonAct.fromPrincipal().requireSelf(), body);
     }
 
@@ -235,7 +235,7 @@ public class CalibrationController {
     @AuditExempt(reason = "Private calibration work changes no workspace settings")
     @Operation(operationId = "calibrationStop", summary = "Stop this conversation and its trials")
     public CalibrationDTO.WorkflowConversationViewDTO stop(
-            WorkspaceContext workspace, @Valid @RequestBody CalibrationDTO.ConversationDTO body) {
+            WorkspaceContext workspace, @Valid @RequestBody CalibrationDTO.WorkflowConversationRefDTO body) {
         return operations.stop(workspace.id(), PersonAct.fromPrincipal().requireSelf(), body);
     }
 
@@ -244,7 +244,7 @@ public class CalibrationController {
     @AuditExempt(reason = "Private calibration work changes no workspace settings")
     @Operation(operationId = "calibrationResume", summary = "Resume this conversation")
     public CalibrationDTO.WorkflowConversationViewDTO resume(
-            WorkspaceContext workspace, @Valid @RequestBody CalibrationDTO.ConversationDTO body) {
+            WorkspaceContext workspace, @Valid @RequestBody CalibrationDTO.WorkflowConversationRefDTO body) {
         return operations.resume(workspace.id(), PersonAct.fromPrincipal().requireSelf(), body);
     }
 }

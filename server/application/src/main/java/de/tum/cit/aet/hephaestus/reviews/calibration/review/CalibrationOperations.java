@@ -372,7 +372,8 @@ public class CalibrationOperations {
         return conversations.open(ws, account, body);
     }
 
-    public WorkflowConversationViewDTO conversation(long ws, long account, CalibrationDTO.ConversationDTO body) {
+    public WorkflowConversationViewDTO conversation(
+            long ws, long account, CalibrationDTO.WorkflowConversationRefDTO body) {
         authorize(ws, account, body, false);
         return shown(ws, conversations.view(ws, account, body.conversationId()));
     }
@@ -383,12 +384,12 @@ public class CalibrationOperations {
         return conversations.event(ws, account, body.conversationId(), "say", body.text(), body.requestKey());
     }
 
-    public WorkflowConversationViewDTO stop(long ws, long account, CalibrationDTO.ConversationDTO body) {
+    public WorkflowConversationViewDTO stop(long ws, long account, CalibrationDTO.WorkflowConversationRefDTO body) {
         authorize(ws, account, body, false);
         return shown(ws, conversations.event(ws, account, body.conversationId(), "stop", null, UUID.randomUUID()));
     }
 
-    public WorkflowConversationViewDTO resume(long ws, long account, CalibrationDTO.ConversationDTO body) {
+    public WorkflowConversationViewDTO resume(long ws, long account, CalibrationDTO.WorkflowConversationRefDTO body) {
         authorize(ws, account, body, true);
         requireOpenConversation(ws, account, body.conversationId());
         return conversations.event(ws, account, body.conversationId(), "resume", null, UUID.randomUUID());

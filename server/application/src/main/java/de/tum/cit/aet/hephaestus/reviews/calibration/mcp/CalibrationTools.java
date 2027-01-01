@@ -175,7 +175,7 @@ class CalibrationTools {
         @AuditExempt(reason = "Private calibration work changes no workspace settings")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value = tools.operations.conversation(
-                    workspace(), account(), tools.input(args, CalibrationDTO.ConversationDTO.class));
+                    workspace(), account(), tools.input(args, CalibrationDTO.WorkflowConversationRefDTO.class));
             tools.grants.requireCurrentAdmin(
                     workspace(), WorkspaceContextHolder.getContext().slug(), account());
             return tools.read(args, value);
@@ -226,7 +226,7 @@ class CalibrationTools {
         @AuditExempt(reason = "Private calibration work changes no workspace settings")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value = tools.operations.stop(
-                    workspace(), account(), tools.input(args, CalibrationDTO.ConversationDTO.class));
+                    workspace(), account(), tools.input(args, CalibrationDTO.WorkflowConversationRefDTO.class));
             return tools.receipt(value, "conversationId", "workflow", "state", "position");
         }
     }
@@ -250,7 +250,7 @@ class CalibrationTools {
         @AuditExempt(reason = "Private calibration work changes no workspace settings")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value = tools.operations.resume(
-                    workspace(), account(), tools.input(args, CalibrationDTO.ConversationDTO.class));
+                    workspace(), account(), tools.input(args, CalibrationDTO.WorkflowConversationRefDTO.class));
             return tools.receipt(value, "conversationId", "workflow", "state", "position");
         }
     }

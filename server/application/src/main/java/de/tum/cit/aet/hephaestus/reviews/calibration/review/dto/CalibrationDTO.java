@@ -112,7 +112,7 @@ public final class CalibrationDTO {
             @Nullable UUID sourceRun,
             @NotNull UUID requestKey) {}
 
-    public record ConversationDTO(@NotNull UUID conversationId) {}
+    public record WorkflowConversationRefDTO(@NotNull UUID conversationId) {}
 
     public record SteerDTO(
             @NotNull UUID conversationId,

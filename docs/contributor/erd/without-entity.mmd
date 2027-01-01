@@ -91,11 +91,6 @@ erDiagram
         TIMESTAMPTZ raised_for_restore_point
     }
 
-    ReviewHistory {
-        BIGINT id PK
-        TIMESTAMPTZ since "NOT NULL"
-    }
-
     ReviewPerson {
         BIGINT workspace_id PK,FK
         UUID review_id PK,FK

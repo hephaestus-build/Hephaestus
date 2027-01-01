@@ -26,30 +26,6 @@ erDiagram
         BOOLEAN delivered "NOT NULL"
     }
 
-    CalibrationCapture {
-        UUID id PK,UK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        BIGINT account_id FK,UK "NOT NULL"
-        BIGINT item_id FK "NOT NULL"
-        VARCHAR(1024) item_version "NOT NULL"
-        TIMESTAMPTZ captured_at "NOT NULL"
-        JSONB dependencies "NOT NULL"
-        VARCHAR(4000) note
-        TIMESTAMPTZ note_edited_at
-        JSONB runtime_case
-    }
-
-    CalibrationSession {
-        UUID id PK
-        BIGINT workspace_id FK "NOT NULL"
-        BIGINT account_id FK "NOT NULL"
-        VARCHAR(64) workflow_key "NOT NULL"
-        UUID case_id FK
-        UUID source_run
-        TIMESTAMPTZ created_at "NOT NULL"
-        BOOLEAN stopped "NOT NULL"
-    }
-
     CaseExpectation {
         UUID id PK
         BIGINT workspace_id FK,UK "NOT NULL"
@@ -78,6 +54,19 @@ erDiagram
         BIGINT removed_by_id FK
         TIMESTAMPTZ removed_at
         VARCHAR(500) removal_reason
+    }
+
+    EvaluationCase {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT account_id FK,UK "NOT NULL"
+        BIGINT item_id FK "NOT NULL"
+        VARCHAR(1024) item_version "NOT NULL"
+        TIMESTAMPTZ captured_at "NOT NULL"
+        JSONB dependencies "NOT NULL"
+        VARCHAR(4000) note
+        TIMESTAMPTZ note_edited_at
+        JSONB runtime_case
     }
 
     Evidence {
@@ -161,7 +150,7 @@ erDiagram
         BOOLEAN cancel_requested "NOT NULL"
         VARCHAR(24) version_kind
         VARCHAR(16) audience
-        VARCHAR(16) feedback_producer
+        BOOLEAN feedback_approved "NOT NULL"
         TIMESTAMPTZ sealed_at
         VARCHAR(64) item_kind "NOT NULL"
         VARCHAR(64) engine_build
@@ -181,7 +170,6 @@ erDiagram
         UUID run_id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
         UUID review_id FK,UK "NOT NULL"
-        UUID job_id
         JSONB workflow_version "NOT NULL"
         JSONB dependencies "NOT NULL"
         TIMESTAMPTZ queued_at "NOT NULL"
@@ -371,6 +359,17 @@ erDiagram
         JSONB event "NOT NULL"
     }
 
+    WorkflowConversation {
+        UUID id PK
+        BIGINT workspace_id FK "NOT NULL"
+        BIGINT account_id FK "NOT NULL"
+        VARCHAR(64) workflow_key "NOT NULL"
+        UUID case_id FK
+        UUID source_run
+        TIMESTAMPTZ created_at "NOT NULL"
+        BOOLEAN stopped "NOT NULL"
+    }
+
     Account["Account · Accounts"]
     Artifact["Artifact · Work"]
     IntegrationServer["IntegrationServer · Accounts"]
@@ -393,14 +392,8 @@ erDiagram
     ItemConnection ||--o{ AgreedMoment : references
     Workspace ||--o{ AgreedMoment : has
     ReviewAssignment ||--o{ AgreedMoment : references
-    Account ||--o{ CalibrationCapture : has
-    Item ||--o{ CalibrationCapture : has
-    Workspace ||--o{ CalibrationCapture : has
-    Account ||--o{ CalibrationSession : has
-    CalibrationCapture ||--o{ CalibrationSession : references
-    Workspace ||--o{ CalibrationSession : has
     Account ||--o{ CaseExpectation : has
-    CalibrationCapture ||--o{ CaseExpectation : references
+    EvaluationCase ||--o{ CaseExpectation : has
     Account ||--o{ CaseExpectation : references
     PracticeVersion ||--o{ CaseExpectation : references
     Workspace ||--o{ CaseExpectation : has
@@ -408,6 +401,9 @@ erDiagram
     Account ||--o{ CheckMark : removed_by_id
     ReviewCheck ||--o{ CheckMark : has
     Workspace ||--o{ CheckMark : has
+    Account ||--o{ EvaluationCase : has
+    Item ||--o{ EvaluationCase : has
+    Workspace ||--o{ EvaluationCase : has
     Finding ||--o{ Evidence : references
     Item ||--o{ Evidence : has
     ReviewCheck ||--o{ Evidence : has
@@ -421,7 +417,7 @@ erDiagram
     Item ||--o{ Review : reviewed
     Account ||--o{ Review : reviewed
     Artifact ||--o{ Review : reviewed
-    CalibrationCapture ||--o{ Review : reviewed
+    EvaluationCase ||--o{ Review : reviewed
     Workspace ||--o{ Review : reviewed
     ReviewAssignment ||--o{ ReviewAssignment : reviewed
     Review ||--o{ ReviewAssignment : reviewed
@@ -453,6 +449,9 @@ erDiagram
     PracticeVersion ||--o{ ReviewTarget : reviewed
     ReviewCheck ||--o{ ReviewTarget : reviewed
     ReviewAssignment ||--o{ RunEvent : references
+    Account ||--o{ WorkflowConversation : has
+    EvaluationCase ||--o{ WorkflowConversation : has
+    Workspace ||--o{ WorkflowConversation : has
 
     %% Many-to-Many relationships
     ReviewCheck }o--o{ ProblemAbsence : has
