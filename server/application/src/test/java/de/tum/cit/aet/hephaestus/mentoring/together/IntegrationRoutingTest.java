@@ -19,16 +19,17 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
+import de.tum.cit.aet.hephaestus.mentoring.runtime.PersonalMessageIntake;
 import de.tum.cit.aet.hephaestus.work.api.ObservedItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Optional;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.context.ApplicationEventPublisher;
 
 @Tag("unit")
 class IntegrationRoutingTest {
@@ -37,9 +38,10 @@ class IntegrationRoutingTest {
         var items = mock(ObservedItems.class);
         var accounts = mock(AccountIdentityQuery.class);
         var members = mock(WorkspaceMemberships.class);
-        var events = new ArrayList<Object>();
-        var routing =
-                new IntegrationRouting(items, accounts, members, mock(), mock(), mock(), mock(), events::add, mock());
+        var events = mock(ApplicationEventPublisher.class);
+        var intake = mock(PersonalMessageIntake.class);
+        var routing = new IntegrationRouting(
+                items, accounts, members, mock(), mock(), mock(), mock(), events, mock(), Optional.of(intake));
         var principal = new Principal(1, 2, 3, "chat", "team", "bot");
         var fact = new Observation(
                 Observation.Kind.MESSAGE_ADDED,
@@ -63,8 +65,8 @@ class IntegrationRoutingTest {
         EventRouter.decide(source, routing.facts(source, principal, Optional.empty()))
                 .forEach(route -> routing.direct(
                         new Observation.DirectMessage(route.account().orElseThrow(), source, principal.team(), input)));
-        assertThat(events).containsExactly(new Observation.DirectMessage(4, source, principal.team(), input));
-        verifyNoInteractions(items);
+        verify(intake).receive(new Observation.DirectMessage(4, source, principal.team(), input));
+        verifyNoInteractions(items, events);
     }
 
     @Test
@@ -72,7 +74,8 @@ class IntegrationRoutingTest {
         var items = mock(ObservedItems.class);
         var actions = mock(IntegrationActions.class);
         var plans = mock(PlanLock.class);
-        var routing = new IntegrationRouting(items, mock(), mock(), actions, mock(), mock(), plans, mock(), mock());
+        var routing = new IntegrationRouting(
+                items, mock(), mock(), actions, mock(), mock(), plans, mock(), mock(), Optional.empty());
         var principal = new Principal(1, 2, 3, "notes", "team", "bot");
         var fact = new Observation(
                 Observation.Kind.MESSAGE_ADDED,

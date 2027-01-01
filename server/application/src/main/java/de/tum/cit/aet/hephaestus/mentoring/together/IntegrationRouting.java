@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Integration.State;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Observed;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
+import de.tum.cit.aet.hephaestus.mentoring.runtime.PersonalMessageIntake;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTriggers;
@@ -41,6 +42,7 @@ class IntegrationRouting implements EventRouter.Routing {
     private final ApplicationEventPublisher events;
 
     private final SilentModeQuery silent;
+    private final Optional<PersonalMessageIntake> personal;
 
     @Override
     public Facts facts(Observed source, Principal identity, Optional<State> current) {
@@ -99,7 +101,7 @@ class IntegrationRouting implements EventRouter.Routing {
 
     @Override
     public void direct(Observation.DirectMessage message) {
-        events.publishEvent(message);
+        personal.ifPresent(intake -> intake.receive(message));
     }
 
     @Override
