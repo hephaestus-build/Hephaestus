@@ -78,7 +78,7 @@ public interface ConnectedProjectRepository extends JpaRepository<ConnectedProje
     /** The projects of this connection while it is the current source of its server. */
     @NativeQuery("""
             SELECT m.* FROM gitlab.connected_project m
-            JOIN public.workspace_source_provider s USING (workspace_id, connection_id, provider_id)
+            JOIN public.active_connection s USING (workspace_id, connection_id, provider_id)
             WHERE m.workspace_id = :workspaceId AND m.connection_id = :connectionId
             """)
     List<ConnectedProject> findActive(@Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
@@ -102,7 +102,7 @@ public interface ConnectedProjectRepository extends JpaRepository<ConnectedProje
             JOIN public.item i ON i.workspace_id = c.workspace_id AND i.id = c.item_id
             JOIN gitlab.project p ON p.provider_id=i.server_id AND CAST(p.native_id AS text)=i.native_id
             JOIN public.integration_server_view server ON server.id = p.provider_id
-            JOIN public.workspace_source_provider s ON s.workspace_id = c.workspace_id
+            JOIN public.active_connection s ON s.workspace_id = c.workspace_id
                 AND s.connection_id = c.connection_id AND s.provider_id = p.provider_id
             WHERE c.workspace_id = :workspaceId AND c.connection_id = :connectionId
                 AND i.kind='gitlab.project' AND c.parent_item_id IS NULL
@@ -117,7 +117,7 @@ public interface ConnectedProjectRepository extends JpaRepository<ConnectedProje
     @WorkspaceAgnostic("A correction of a commit reaches every workspace that connects its project, by GitLab's id")
     @NativeQuery("""
             SELECT m.* FROM gitlab.connected_project m
-            JOIN public.workspace_source_provider s USING (workspace_id, connection_id, provider_id)
+            JOIN public.active_connection s USING (workspace_id, connection_id, provider_id)
             WHERE m.provider_id = :providerId AND m.native_id IN (:nativeIds)
             """)
     List<ConnectedProject> findActiveByNativeIds(
@@ -167,7 +167,7 @@ public interface ConnectedProjectRepository extends JpaRepository<ConnectedProje
                 p.merge_requests_access AS "mergeRequestsAccess", p.repository_access AS "repositoryAccess",
                 p.feature_access_read_at AS "featureAccessReadAt"
             FROM gitlab.connected_project m
-            JOIN public.workspace_source_provider s USING (workspace_id, connection_id, provider_id)
+            JOIN public.active_connection s USING (workspace_id, connection_id, provider_id)
             JOIN gitlab.project p ON p.provider_id = m.provider_id AND p.native_id = m.native_id
                 AND p.path_with_namespace = m.path_with_namespace
             WHERE m.workspace_id = :workspaceId
@@ -194,7 +194,7 @@ public interface ConnectedProjectRepository extends JpaRepository<ConnectedProje
     @WorkspaceAgnostic("The receiver fans out a verified event to each workspace that connects its project")
     @NativeQuery("""
             SELECT DISTINCT m.workspace_id FROM gitlab.connected_project m
-            JOIN public.workspace_source_provider s USING (workspace_id, connection_id, provider_id)
+            JOIN public.active_connection s USING (workspace_id, connection_id, provider_id)
             WHERE m.path_with_namespace = :path ORDER BY m.workspace_id
             """)
     List<Long> findActiveWorkspaceIdsAt(@Param("path") String path);
@@ -211,7 +211,7 @@ public interface ConnectedProjectRepository extends JpaRepository<ConnectedProje
     @WorkspaceAgnostic("Keyed by a connected project that the caller already holds from its own workspace")
     @NativeQuery("""
             SELECT p.id FROM gitlab.connected_project m
-            JOIN public.workspace_source_provider s USING (workspace_id, connection_id, provider_id)
+            JOIN public.active_connection s USING (workspace_id, connection_id, provider_id)
             JOIN gitlab.project p ON p.provider_id = m.provider_id AND p.native_id = m.native_id
                 AND p.path_with_namespace = m.path_with_namespace
             WHERE m.id = :id
@@ -251,7 +251,7 @@ public interface ConnectedProjectRepository extends JpaRepository<ConnectedProje
                 SELECT p.id AS "projectId", p.path_with_namespace AS "path", m.connection_id AS "connectionId",
                     m.chosen_to_act AS "chosen", count(*) OVER (PARTITION BY p.id) AS connections
                 FROM gitlab.connected_project m
-                JOIN public.workspace_source_provider s USING (workspace_id, connection_id, provider_id)
+                JOIN public.active_connection s USING (workspace_id, connection_id, provider_id)
                 JOIN gitlab.project p ON p.provider_id = m.provider_id AND p.native_id = m.native_id
                 WHERE m.workspace_id = :workspaceId
             ) reached WHERE connections > 1

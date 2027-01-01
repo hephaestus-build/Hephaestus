@@ -212,7 +212,7 @@ public class Connection {
     /**
      * Counts the changes of the access that a GitHub or GitLab connection reads repositories with: its credential, its
      * start and end, its server, and a problem that stops its sync. A database trigger raises it in the write that
-     * makes the change. Other modules read it in the view {@code workspace_source_provider}.
+     * makes the change. Other modules read it in the view {@code active_connection}.
      */
     @Column(name = "repository_access_generation", nullable = false, insertable = false, updatable = false)
     @ColumnDefault("1")

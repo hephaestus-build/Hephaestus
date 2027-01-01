@@ -1082,7 +1082,7 @@ for ((taskName, command) in
                 // Work uses JDBC for artifact and artifact_dependency. The unique target indexes
                 // cover pending subjects and accepted results. Hibernate cannot describe their
                 // predicates.
-                // workspace_source_provider is the view that Connections offers to the SQL of
+                // active_connection is the view that Connections offers to the SQL of
                 // other modules.
                 // repository_proof and project_proof are the views of Work. They say which proofs
                 // of access count.
@@ -1094,7 +1094,7 @@ for ((taskName, command) in
                 // GitHub writes pull_request_commit and workspace_team with SQL alone, so they
                 // have no entity. Only an upgrade writes stopped_repository, and native queries
                 // read it.
-                "--exclude-objects=view:workspace_source_provider,view:repository_proof,view:project_proof,view:workspace_standing,view:member_view,view:person_view,view:account_view,view:integration_server_view,view:standing_link_view,view:thread_actor_receipt,table:shedlock,table:git_repository,table:restore_barrier,table:review_history,table:review_person,table:artifact,table:artifact_dependency,index:uk_review_target_subject,index:uk_review_target_result,table:account_public_activity_hidden_by_default,table:event_publication,table:card_command,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:uq_issued_jwt_live_successor,sequence:tool_row_id_seq,table:channel_member,table:pull_request_commit,table:workspace_team,table:stopped_repository",
+                "--exclude-objects=view:active_connection,view:repository_proof,view:project_proof,view:workspace_standing,view:member_view,view:person_view,view:account_view,view:integration_server_view,view:standing_link_view,view:thread_actor_receipt,table:shedlock,table:git_repository,table:restore_barrier,table:review_history,table:review_person,table:artifact,table:artifact_dependency,index:uk_review_target_subject,index:uk_review_target_result,table:account_public_activity_hidden_by_default,table:event_publication,table:card_command,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:uq_issued_jwt_live_successor,sequence:tool_row_id_seq,table:channel_member,table:pull_request_commit,table:workspace_team,table:stopped_repository",
             )
         }
     }

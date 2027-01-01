@@ -164,7 +164,7 @@ A function of another module that reads or writes the table has its reason as a 
 | A connection cannot be deleted while a table of Work or the Mentor has a foreign key to it. The server never deletes one: a connection that ended keeps its row, also after a workspace purge. | The foreign keys of these tables, which have no delete action |
 | A change of the access to repositories raises `repository_access_generation`. | The trigger `connection_counts_repository_access` |
 | A new state, credential or team of a Slack connection raises `authorization_generation`. | The trigger `slack_connection_advances_authorization` |
-| Statements of other modules find the active GitHub or GitLab connection of a workspace. | The view `workspace_source_provider`, and the function `scm_credential_is_active` for a stored credential |
+| Other modules check the active connections of a workspace without reading credentials. | The view `active_connection`, and the function `scm_credential_is_active` for a stored credential |
 | Work checks which connection requested a repository observation. | `StoredConnectionLocks.lockRepositoryAnswer` checks the workspace, provider, connection and both generations. The transaction holds the lock on the connection while Work stores the answer. |
 | Work can count and remove monitors after a disconnect. | `MonitoredRepositoryScope.RETAINED_RTM_R` matches the stored provider and native repository ID. This match gives no read access. A read also requires the active connection of the monitor. |
 

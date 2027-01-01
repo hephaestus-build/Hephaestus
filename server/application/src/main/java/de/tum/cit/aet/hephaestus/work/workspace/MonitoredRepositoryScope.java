@@ -15,7 +15,7 @@ import org.hibernate.type.StandardBasicTypes;
  *   <li>the repository's provider is the one registered for the workspace's active GitHub or
  *       GitLab connection: the same kind and the connection's server URL. {@code
  *       SourceProviderNamespaces} registers exactly that spelling, so it is compared as stored. Connections answers this with
- *       the view {@code workspace_source_provider}.
+ *       the view {@code active_connection}.
  * </ul>
  *
  * A workspace without such a connection has no source provider, and its monitors cover nothing.
@@ -30,7 +30,8 @@ public final class MonitoredRepositoryScope implements FunctionContributor {
     public static final String FUNCTION = "monitor_covers_repository";
 
     /** The view of Connections. It must stay in the statement: some queries answer for all workspaces at once. */
-    private static final String SOURCE_PROVIDER = " FROM workspace_source_provider monitor_source WHERE";
+    private static final String SOURCE_PROVIDER =
+            " FROM active_connection monitor_source WHERE monitor_source.kind IN ('GITHUB','GITLAB') AND";
 
     /**
      * The predicate over {@code ?1} monitor workspace id, {@code ?2} connection id, {@code ?3}

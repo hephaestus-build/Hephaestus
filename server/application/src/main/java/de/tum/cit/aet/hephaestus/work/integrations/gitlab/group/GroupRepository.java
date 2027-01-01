@@ -24,7 +24,7 @@ public interface GroupRepository extends JpaRepository<Group, Long> {
     @Query(value = """
             INSERT INTO gitlab."group" (workspace_id, connection_id, provider_id, native_id, full_path, created_at)
             SELECT workspace_id, connection_id, provider_id, :nativeId, :fullPath, CAST(:createdAt AS timestamptz)
-            FROM workspace_source_provider WHERE connection_id = :connectionId AND provider_id = :providerId
+            FROM active_connection WHERE kind='GITLAB' AND connection_id = :connectionId AND provider_id = :providerId
             ON CONFLICT (connection_id, native_id) DO NOTHING
             """, nativeQuery = true)
     int insertIfAbsent(
