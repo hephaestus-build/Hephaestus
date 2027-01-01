@@ -113,9 +113,22 @@ public class IntegrationActions implements ActionAdapter {
 
     public record Changed(Source source, Optional<Integration.State> current) {}
 
-    private ActionDispatcher.Provider provider(Source source) {
+    /** The session receives only actions the administrator and the current authenticated server both allow. */
+    public List<String> available(ConnectionClient client) {
+        var owner = client.principal();
+        var provider = provider(owner);
+        var supported = provider.supported(client);
+        var enabled = permissions.enabled(owner);
+        return provider.actions().stream()
+                .filter(act -> supported.contains(act.operation()) && enabled.contains(act.operation()))
+                .map(act -> act.binding().name())
+                .sorted()
+                .toList();
+    }
+
+    private ActionDispatcher.Provider provider(Principal owner) {
         return providers.stream()
-                .filter(p -> p.provider().equals(source.owner().integration()))
+                .filter(p -> p.provider().equals(owner.integration()))
                 .reduce((first, second) -> {
                     throw new IllegalStateException("Duplicate integration");
                 })
@@ -133,7 +146,7 @@ public class IntegrationActions implements ActionAdapter {
 
     private ActionDispatcher dispatcher(Source source) {
         return new ActionDispatcher(
-                provider(source).actions(),
+                provider(source.owner()).actions(),
                 key -> rows.confirmed(source.owner().workspace(), source.id(false, key))
                         .map(value -> mapper.readValue(value, Receipt.class))
                         .filter(receipt -> receipt.source().item().equals(source.item()))
@@ -277,7 +290,7 @@ public class IntegrationActions implements ActionAdapter {
                         : new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED);
         }
         if (!egress.deliveryAllowed("integration")) return new ActionResult.Defer(RETRY);
-        var integration = provider(source);
+        var integration = provider(source.owner());
         var act = dispatcher.declaration(source.action());
         if (!integration.supported(client).contains(act.operation()))
             return new ActionResult.Cancelled(ActionStopReason.NOT_CONFIGURED);

@@ -74,7 +74,7 @@ public final class Requests {
             this.bound = Objects.requireNonNull(bound);
         }
 
-        final Principal principal() {
+        public final Principal principal() {
             return bound.principal();
         }
 
