@@ -1,43 +1,24 @@
-import type { ItemRef, ProviderReference } from "@/api/types.gen";
+import type { ItemRef } from "@/api/types.gen";
 import { setupByProvider } from "@/integrations/setup";
-import { ITEM_KIND } from "@/lib/item-kinds";
-import { isAvailableReference } from "@/lib/item-reference";
-import type { WorkOption } from "@/lib/work-options";
 
-export type ExampleOption = Pick<WorkOption, "provider" | "kind" | "name">;
-
-const examples = [...setupByProvider.values()].flatMap(({ scm }) => (scm ? [scm] : []));
-
-/** The public tutorial uses the first registered example. A workspace can supply its own nouns. */
-export function exampleChanges(
-	options: readonly ExampleOption[],
-	sites: readonly ProviderReference[],
-) {
-	const sources = [
-		...options
-			.filter(({ kind }) => kind === ITEM_KIND.pullRequest || kind === ITEM_KIND.mergeRequest)
-			.map(({ provider }) => provider),
-		...sites.filter(isAvailableReference).map(({ origin }) => origin.provider),
-	];
-	const example =
-		sources.map((provider) => setupByProvider.get(provider)?.scm).find(Boolean) ?? examples[0];
+/** The public example of feedback uses the first registered tool that has changes to review. */
+export function exampleChanges() {
+	const example = [...setupByProvider.values()].find(({ scm }) => scm)?.scm;
 	if (!example) {
 		throw new Error("The feedback tutorial needs a source control example.");
 	}
 	const { kind: provider, name } = example;
 	const origin = { sourceKey: "example-shop", provider, name };
-	const optionName = (kind: string) =>
-		options.find((option) => option.provider === provider && option.kind === kind)?.name;
 	const { changeKind: change, scopeKind: scope } = example;
 	const place = {
 		availability: "AVAILABLE",
 		id: "example-repository",
 		kind: scope,
 		origin,
-		noun: optionName(scope) ?? example.scope,
+		noun: example.scope,
 		path: "example/web-shop",
 	} as const;
-	const noun = optionName(change) ?? example.change;
+	const noun = example.change;
 	const { requestNumber } = example;
 	function item(number: number, title: string) {
 		const id = `example-${number}`;

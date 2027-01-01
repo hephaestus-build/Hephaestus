@@ -76,7 +76,7 @@ function result(
 
 /** The example is dated a few days before the reader opened it. */
 export function feedbackExample(now: Date): FeedbackExample {
-	const { coupon, work, noun, place } = exampleChanges([], []);
+	const { coupon, work, noun, place } = exampleChanges();
 	const daysAgo = (days: number) => new Date(now.getTime() - days * DAY_MS);
 	const { Icon } = getGroupVisual("TestTube", TESTING.color);
 
