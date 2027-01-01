@@ -43,7 +43,9 @@ const input = async (person: string, key: string, body: object) =>
 		},
 		person,
 	);
-const surface = (channel: string) => ({ kind: "tool", connection: "T1", channel });
+const direct = { kind: "tool", place: crypto.randomUUID(), conversation: crypto.randomUUID() };
+const surface = (channel: string) =>
+	channel === "D1" ? direct : { ...direct, conversation: crypto.randomUUID() };
 const query = async (person: string, section = "page") =>
 	world.post(
 		world.personal(person),

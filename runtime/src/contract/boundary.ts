@@ -24,7 +24,6 @@ import type {
 	SessionPage,
 	Subject,
 	SubjectNow,
-	Surface,
 } from "./session.ts";
 import type { ReadName, ReadInput, ReadResult } from "./work.ts";
 
@@ -275,12 +274,9 @@ export interface Java extends WorkCalls {
 		{
 			owner: Durable;
 			key: string;
-			to: Extract<Surface, { kind: "tool" }>;
+			to: { kind: "tool"; place: string };
 			// The name of this answer in the session. `removed` names it when it is gone.
 			message: string;
-			// The message that it answers, and the thread of the tool that this message is in.
-			answers: string;
-			replyTo?: string;
 			// Omit the text to remove this delivery.
 			text?: string;
 		},

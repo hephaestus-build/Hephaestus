@@ -134,7 +134,7 @@ const actor = (cause: Cause) => (cause.source === "person" ? cause.id : undefine
 // The tool of a direct message. The tool keeps what is said there, and its admins can read it. So a
 // turn there knows only what was said there. A turn in the app knows the whole conversation.
 export const toolOf = (surface: Surface | undefined) =>
-	surface?.kind === "tool" ? JSON.stringify([surface.connection, surface.channel]) : undefined;
+	surface?.kind === "tool" ? surface.conversation : undefined;
 // The transcript of a turn. A direct message of a tool has its own: the app's never gets there.
 export const transcriptOf = ({ room, asked }: Turn) => {
 	const place = toolOf(asked?.surface);
@@ -153,7 +153,7 @@ const both = (one: Copied | undefined, other: Copied): Copied => ({
 			: [...new Set([...(one?.items ?? []), ...other.items])],
 });
 const locator = (surface: Extract<Said["surface"], { kind: "tool" }>, nativeId: string) =>
-	JSON.stringify([surface.connection, surface.channel, nativeId]);
+	JSON.stringify([surface.conversation, surface.place, nativeId]);
 
 // The stable UUID also addresses the delivery in the tool.
 export const replyId = (turn: Turn) =>
@@ -708,7 +708,6 @@ export class Journal {
 		const id = direct ? message.nativeId : crypto.randomUUID();
 		this.kv.put(key("message:", position), {
 			...message,
-			...(direct ? { answers: turn?.asked?.nativeId, replyTo: turn?.asked?.replyTo } : {}),
 			...(prior ? { at: prior.at, edited: message.at, change: this.next() } : {}),
 			position,
 			id,
@@ -1038,7 +1037,7 @@ export class Journal {
 	// Whether the message came over a connection that ended after it was written.
 	forgot({ surface, at }: Pick<Said, "surface" | "at">) {
 		const end =
-			surface.kind === "tool" ? this.kv.get<string>(`forgot:${surface.connection}`) : undefined;
+			surface.kind === "tool" ? this.kv.get<string>(`forgot:${surface.conversation}`) : undefined;
 		return end !== undefined && Date.parse(at) <= Date.parse(end);
 	}
 	// A transcript can hold what a tool showed, so all of them go too.
@@ -1106,25 +1105,29 @@ export class Journal {
 			this.remove(named, true);
 		}
 	}
-	private withdraw(message: string, to: Surface, answers?: string, replyTo?: string) {
-		if (to.kind !== "tool" || answers === undefined) {
+	private withdraw(message: string, to: Surface) {
+		if (to.kind !== "tool") {
 			return;
 		}
 		const id = `delete:${message}`;
 		if (this.owed().some((row) => row.key === id)) {
 			return;
 		}
-		this.owe({ op: "reply", key: id, body: { key: id, to, message, answers, replyTo } });
+		this.owe({
+			op: "reply",
+			key: id,
+			body: { key: id, to: { kind: "tool", place: to.place }, message },
+		});
 	}
 	eraseReplies() {
 		for (const row of this.rows<Posted>("message:")) {
 			if (row.sender === self) {
-				this.withdraw(row.nativeId, row.surface, row.answers, row.replyTo);
+				this.withdraw(row.nativeId, row.surface);
 			}
 		}
 		for (const turn of this.pending()) {
 			if (turn.asked && turn.calls.some((c) => c.op === "reply" && c.sent === true)) {
-				this.withdraw(replyId(turn), turn.asked.surface, turn.asked.nativeId, turn.asked.replyTo);
+				this.withdraw(replyId(turn), turn.asked.surface);
 			}
 		}
 	}
@@ -1135,14 +1138,12 @@ export class Journal {
 		nativeId: message,
 		sender,
 		surface,
-		answers,
-		replyTo,
-	}: Pick<Posted, "conversation" | "nativeId" | "sender" | "surface" | "answers" | "replyTo"> & {
+	}: Pick<Posted, "conversation" | "nativeId" | "sender" | "surface"> & {
 		id?: string;
 	}) {
 		const tool = sender === self && toolOf(surface) !== undefined;
 		if (tool) {
-			this.withdraw(message, surface, answers, replyTo);
+			this.withdraw(message, surface);
 		}
 		this.owe({
 			op: "removed",
@@ -1179,8 +1180,6 @@ export class Journal {
 				nativeId: replyId(turn),
 				sender: self,
 				surface: asked.surface,
-				answers: asked.nativeId,
-				replyTo: asked.replyTo,
 			});
 		}
 		// The news that it took is still to be decided.

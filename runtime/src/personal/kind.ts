@@ -160,10 +160,8 @@ export function tools(desk: Desk) {
 							"reply",
 							sending(desk, turn, key, {
 								key,
-								to,
+								to: { kind: "tool", place: to.place },
 								message: replyId(turn),
-								answers: turn.asked?.nativeId,
-								replyTo: turn.asked?.replyTo,
 								text,
 							}),
 							delivery,

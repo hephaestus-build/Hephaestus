@@ -345,10 +345,11 @@ export class World extends AsyncDisposableStack {
 			}
 			case "reply": {
 				const { message, text } = z
-					.object({
+					.strictObject({
+						owner: z.object({ kind: z.literal("session"), address: z.string() }),
+						key: z.string(),
 						message: z.uuid(),
-						to: z.object({ kind: z.literal("tool"), connection: z.string(), channel: z.string() }),
-						answers: z.string(),
+						to: z.strictObject({ kind: z.literal("tool"), place: z.uuid() }),
 						text: z.string().optional(),
 					})
 					.parse(body);
