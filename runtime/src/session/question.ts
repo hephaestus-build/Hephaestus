@@ -6,6 +6,8 @@ import {
 	type Conversation,
 	type TaskId,
 	type EntryId,
+	type Tx,
+	type ConversationId,
 } from "@earendil-works/pi-durable";
 import { z } from "zod";
 import type { Envelope } from "#src/contract/session.ts";
@@ -43,6 +45,21 @@ const questionEntry = z.object({
 	kind: z.literal("session.question"),
 	data: z.object({ turn: z.uuid(), cause: source }),
 });
+// A follow-up can already be queued. Only the placed submission owns this tool call.
+export async function activeQuestion(tx: Tx, room: ConversationId) {
+	const { run } = await tx.doc(LiveDoc, room);
+	const id = run?.inputs.at(-1);
+	const submission = id === undefined ? undefined : await tx.submission(id);
+	if (submission?.type !== "input" || submission.status !== "placed") {
+		throw new Error("Missing question");
+	}
+	const { data } = questionEntry.parse(await tx.entry(submission.entry));
+	if (submission.requestId !== data.cause.id) {
+		throw new Error("Wrong question");
+	}
+	return data;
+}
+
 const receipt = z.strictObject({
 	state: z.enum(["missing", "pending", "confirmed", "unconfirmed", "stopped"]),
 	nativeId: z.string().optional(),
@@ -194,20 +211,7 @@ export function questions(java: Java) {
 	return {
 		confirm,
 		tools: workTools(async (op, input, api) => {
-			// A follow-up can already be queued. Only the placed submission owns this tool call.
-			const active = await api.commit(async (tx) => {
-				const { run } = await tx.doc(LiveDoc, api.conversationId);
-				const id = run?.inputs.at(-1);
-				const submission = id === undefined ? undefined : await tx.submission(id);
-				if (submission?.type !== "input" || submission.status !== "placed") {
-					throw new Error("Missing question");
-				}
-				const { data } = questionEntry.parse(await tx.entry(submission.entry));
-				if (submission.requestId !== data.cause.id) {
-					throw new Error("Wrong question");
-				}
-				return data;
-			}, cx);
+			const active = await api.commit(async (tx) => activeQuestion(tx, api.conversationId), cx);
 			return readWork(java, active, op, input, api);
 		}),
 		async admit(room: Conversation, event: Envelope) {

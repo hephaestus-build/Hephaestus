@@ -17,14 +17,9 @@ import { Database, type Facts } from "./fake.ts";
 
 import { answered, Workers } from "./workers.ts";
 
-export interface Call {
-	name: string;
-	arguments: object;
-}
-// The model writes words and calls no tool.
-interface Words {
-	words: string;
-}
+import { modelStream, type Call, type Words } from "./model-stream.ts";
+
+export type { Call } from "./model-stream.ts";
 // What the model sees in one request, as the script needs it.
 export interface View {
 	personal: boolean;
@@ -468,36 +463,8 @@ export class World extends AsyncDisposableStack {
 				response.end("{}");
 				return;
 			}
-			const chunk = {
-				id: "one",
-				created: 1,
-				model: "test",
-				object: "chat.completion.chunk",
-				choices: [
-					{
-						index: 0,
-						delta: {
-							role: "assistant",
-							...("words" in call
-								? { content: call.words }
-								: {
-										tool_calls: [
-											{
-												index: 0,
-												id: `call-${randomUUID()}`,
-												type: "function",
-												function: { name: call.name, arguments: JSON.stringify(call.arguments) },
-											},
-										],
-									}),
-						},
-						finish_reason: "words" in call ? "stop" : "tool_calls",
-					},
-				],
-				usage: { prompt_tokens: Math.ceil(raw.length / 4), completion_tokens: 10 },
-			};
 			response.setHeader("Content-Type", "text/event-stream");
-			response.end(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`);
+			response.end(modelStream(raw, call));
 			return;
 		}
 		const owner = String(request.headers["x-runtime-owner"]);

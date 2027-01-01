@@ -31,7 +31,7 @@ const config :Workerd.Config = (
   (name="app",worker=(modules=[(name="recovery.js",esModule=embed "recovery.js")],
    compatibilityDate="2026-12-01",compatibilityFlags=["experimental"],
    durableObjectNamespaces=[(className="Room",uniqueKey="room",enableSql=true),(className="Receiver",uniqueKey="receiver",enableSql=true)],durableObjectStorage=(localDisk="do-storage"),
-   bindings=[(name="JAVA",service="app"),(name="ROOM",durableObjectNamespace="Room"),(name="RECEIVER",durableObjectNamespace="Receiver")]))
+   bindings=[(name="PROVIDER",service="app"),(name="MODELS",text=${JSON.stringify(JSON.stringify({ "instance:17": { model: "test", url: "https://provider/v1/chat/completions" } }))}),(name="JAVA",service="app"),(name="ROOM",durableObjectNamespace="Room"),(name="RECEIVER",durableObjectNamespace="Receiver")]))
  ]);`,
 );
 const start = async () => workers.serve(name, [`--directory-path=do-storage=${disk.path}`]);
@@ -46,6 +46,10 @@ async function request(body?: string) {
 const attempts = z.array(z.object({ details: z.string(), key: z.string() })).default([]);
 const state = z.object({
 	question: attempts,
+	reserve: attempts,
+	dispatch: attempts,
+	provider: attempts,
+	settle: attempts,
 	open: attempts,
 	receipt: attempts,
 	reply: attempts,
@@ -188,7 +192,14 @@ for (const { id: event, message, thread, text } of followUps) {
 	assert.deepEqual(action, { name: "reply", input: { text, message, thread } });
 	assert.equal(settled.done.filter((row) => row.key === event).length, 1);
 }
-for (const version of ["withdrawn", "v2", "truncated", "blocked"]) {
+assert.equal(settled.provider.length, 6);
+assert.equal(new Set(settled.reserve.map((r) => r.key)).size, 6);
+assert.deepEqual(settled.dispatch, settled.reserve);
+assert.deepEqual(settled.settle, settled.reserve);
+for (const event of [id, ...followUps.map((q) => q.id)]) {
+	assert.equal(settled.reserve.filter((r) => r.details === event).length, 2);
+}
+for (const version of ["withdrawn", "v2", "truncated", "budget", "blocked"]) {
 	const previous = state.parse(await request());
 	const next = crypto.randomUUID();
 	await request(
@@ -204,6 +215,11 @@ for (const version of ["withdrawn", "v2", "truncated", "blocked"]) {
 		.object({ turn: z.uuid() })
 		.parse(JSON.parse(after.question.at(-1)?.details ?? "null"));
 	assert.notEqual(last.turn, turn);
+	if (version === "budget") {
+		assert.equal(after.reserve.at(-1)?.details, next);
+	}
+	assert.deepEqual(after.dispatch, previous.dispatch);
+	assert.deepEqual(after.provider, previous.provider);
 	assert.deepEqual(after.receipt, previous.receipt);
 	assert.deepEqual(after.open, previous.open);
 	assert.deepEqual(after.reply, previous.reply);

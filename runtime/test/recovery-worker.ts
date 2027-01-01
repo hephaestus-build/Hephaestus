@@ -1,18 +1,13 @@
-import { createModels } from "@earendil-works/pi-ai/models";
-import {
-	fauxProvider,
-	fauxAssistantMessage as answer,
-	fauxToolCall,
-	type FauxResponseFactory,
-} from "@earendil-works/pi-ai/providers/faux";
 import { createRegistry, defineExtension, type Harness } from "@earendil-works/pi-durable";
 import { DurableObject } from "cloudflare:workers";
 import { z } from "zod";
-import { cx, openSession } from "#src/session/index.ts";
+import { metered } from "#src/session-model.ts";
+import { cx, openSession, sessionModels } from "#src/session/index.ts";
 import { Java } from "#src/session/java.ts";
-import { instructions, questions } from "#src/session/question.ts";
+import { activeQuestion, instructions, questions } from "#src/session/question.ts";
 import { envelope } from "#src/session/wire.ts";
-import type { Env as Runtime } from "#src/transport.ts";
+import { sha, type Env as Runtime } from "#src/transport.ts";
+import { modelStream } from "./model-stream.ts";
 import type { Receiver } from "./receiver.ts";
 
 interface Env extends Runtime {
@@ -26,39 +21,17 @@ async function record(env: Env, kind: string, key: string, details: unknown) {
 }
 export class Room extends DurableObject<Env> {
 	private session!: Harness;
-	private readonly question = questions(new Java(this.env, "17", "shared:42"));
+	private readonly java = new Java(this.env, "17", "shared:42");
+	private readonly question = questions(this.java);
 	constructor(state: DurableObjectState, env: Env) {
 		super(state, env);
 		void state.blockConcurrencyWhile(async () => {
 			await this.arm();
-			const provider = fauxProvider();
-			const models = createModels();
-			models.setProvider(provider.provider);
-			const result = answer("CI passed.");
-			const respond: FauxResponseFactory = (context) => {
-				const latest = context.messages.findLast((m) => m.role === "user");
-				const content = JSON.stringify(latest);
-				if (context.messages.at(-1)?.role !== "toolResult") {
-					return answer(fauxToolCall("open", { item: "item:42", part: "checks" }), {
-						stopReason: "toolUse",
-					});
-				}
-				if (!content.includes("Did CI pass?")) {
-					// Both questions refer to the answer from before the restart. Each has a different reply.
-					const previous = context.messages.some(
-						(m) => m.role === "assistant" && JSON.stringify(m).includes("CI passed."),
-					);
-					if (previous && content.includes("Which check passed?")) {
-						return answer("CI.");
-					}
-					if (previous && content.includes("Did that check fail?")) {
-						return answer("No.");
-					}
-					throw new Error("Missing addressed question or previous answer");
-				}
-				return result;
-			};
-			provider.setResponses(Array.from({ length: 6 }, () => respond));
+			const models = sessionModels("session", async (request, key) => {
+				const root = await this.session.root(cx);
+				const { cause, turn } = await root.commit(async (tx) => activeQuestion(tx, root.id), cx);
+				return metered(env, state.storage, this.java.binding, key, cause, turn)(request);
+			});
 			const registry = createRegistry();
 			registry.install(
 				defineExtension({
@@ -92,7 +65,7 @@ export class Room extends DurableObject<Env> {
 	async admit(content: string) {
 		await this.arm();
 		const room = await this.session.root(cx, {
-			agent: { model: { provider: "faux", modelId: "faux-1" }, instructions },
+			agent: { model: { provider: "gw", modelId: "session" }, instructions, maxTurns: 4 },
 		});
 		const parsed = envelope.safeParse(JSON.parse(content));
 		if (!parsed.success) {
@@ -104,7 +77,7 @@ export class Room extends DurableObject<Env> {
 	}
 }
 const call = z.object({
-	op: z.enum(["open", "offers", "receipt", "together", "decided"]),
+	op: z.enum(["reserve", "dispatch", "settle", "open", "offers", "receipt", "together", "decided"]),
 	key: z.string(),
 	body: z.object({
 		owner: z.strictObject({ kind: z.literal("session"), address: z.literal("shared:42") }),
@@ -118,12 +91,128 @@ const call = z.object({
 	}),
 });
 const ok = (value: object) => Response.json({ ok: true, value });
+function answer(raw: string) {
+	const { messages } = z
+		.object({ messages: z.array(z.object({ role: z.string(), content: z.unknown() })) })
+		.parse(JSON.parse(raw));
+	const latest = messages.findLast((m) => m.role === "user");
+	const content = JSON.stringify(latest);
+	if (messages.at(-1)?.role !== "tool") {
+		return { name: "open", arguments: { item: "item:42", part: "checks" } };
+	}
+	if (content.includes("Did CI pass?")) {
+		return { words: "CI passed." };
+	}
+	const previous = messages.some(
+		(m) => m.role === "assistant" && JSON.stringify(m).includes("CI passed."),
+	);
+	if (previous && content.includes("Which check passed?")) {
+		return { words: "CI." };
+	}
+	if (previous && content.includes("Did that check fail?")) {
+		return { words: "No." };
+	}
+	throw new Error("Missing addressed question or previous answer");
+}
+async function open(env: Env, key: string, body: z.infer<typeof call>["body"]) {
+	const receiver = env.RECEIVER.getByName("test");
+
+	if (z.object({ part: z.literal("checks") }).safeParse(body.input).success) {
+		await record(env, "open", key, { input: body.input, turn: body.turn, cause: body.cause });
+		return ok({
+			state: "opened",
+			item: "item:42",
+			part: "checks",
+			kind: "change",
+			common: "change",
+			instructions: "",
+			filterHelp: "",
+			parts: {},
+			relations: {},
+			version: "v1",
+			evidence: "check",
+			content: [{ place: "CI", kind: "text", content: "passed" }],
+		});
+	}
+	await record(env, "question", key, {
+		input: body.input,
+		cause: body.cause,
+		turn: body.turn,
+	});
+	const input = z
+		.object({
+			item: z.literal("item:42"),
+			part: z.literal("discussion"),
+			member: z.enum(["review:11", "review:12", "review:13"]),
+			version: z.string(),
+		})
+		.parse(body.input);
+	if (input.version === "budget") {
+		await receiver.record("denied", z.object({ id: z.uuid() }).parse(body.cause).id, "");
+	}
+	if (input.version === "blocked") {
+		await receiver.record("blocked", key, "");
+	}
+	if (input.version === "withdrawn") {
+		return ok({ state: "gap", reason: "refused" });
+	}
+	return ok({
+		...input,
+		state: "opened",
+		kind: "change",
+		common: "change",
+		instructions: "",
+		filterHelp: "",
+		parts: {},
+		relations: {},
+		version: input.version === "v2" ? "v1" : input.version,
+		...(input.version === "truncated" ? { gap: "incomplete", cursor: "1" } : {}),
+		evidence: "comment",
+		content: [
+			{
+				place: "comment",
+				kind: "text",
+				content: {
+					"review:11": "Did CI pass?",
+					"review:12": "Which check passed?",
+					"review:13": "Did that check fail?",
+				}[input.member],
+			},
+		],
+	});
+}
 const worker = {
 	async fetch(request: Request, env: Env) {
 		const receiver = env.RECEIVER.getByName("test");
+		if (new URL(request.url).hostname === "provider") {
+			const raw = await request.text();
+			const result = answer(raw);
+			await receiver.record("provider", await sha(raw), JSON.stringify(result));
+			return new Response(modelStream(raw, result), {
+				headers: { "content-type": "text/event-stream" },
+			});
+		}
 		if (new URL(request.url).hostname === "java") {
 			const { op, key, body } = call.parse(await request.json());
 
+			if (op === "reserve" || op === "dispatch" || op === "settle") {
+				const { id } = z.object({ id: z.uuid() }).parse(body.cause);
+				await receiver.record(op, key, id);
+				if (op === "reserve") {
+					const state = await receiver.inspect();
+					if (state.denied?.some((r) => r.key === id) === true) {
+						return Response.json({ ok: false, reason: "budget" });
+					}
+					return ok({
+						state: "granted",
+						lease: "1",
+						expires: "2030-01-01T00:00:00Z",
+						binding: { id: "instance:17", digest: await sha("test") },
+						maxOutput: 2048,
+					});
+				}
+				return op === "dispatch" ? ok({ state: "send" }) : ok({ recorded: true });
+			}
 			if (op === "offers") {
 				const state = await receiver.inspect();
 				return ok({
@@ -134,66 +223,7 @@ const worker = {
 				});
 			}
 			if (op === "open") {
-				if (z.object({ part: z.literal("checks") }).safeParse(body.input).success) {
-					await record(env, "open", key, { input: body.input, turn: body.turn, cause: body.cause });
-					return ok({
-						state: "opened",
-						item: "item:42",
-						part: "checks",
-						kind: "change",
-						common: "change",
-						instructions: "",
-						filterHelp: "",
-						parts: {},
-						relations: {},
-						version: "v1",
-						evidence: "check",
-						content: [{ place: "CI", kind: "text", content: "passed" }],
-					});
-				}
-				await record(env, "question", key, {
-					input: body.input,
-					cause: body.cause,
-					turn: body.turn,
-				});
-				const input = z
-					.object({
-						item: z.literal("item:42"),
-						part: z.literal("discussion"),
-						member: z.enum(["review:11", "review:12", "review:13"]),
-						version: z.string(),
-					})
-					.parse(body.input);
-				if (input.version === "blocked") {
-					await receiver.record("blocked", key, "");
-				}
-				if (input.version === "withdrawn") {
-					return ok({ state: "gap", reason: "refused" });
-				}
-				return ok({
-					...input,
-					state: "opened",
-					kind: "change",
-					common: "change",
-					instructions: "",
-					filterHelp: "",
-					parts: {},
-					relations: {},
-					version: input.version === "v2" ? "v1" : input.version,
-					...(input.version === "truncated" ? { gap: "incomplete", cursor: "1" } : {}),
-					evidence: "comment",
-					content: [
-						{
-							place: "comment",
-							kind: "text",
-							content: {
-								"review:11": "Did CI pass?",
-								"review:12": "Which check passed?",
-								"review:13": "Did that check fail?",
-							}[input.member],
-						},
-					],
-				});
+				return open(env, key, body);
 			}
 			if (op === "receipt") {
 				await record(env, op, key, body.key);
