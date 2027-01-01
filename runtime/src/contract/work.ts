@@ -1,0 +1,104 @@
+import {
+	arr,
+	bool,
+	compile,
+	lit,
+	map,
+	obj,
+	oneOf,
+	opt,
+	str,
+	union,
+	type Static,
+} from "@earendil-works/pi-schema";
+
+const name = (description: string) =>
+	str({ description, minLength: 1, maxLength: 1024, pattern: "\\S" });
+const cursor = opt(name("Continue the same query with its returned cursor."));
+const part = {
+	item: name("Use the item reference that the host or a previous read supplied."),
+	part: name("Choose one of the parts declared for this item."),
+	member: opt(name("Use the returned identifier of a file, comment or other member.")),
+	version: opt(name("Use a version returned for this item. Omit it to use the bound version.")),
+};
+
+export const readSchemas = {
+	find: obj({
+		kind: name("Choose an available kind of work."),
+		filter: str({
+			description: "Use the filter syntax for this kind. An empty filter lists items.",
+			maxLength: 1024,
+		}),
+		cursor,
+	}),
+	open: obj(part),
+	search: obj({ ...part, text: name("Search for this text in the part."), cursor }),
+	follow: obj({
+		...part,
+		relation: name(
+			"Choose a relation declared for this item, or links for references in the text.",
+		),
+		incoming: opt(bool({ description: "Follow incoming references. The default is outgoing." })),
+		cursor,
+	}),
+};
+
+export type ReadName = keyof typeof readSchemas;
+export type ReadInput<Name extends ReadName> = Static<(typeof readSchemas)[Name]>;
+
+export const validators = {
+	find: compile(readSchemas.find),
+	open: compile(readSchemas.open),
+	search: compile(readSchemas.search),
+	follow: compile(readSchemas.follow),
+};
+
+const gap = oneOf(["unavailable", "refused", "too_large", "unsupported", "incomplete"]);
+const refused = obj({
+	state: lit("gap"),
+	reason: gap,
+	field: opt(oneOf(["kind", "part", "relation"])),
+	valid: opt(arr(str())),
+});
+const item = {
+	item: str(),
+	kind: str(),
+	common: str(),
+	instructions: str(),
+	filterHelp: str(),
+	parts: map(str()),
+	relations: map(str()),
+	part: str(),
+	member: opt(str()),
+	place: opt(str()),
+};
+const candidates = obj({
+	state: lit("candidates"),
+	items: arr(obj({ ...item, version: opt(str()) }), { maxItems: 100 }),
+	cursor: opt(str()),
+	gap: opt(gap),
+	completeAt: opt(str()),
+});
+const opened = obj({
+	state: lit("opened"),
+	...item,
+	version: str(),
+	evidence: str(),
+	content: arr(
+		obj({
+			place: str(),
+			kind: oneOf(["text", "code", "table", "image", "file", "frame", "unreadable"]),
+			content: str(),
+		}),
+	),
+	gap: opt(gap),
+});
+const page = union([candidates, refused]);
+
+export const readResults = {
+	find: page,
+	open: union([opened, refused]),
+	search: page,
+	follow: page,
+};
+export type ReadResult<Name extends ReadName> = Static<(typeof readResults)[Name]>;
