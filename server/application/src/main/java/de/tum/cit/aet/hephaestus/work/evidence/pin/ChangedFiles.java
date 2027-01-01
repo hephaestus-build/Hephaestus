@@ -45,8 +45,9 @@ class ChangedFiles {
             var declaration = reader.kinds().get(kind);
             if (declaration == null || !declaration.common().equals("change")) return;
             var address = new Address(kind, item, "change", Optional.empty(), event.version());
-            var owner = UUID.nameUUIDFromBytes(
-                    (workspace + "/" + connection + "/" + cause.id()).getBytes(StandardCharsets.UTF_8));
+            var owner = UUID.nameUUIDFromBytes((workspace + "/" + connection + "/" + item + "/"
+                            + event.version().orElseThrow())
+                    .getBytes(StandardCharsets.UTF_8));
             var captured = reads.captureChanges(workspace, connection, owner, address);
             captured.gap()
                     .ifPresent(reason -> log.warn(

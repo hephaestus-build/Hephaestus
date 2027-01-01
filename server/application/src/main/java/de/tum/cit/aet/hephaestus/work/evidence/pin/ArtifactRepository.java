@@ -357,7 +357,7 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
             UPDATE artifact a SET state=CASE WHEN :expired THEN 'expired' ELSE 'deleted' END,
                    metadata=NULL,object_version=NULL,object_key=NULL,
                    erased_at=CASE WHEN a.metadata->'pin'->>'ciphertext' IS NOT NULL THEN now() ELSE a.erased_at END,
-                   request_key=CASE WHEN :expired AND a.metadata->>'authority'='part'
+                   request_key=CASE WHEN :expired AND a.metadata->>'authority' IN ('part','inventory','receipt')
                                     THEN CAST(a.id AS text) ELSE a.request_key END,
                    review_id=CASE WHEN due.keep_link THEN a.review_id END
             FROM due WHERE a.workspace_id=due.workspace_id AND a.id=due.id

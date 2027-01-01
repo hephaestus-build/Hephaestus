@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.pin.ArtifactRepository.AddedRow;
 import de.tum.cit.aet.hephaestus.work.evidence.pin.ArtifactRepository.CandidateRow;
 import de.tum.cit.aet.hephaestus.work.evidence.pin.ArtifactRepository.Reservation;
+import de.tum.cit.aet.hephaestus.work.spi.ToolChangeEvidence;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -50,6 +51,7 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
     private final OwnerScope owners;
     private final ApplicationEventPublisher events;
     private final WorkspaceLocks workspaces;
+    private final List<ToolChangeEvidence> changes;
 
     private void bind(long workspaceId) {
         if (workspaceId <= 0) throw new SecurityException();
@@ -189,6 +191,14 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
     public void endTrace(long workspaceId, UUID owner) {
         bind(workspaceId);
         rows.endTrace(workspaceId, owner);
+    }
+
+    /** Under the exclusive capture fence, release only Work. Findings, Cases and traces retain their own inputs. */
+    public void releaseSupersededChanges(long workspaceId, int limit) {
+        bind(workspaceId);
+        for (var tool : changes) {
+            for (var owner : tool.superseded(workspaceId, limit)) release(workspaceId, "WORK", owner);
+        }
     }
 
     public void releaseEndedTraces(long workspaceId, Instant cutoff, int limit) {

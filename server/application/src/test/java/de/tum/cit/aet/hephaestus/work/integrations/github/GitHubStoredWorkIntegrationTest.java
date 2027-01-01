@@ -17,6 +17,8 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
+import de.tum.cit.aet.hephaestus.work.evidence.pin.ArtifactRecords;
+import de.tum.cit.aet.hephaestus.work.evidence.pin.ChangeCopies;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
@@ -146,6 +148,14 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest {
         repository = repositories.saveAndFlush(repository(slug + "/source"));
         connected.saveAndFlush(connectedRepository());
         root = StoredWorkFixtures.selectPlace(workspaceId, connectionId, repository.getId());
+    }
+
+    @Test
+    void keepsTheCurrentChangeAndTheOneWithTheThread(@Autowired ArtifactRecords records) {
+        var pull = pullRequest(7, true);
+        lineComment(pull, PullRequestReview.State.COMMENTED, "Discuss the original change.");
+        jdbc.update("UPDATE github.pull_request SET head_sha=? WHERE id=?", "c".repeat(40), pull.getId());
+        new ChangeCopies(records, item(pull)).verifyRelease();
     }
 
     @Test

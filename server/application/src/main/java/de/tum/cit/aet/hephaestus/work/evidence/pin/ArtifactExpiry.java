@@ -67,6 +67,7 @@ class ArtifactExpiry {
                 long workspace = waiting.remove();
                 List<ArtifactRecords.Address> batch;
                 try (var _ = fence.erase()) {
+                    records.releaseSupersededChanges(workspace, BATCH);
                     records.releaseEndedTraces(workspace, retention.traceCutoff(clock.instant()), 500);
                     batch = records.due(workspace, BATCH);
                 }
