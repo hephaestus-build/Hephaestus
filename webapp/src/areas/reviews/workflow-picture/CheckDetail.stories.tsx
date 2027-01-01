@@ -198,7 +198,7 @@ export const EvidenceFailed = meta.story({
 	},
 });
 
-const disagreement = { adminsCanRead: true, onDisagree: fn(), onTakeBack: fn() };
+const disagreement = { onDisagree: fn(), onTakeBack: fn() };
 
 /** The reader disagrees and says why. Cancel keeps the answer as it was. */
 export const Disagree = meta.story({
@@ -207,7 +207,8 @@ export const Disagree = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "I disagree" }));
 		await userEvent.click(canvas.getByRole("button", { name: "Cancel" }));
 		await userEvent.click(canvas.getByRole("button", { name: "I disagree" }));
-		canvas.getByText("Your workspace admins can read this.");
+		canvas.getByText("Everyone who can read this work can read what you write here.");
+		await expect(canvas.queryByText("Your workspace admins can read this.")).toBeNull();
 		await userEvent.type(
 			canvas.getByRole("textbox", { name: "Why do you disagree?" }),
 			"The thread above says what is wrong.",

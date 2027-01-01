@@ -47,11 +47,10 @@ export interface CheckDetailProps {
 	level?: 2 | 3;
 	workflowLink?: ReactElement;
 	findingLink?: (finding: PictureCheck["findings"][number]) => ReactElement | undefined;
-	/** Absent where the reader cannot disagree, such as on a Review that they only read. */
+	/** Absent where the reader cannot disagree. */
 	disagreement?: {
 		/** The reader's own disagreement that stands, with the note that they wrote. */
 		standing?: { note?: string };
-		adminsCanRead: boolean;
 		pending?: boolean;
 		onDisagree: (note: string | undefined) => void;
 		onTakeBack: () => void;
@@ -342,7 +341,6 @@ function Evaluated({
 
 function Disagreement({
 	standing,
-	adminsCanRead,
 	pending = false,
 	onDisagree,
 	onTakeBack,
@@ -360,16 +358,21 @@ function Disagreement({
 		);
 	}
 	return writing ? (
-		<FeedbackResponseForm
-			name="Why you disagree"
-			label="Why do you disagree?"
-			placeholder="Note (optional)"
-			submitLabel="Save disagreement"
-			adminsCanRead={adminsCanRead}
-			pending={pending}
-			onSave={(note) => onDisagree(note.trim() || undefined)}
-			onCancel={() => setWriting(false)}
-		/>
+		<div className="space-y-2">
+			<FeedbackResponseForm
+				name="Why you disagree"
+				label="Why do you disagree?"
+				placeholder="Note (optional)"
+				submitLabel="Save disagreement"
+				adminsCanRead={false}
+				pending={pending}
+				onSave={(note) => onDisagree(note.trim() || undefined)}
+				onCancel={() => setWriting(false)}
+			/>
+			<p className="text-xs text-muted-foreground">
+				Everyone who can read this work can read what you write here.
+			</p>
+		</div>
 	) : (
 		<Button variant="outline" size="sm" onClick={() => setWriting(true)}>
 			I disagree
