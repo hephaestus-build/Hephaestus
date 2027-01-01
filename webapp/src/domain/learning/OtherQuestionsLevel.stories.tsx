@@ -1,11 +1,12 @@
-import { expect, fn, within } from "storybook/test";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
+import { Stateful } from "@/stories/stateful";
 
-import { clearComments, ExampleChecks, noFindings } from "./competency-examples";
+import { clearComments, ExampleChecks, noFindings, storyLink } from "./competency-examples";
 import { OTHER_QUESTIONS } from "./CompetencyList";
 import { OtherQuestionsLevel } from "./OtherQuestionsLevel";
 
@@ -22,7 +23,7 @@ const meta = preview.meta({
 		path: { behind: [{ label: "Profile", depth: 0 }], onClose: fn() },
 		scope: "me",
 		questions: [clearComments],
-		renderChecks: (question) => <ExampleChecks question={question} />,
+		renderChecks: (key) => <ExampleChecks questionKey={key} />,
 		findings: noFindings,
 	},
 	argTypes: {
@@ -50,7 +51,27 @@ export const Default = meta.story({
 	},
 });
 
-export const Loading = meta.story({ args: { questions: [], state: { status: "loading" } } });
+/** A feedback card can be about a question that names no practice. One line leads to it. */
+export const WithAnOpenFeedbackCard = meta.story({
+	args: { feedback: { open: 2, link: storyLink("from-hephaestus") } },
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByRole("link", { name: "2 open feedback cards" })).toHaveAttribute(
+			"href",
+			"#from-hephaestus",
+		);
+	},
+});
+
+export const Loading = meta.story({
+	args: { questions: [], state: { status: "loading" } },
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await waitFor(async () =>
+			expect(panel.getByRole("status")).toHaveTextContent("Loading questions and Findings"),
+		);
+	},
+});
 
 export const LoadFailed = meta.story({
 	args: {
@@ -65,5 +86,40 @@ export const LoadFailed = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByText("We could not load these questions")).toBeVisible();
+	},
+});
+
+/** After Retry loads the level, focus goes to the heading of the questions. */
+export const FocusAfterRetry = meta.story({
+	render: (args) => (
+		<Stateful initial={false}>
+			{(loaded, setLoaded) => (
+				<InLevelStack entry={{ kind: "learning", id: OTHER_QUESTIONS }} path={args.path}>
+					{(level) => (
+						<OtherQuestionsLevel
+							{...args}
+							{...level}
+							state={
+								loaded
+									? { status: "ready" }
+									: {
+											status: "error",
+											pending: false,
+											error: null,
+											onRetry: () => setLoaded(true),
+										}
+							}
+						/>
+					)}
+				</InLevelStack>
+			)}
+		</Stateful>
+	),
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await userEvent.click(panel.getByRole("button", { name: /retry/iu }));
+		await waitFor(async () =>
+			expect(panel.getByRole("heading", { name: "Questions" })).toHaveFocus(),
+		);
 	},
 });

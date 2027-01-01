@@ -6,7 +6,7 @@ import { InfoLines, InfoTip } from "@/components/patterns/content/InfoTip";
 import { statusToneClass, statusValues } from "@/components/patterns/status/status-def";
 import { Skeleton } from "@/components/ui/skeleton";
 
-import { QUESTION_STATUS_DEFS, type QuestionStatusCounts } from "./question-status";
+import { QUESTION_STATUS_DEFS, type QuestionStatusCounts, STATUS_BASIS } from "./question-status";
 import { QuestionStatusCountList } from "./QuestionStatusCountList";
 import { QuestionStatusRing } from "./QuestionStatusRing";
 
@@ -64,10 +64,7 @@ export function QuestionStatusSummary({
 					<>
 						<span className="text-xs font-semibold text-muted-foreground">
 							{label}{" "}
-							<InfoTip
-								label="About the statuses"
-								lead="Each question has a status from your newest answered work."
-							>
+							<InfoTip label="About the statuses" lead={STATUS_BASIS}>
 								<InfoLines lines={STATUS_LINES} />
 							</InfoTip>
 						</span>

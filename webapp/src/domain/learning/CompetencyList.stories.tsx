@@ -1,4 +1,4 @@
-import { expect, fn, userEvent, within } from "storybook/test";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -47,17 +47,29 @@ export const Everyone = meta.story({
 	play: async ({ canvas }) => {
 		const row = canvas.getByRole("link", { name: /^Packaging work for review/u });
 		await expect(within(row).getByText("297 Checks on 5 questions")).toBeVisible();
+		// "Acting on review feedback" shares a question with it. Each row counts its own questions.
+		await expect(
+			within(canvas.getByRole("link", { name: /^Acting on review feedback/u })).getByText(
+				"99 Checks on 2 questions",
+			),
+		).toBeVisible();
 		await expect(canvas.queryByText("Going well")).toBeNull();
 		await expect(canvas.queryByRole("list", { name: "Questions by status" })).toBeNull();
 	},
 });
 
-/** A status never shows for everyone, also when the data carries one. */
-export const EveryoneNeverShowsAStatus = meta.story({
-	args: { scope: "everyone" },
+/** A question that comes twice in one row counts once, in the count and in the ring. */
+export const AQuestionGivenTwice = meta.story({
+	args: {
+		scope: "everyone",
+		competencies: competenciesOfEveryone.map((competency) => ({
+			...competency,
+			questions: [...competency.questions, ...competency.questions],
+		})),
+	},
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByText("Needs attention")).toBeNull();
-		await expect(canvas.queryByText("Going well")).toBeNull();
+		const row = canvas.getByRole("link", { name: /^Packaging work for review/u });
+		await expect(within(row).getByText("297 Checks on 5 questions")).toBeVisible();
 	},
 });
 
@@ -102,9 +114,8 @@ export const EmptyForEveryone = meta.story({
 export const Loading = meta.story({
 	args: { competencies: [], state: { status: "loading" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("list", { name: "Competencies" })).toHaveAttribute(
-			"aria-busy",
-			"true",
+		await waitFor(async () =>
+			expect(canvas.getByRole("status")).toHaveTextContent("Loading competencies"),
 		);
 	},
 });

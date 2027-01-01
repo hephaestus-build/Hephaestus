@@ -884,7 +884,12 @@ A competency, a practice and a page collect questions. They show how many of the
 Use `QuestionStatusRing` and `QuestionStatusCountList` for that. Never add the statuses up to one status or one figure.
 
 A screen that shows the work of everyone shows counts of Checks and never a status.
-Pass `scope` to `CompetencyList`, `QuestionList` and `LearningEntryLevel`. These parts then leave the status out.
+The data has two shapes for that: `OwnQuestion` with a status, and `CountedQuestion` with a count of Checks and no field for a status.
+`CompetencyList` and `LearningEntryLevel` take `scope` with the shape that belongs to it.
+Thus the data of everyone cannot carry a status, a change or the feedback cards of the reader.
+Do not add an optional personal field to the shape of everyone, and do not hide such a field at render time.
+
+Draw a ring of shares with `ShareRing`. It is a picture only, so the same numbers stand beside it as text.
 
 A question without a clear change shows no change. Do not write "no change" in its place.
 One level shows a competency, a practice and each later kind of learning material: `LearningEntryLevel`.

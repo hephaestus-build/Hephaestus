@@ -1,5 +1,5 @@
-import { ArchiveIcon, ArrowRightIcon, BookOpenIcon } from "lucide-react";
-import type { ReactElement, ReactNode } from "react";
+import { ArchiveIcon, BookOpenIcon } from "lucide-react";
+import { type ReactElement, type ReactNode, useRef } from "react";
 
 import { cn } from "cn";
 
@@ -19,9 +19,11 @@ import {
 	ItemMedia,
 	ItemTitle,
 } from "@/components/ui/item";
+import { LoadingRegion } from "@/components/ui/loading-region";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getGroupVisual, groupInk } from "@/domain/learning/group-visuals";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import type { LoadState } from "@/lib/panel-state";
 import { countOf } from "@/lib/text";
 
@@ -44,7 +46,7 @@ export interface LearningEntryView extends EntryRef {
 	competencies: readonly EntryRef[];
 }
 
-export interface LearningEntryLevelProps extends EntryEvidenceProps {
+export type LearningEntryLevelProps = EntryEvidenceProps & {
 	nested?: boolean;
 	/** Where the level sits, from the drawer. */
 	path: LevelPath;
@@ -54,10 +56,8 @@ export interface LearningEntryLevelProps extends EntryEvidenceProps {
 	page?: ReactNode;
 	/** The link that opens another competency or piece of material in this drawer, without its text. */
 	entryLink: (ref: EntryRef) => ReactElement;
-	/** On the Profile: the reader's open feedback cards about it, and the link to them. */
-	feedback?: { open: number; link: ReactElement };
 	state: LoadState;
-}
+};
 
 const materialIcon = (kind: string) => (kind === "PRACTICE" ? PracticeIcon : BookOpenIcon);
 
@@ -108,31 +108,32 @@ export function LearningEntryLevel({
 	entry,
 	page,
 	entryLink,
-	feedback,
 	state,
-	scope,
-	questions,
-	renderChecks,
-	findings,
+	...evidence
 }: LearningEntryLevelProps) {
+	const questions = useRef<HTMLHeadingElement>(null);
+	const retryRef = useFocusOnLeave(questions);
 	const loading = state.status === "loading";
 	const mark = entry === undefined ? undefined : markOf(entry);
 
 	let body: ReactNode;
 	if (loading) {
 		body = (
-			<div className="flex flex-col gap-3">
-				<Skeleton className="h-6 w-32" />
-				<Skeleton className="h-11 w-full" />
-				<Skeleton className="h-11 w-full" />
-				<Skeleton className="h-11 w-full" />
-			</div>
+			<LoadingRegion label="Loading questions and Findings">
+				<div className="flex flex-col gap-3">
+					<Skeleton className="h-6 w-32" />
+					<Skeleton className="h-11 w-full" />
+					<Skeleton className="h-11 w-full" />
+					<Skeleton className="h-11 w-full" />
+				</div>
+			</LoadingRegion>
 		);
 	} else if (state.status === "error") {
 		body = (
 			<QueryErrorAlert
 				{...state}
 				title={entry ? `We could not load ${entry.name}` : "We could not load this page"}
+				retryRef={retryRef}
 			/>
 		);
 	} else if (entry === undefined) {
@@ -145,20 +146,21 @@ export function LearningEntryLevel({
 	} else {
 		body = (
 			<>
-				{feedback !== undefined && feedback.open > 0 && (
-					<p className="text-sm">
-						<InlineLink render={feedback.link} tone="action">
-							{countOf(feedback.open, "open feedback card", "open feedback cards")}
-							<ArrowRightIcon aria-hidden className="size-3.5 shrink-0 rtl:rotate-180" />
-						</InlineLink>
+				{/* In the body, so that many competencies scroll with it and leave the header short. */}
+				{entry.competencies.length > 0 && (
+					<p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+						<span className="text-muted-foreground">Part of</span>
+						{entry.competencies.map((ref, index) => (
+							<span key={ref.key}>
+								<InlineLink render={entryLink(ref)} tone="prose">
+									{ref.name}
+								</InlineLink>
+								{index < entry.competencies.length - 1 && ","}
+							</span>
+						))}
 					</p>
 				)}
-				<EntryEvidence
-					scope={scope}
-					questions={questions}
-					renderChecks={renderChecks}
-					findings={findings}
-				/>
+				<EntryEvidence {...evidence} questionsRef={questions} />
 				{entry.kind === "COMPETENCY" && (
 					<Section title="Learning material">
 						{entry.material.length === 0 ? (
@@ -173,8 +175,6 @@ export function LearningEntryLevel({
 		);
 	}
 
-	// One question is its own summary, in its row.
-	const showsSummary = scope === "me" && (loading || questions.length > 1);
 	return (
 		<>
 			<LevelHeader
@@ -182,7 +182,7 @@ export function LearningEntryLevel({
 				path={path}
 				current={entry === undefined ? "Learning" : kindLabel(entry.kind)}
 				loading={loading}
-				title={entry?.name ?? "Not found"}
+				title={entry?.name}
 				mark={
 					mark === undefined ? undefined : (
 						<mark.Icon aria-hidden className={cn("size-6 shrink-0", mark.ink)} />
@@ -190,36 +190,19 @@ export function LearningEntryLevel({
 				}
 				description={entry?.summary}
 				chips={
-					entry !== undefined &&
-					(entry.archived || entry.competencies.length > 0) && (
-						<span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-							{entry.archived && (
-								<span className="inline-flex basis-full items-center gap-1.5 text-muted-foreground">
-									<ArchiveIcon aria-hidden className="size-3.5 shrink-0" />
-									Archived. Earlier Checks and Findings still name it.
-								</span>
-							)}
-							{entry.competencies.length > 0 && (
-								<>
-									<span className="text-muted-foreground">Part of</span>
-									{entry.competencies.map((ref, index) => (
-										<span key={ref.key}>
-											<InlineLink render={entryLink(ref)} tone="prose">
-												{ref.name}
-											</InlineLink>
-											{index < entry.competencies.length - 1 && ","}
-										</span>
-									))}
-								</>
-							)}
+					entry?.archived === true && (
+						<span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+							<ArchiveIcon aria-hidden className="size-3.5 shrink-0" />A workspace admin archived
+							this.
 						</span>
 					)
 				}
 				aside={
-					showsSummary ? (
+					// One question is its own summary, in its row.
+					evidence.scope === "me" && (loading || evidence.questions.length > 1) ? (
 						<QuestionStatusSummary
-							label={countOf(questions.length, "question", "questions")}
-							counts={countQuestionStatuses(questions)}
+							label={countOf(evidence.questions.length, "question", "questions")}
+							counts={countQuestionStatuses(evidence.questions)}
 							loading={loading}
 							className="w-full sm:w-auto"
 						/>

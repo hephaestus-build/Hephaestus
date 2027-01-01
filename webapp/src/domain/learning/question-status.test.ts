@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { countQuestionStatuses, questionStatusSegments } from "./question-status";
+import {
+	countQuestionStatuses,
+	distinctQuestions,
+	questionStatusSegments,
+} from "./question-status";
 
 describe("countQuestionStatuses", () => {
 	it("counts a question that two competencies share once", () => {
@@ -12,9 +16,13 @@ describe("countQuestionStatuses", () => {
 			]),
 		).toStrictEqual({ GOING_WELL: 1, MIXED: 1 });
 	});
+});
 
-	it("leaves out a question without a status", () => {
-		expect(countQuestionStatuses([{ key: "one-concern" }])).toStrictEqual({});
+describe("distinctQuestions", () => {
+	it("keeps each question once, in the order in which it first came", () => {
+		expect(
+			distinctQuestions([{ key: "one-concern" }, { key: "says-why" }, { key: "one-concern" }]),
+		).toStrictEqual([{ key: "one-concern" }, { key: "says-why" }]);
 	});
 });
 

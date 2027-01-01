@@ -1,5 +1,5 @@
 import { CircleDashedIcon, GraduationCapIcon } from "lucide-react";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode, Ref } from "react";
 
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -12,45 +12,58 @@ import {
 	ItemMedia,
 	ItemTitle,
 } from "@/components/ui/item";
+import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getGroupVisual, groupInk } from "@/domain/learning/group-visuals";
 import type { LoadState } from "@/lib/panel-state";
 import { countOf } from "@/lib/text";
 
 import {
+	type CountedQuestion,
 	countQuestionStatuses,
-	type EvidenceScope,
-	type QuestionEvidence,
+	distinctQuestions,
+	type OwnQuestion,
 } from "./question-status";
 import { QuestionStatusCountList } from "./QuestionStatusCountList";
 import { QuestionStatusRing } from "./QuestionStatusRing";
 
 /** A competency with the questions that say something about it. */
-export interface CompetencyEvidence {
+export interface CompetencyEvidence<Question> {
 	key: string;
 	name: string;
 	summary: string;
 	icon: string | null;
 	color: string | null;
-	questions: readonly QuestionEvidence[];
+	questions: readonly Question[];
 }
 
-export interface CompetencyListProps {
-	/** `me` shows the reader's status on each question. `everyone` shows counts and never a status. */
-	scope: EvidenceScope;
+interface ScopedCompetencies<Scope, Question> {
+	scope: Scope;
 	/** In the order of the workspace. */
-	competencies: readonly CompetencyEvidence[];
-	/** The link that opens a competency, without its text. */
-	competencyLink: (key: string) => ReactElement;
+	competencies: readonly CompetencyEvidence<Question>[];
 	/**
 	 * The questions that name no competency, and the link that opens them, without its text. They
 	 * get a row of their own at the end.
 	 */
-	other?: { questions: readonly QuestionEvidence[]; link: ReactElement };
+	other?: { questions: readonly Question[]; link: ReactElement };
+}
+
+/**
+ * The data has one of two shapes. `me` is the reader's own work, with a status on each question.
+ * `everyone` has counts of Checks and no field for a status.
+ */
+export type CompetencyListProps = (
+	| ScopedCompetencies<"me", OwnQuestion>
+	| ScopedCompetencies<"everyone", CountedQuestion>
+) & {
+	/** The link that opens a competency, without its text. */
+	competencyLink: (key: string) => ReactElement;
 	/** The competency that is open over the page. Its row stays marked. */
 	openKey?: string;
 	state: LoadState;
-}
+	/** A `useFocusOnLeave` ref for Retry, so that focus has a place after the list loads. */
+	retryRef?: Ref<HTMLButtonElement>;
+};
 
 /** The value of `openKey` for the row of the questions that name no competency. */
 export const OTHER_QUESTIONS = "other-questions";
@@ -61,25 +74,7 @@ const EMPTY = {
 		"A workspace admin adds competencies on Learning. After reviews in this workspace, each one shows the questions that were asked.",
 };
 
-/** What Reviews say about one row, at its end. */
-function RowEvidence({
-	scope,
-	questions,
-}: {
-	scope: EvidenceScope;
-	questions: readonly QuestionEvidence[];
-}) {
-	if (questions.length === 0) {
-		return <span className="text-xs text-muted-foreground">No questions yet</span>;
-	}
-	if (scope === "everyone") {
-		const checks = questions.reduce((sum, question) => sum + question.checks, 0);
-		return (
-			<span className="text-xs text-muted-foreground">
-				{countOf(checks, "Check", "Checks")} on {countOf(questions.length, "question", "questions")}
-			</span>
-		);
-	}
+function ownStatuses(questions: readonly OwnQuestion[]) {
 	const counts = countQuestionStatuses(questions);
 	return (
 		<>
@@ -94,21 +89,30 @@ function RowEvidence({
 	);
 }
 
+function checkCounts(questions: readonly CountedQuestion[]) {
+	const distinct = distinctQuestions(questions);
+	const checks = distinct.reduce((sum, question) => sum + question.checks, 0);
+	return (
+		<span className="text-xs text-muted-foreground">
+			{countOf(checks, "Check", "Checks")} on {countOf(distinct.length, "question", "questions")}
+		</span>
+	);
+}
+
 function Row({
 	itemId,
-	scope,
 	name,
 	summary,
 	mark,
-	questions,
+	evidence,
 	link,
 }: {
 	itemId: string;
-	scope: EvidenceScope;
 	name: string;
 	summary: string;
 	mark: ReactElement;
-	questions: readonly QuestionEvidence[];
+	/** What Reviews say about the row, at its end. */
+	evidence: ReactNode;
 	link: ReactElement;
 }) {
 	return (
@@ -127,10 +131,51 @@ function Row({
 				</ItemContent>
 				{/* On a phone the counts stand below the text, in line with it. The ring repeats them, so it goes. */}
 				<div className="flex items-center gap-3 max-sm:basis-full max-sm:ps-7 sm:ms-auto">
-					<RowEvidence scope={scope} questions={questions} />
+					{evidence}
 				</div>
 			</Item>
 		</CurrentListItem>
+	);
+}
+
+function rowsOf<Question>(
+	{ competencies, other }: Pick<ScopedCompetencies<unknown, Question>, "competencies" | "other">,
+	competencyLink: CompetencyListProps["competencyLink"],
+	evidenceOf: (questions: readonly Question[]) => ReactElement,
+) {
+	const evidence = (questions: readonly Question[]) =>
+		questions.length === 0 ? (
+			<span className="text-xs text-muted-foreground">No questions yet</span>
+		) : (
+			evidenceOf(questions)
+		);
+	return (
+		<>
+			{competencies.map(({ key, name, summary, icon, color, questions }) => {
+				const { Icon, pill } = getGroupVisual(icon, color);
+				return (
+					<Row
+						key={key}
+						itemId={key}
+						name={name}
+						summary={summary}
+						mark={<Icon aria-hidden className={groupInk(pill)} />}
+						evidence={evidence(questions)}
+						link={competencyLink(key)}
+					/>
+				);
+			})}
+			{other !== undefined && (
+				<Row
+					itemId={OTHER_QUESTIONS}
+					name="Other questions"
+					summary="Questions that name no competency."
+					mark={<CircleDashedIcon aria-hidden />}
+					evidence={evidence(other.questions)}
+					link={other.link}
+				/>
+			)}
+		</>
 	);
 }
 
@@ -141,31 +186,29 @@ const LOADING_ROWS = ["first", "second", "third", "fourth"];
  * reader's own statuses, or counts where the page shows everyone. A row opens the competency with
  * its questions, Findings and learning material. A competency has no status of its own.
  */
-export function CompetencyList({
-	scope,
-	competencies,
-	competencyLink,
-	other,
-	openKey,
-	state,
-}: CompetencyListProps) {
+export function CompetencyList(props: CompetencyListProps) {
+	const { scope, competencies, competencyLink, other, openKey, state, retryRef } = props;
 	if (state.status === "error") {
-		return <QueryErrorAlert {...state} title="We could not load the competencies" />;
+		return (
+			<QueryErrorAlert {...state} title="We could not load the competencies" retryRef={retryRef} />
+		);
 	}
 	if (state.status === "loading") {
 		return (
-			<ItemGroup variant="outline" render={<ul aria-label="Competencies" aria-busy />}>
-				{LOADING_ROWS.map((row) => (
-					<Item key={row} render={<li />} variant="row">
-						<Skeleton className="size-4 rounded-sm" />
-						<ItemContent className="gap-1.5">
-							<Skeleton className="h-4 w-44" />
-							<Skeleton className="h-4 w-72 max-w-full" />
-						</ItemContent>
-						<Skeleton className="size-9 rounded-full" />
-					</Item>
-				))}
-			</ItemGroup>
+			<LoadingRegion label="Loading competencies">
+				<ItemGroup variant="outline">
+					{LOADING_ROWS.map((row) => (
+						<Item key={row} variant="row">
+							<Skeleton className="size-4 rounded-sm" />
+							<ItemContent className="gap-1.5">
+								<Skeleton className="h-4 w-44" />
+								<Skeleton className="h-4 w-72 max-w-full" />
+							</ItemContent>
+							<Skeleton className="size-9 rounded-full" />
+						</Item>
+					))}
+				</ItemGroup>
+			</LoadingRegion>
 		);
 	}
 	if (competencies.length === 0 && other === undefined) {
@@ -182,32 +225,9 @@ export function CompetencyList({
 			currentId={openKey}
 			render={<ItemGroup variant="outline" render={<ul aria-label="Competencies" />} />}
 		>
-			{competencies.map(({ key, name, summary, icon, color, questions }) => {
-				const { Icon, pill } = getGroupVisual(icon, color);
-				return (
-					<Row
-						key={key}
-						itemId={key}
-						scope={scope}
-						name={name}
-						summary={summary}
-						mark={<Icon aria-hidden className={groupInk(pill)} />}
-						questions={questions}
-						link={competencyLink(key)}
-					/>
-				);
-			})}
-			{other !== undefined && (
-				<Row
-					itemId={OTHER_QUESTIONS}
-					scope={scope}
-					name="Other questions"
-					summary="Questions that name no competency."
-					mark={<CircleDashedIcon aria-hidden />}
-					questions={other.questions}
-					link={other.link}
-				/>
-			)}
+			{props.scope === "me"
+				? rowsOf(props, competencyLink, ownStatuses)
+				: rowsOf(props, competencyLink, checkCounts)}
 		</CurrentList>
 	);
 }

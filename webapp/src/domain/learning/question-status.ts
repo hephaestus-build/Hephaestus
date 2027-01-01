@@ -6,6 +6,7 @@ import {
 	TrendingDownIcon,
 	TrendingUpIcon,
 } from "lucide-react";
+import type { ReactElement } from "react";
 
 import {
 	definitionFor,
@@ -13,9 +14,6 @@ import {
 	statusToneClass,
 	statusValues,
 } from "@/components/patterns/status/status-def";
-
-/** Whose Checks a screen reads: the reader's own, or those of everyone in the workspace. */
-export type EvidenceScope = "me" | "everyone";
 
 /**
  * Where a person stands on one question, from their newest answered work. Only answers to the same
@@ -29,19 +27,20 @@ export const QUESTION_STATUS_DEFS: StatusDefs<QuestionStatus> = {
 		label: "Needs attention",
 		icon: CircleAlertIcon,
 		badgeVariant: "destructive",
-		description: "Less than half of your newest work met this.",
+		description: "Your newest work met this less than half of the time.",
 	},
 	MIXED: {
 		label: "Mixed",
 		icon: CircleMinusIcon,
 		badgeVariant: "warning",
-		description: "Some of your newest work met this, and some did not.",
+		description:
+			"Your newest work met this at least half of the time, and less than four times in five.",
 	},
 	GOING_WELL: {
 		label: "Going well",
 		icon: CircleCheckIcon,
 		badgeVariant: "success",
-		description: "Most of your newest work met this.",
+		description: "Your newest work met this at least four times in five.",
 	},
 	NOT_ENOUGH_YET: {
 		label: "Not enough yet",
@@ -50,6 +49,12 @@ export const QUESTION_STATUS_DEFS: StatusDefs<QuestionStatus> = {
 		description: "Fewer than four pieces of your work have an answer in the last 90 days.",
 	},
 };
+
+/** How an answer that is partly met counts. It stands wherever a status sentence stands alone. */
+export const PARTLY_MET_COUNTS_HALF = "A partly met answer counts as half.";
+
+/** What a status reads. The sentences of the registry follow the same rule, so change them together. */
+export const STATUS_BASIS = `Each question has a status from your eight newest pieces of work with an answer, in the last 90 days. ${PARTLY_MET_COUNTS_HALF}`;
 
 /** A question without a clear change has none. No screen shows "no change". */
 export type QuestionChange = "IMPROVING" | "DECLINING";
@@ -69,34 +74,58 @@ export const QUESTION_CHANGE_DEFS: StatusDefs<QuestionChange> = {
 	},
 };
 
-/** One question of the Reviews, with what they say about it in the period. */
-export interface QuestionEvidence {
+interface Question {
 	key: string;
 	/** The question, in full. */
 	question: string;
+}
+
+/** A question about the reader's own work. It always has a status: "Not enough yet" is one. */
+export interface OwnQuestion extends Question {
+	status: QuestionStatus;
+	change?: QuestionChange;
+}
+
+/**
+ * A question about the work of everyone. It has a count of Checks and can carry no status and no
+ * change: a count says nothing about one person.
+ */
+export interface CountedQuestion extends Question {
 	/** How many Checks answered it. */
 	checks: number;
-	/** The reader's own status. A screen that shows everyone has none: a count is no status of a person. */
-	status?: QuestionStatus;
-	change?: QuestionChange;
+	status?: never;
+	change?: never;
+}
+
+/**
+ * What Reviews say about the questions of one place, in one of two shapes. The reader's own work
+ * has statuses and can have open feedback cards. The work of everyone has counts and none of that,
+ * so a screen for everyone has nothing personal that it could show.
+ */
+export type ScopedEvidence =
+	| {
+			scope: "me";
+			questions: readonly OwnQuestion[];
+			/** The reader's open feedback cards about this place, and the link to them, without its text. */
+			feedback?: { open: number; link: ReactElement };
+	  }
+	| { scope: "everyone"; questions: readonly CountedQuestion[]; feedback?: never };
+
+export type EvidenceScope = ScopedEvidence["scope"];
+
+/** Each question once. A question that two competencies share comes twice in a list over them. */
+export function distinctQuestions<Q extends { key: string }>(questions: readonly Q[]): Q[] {
+	return [...new Map(questions.map((question) => [question.key, question])).values()];
 }
 
 export type QuestionStatusCounts = Partial<Record<QuestionStatus, number>>;
 
-/**
- * How many questions have each status. A question that two competencies share comes twice in a list
- * over them and counts once.
- */
+/** How many questions have each status. A question that comes twice counts once. */
 export function countQuestionStatuses(
-	questions: readonly Pick<QuestionEvidence, "key" | "status">[],
+	questions: readonly Pick<OwnQuestion, "key" | "status">[],
 ): QuestionStatusCounts {
 	const counts: QuestionStatusCounts = {};
-	const counted = new Set<string>();
-	for (const { key, status } of questions) {
-		if (status === undefined || counted.has(key)) {
-			continue;
-		}
-		counted.add(key);
+	for (const { status } of distinctQuestions(questions)) {
 		counts[status] = (counts[status] ?? 0) + 1;
 	}
 	return counts;

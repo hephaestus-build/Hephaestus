@@ -5,72 +5,63 @@ import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from "@/componen
 import type { CompetencyEvidence } from "./CompetencyList";
 import type { EntryRef } from "./learning-entry";
 import type { LearningEntryView } from "./LearningEntryLevel";
-import type { QuestionEvidence } from "./question-status";
+import type { CountedQuestion, OwnQuestion } from "./question-status";
 
 /** The links of a story lead nowhere: a route gives the real ones. */
 export const storyLink = (key: string): ReactElement => <a href={`#${key}`} />;
 
-export const oneConcern: QuestionEvidence = {
+export const oneConcern: OwnQuestion = {
 	key: "one-concern",
 	question: "Does the pull request keep to one concern?",
-	checks: 8,
 	status: "NEEDS_ATTENTION",
 	change: "IMPROVING",
 };
-export const saysWhy: QuestionEvidence = {
+export const saysWhy: OwnQuestion = {
 	key: "says-why",
 	question: "Does the description say what changed and why?",
-	checks: 8,
 	status: "MIXED",
 };
-export const linkedIssue: QuestionEvidence = {
+export const linkedIssue: OwnQuestion = {
 	key: "linked-issue",
 	question: "Is the pull request linked to its issue?",
-	checks: 8,
 	status: "GOING_WELL",
 };
-export const oneSitting: QuestionEvidence = {
+export const oneSitting: OwnQuestion = {
 	key: "one-sitting",
 	question: "Can a reviewer read the change in one sitting?",
-	checks: 7,
 	status: "GOING_WELL",
 	change: "DECLINING",
 };
-export const commitSubjects: QuestionEvidence = {
+export const commitSubjects: OwnQuestion = {
 	key: "commit-subjects",
 	question: "Does each commit subject say what the commit does?",
-	checks: 2,
 	status: "NOT_ENOUGH_YET",
 };
-const testsCoverChange: QuestionEvidence = {
+const testsCoverChange: OwnQuestion = {
 	key: "tests-cover-change",
 	question: "Do the tests cover the behavior that changed?",
-	checks: 6,
 	status: "GOING_WELL",
 };
-const testFailsWithoutChange: QuestionEvidence = {
+const testFailsWithoutChange: OwnQuestion = {
 	key: "test-fails-without-change",
 	question: "Does each new test fail without the change?",
-	checks: 5,
 	status: "MIXED",
 	change: "IMPROVING",
 };
-const threadsAnswered: QuestionEvidence = {
+const threadsAnswered: OwnQuestion = {
 	key: "threads-answered",
 	question: "Is each review thread answered before the merge?",
-	checks: 3,
 	status: "NOT_ENOUGH_YET",
 };
-export const clearComments: QuestionEvidence = {
+export const clearComments: OwnQuestion = {
 	key: "clear-comments",
 	question: "How clear is each review comment about what to change and why?",
-	checks: 14,
 	status: "GOING_WELL",
 };
 
 export const packagingQuestions = [oneConcern, saysWhy, linkedIssue, oneSitting, commitSubjects];
 
-export const competencies: CompetencyEvidence[] = [
+export const competencies: CompetencyEvidence<OwnQuestion>[] = [
 	{
 		key: "packaging-work-for-review",
 		name: "Packaging work for review",
@@ -105,14 +96,26 @@ export const competencies: CompetencyEvidence[] = [
 	},
 ];
 
-/** What the page shows for everyone: the same questions with more Checks and no status. */
-export const forEveryone = (questions: readonly QuestionEvidence[]): QuestionEvidence[] =>
-	questions.map(({ key, question, checks }) => ({ key, question, checks: checks * 9 }));
+/** How many Checks of everyone answered each question. */
+const CHECKS_OF_EVERYONE: Record<string, number> = {
+	"one-concern": 72,
+	"says-why": 72,
+	"linked-issue": 68,
+	"one-sitting": 63,
+	"commit-subjects": 22,
+	"tests-cover-change": 54,
+	"test-fails-without-change": 41,
+	"threads-answered": 27,
+	"clear-comments": 126,
+};
 
-export const competenciesOfEveryone: CompetencyEvidence[] = competencies.map((competency) => ({
-	...competency,
-	questions: forEveryone(competency.questions),
-}));
+/** What the page shows for everyone: the same questions with counts of Checks and no status. */
+export const forEveryone = (questions: readonly OwnQuestion[]): CountedQuestion[] =>
+	questions.map(({ key, question }) => ({ key, question, checks: CHECKS_OF_EVERYONE[key] ?? 0 }));
+
+export const competenciesOfEveryone: CompetencyEvidence<CountedQuestion>[] = competencies.map(
+	(competency) => ({ ...competency, questions: forEveryone(competency.questions) }),
+);
 
 const packagingRef: EntryRef = {
 	key: "packaging-work-for-review",
@@ -156,9 +159,9 @@ const CHECKS = [
 ];
 
 /** Stands for the rows of Checks, which Reviews own. A route renders the real part here. */
-export function ExampleChecks({ question }: { question: QuestionEvidence }) {
+export function ExampleChecks({ questionKey }: { questionKey: string }) {
 	return (
-		<ItemGroup variant="outline" render={<ul aria-label={`Checks: ${question.question}`} />}>
+		<ItemGroup variant="outline" render={<ul aria-label={`Checks: ${questionKey}`} />}>
 			{CHECKS.map(({ work, answer, day }) => (
 				<Item key={work} render={<li />} variant="row" size="sm">
 					<ItemContent>

@@ -1,10 +1,11 @@
-import { expect, fn, screen, userEvent, within } from "storybook/test";
+import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
 import { expectNoPanelOverflow } from "@/stories/reflow";
+import { Stateful } from "@/stories/stateful";
 
 import {
 	ExampleChecks,
@@ -34,7 +35,7 @@ const meta = preview.meta({
 		scope: "me",
 		entry: packaging,
 		questions: packagingQuestions,
-		renderChecks: (question) => <ExampleChecks question={question} />,
+		renderChecks: (key) => <ExampleChecks questionKey={key} />,
 		findings: exampleFindings,
 		entryLink: ({ key }) => storyLink(key),
 	},
@@ -80,11 +81,7 @@ export const QuestionUnfolded = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await userEvent.click(panel.getByRole("button", { name: /keep to one concern/u }));
-		await expect(
-			await panel.findByRole("list", {
-				name: "Checks: Does the pull request keep to one concern?",
-			}),
-		).toBeVisible();
+		await expect(await panel.findByRole("list", { name: "Checks: one-concern" })).toBeVisible();
 	},
 });
 
@@ -112,6 +109,36 @@ export const Practice = meta.story({
 		await expect(panel.queryByRole("heading", { name: "Learning material" })).toBeNull();
 		// One question is its own summary: no ring repeats its row.
 		await expect(panel.queryByRole("list", { name: "Questions by status" })).toBeNull();
+	},
+});
+
+/**
+ * A practice that is part of many competencies. Their links stand in the part that scrolls, so the
+ * header stays short and the questions stay in reach on a phone.
+ */
+export const PartOfManyCompetencies = meta.story({
+	args: {
+		entry: {
+			...scopeTheChange,
+			competencies: [
+				"Packaging work for review",
+				"Acting on review feedback",
+				"Testing your changes",
+				"Inviting different views",
+				"Keeping the history readable",
+				"Planning work in small steps",
+				"Writing for the next reader",
+				"Handing work over",
+			].map((name) => ({ key: name, kind: "COMPETENCY", name })),
+		},
+		questions: [oneConcern],
+	},
+	globals: { viewport: { value: "reflow" } },
+	play: async () => {
+		const drawer = await settledDrawerPanel();
+		await expectNoPanelOverflow(drawer);
+		const partOf = within(drawer).getByText("Part of");
+		await expect(partOf.closest("[data-slot=drawer-body]")).not.toBeNull();
 	},
 });
 
@@ -167,19 +194,23 @@ export const NoEvidenceYet = meta.story({
 	},
 });
 
-/** An archived one still opens, because earlier Checks and Findings name it. */
+/** An archived one still opens, because a Check or a Finding can name it. */
 export const Archived = meta.story({
 	args: { entry: { ...packaging, archived: true } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expect(
-			panel.getByText("Archived. Earlier Checks and Findings still name it."),
-		).toBeVisible();
+		await expect(panel.getByText("A workspace admin archived this.")).toBeVisible();
 	},
 });
 
 export const Loading = meta.story({
 	args: { entry: undefined, questions: [], state: { status: "loading" } },
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await waitFor(async () =>
+			expect(panel.getByRole("status")).toHaveTextContent("Loading questions and Findings"),
+		);
+	},
 });
 
 export const LoadFailed = meta.story({
@@ -197,6 +228,55 @@ export const LoadFailed = meta.story({
 		await expect(panel.getByText(`We could not load ${packaging.name}`)).toBeVisible();
 		await userEvent.click(panel.getByRole("button", { name: /retry/iu }));
 		await expect(state.status === "error" && state.onRetry).toHaveBeenCalledOnce();
+	},
+});
+
+/** The first read failed, so the level knows no name. It says that it could not load, not that nothing is there. */
+export const FirstReadFailed = meta.story({
+	args: {
+		entry: undefined,
+		questions: [],
+		state: { status: "error", pending: false, error: null, onRetry: fn() },
+	},
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByText("We could not load this page")).toBeVisible();
+		await expect(panel.queryByText(/not found|could not find/iu)).toBeNull();
+	},
+});
+
+/** After Retry loads the level, focus goes to the heading of the questions and does not fall to the page. */
+export const FocusAfterRetry = meta.story({
+	render: (args) => (
+		<Stateful initial={false}>
+			{(loaded, setLoaded) => (
+				<InLevelStack entry={{ kind: "learning", id: packaging.key }} path={args.path}>
+					{(level) => (
+						<LearningEntryLevel
+							{...args}
+							{...level}
+							state={
+								loaded
+									? { status: "ready" }
+									: {
+											status: "error",
+											pending: false,
+											error: null,
+											onRetry: () => setLoaded(true),
+										}
+							}
+						/>
+					)}
+				</InLevelStack>
+			)}
+		</Stateful>
+	),
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await userEvent.click(panel.getByRole("button", { name: /retry/iu }));
+		await waitFor(async () =>
+			expect(panel.getByRole("heading", { name: "Questions" })).toHaveFocus(),
+		);
 	},
 });
 
