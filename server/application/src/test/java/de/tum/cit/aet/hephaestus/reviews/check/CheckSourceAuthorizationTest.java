@@ -212,7 +212,7 @@ class CheckSourceAuthorizationTest extends BaseUnitTest {
 
     @Test
     void shouldKeepAResultReadableWhenAQuotedPersonChoosesNoAiUntilThatPersonIsSuppressed() {
-        var copy = new PersonCopyIdentity("GITHUB", "https://github.com", "native-7", null);
+        var copy = new PersonCopyIdentity("GITHUB", 8L, "native-7", null);
         when(people.providers())
                 .thenReturn(List.of(new PersonIdentityResolver.Provider(8, "GITHUB", "https://github.com")));
         when(people.accountFor(new PersonIdentity(8, "native-7", null))).thenReturn(Optional.of(7L));
@@ -390,7 +390,7 @@ class CheckSourceAuthorizationTest extends BaseUnitTest {
         when(people.providers())
                 .thenReturn(List.of(new PersonIdentityResolver.Provider(8, "GITHUB", "https://github.com")));
         when(people.accountFor(new PersonIdentity(8, subject, null))).thenReturn(Optional.of(accountId));
-        return new PersonCopyIdentity("GITHUB", "https://github.com", subject, null);
+        return new PersonCopyIdentity("GITHUB", 8L, subject, null);
     }
 
     private void account(long id, Account.Status status, @Nullable AiChoice choice) {
@@ -400,8 +400,8 @@ class CheckSourceAuthorizationTest extends BaseUnitTest {
 
     @Test
     void shouldPermitCopiedContributorsWithoutAnyLinkWhenTheyAreNotSuppressed() {
-        var person = new PersonCopyIdentity("GITHUB", "https://github.com", "274126659", null);
-        var bot = new PersonCopyIdentity("GITHUB", "https://github.com", "235263273", null);
+        var person = new PersonCopyIdentity("GITHUB", 8L, "274126659", null);
+        var bot = new PersonCopyIdentity("GITHUB", 8L, "235263273", null);
         when(people.providers())
                 .thenReturn(List.of(new PersonIdentityResolver.Provider(8, "GITHUB", "https://github.com")));
         when(people.accountFor(new PersonIdentity(8, "274126659", null))).thenReturn(Optional.empty());
@@ -415,7 +415,7 @@ class CheckSourceAuthorizationTest extends BaseUnitTest {
 
     @Test
     void shouldApplyAccountControlsThroughDisabledLinksAndRefuseAMissingAccountRow() {
-        var copy = new PersonCopyIdentity("GITHUB", "https://github.com", "native-7", null);
+        var copy = new PersonCopyIdentity("GITHUB", 8L, "native-7", null);
         when(people.providers())
                 .thenReturn(List.of(new PersonIdentityResolver.Provider(8, "GITHUB", "https://github.com")));
         when(people.accountFor(new PersonIdentity(8, "native-7", null))).thenReturn(Optional.of(7L));
@@ -438,14 +438,14 @@ class CheckSourceAuthorizationTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseCopiedIdentitiesThatTheExactResolverCannotAttribute() {
-        var copy = new PersonCopyIdentity("GITHUB", "https://github.com", "native-7", null);
+        var copy = new PersonCopyIdentity("GITHUB", 8L, "native-7", null);
         when(people.providers())
                 .thenReturn(List.of(new PersonIdentityResolver.Provider(8, "GITHUB", "https://github.com")));
         when(people.accountFor(new PersonIdentity(8, "native-7", null)))
                 .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT));
         assertThat(authorization.authorized(check.facts(), receipt(List.of(copy)), purpose))
                 .isFalse();
-        var foreign = new PersonCopyIdentity("GITHUB", "https://github.example", "native-7", null);
+        var foreign = new PersonCopyIdentity("GITHUB", 9L, "native-7", null);
         assertThat(authorization.authorized(check.facts(), receipt(List.of(foreign)), purpose))
                 .isFalse();
     }
@@ -526,7 +526,7 @@ class CheckSourceAuthorizationTest extends BaseUnitTest {
         when(source.permits(item, standingPurpose)).thenReturn(true);
         when(source.permits(item, standingPurpose, SourceReadAudience.HUMAN_RECORDED_STANDING))
                 .thenReturn(true);
-        var copy = new PersonCopyIdentity("GITHUB", "https://github.com", "native-7", null);
+        var copy = new PersonCopyIdentity("GITHUB", 8L, "native-7", null);
         when(people.providers())
                 .thenReturn(List.of(new PersonIdentityResolver.Provider(8, "GITHUB", "https://github.com")));
         when(people.accountFor(new PersonIdentity(8, "native-7", null))).thenReturn(Optional.of(7L));
@@ -806,7 +806,7 @@ class CheckSourceAuthorizationTest extends BaseUnitTest {
         }
 
         private PersonCopyIdentity copy(String subject) {
-            return new PersonCopyIdentity("GITHUB", "https://github.com", subject, null);
+            return new PersonCopyIdentity("GITHUB", 8L, subject, null);
         }
 
         private void owner(String subject, long accountId, Account.Status status, AiChoice choice) {

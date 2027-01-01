@@ -44,13 +44,13 @@ public class OutlineReaders {
 
     /** Only for rows that passed the selected listing check. A missing row is never permission. */
     public Set<Long> permitted(Server source, Collection<Long> selected) {
-        String origin = source.origin();
-        if (selected.isEmpty() || origin == null || !source.active()) return Set.of();
+        var serverId = source.serverId();
+        if (selected.isEmpty() || serverId == null || !source.active()) return Set.of();
         var byDocument = new HashMap<Long, List<PersonCopyIdentity>>();
         var writers = new HashSet<PersonCopyIdentity>();
         for (var access : documents.writers(source.workspaceId(), source.connectionId(), selected)) {
             var people = access.subjects().stream()
-                    .map(id -> new PersonCopyIdentity("OUTLINE", origin, id, source.teamId()))
+                    .map(id -> new PersonCopyIdentity("OUTLINE", serverId, id, source.teamId()))
                     .toList();
             writers.addAll(people);
             byDocument.put(access.id(), people);
@@ -61,11 +61,11 @@ public class OutlineReaders {
     }
 
     public Set<String> permittedSubjects(Server source, Collection<String> subjects) {
-        var origin = source.origin();
-        if (subjects.isEmpty() || origin == null || !source.active()) return Set.of();
+        var serverId = source.serverId();
+        if (subjects.isEmpty() || serverId == null || !source.active()) return Set.of();
         var people = subjects.stream()
                 .distinct()
-                .map(subject -> new PersonCopyIdentity("OUTLINE", origin, subject, source.teamId()))
+                .map(subject -> new PersonCopyIdentity("OUTLINE", serverId, subject, source.teamId()))
                 .toList();
         return choices.permittedWriters(people).stream()
                 .map(PersonCopyIdentity::subject)

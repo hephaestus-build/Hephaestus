@@ -82,11 +82,7 @@ public class SlackPersonErasureService {
     private static @Nullable PersonCopyIdentity copied(@Nullable PersonIdentity subject) {
         return subject == null
                 ? null
-                : new PersonCopyIdentity(
-                        "SLACK",
-                        SlackConversationIdentityResolver.SLACK_SERVER_URL,
-                        subject.subject(),
-                        subject.teamId());
+                : new PersonCopyIdentity("SLACK", subject.providerId(), subject.subject(), subject.teamId());
     }
 
     @Transactional

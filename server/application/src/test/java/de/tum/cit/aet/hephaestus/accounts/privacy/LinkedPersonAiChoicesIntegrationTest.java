@@ -159,7 +159,7 @@ class LinkedPersonAiChoicesIntegrationTest extends BaseIntegrationTest {
         String url = type == IdentityProviderType.GITHUB ? "https://github.com" : gitLabUrl;
         long provider = provider(type, url);
         var words = new ScmCaptureConsent.Contributor(
-                new PersonIdentity(provider, subject, null), new PersonCopyIdentity(type.name(), url, subject, null));
+                new PersonIdentity(provider, subject, null), new PersonCopyIdentity(type.name(), provider, subject, null));
         var before = List.of(words.copy());
         assertThat(capture.mayRead(words)).isTrue();
         assertThat(choices.anyRefusesAi(before)).isFalse();
@@ -175,16 +175,13 @@ class LinkedPersonAiChoicesIntegrationTest extends BaseIntegrationTest {
         assertThat(choices.anyRefusesAi(List.of())).isFalse();
     }
 
-    /** One person among many decides, however the address of their provider is written. */
     @Test
     void shouldFindOnePersonAmongManyByTheExactProviderAndSubject() {
-        linked(
-                provider(IdentityProviderType.GITLAB, "HTTPS://GitLab-" + unique + ".Example.test:443/"),
-                null,
-                AiChoice.NO_AI);
-        var other = new PersonCopyIdentity("GITLAB", gitLabUrl, subject + "0", null);
+        long gitlab = provider(IdentityProviderType.GITLAB, gitLabUrl);
+        linked(gitlab, null, AiChoice.NO_AI);
+        var other = new PersonCopyIdentity("GITLAB", gitlab, subject + "0", null);
         var otherServer = gitLab("https://other-gitlab.example.test");
-        var otherProvider = new PersonCopyIdentity("GITHUB", gitLabUrl, subject, null);
+        var otherProvider = new PersonCopyIdentity("GITHUB", gitlab, subject, null);
 
         assertThat(choices.anyRefusesAi(List.of(other, gitLab(gitLabUrl)))).isTrue();
         assertThat(choices.anyRefusesAi(List.of(other, otherServer, otherProvider)))
@@ -193,11 +190,12 @@ class LinkedPersonAiChoicesIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepTheTeamsOfOneSlackProviderApart() {
-        linked(provider(IdentityProviderType.SLACK, "https://slack.com"), "T1", AiChoice.NO_AI);
+        long slack = provider(IdentityProviderType.SLACK, "https://slack.com");
+        linked(slack, "T1", AiChoice.NO_AI);
 
-        assertThat(choices.anyRefusesAi(List.of(new PersonCopyIdentity("SLACK", "https://slack.com", subject, "T1"))))
+        assertThat(choices.anyRefusesAi(List.of(new PersonCopyIdentity("SLACK", slack, subject, "T1"))))
                 .isTrue();
-        assertThat(choices.anyRefusesAi(List.of(new PersonCopyIdentity("SLACK", "https://slack.com", subject, "T2"))))
+        assertThat(choices.anyRefusesAi(List.of(new PersonCopyIdentity("SLACK", slack, subject, "T2"))))
                 .isFalse();
     }
 
@@ -241,7 +239,7 @@ class LinkedPersonAiChoicesIntegrationTest extends BaseIntegrationTest {
         linked(here, "two", null);
         status(linked(there, "two", null), Account.Status.BLOCKED);
         var allowed = outline(outlineUrl, "two");
-        var missing = outline("https://missing-" + unique + ".example.test", "two");
+        var missing = new PersonCopyIdentity("OUTLINE", Long.MAX_VALUE, subject, "two");
         var page = List.of(
                 outline(outlineUrl, "one"), outline(movedUrl, "one"), allowed, outline(movedUrl, "two"), missing);
         assertThat(choices.permittedWriters(page)).containsExactlyInAnyOrder(allowed, outline(outlineUrl, "one"));
@@ -249,11 +247,11 @@ class LinkedPersonAiChoicesIntegrationTest extends BaseIntegrationTest {
     }
 
     private PersonCopyIdentity gitLab(String origin) {
-        return new PersonCopyIdentity("GITLAB", origin, subject, null);
+        return new PersonCopyIdentity("GITLAB", provider(IdentityProviderType.GITLAB, origin), subject, null);
     }
 
     private PersonCopyIdentity outline(String origin, @Nullable String team) {
-        return new PersonCopyIdentity("OUTLINE", origin, subject, team);
+        return new PersonCopyIdentity("OUTLINE", provider(IdentityProviderType.OUTLINE, origin), subject, team);
     }
 
     private long provider(IdentityProviderType type, String url) {

@@ -16,7 +16,7 @@ class ReviewItemCustodyTest {
             new ReviewItemCustody(mock(ReviewItemCopiedIdentityRepository.class), json);
 
     private static PersonCopyIdentity copy(String subject) {
-        return new PersonCopyIdentity("GITHUB", "https://github.com", subject, null);
+        return new PersonCopyIdentity("GITHUB", 1L, subject, null);
     }
 
     @Test

@@ -180,8 +180,7 @@ class RepositoryMethodsTenancyIntegrationTest extends BaseIntegrationTest {
         // An identity refuses a provider id of zero.
         if (type == PersonIdentity.class) return new PersonIdentity(1, "x", null);
         // A copy refuses an unknown provider.
-        if (type == PersonCopyIdentity.class)
-            return new PersonCopyIdentity("GITHUB", "https://github.example", "x", null);
+        if (type == PersonCopyIdentity.class) return new PersonCopyIdentity("GITHUB", 9L, "x", null);
         if (type.isAnnotationPresent(Entity.class)) return reference(type);
         if (type.isRecord()) return record(type);
         Class<?>[] permitted = type.getPermittedSubclasses();

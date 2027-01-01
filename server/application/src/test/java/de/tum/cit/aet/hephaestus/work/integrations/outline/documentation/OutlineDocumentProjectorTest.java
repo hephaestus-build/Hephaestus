@@ -269,7 +269,7 @@ class OutlineDocumentProjectorTest extends BaseUnitTest {
             assertThat(projected.updatedByName()).isEqualTo("Ada Lovelace");
             assertThat(projected.updatedByAccountId()).isEqualTo(555L);
         });
-        verify(personCopies).recordWriter(new PersonCopyIdentity("OUTLINE", SERVER_URL, "0aa1bb2c-user", TEAM_ID));
+        verify(personCopies).recordWriter(new PersonCopyIdentity("OUTLINE", 31L, "0aa1bb2c-user", TEAM_ID));
         verifyNoMoreInteractions(personCopies);
     }
 

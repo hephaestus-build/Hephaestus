@@ -549,11 +549,10 @@ public class CheckSourceAuthorization implements CheckProofAccess {
                     person, key -> removals.isRemoved(key.providerId(), key.subject(), key.teamId()));
         }
 
-        /** Whom a copy names on this server; empty when no provider, or more than one, has the copy's origin. */
+        /** Whom a copy names on a server registered in this organization. */
         Optional<PersonKey> person(PersonCopyIdentity copy) {
             var matches = providers().stream()
-                    .filter(p -> p.type().equals(copy.providerType())
-                            && p.serverUrl().equals(copy.providerOrigin()))
+                    .filter(p -> p.type().equals(copy.providerType()) && p.id() == copy.serverId())
                     .toList();
             return matches.size() == 1
                     ? Optional.of(new PersonKey(matches.getFirst().id(), copy.subject(), copy.teamId()))

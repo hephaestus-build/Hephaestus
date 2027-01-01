@@ -4,13 +4,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAiChoices;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.security.ProviderNamespace;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -36,11 +34,9 @@ class LinkedPersonAiChoices implements PersonAiChoices {
         this.jdbc = jdbc;
     }
 
-    /** One address of a provider. Several rows can spell the same address differently. */
-    private record Address(long id, String type, Optional<String> origin) {
+    private record Server(long id, String type) {
         boolean of(PersonCopyIdentity person) {
-            return type.equals(person.providerType())
-                    && origin.filter(person.providerOrigin()::equals).isPresent();
+            return id == person.serverId() && type.equals(person.providerType());
         }
     }
 
@@ -50,7 +46,7 @@ class LinkedPersonAiChoices implements PersonAiChoices {
      * @param ended the person is or was erased, by this identity or by another one of the account
      */
     private record Link(
-            Address address,
+            Server server,
             String subject,
             @Nullable String teamId,
             @Nullable Long accountId,
@@ -58,7 +54,7 @@ class LinkedPersonAiChoices implements PersonAiChoices {
             boolean ended,
             boolean activeOrUnclaimed) {}
 
-    private record Facts(Collection<Address> addresses, Map<String, List<Link>> links) {
+    private record Facts(Collection<Server> servers, Map<String, List<Link>> links) {
         boolean refuses(PersonCopyIdentity person, boolean writer) {
             return LinkedPersonAiChoices.refuses(person, links.getOrDefault(person.subject(), List.of()), writer);
         }
@@ -70,7 +66,7 @@ class LinkedPersonAiChoices implements PersonAiChoices {
         if (people.isEmpty()) return Set.of();
         var facts = facts(people, false);
         return people.stream()
-                .filter(person -> facts.addresses().stream().anyMatch(address -> address.of(person)))
+                .filter(person -> facts.servers().stream().anyMatch(server -> server.of(person)))
                 .filter(person -> !facts.refuses(person, true))
                 .collect(Collectors.toUnmodifiableSet());
     }
@@ -94,15 +90,19 @@ class LinkedPersonAiChoices implements PersonAiChoices {
     }
 
     private Facts facts(Collection<PersonCopyIdentity> people, boolean hold) {
-        var addresses = jdbc
-                .query("SELECT id,type,server_url FROM integration_server", (rs, row) -> {
-                    String type = Objects.requireNonNull(rs.getString(2));
-                    return new Address(rs.getLong(1), type, ProviderNamespace.of(type, rs.getString(3)));
-                })
+        var servers = jdbc
+                .query(
+                        "SELECT id,type FROM integration_server WHERE id=ANY(?)",
+                        (rs, row) -> new Server(rs.getLong(1), Objects.requireNonNull(rs.getString(2))),
+                        new SqlArrayValue(
+                                "bigint",
+                                people.stream()
+                                        .map(PersonCopyIdentity::serverId)
+                                        .distinct()
+                                        .toArray()))
                 .stream()
-                .filter(address -> people.stream().anyMatch(person -> address.of(person)))
-                .collect(Collectors.toMap(Address::id, Function.identity()));
-        var ids = new SqlArrayValue("bigint", addresses.keySet().toArray());
+                .collect(Collectors.toMap(Server::id, Function.identity()));
+        var ids = new SqlArrayValue("bigint", servers.keySet().toArray());
         var subjects = new SqlArrayValue(
                 "text",
                 people.stream().map(PersonCopyIdentity::subject).distinct().toArray());
@@ -127,7 +127,7 @@ class LinkedPersonAiChoices implements PersonAiChoices {
                 WHERE r.kind='ERASED' AND r.provider_id=ANY(?) AND r.provider_user_key=ANY(?)
                 """,
                 (rs, row) -> new Link(
-                        Objects.requireNonNull(addresses.get(rs.getLong(1))),
+                        Objects.requireNonNull(servers.get(rs.getLong(1))),
                         Objects.requireNonNull(rs.getString(2)),
                         rs.getString(3),
                         rs.getObject(4, Long.class),
@@ -138,13 +138,13 @@ class LinkedPersonAiChoices implements PersonAiChoices {
                 subjects,
                 ids,
                 subjects);
-        return new Facts(addresses.values(), links.stream().collect(Collectors.groupingBy(Link::subject)));
+        return new Facts(servers.values(), links.stream().collect(Collectors.groupingBy(Link::subject)));
     }
 
     private static boolean refuses(PersonCopyIdentity person, List<Link> links, boolean writer) {
         var accounts = new HashSet<Long>();
         for (var link : links) {
-            boolean here = link.address().of(person);
+            boolean here = link.server().of(person);
             boolean sameTeam = Objects.equals(person.teamId(), link.teamId());
             if (link.accountId() == null) {
                 if (here && (sameTeam || (optionalTeam(person) && link.teamId() == null))) return true;

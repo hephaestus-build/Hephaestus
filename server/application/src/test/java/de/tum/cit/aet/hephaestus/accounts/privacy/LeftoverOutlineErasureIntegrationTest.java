@@ -126,8 +126,8 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
                 .saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, origin))
                 .getId());
         String subject = UUID.randomUUID().toString();
-        var erasedRows = leftover(origin, subject);
-        var control = leftover(origin, UUID.randomUUID().toString());
+        var erasedRows = leftover(provider, origin, subject);
+        var control = leftover(provider, origin, UUID.randomUUID().toString());
         long workspaceId = erasedRows.workspaceId();
 
         // The earlier erasure completed: its request keeps no scope, and the restriction has no active request.
@@ -301,7 +301,7 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
      * check, delivered feedback that quotes the check, and the person's document in {@link #DOCUMENT_TEAM}. An
      * earlier release worked on it with a job, and only the copy custody keeps the id of that job.
      */
-    private Leftover leftover(String origin, String subject) {
+    private Leftover leftover(long serverId, String origin, String subject) {
         var scenario = data.scenario();
         var check =
                 data.operationalCheck(scenario, CheckOutcome.MET, Instant.now().minusSeconds(3600));
@@ -322,7 +322,7 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
                         new HistoryCustody(
                                 true,
                                 false,
-                                List.of(new PersonCopyIdentity("OUTLINE", origin, subject, COPY_TEAM)),
+                                List.of(new PersonCopyIdentity("OUTLINE", serverId, subject, COPY_TEAM)),
                                 List.of(),
                                 List.of(job))));
         member.setDetail(detail);

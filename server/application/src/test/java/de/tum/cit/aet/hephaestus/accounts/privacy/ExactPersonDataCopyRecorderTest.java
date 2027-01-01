@@ -17,14 +17,13 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class ExactPersonDataCopyRecorderTest {
     private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
     private final ExactPersonDataCopyRecorder recorder = new ExactPersonDataCopyRecorder();
-    private final PersonCopyIdentity first = new PersonCopyIdentity("GITLAB", "https://git.example", "42", null);
-    private final PersonCopyIdentity second = new PersonCopyIdentity("SLACK", "https://slack.com", "U42", "T1");
+    private final PersonCopyIdentity first = new PersonCopyIdentity("GITLAB", 1L, "42", null);
+    private final PersonCopyIdentity second = new PersonCopyIdentity("SLACK", 3L, "U42", "T1");
 
     @Test
-    void shouldUseTheSameExactOriginForEquivalentUrlSpellings() {
-        assertThat(new PersonCopyIdentity("GITLAB", "HTTPS://GIT.EXAMPLE:443/", "42", null))
-                .isEqualTo(first);
-        assertThatThrownBy(() -> new PersonCopyIdentity("GITLAB", "not-an-origin", "42", null))
+    void shouldDistinguishServersAndRejectAMissingServer() {
+        assertThat(new PersonCopyIdentity("GITLAB", 2L, "42", null)).isNotEqualTo(first);
+        assertThatThrownBy(() -> new PersonCopyIdentity("GITLAB", 0L, "42", null))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -187,13 +186,13 @@ class ExactPersonDataCopyRecorderTest {
 
     @Test
     void rejectsDisplayAttributionAndIncompleteSlackIdentity() {
-        assertThatThrownBy(() -> new PersonCopyIdentity("EMAIL", "https://git.example", "42", null))
+        assertThatThrownBy(() -> new PersonCopyIdentity("EMAIL", 1L, "42", null))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new PersonCopyIdentity("SLACK", "https://slack.com", "U42", null))
+        assertThatThrownBy(() -> new PersonCopyIdentity("SLACK", 3L, "U42", null))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new PersonCopyIdentity("GITLAB", "https://git.example", "42", "T1"))
+        assertThatThrownBy(() -> new PersonCopyIdentity("GITLAB", 1L, "42", "T1"))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new PersonCopyIdentity("GITLAB", "https://git.example", " ", null))
+        assertThatThrownBy(() -> new PersonCopyIdentity("GITLAB", 1L, " ", null))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 }

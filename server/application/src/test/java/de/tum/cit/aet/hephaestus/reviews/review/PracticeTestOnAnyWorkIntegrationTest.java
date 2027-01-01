@@ -453,11 +453,12 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
         // A trial of a thread is shown only while its record names whose messages it copied.
         if (kind == Kind.THREAD) assertThat(jdbc.update("""
                             INSERT INTO review_item_copied_identity
-                                (workspace_id,review_id,practice_id,item_id,provider_type,provider_origin,subject,team_id,
+                                (workspace_id,review_id,practice_id,item_id,provider_type,server_id,subject,team_id,
                                  only_named)
-                            SELECT i.workspace_id,i.review_id,i.practice_id,i.item_id,'SLACK','https://slack.com',
+                            SELECT i.workspace_id,i.review_id,i.practice_id,i.item_id,'SLACK',c.server_id,
                                    m.author_slack_user_id,m.slack_team_id,false
                             FROM review_item i JOIN slack.message m ON m.workspace_id=i.workspace_id AND m.slack_ts=?
+                            JOIN connection c ON c.workspace_id=m.workspace_id AND c.id=m.connection_id
                             WHERE i.review_id=?
                             """, THREAD_TS, id)).isOne();
         return id;

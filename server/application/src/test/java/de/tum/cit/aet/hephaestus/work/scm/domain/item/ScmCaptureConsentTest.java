@@ -195,7 +195,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         // No mirror row: the person left the work, and only the occasion still names them.
         var former = new ScmCaptureConsent.Contributor(
                 new PersonIdentity(1L, "33", null),
-                new PersonCopyIdentity("GITLAB", "https://gitlab.example", "33", null));
+                new PersonCopyIdentity("GITLAB", 1L, "33", null));
         when(identities.accountFor(former.identity())).thenReturn(Optional.of(103L));
         when(accounts.find(103))
                 .thenReturn(Optional.of(new People.AccountView(

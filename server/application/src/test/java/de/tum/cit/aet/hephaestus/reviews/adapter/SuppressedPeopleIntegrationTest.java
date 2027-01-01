@@ -35,11 +35,11 @@ class SuppressedPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 """, gitHub);
         restrict(gitHub, "erased", "ERASED");
         restrict(973302, "outline-erased", "ERASED");
-        var erased = new PersonCopyIdentity("GITHUB", "https://github.com", "erased", null);
-        var linked = new PersonCopyIdentity("GITHUB", "https://github.com", "only-linked", null);
-        var elsewhere = new PersonCopyIdentity("GITHUB", "https://github-973301.test", "erased", null);
-        var firstTeam = new PersonCopyIdentity("OUTLINE", "https://outline-973302.test", "outline-erased", "team-1");
-        var secondTeam = new PersonCopyIdentity("OUTLINE", "https://outline-973302.test", "outline-erased", "team-2");
+        var erased = new PersonCopyIdentity("GITHUB", gitHub, "erased", null);
+        var linked = new PersonCopyIdentity("GITHUB", gitHub, "only-linked", null);
+        var elsewhere = new PersonCopyIdentity("GITHUB", 973301L, "erased", null);
+        var firstTeam = new PersonCopyIdentity("OUTLINE", 973302L, "outline-erased", "team-1");
+        var secondTeam = new PersonCopyIdentity("OUTLINE", 973302L, "outline-erased", "team-2");
 
         assertThat(List.of(erased, linked, elsewhere, firstTeam, secondTeam))
                 .filteredOn(person -> people.isSuppressed(List.of(person)))

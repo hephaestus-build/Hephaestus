@@ -29,7 +29,7 @@ import tools.jackson.databind.node.ObjectNode;
 public class ReviewItemCustody {
     private static final String COPIED = "copiedIdentities";
     private static final Comparator<PersonCopyIdentity> ORDER = Comparator.comparing(PersonCopyIdentity::providerType)
-            .thenComparing(PersonCopyIdentity::providerOrigin)
+            .thenComparingLong(PersonCopyIdentity::serverId)
             .thenComparing(PersonCopyIdentity::subject)
             .thenComparing(identity -> Objects.requireNonNullElse(identity.teamId(), ""))
             .thenComparing(PersonCopyIdentity::onlyNamed);
@@ -81,7 +81,7 @@ public class ReviewItemCustody {
             if (row.getProviderType() != null)
                 list.add(new PersonCopyIdentity(
                         row.getProviderType(),
-                        Objects.requireNonNull(row.getProviderOrigin()),
+                        Objects.requireNonNull(row.getServerId()),
                         Objects.requireNonNull(row.getSubject()),
                         row.getTeamId(),
                         Boolean.TRUE.equals(row.getOnlyNamed()),

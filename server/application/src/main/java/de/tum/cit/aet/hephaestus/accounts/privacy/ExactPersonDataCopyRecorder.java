@@ -106,7 +106,7 @@ public class ExactPersonDataCopyRecorder implements PersonDataCopyRecorder {
         private static List<PersonCopyIdentity> ordered(Collection<PersonCopyIdentity> people) {
             return people.stream()
                     .sorted(Comparator.comparing(PersonCopyIdentity::providerType)
-                            .thenComparing(PersonCopyIdentity::providerOrigin)
+                            .thenComparingLong(PersonCopyIdentity::serverId)
                             .thenComparing(PersonCopyIdentity::subject)
                             .thenComparing(identity -> PersonIdentity.providerTeamId(identity.teamId())))
                     .toList();

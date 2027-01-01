@@ -629,13 +629,13 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
                 delivered);
         for (String subject : quoted)
             fixtureRows.update(
-                    "INSERT INTO review_item_copied_identity(workspace_id,review_id,practice_id,item_id,provider_type,provider_origin,subject)"
+                    "INSERT INTO review_item_copied_identity(workspace_id,review_id,practice_id,item_id,provider_type,server_id,subject)"
                             + " VALUES(?,?,?,?,'GITLAB',?,?)",
                     check.getWorkspaceId(),
                     check.getReviewId(),
                     check.getPracticeId(),
                     check.getItemId(),
-                    provider.getServerUrl(),
+                    provider.getId(),
                     subject);
         return id;
     }

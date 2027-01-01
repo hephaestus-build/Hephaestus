@@ -114,7 +114,8 @@ public class OutlineDocumentProjector implements DocumentProjection {
         String url = source.map(connection -> documentUrl(connection, doc)).orElse(null);
         var outlineSource = source.map(connection -> {
                     String origin = connection.origin();
-                    if (origin == null) return null;
+                    var server = connection.serverId();
+                    if (origin == null || server == null) return null;
                     String team = connection.teamId();
                     var subjects = new LinkedHashSet<String>();
                     if (doc.getCreatedBySubject() != null) subjects.add(doc.getCreatedBySubject());
@@ -123,7 +124,7 @@ public class OutlineDocumentProjector implements DocumentProjection {
                     subjects.stream()
                             .filter(subject -> !subject.isBlank())
                             .forEach(subject -> personCopies.recordWriter(
-                                    new PersonCopyIdentity("OUTLINE", origin, subject, team)));
+                                    new PersonCopyIdentity("OUTLINE", server, subject, team)));
                     return new ProjectedDocument.OutlineSource(origin, Objects.requireNonNullElse(team, ""));
                 })
                 .orElse(null);

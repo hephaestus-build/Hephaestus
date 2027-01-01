@@ -74,8 +74,8 @@ class OutlineReadersTest {
                 .thenReturn(List.of(
                         new OutlineDocumentAccess(1, 4, 2, "author", "editor", new String[0], null),
                         new OutlineDocumentAccess(1, 5, 2, "author", null, new String[0], null)));
-        var author = new PersonCopyIdentity("OUTLINE", URL, "author", "team");
-        var editor = new PersonCopyIdentity("OUTLINE", URL, "editor", "team");
+        var author = new PersonCopyIdentity("OUTLINE", 3L, "author", "team");
+        var editor = new PersonCopyIdentity("OUTLINE", 3L, "editor", "team");
         when(choices.permittedWriters(Set.of(author, editor))).thenReturn(Set.of(author));
         assertThat(viewers.permitted(server, ids)).containsExactly(5L);
         verify(choices).permittedWriters(Set.of(author, editor));

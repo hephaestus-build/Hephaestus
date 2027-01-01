@@ -29,7 +29,7 @@ final class CopiedIdentityPersonDataStore extends CopyingPersonDataStore {
                 table,
                 table,
                 ofThePerson(table),
-                "id,workspace_id," + ownColumns + ",provider_type,provider_origin,subject,team_id,only_named",
+                "id,workspace_id," + ownColumns + ",provider_type,server_id,subject,team_id,only_named",
                 "id,workspace_id",
                 "");
         this.jdbc = jdbc;
