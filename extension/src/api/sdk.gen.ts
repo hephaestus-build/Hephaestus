@@ -809,9 +809,6 @@ import type {
 	GetSlackInsightsData,
 	GetSlackInsightsErrors,
 	GetSlackInsightsResponses,
-	GetSlackScopesData,
-	GetSlackScopesErrors,
-	GetSlackScopesResponses,
 	GetSlackThreadData,
 	GetSlackThreadErrors,
 	GetSlackThreadResponses,
@@ -8692,7 +8689,7 @@ export const listConnectionSyncResources = <ThrowOnError extends boolean = false
 /**
  * Read the live state of the token of a connection
  *
- * Hephaestus asks the provider now. The answer says whether the provider still accepts the stored token and, if the token can read its own description, its name, expiry and last use.
+ * Hephaestus asks the provider now. The answer says whether the provider still accepts the stored token and which requested permissions it lacks, if the provider names them. If the token can read its own description, the answer also has its name, expiry and last use.
  */
 export const getConnectionTokenState = <ThrowOnError extends boolean = false>(
 	options: Options<GetConnectionTokenStateData, ThrowOnError>,
@@ -13453,24 +13450,6 @@ export const updateSlackUserPreferences = <ThrowOnError extends boolean = false>
 			"Content-Type": "application/json",
 			...options.headers,
 		},
-	});
-
-/**
- * List the Slack scopes that Hephaestus requests and the workspace's Slack token does not hold
- */
-export const getSlackScopes = <ThrowOnError extends boolean = false>(
-	options: Options<GetSlackScopesData, ThrowOnError>,
-): RequestResult<GetSlackScopesResponses, GetSlackScopesErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetSlackScopesResponses, GetSlackScopesErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/slack/scopes",
-		...options,
 	});
 
 /**

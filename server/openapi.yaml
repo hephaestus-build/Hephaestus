@@ -129,8 +129,6 @@ tags:
   name: Slack User Preferences
 - description: The channels that a Slack connection reads
   name: Slack channels
-- description: The scopes of the workspace's Slack connection
-  name: Slack connection
 - description: Integration sync observability and manual controls
   name: Sync
 - description: The tools of a workspace in their own words
@@ -13131,8 +13129,9 @@ paths:
   /workspaces/{workspaceSlug}/connections/{connectionId}/token:
     get:
       description: "Hephaestus asks the provider now. The answer says whether the\
-        \ provider still accepts the stored token and, if the token can read its own\
-        \ description, its name, expiry and last use."
+        \ provider still accepts the stored token and which requested permissions\
+        \ it lacks, if the provider names them. If the token can read its own description,\
+        \ the answer also has its name, expiry and last use."
       operationId: getConnectionTokenState
       parameters:
       - description: Workspace slug
@@ -24359,66 +24358,6 @@ paths:
       summary: Update current user's Slack workspace preferences
       tags:
       - Slack User Preferences
-  /workspaces/{workspaceSlug}/slack/scopes:
-    get:
-      operationId: getSlackScopes
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SlackScopes"
-          description: The scopes that the token does not hold
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The account is not an admin of this workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The workspace does not exist, or the account cannot open it"
-        "412":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "Slack is not connected, or its token no longer works"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "502":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Slack did not say which scopes the token holds
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List the Slack scopes that Hephaestus requests and the workspace's
-        Slack token does not hold
-      tags:
-      - Slack connection
   /workspaces/{workspaceSlug}/status:
     patch:
       operationId: updateStatus
@@ -31232,6 +31171,13 @@ components:
           type: string
           format: date-time
           description: When the provider last saw the token used
+        missingPermissions:
+          type: array
+          description: "Permissions that Hephaestus requests and the token does not\
+            \ have, sorted. Empty when it has each one. Absent if the provider does\
+            \ not name them or refuses the token."
+          items:
+            type: string
         name:
           type: string
           description: The token's name at the provider. Absent if the token cannot
@@ -48968,19 +48914,6 @@ components:
       - posting
       - posted
       - failed
-    SlackScopes:
-      type: object
-      description: The Slack scopes that Hephaestus requests and the workspace's Slack
-        token does not hold
-      properties:
-        missingScopes:
-          type: array
-          description: "Missing bot scopes, sorted; empty when the token holds every\
-            \ scope"
-          items:
-            type: string
-      required:
-      - missingScopes
     SlackThread:
       type: object
       description: The opening message and the newest messages of a thread
