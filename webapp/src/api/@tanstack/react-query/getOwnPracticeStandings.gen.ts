@@ -17,7 +17,7 @@ export const getOwnPracticeStandingsQueryKey = (options: Options<GetOwnPracticeS
 /**
  * List the current developer's practice standings
  *
- * Returns each practice's standing, direction, supporting results, and developer guidance.
+ * Returns each practice's standing, direction, supporting checks, and developer guidance.
  */
 export const getOwnPracticeStandingsOptions = (options: Options<GetOwnPracticeStandingsData>) =>
 	queryOptions<

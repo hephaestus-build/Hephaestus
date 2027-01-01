@@ -28,7 +28,7 @@ public class NamedEnumModelConverter implements ModelConverter {
             "Extensible enum: a client accepts a value that the examples do not name.";
 
     /** The compatibility policy keeps both enums closed because a new value changes what an observation means. */
-    public static final Set<String> CLOSED_PUBLIC_ENUMS = Set.of("ResultOutcome", "Severity");
+    public static final Set<String> CLOSED_PUBLIC_ENUMS = Set.of("CheckOutcome", "Severity");
 
     private static final String BASE_PACKAGE = "de.tum.cit.aet.hephaestus";
 

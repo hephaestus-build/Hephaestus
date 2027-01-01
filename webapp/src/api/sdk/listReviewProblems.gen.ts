@@ -13,7 +13,7 @@ import type {
 /**
  * List review problems
  *
- * Problems are ordered by when their result was recorded, newest first unless sort is OLDEST.
+ * Problems are ordered by when their check was recorded, newest first unless sort is OLDEST.
  */
 export const listReviewProblems = <ThrowOnError extends boolean = false>(
 	options: Options<ListReviewProblemsData, ThrowOnError>,

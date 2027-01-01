@@ -276,8 +276,8 @@ class WorkOfTeamsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var stranger = onGitLab("group-stranger", provider);
         long account = signedIn(reader);
         long group = rows.gitLabRootGroup(space, connection, server, "course");
-        long subgroup = rows.gitLabGroup(server, group, "course/tools");
-        long shut = rows.gitLabGroup(server, group, "course/shut");
+        long subgroup = rows.gitLabGroup(space, connection, server, group, "course/tools");
+        long shut = rows.gitLabGroup(space, connection, server, group, "course/shut");
         long project = rows.gitLabProject(server, subgroup, "course/tools/app");
         long direct = rows.gitLabProject(server, group, "course/plan");
         long unreadable = rows.gitLabProject(server, shut, "course/shut/exam");

@@ -10,7 +10,7 @@ import type {
 } from "../types.gen.js";
 
 /**
- * Delete the saved work, its note and its expected answer
+ * Delete the saved work and its note
  */
 export const deletePracticeCase = <ThrowOnError extends boolean = false>(
 	options: Options<DeletePracticeCaseData, ThrowOnError>,

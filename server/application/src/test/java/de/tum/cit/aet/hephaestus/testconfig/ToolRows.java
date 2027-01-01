@@ -91,7 +91,7 @@ public final class ToolRows {
 
     /** A group; one without a parent is the group that the workspace connected through {@code connection}. */
     public long gitLabRootGroup(long workspace, long connection, long provider, String path) {
-        long id = gitLabGroup(provider, null, path);
+        long id = gitLabGroup(workspace, connection, provider, null, path);
         WorkspaceTestFixtures.inWorkspace(
                 jdbc,
                 workspace,
@@ -103,11 +103,11 @@ public final class ToolRows {
         return id;
     }
 
-    public long gitLabGroup(long provider, @Nullable Long parent, String path) {
+    public long gitLabGroup(long workspace, long connection, long provider, @Nullable Long parent, String path) {
         return insert("""
-                INSERT INTO gitlab."group" (provider_id, native_id, parent_group_id, full_path, name, web_url)
-                VALUES (?, ?, ?, ?, ?, ?) RETURNING id
-                """, provider, nativeId(), parent, path, last(path), "https://gitlab.com/" + path);
+                INSERT INTO gitlab."group" (workspace_id, connection_id, provider_id, native_id, parent_group_id, full_path, name, web_url)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
+                """, workspace, connection, provider, nativeId(), parent, path, last(path), "https://gitlab.com/" + path);
     }
 
     /**

@@ -15,7 +15,7 @@ export const getOwnItemTraceQueryKey = (options: Options<GetOwnItemTraceData>) =
 	createQueryKey("getOwnItemTrace", options, false, ["Practice review trace"]);
 
 /**
- * Trace your results from an item review
+ * Trace your checks from an item review
  */
 export const getOwnItemTraceOptions = (options: Options<GetOwnItemTraceData>) =>
 	queryOptions<

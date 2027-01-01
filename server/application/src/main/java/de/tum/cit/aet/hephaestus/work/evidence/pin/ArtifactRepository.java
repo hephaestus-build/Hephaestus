@@ -60,6 +60,7 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
         Long getAccountId();
     }
 
+    @SuppressWarnings("ArrayRecordComponent") // The byte array is a PostgreSQL parameter for a single insert.
     record Reservation(
             UUID id,
             String requestKey,

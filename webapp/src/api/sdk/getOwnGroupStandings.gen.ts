@@ -13,7 +13,7 @@ import type {
 /**
  * List the current developer's practice group standings
  *
- * Returns every active practice group's standing, direction, guidance, and supporting results.
+ * Returns every active practice group's standing, direction, guidance, and supporting checks.
  */
 export const getOwnGroupStandings = <ThrowOnError extends boolean = false>(
 	options: Options<GetOwnGroupStandingsData, ThrowOnError>,

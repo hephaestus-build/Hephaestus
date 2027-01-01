@@ -12,10 +12,10 @@ import type {
 } from "../../types.gen.js";
 
 export const getOwnEvidenceQueryKey = (options: Options<GetOwnEvidenceData>) =>
-	createQueryKey("getOwnEvidence", options, false, ["Practice Results"]);
+	createQueryKey("getOwnEvidence", options, false, ["Practice Checks"]);
 
 /**
- * Open one piece of evidence from your result
+ * Open one piece of evidence from your check
  */
 export const getOwnEvidenceOptions = (options: Options<GetOwnEvidenceData>) =>
 	queryOptions<
