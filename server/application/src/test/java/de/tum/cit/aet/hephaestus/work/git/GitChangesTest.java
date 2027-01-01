@@ -86,7 +86,7 @@ class GitChangesTest extends BaseUnitTest {
             var root = new Address(kind, "54", "change", Optional.empty(), Optional.of(head));
             var last = ChangePage.capture(() -> {
                 var unpinned = new Address(kind, "54", "change", Optional.empty(), Optional.empty());
-                assertThat(changes.search(change, new Search(unpinned, "", new Page(3000, 100))).gap()).contains(Gap.INCOMPLETE);
+                assertThat(changes.search(change, new Search(unpinned, "path", new Page(3000, 100))).gap()).contains(Gap.INCOMPLETE);
                 var page = changes.search(change, new Search(root, "", new Page(3000, 100)));
                 assertThat(page.completeAt()).contains(head);
                 assertThat(page.items()).extracting(Address::member).containsExactly(Optional.of("path-13000"), Optional.of("picture"));
