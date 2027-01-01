@@ -29,7 +29,8 @@ export interface DetailDrawerStackProps<TKind extends string = string> {
 	/**
 	 * The id of the heading that takes focus when the stack closes and the control that opened it has
 	 * left the page, as when a level hides or deletes the row it opened from. It also does when no
-	 * control opened the stack, as when the address did.
+	 * control opened the stack, as when the address did. A control with an id that the page drew
+	 * again takes focus itself.
 	 */
 	removedFocusId?: string | undefined;
 	children: (entry: DetailStackEntry<TKind>, level: DetailDrawerLevel) => ReactNode;
@@ -67,10 +68,19 @@ export function DetailDrawerStack<TKind extends string>({
 	if (props.stack.length === 0) {
 		return null;
 	}
-	const finalFocus = () =>
-		opener.current?.isConnected !== true && removedFocusId !== undefined
-			? document.getElementById(removedFocusId)
-			: opener.current;
+	const finalFocus = () => {
+		const from = opener.current;
+		if (from === null || from.isConnected) {
+			return from;
+		}
+		// A list that reads again draws its rows again. The control with the opener's id is then the
+		// same control of the same row.
+		const drawnAgain = from.id === "" ? null : document.getElementById(from.id);
+		if (drawnAgain !== null) {
+			return drawnAgain;
+		}
+		return removedFocusId === undefined ? from : document.getElementById(removedFocusId);
+	};
 	return (
 		<Suspense fallback={<LevelPending finalFocus={finalFocus} onClose={() => props.onClose(0)} />}>
 			<LoadedStack {...props} finalFocus={finalFocus} />
@@ -84,8 +94,8 @@ function LoadedStack<TKind extends string>(props: DetailDrawerStackViewProps<TKi
 }
 
 /**
- * What opened the stack: the last element focused outside a level before the first level opened, the
- * row, link or button the reader left from. A level opened from the address finds that control
+ * What opened the stack: the last element focused outside a level and outside a menu before the first
+ * level opened, the row, link or button the reader left from. A level opened from the address finds that control
  * already blurred, so the drawer's own "element focused before opening" is the page, not the opener.
  *
  * Focus while a level is open is never the opener: a Select, menu or popover inside a level is a
@@ -99,11 +109,12 @@ function useOpener(open: boolean) {
 	}, [open]);
 	useEffect(() => {
 		const remember = ({ target }: FocusEvent) => {
-			// The dialog check covers focus a level takes before the effect above has run.
+			// The dialog check covers focus a level takes before the effect above has run. An item of a
+			// menu is gone when its menu closes, so the control that opened the menu stays the opener.
 			if (
 				!isOpen.current &&
 				target instanceof HTMLElement &&
-				target.closest('[role="dialog"]') === null
+				target.closest('[role="dialog"], [role="menu"]') === null
 			) {
 				opener.current = target;
 			}

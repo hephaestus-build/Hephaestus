@@ -58,6 +58,70 @@ it("gives focus back to the opener when the address drops the whole stack", asyn
 	await waitFor(() => expect(document.activeElement).toBe(opener));
 });
 
+const noClose = vi.fn<(depth: number) => void>();
+
+/** A row of a list: a new `rowKey` draws its menu button again, with the same id. */
+function Row({ rowKey, stack }: { rowKey: string; stack: DetailStackEntry[] }) {
+	return (
+		<>
+			<button key={rowKey} type="button" id="row-menu">
+				Row menu
+			</button>
+			<DetailDrawerStack stack={stack} onClose={noClose}>
+				{(entry) => <DrawerTitle>{`${entry.kind} · ${entry.id}`}</DrawerTitle>}
+			</DetailDrawerStack>
+		</>
+	);
+}
+
+it("gives focus back to the control that the page drew again in the opener's place", async () => {
+	const { rerender } = render(<Row rowKey="first" stack={[]} />);
+	const opener = screen.getByRole("button", { name: "Row menu" });
+	opener.focus();
+	// The list reads again while the level is open, and draws the row again.
+	rerender(<Row rowKey="second" stack={[level]} />);
+	await act(settle);
+	await act(settle);
+	expect(opener.isConnected).toBe(false);
+
+	rerender(<Row rowKey="second" stack={[]} />);
+
+	const drawnAgain = screen.getByRole("button", { name: "Row menu" });
+	await waitFor(() => expect(document.activeElement).toBe(drawnAgain));
+});
+
+function RowWithMenu({ menuOpen, stack }: { menuOpen: boolean; stack: DetailStackEntry[] }) {
+	return (
+		<>
+			<button type="button">Row menu</button>
+			{menuOpen && (
+				<div role="menu" aria-label="Row menu">
+					<button type="button" role="menuitem">
+						Show trace
+					</button>
+				</div>
+			)}
+			<DetailDrawerStack stack={stack} onClose={noClose}>
+				{(entry) => <DrawerTitle>{`${entry.kind} · ${entry.id}`}</DrawerTitle>}
+			</DetailDrawerStack>
+		</>
+	);
+}
+
+it("keeps the control that opened a menu as the opener, not the item of the menu", async () => {
+	const { rerender } = render(<RowWithMenu menuOpen stack={[]} />);
+	const trigger = screen.getByRole("button", { name: "Row menu" });
+	trigger.focus();
+	screen.getByRole("menuitem", { name: "Show trace" }).focus();
+	rerender(<RowWithMenu menuOpen={false} stack={[level]} />);
+	await act(settle);
+	await act(settle);
+
+	rerender(<RowWithMenu menuOpen={false} stack={[]} />);
+
+	await waitFor(() => expect(document.activeElement).toBe(trigger));
+});
+
 it("lets an agent find a level by its title and close it", async () => {
 	const onClose = vi.fn<(depth: number) => void>();
 	const { rerender } = await openFromTheAddress();
