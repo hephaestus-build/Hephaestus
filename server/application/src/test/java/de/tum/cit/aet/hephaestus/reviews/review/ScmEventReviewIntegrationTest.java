@@ -123,6 +123,7 @@ import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventView.Stop;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.contract.WorkEvents;
+import de.tum.cit.aet.hephaestus.work.evidence.ReadVersions;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.events.GitHubPayloads;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor;
@@ -257,6 +258,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -401,6 +403,9 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
     @Autowired
     StoredChecks storedChecks;
+
+    @MockitoSpyBean
+    ReadVersions readVersions;
 
     @Autowired
     ItemRepository itemRows;
@@ -6177,7 +6182,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var first = reviews.findByWorkspaceIdAndEventId(
                         workspace, event(prepared).getId())
                 .orElseThrow();
-        storedChecks.store(
+        var check = storedChecks.store(
                 workspace,
                 first.getId(),
                 prepared.item().kind().value(),
@@ -6189,6 +6194,10 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                         WorkflowFacts.empty()),
                 null,
                 Instant.now());
+        // EvidenceServiceTest proves the comparison of what a check read. The pinned revision stays real here.
+        doReturn(ReadVersions.State.SAME)
+                .when(readVersions)
+                .compare(any(), eq(check.getId()), eq(prepared.item().itemId()), eq(prepared.version()));
         jdbc.update(
                 "UPDATE review SET status='COMPLETE', completed_at=now() WHERE workspace_id=? AND id=?",
                 prepared.item().workspaceId(),
@@ -7781,19 +7790,47 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         }
 
         @ParameterizedTest
-        @CsvSource({"1, false", "7, true", ", true"})
-        void shouldMeasureASubmittedReviewByItsSubmissionWhenASyncReportsIt(@Nullable Integer hoursAgo, boolean old) {
+        @CsvSource({"1, false", "7, true"})
+        void shouldMeasureASubmittedReviewByItsSubmissionWhenASyncReportsIt(int hoursAgo, boolean old) {
             var prepared = prepare(IdentityProviderType.GITHUB, true);
-            var context = syncContext(prepared);
-            write(prepared, () -> {
-                var review = pulls.pullRequestReview(StoredWorkFixtures.mirrorId(prepared.item()));
-                review.setSubmittedAt(hoursAgo == null ? null : ago(Duration.ofHours(hoursAgo)));
-                publisher.publishEvent(new ScmDomainEvent.ReviewSubmitted(
-                        GitHubPayloads.reviewData(review).orElseThrow(), context));
-            });
+
+            syncReview(prepared, ago(Duration.ofHours(hoursAgo)));
 
             assertExpiredOnlyWhen(old, onlyEvent(prepared));
             assertThat(reviewsOf(prepared)).isEqualTo(old ? 0 : 1);
+        }
+
+        /** Without a time, GitHub has not confirmed that the review was submitted. */
+        @Test
+        void shouldRecordAReviewOnlyOnceItHasASubmissionTimeWhenASyncReportsIt() {
+            var prepared = prepare(IdentityProviderType.GITHUB, true);
+
+            syncReview(prepared, null);
+
+            assertThat(jdbc.queryForObject(
+                            "SELECT count(*) FROM item_event WHERE workspace_id=? AND item_id=?",
+                            Long.class,
+                            prepared.item().workspaceId(),
+                            prepared.item().itemId()))
+                    .isZero();
+            assertThat(reviewsOf(prepared)).isZero();
+
+            var submittedAt = ago(Duration.ofHours(1));
+            syncReview(prepared, submittedAt);
+            syncReview(prepared, submittedAt);
+
+            assertExpiredOnlyWhen(false, onlyEvent(prepared));
+            assertThat(reviewsOf(prepared)).isOne();
+        }
+
+        private void syncReview(Prepared prepared, @Nullable Instant submittedAt) {
+            var context = syncContext(prepared);
+            write(prepared, () -> {
+                var review = pulls.pullRequestReview(StoredWorkFixtures.mirrorId(prepared.item()));
+                review.setSubmittedAt(submittedAt);
+                publisher.publishEvent(new ScmDomainEvent.ReviewSubmitted(
+                        GitHubPayloads.reviewData(review).orElseThrow(), context));
+            });
         }
 
         private EventContext syncContext(Prepared prepared) {
