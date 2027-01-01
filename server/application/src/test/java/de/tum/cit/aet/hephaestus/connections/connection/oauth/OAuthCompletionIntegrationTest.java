@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.connection.oauth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
@@ -33,8 +34,10 @@ import de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.Slack
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.SlackHeldResources;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -94,7 +97,17 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private Clock clock;
 
+    @Autowired
+    private SystemSecrets secrets;
+
     private Workspace workspace;
+
+    private WorkFixtures.SlackApp register(Workspace target) {
+        var app = WorkFixtures.slackApp(target.getId());
+        app.signWith(secrets, "test");
+        return app;
+    }
+
     private Connection owner;
     private String team;
     private String token;
@@ -114,11 +127,19 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
         team = "T" + suffix.replace("-", "").substring(0, 10).toUpperCase(Locale.ROOT);
         token = "test-bot-token-" + suffix;
         workspace = freshWorkspace("connecting");
+        var app = register(workspace);
         owner = connections.saveAndFlush(
                 ConnectionFixtures.slack(workspace.getId(), new SlackConfig(null, null, null)));
-        when(client.exchangeCode(anyString(), anyString()))
+        when(client.exchangeCode(any(), anyString(), anyString()))
                 .thenReturn(new SlackOAuthClient.OAuthV2Access(
-                        true, null, token, new SlackOAuthClient.OAuthV2Access.Team(team, "Team"), null, null, "U-BOT"));
+                        true,
+                        null,
+                        token,
+                        new SlackOAuthClient.OAuthV2Access.Team(team, "Team"),
+                        null,
+                        null,
+                        "U-BOT",
+                        app.nativeId()));
         when(client.botIdentity(token)).thenReturn(new SlackOAuthClient.BotIdentity(true, team, "U-BOT", null));
     }
 
@@ -129,7 +150,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private ConnectionTarget target() {
-        return ConnectionTarget.of(owner.toRef());
+        return new ConnectionTarget(IntegrationKind.SLACK, workspace.getId(), owner.getId(), owner.getAppId());
     }
 
     @ParameterizedTest
@@ -187,7 +208,8 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldHoldNothingAgainstATeamThatWasRefusedForAnotherConnection() {
-        owner.setConfig(new SlackConfig("T-EXISTING-" + workspace.getId(), "U-EXISTING", null, "Existing", null));
+        owner.setConfig(new SlackConfig(
+                "T-EXISTING-" + workspace.getId(), "U-EXISTING", null, "Existing", null, null, owner.getAppId()));
         ConnectionFixtures.reachState(owner, ConnectionState.ACTIVE);
         owner = connections.saveAndFlush(owner);
         var completed = strategy.finalizeConnect(target(), Map.of("code", "code"));
@@ -207,7 +229,9 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 legacyMetadata ? null : "U-BOT",
                 legacyMetadata ? null : SlackHeldResources.tokenFingerprint(token),
                 "Team",
-                null);
+                null,
+                null,
+                owner.getAppId());
         Workspace heldWorkspace = otherWorkspace
                 ? workspaces.save(WorkspaceTestFixtures.activeWorkspace("held-" + UUID.randomUUID()))
                 : workspace;
@@ -231,8 +255,9 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThatThrownBy(() -> callbacks.completeConnection(owner, first, actorAccountId))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("superseded");
+        var app = register(heldWorkspace);
         String replacement = "replacement-" + token;
-        when(client.exchangeCode(anyString(), anyString()))
+        when(client.exchangeCode(any(), anyString(), anyString()))
                 .thenReturn(new SlackOAuthClient.OAuthV2Access(
                         true,
                         null,
@@ -240,11 +265,13 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         new SlackOAuthClient.OAuthV2Access.Team(team, "Team"),
                         null,
                         null,
-                        "U-BOT"));
+                        "U-BOT",
+                        app.nativeId()));
         when(client.botIdentity(replacement)).thenReturn(new SlackOAuthClient.BotIdentity(true, team, "U-BOT", null));
         Connection freshHolder = connections.findById(holder.getId()).orElseThrow();
-        var next = (ConnectFinalization.Completed)
-                strategy.finalizeConnect(ConnectionTarget.of(freshHolder.toRef()), Map.of("code", "new"));
+        var next = (ConnectFinalization.Completed) strategy.finalizeConnect(
+                new ConnectionTarget(IntegrationKind.SLACK, heldWorkspace.getId(), freshHolder.getId(), app.id()),
+                Map.of("code", "new"));
         Connection active = callbacks.completeConnection(freshHolder, next, actorAccountId);
         assertThat(active.getState()).isEqualTo(ConnectionState.ACTIVE);
         assertThat(((SlackConfig) active.getConfig()).botTokenFingerprint())
@@ -439,8 +466,9 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private ConnectFinalization.Completed firstExchange(Workspace target, String chosenTeam) {
+        var app = register(target);
         String issued = "token-" + UUID.randomUUID();
-        when(client.exchangeCode(anyString(), anyString()))
+        when(client.exchangeCode(any(), anyString(), anyString()))
                 .thenReturn(new SlackOAuthClient.OAuthV2Access(
                         true,
                         null,
@@ -448,10 +476,11 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         new SlackOAuthClient.OAuthV2Access.Team(chosenTeam, "Team"),
                         null,
                         null,
-                        "U-BOT"));
+                        "U-BOT",
+                        app.nativeId()));
         when(client.botIdentity(issued)).thenReturn(new SlackOAuthClient.BotIdentity(true, chosenTeam, "U-BOT", null));
         var completed = (ConnectFinalization.Completed) strategy.finalizeConnect(
-                new ConnectionTarget(IntegrationKind.SLACK, target.getId(), null), Map.of("code", "code"));
+                new ConnectionTarget(IntegrationKind.SLACK, target.getId(), null, app.id()), Map.of("code", "code"));
         return completed;
     }
 

@@ -56,9 +56,12 @@ public final class WorkFixtures {
 
         public void signWith(SystemSecrets secrets, String key) {
             var sealed = secrets.sealText(key, SecretBinding.of("integration_app.signing_secret", id.toString()));
-            int changed = write(jdbc -> jdbc.sql("UPDATE integration_app SET signing_secret=? WHERE id=?")
-                    .params(sealed, id)
-                    .update());
+            var client =
+                    secrets.sealText("client-test", SecretBinding.of("integration_app.client_secret", id.toString()));
+            int changed =
+                    write(jdbc -> jdbc.sql("UPDATE integration_app SET signing_secret=?,client_secret=? WHERE id=?")
+                            .params(sealed, client, id)
+                            .update());
             if (changed != 1) throw new IllegalStateException("Missing Slack app");
         }
     }

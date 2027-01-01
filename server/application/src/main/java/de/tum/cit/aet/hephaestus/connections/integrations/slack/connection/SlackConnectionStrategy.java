@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.integrations.slack.connection;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceApps;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStates;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectFailure;
@@ -24,7 +25,6 @@ import java.util.Optional;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -70,7 +70,7 @@ public class SlackConnectionStrategy implements RedirectConnectionStrategy {
     private final OAuthStates oauthStates;
     private final SlackOAuthClient oauthClient;
     private final InstanceWebhooks providerChanges;
-    private final String clientId;
+    private final WorkspaceApps apps;
     private final String scopes;
     private final String redirectUri;
 
@@ -78,12 +78,12 @@ public class SlackConnectionStrategy implements RedirectConnectionStrategy {
             OAuthStates oauthStates,
             SlackOAuthClient oauthClient,
             InstanceWebhooks providerChanges,
-            @Value("${hephaestus.integration.slack.client-id:}") String clientId,
+            WorkspaceApps apps,
             PublicApiUrls publicApiUrls) {
         this.oauthStates = oauthStates;
         this.oauthClient = oauthClient;
         this.providerChanges = providerChanges;
-        this.clientId = clientId;
+        this.apps = apps;
         this.scopes = String.join(",", DEFAULT_SCOPES);
         this.redirectUri = publicApiUrls.uri("/oauth/callback/slack").toASCIIString();
     }
@@ -95,15 +95,15 @@ public class SlackConnectionStrategy implements RedirectConnectionStrategy {
 
     @Override
     public ConnectInitiation.RedirectToVendor initiate(InitiateRequest request) {
-        if (clientId.isBlank()) {
-            throw new InvalidInputException(
-                    "Slack is not set up on this instance. Ask your instance operator to set it up.");
-        }
-        SignedState state = oauthStates.issue(request.workspaceId(), IntegrationKind.SLACK, request.actorAccountId());
+        var app = apps.select(request.workspaceId(), kind())
+                .filter(row -> row.nativeAppId() != null && !row.clientId().isBlank())
+                .orElseThrow(
+                        () -> new InvalidInputException("Register a Slack app for this workspace before you connect."));
+        SignedState state = oauthStates.issue(request.workspaceId(), kind(), request.actorAccountId(), app.appId());
         StringBuilder url = new StringBuilder(AUTHORIZE_URL)
                 .append('?')
                 .append("client_id=")
-                .append(enc(clientId))
+                .append(enc(app.clientId()))
                 .append("&scope=")
                 .append(enc(scopes))
                 .append("&state=")
@@ -120,9 +120,15 @@ public class SlackConnectionStrategy implements RedirectConnectionStrategy {
         }
         // The exchange connects the app again at Slack, so it waits as each registration does.
         if (!providerChanges.providerChangesAllowed()) throw new PublicAddressNotConfirmedException();
+        var appId = target.appId();
+        var app = !kind().equals(target.kind()) || appId == null
+                ? null
+                : apps.find(target.workspaceId(), kind(), appId).orElse(null);
+        if (app == null || app.nativeAppId() == null)
+            return new ConnectFinalization.Failed("The Slack app changed. Start the connection again.");
         OAuthV2Access response;
         try {
-            response = oauthClient.exchangeCode(code, redirectUri);
+            response = oauthClient.exchangeCode(app, code, redirectUri);
         } catch (SlackOAuthException refused) {
             if (!REFUSED_EXCHANGES.contains(refused.error())) throw refused;
             log.warn("Slack refused the OAuth code exchange: error={}", refused.error());
@@ -139,6 +145,9 @@ public class SlackConnectionStrategy implements RedirectConnectionStrategy {
         if (response.expiresIn() != null || response.refreshToken() != null) {
             return new ConnectFinalization.Failed(
                     ConnectFailure.TOKEN_ROTATION_ON, "Hephaestus does not support token rotation yet.");
+        }
+        if (!app.nativeAppId().equals(response.appId())) {
+            return new ConnectFinalization.Failed("Slack authorized a different app. Start the connection again.");
         }
         SlackOAuthClient.BotIdentity identity = oauthClient.botIdentity(response.accessToken());
         if (!response.team().id().equals(identity.teamId())) {
@@ -157,7 +166,8 @@ public class SlackConnectionStrategy implements RedirectConnectionStrategy {
                         SlackHeldResources.tokenFingerprint(response.accessToken()),
                         response.team().name(),
                         null,
-                        identity.url()));
+                        identity.url(),
+                        app.appId()));
     }
 
     @Override
