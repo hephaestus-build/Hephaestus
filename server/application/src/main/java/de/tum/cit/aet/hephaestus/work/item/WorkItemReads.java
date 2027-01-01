@@ -42,15 +42,15 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents {
 
     @Override
     @Query(value = """
-        WITH RECURSIVE ancestry(connection_id,id,item_id,parent_import_id) AS (
-            SELECT c.connection_id,c.id,c.item_id,c.parent_import_id FROM item_connection c
+        WITH RECURSIVE ancestry(connection_id,item_id,parent_item_id) AS (
+            SELECT c.connection_id,c.item_id,c.parent_item_id FROM item_connection c
             JOIN connection source ON (source.workspace_id,source.id)=(c.workspace_id,c.connection_id)
-            WHERE c.workspace_id=:workspaceId AND c.item_id=:itemId AND c.ended_at IS NULL
+            WHERE c.workspace_id=:workspaceId AND c.item_id=:itemId
                 AND source.state='ACTIVE'
             UNION
-            SELECT p.connection_id,p.id,p.item_id,p.parent_import_id FROM item_connection p
-            JOIN ancestry a ON (p.connection_id,p.id)=(a.connection_id,a.parent_import_id)
-            WHERE p.workspace_id=:workspaceId AND p.ended_at IS NULL
+            SELECT p.connection_id,p.item_id,p.parent_item_id FROM item_connection p
+            JOIN ancestry a ON (p.connection_id,p.item_id)=(a.connection_id,a.parent_item_id)
+            WHERE p.workspace_id=:workspaceId
         )
         SELECT min(i.id) FROM ancestry a JOIN item i ON i.workspace_id=:workspaceId AND i.id=a.item_id
         WHERE i.kind IN ('github.repository','gitlab.project') AND i.removed_at IS NULL
@@ -58,13 +58,6 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents {
         """, nativeQuery = true)
     @Nullable
     Long repositoryItemId(long workspaceId, long itemId);
-
-    @Override
-    @Query(
-            value = "SELECT id FROM item WHERE workspace_id=:workspaceId AND kind='scm.repository'"
-                    + " AND source_id=:sourceId AND removed_at IS NULL",
-            nativeQuery = true)
-    List<Long> activeRepositoryIds(long workspaceId, long sourceId);
 
     @Query(value = """
         SELECT i.id FROM item i WHERE i.workspace_id=:workspaceId AND i.kind=:kind AND i.removed_at IS NULL
@@ -228,25 +221,17 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents {
         Instant getEvidenceExpiresAt();
     }
 
-    @Query(
-            value =
-                    "SELECT id,kind,source_id AS sourceId,parent_id AS parentId,removed_at AS removedAt,(SELECT own.connection_id FROM item_source own WHERE own.item_id=item.id) AS connectionId,source_tool AS sourceTool"
-                            + " FROM item WHERE workspace_id=:ws AND id = ANY(CAST(:ids AS bigint[]))",
-            nativeQuery = true)
+    @Query(value = """
+            SELECT id,kind,removed_at AS removedAt FROM item
+            WHERE workspace_id=:ws AND id = ANY(CAST(:ids AS bigint[]))
+            """, nativeQuery = true)
     List<ItemRow> readItems(long ws, Long[] ids);
 
     @Override
     default List<Stored> items(long workspaceId, Set<Long> itemIds) {
         if (itemIds.isEmpty()) return List.of();
         return readItems(workspaceId, itemIds.toArray(Long[]::new)).stream()
-                .map(row -> new Stored(
-                        row.getId(),
-                        row.getKind(),
-                        row.getSourceId(),
-                        row.getParentId(),
-                        row.getRemovedAt(),
-                        row.getConnectionId(),
-                        row.getSourceTool()))
+                .map(row -> new Stored(row.getId(), row.getKind(), row.getRemovedAt()))
                 .toList();
     }
 
@@ -263,19 +248,8 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents {
 
         String getKind();
 
-        Long getSourceId();
-
-        @Nullable
-        Long getParentId();
-
         @Nullable
         Instant getRemovedAt();
-
-        @Nullable
-        Long getConnectionId();
-
-        @Nullable
-        String getSourceTool();
     }
 
     @Override

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;
 import java.util.Locale;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 
 public record ItemKind(String value) {
     public static final int MAX_LENGTH = 64;
@@ -31,12 +32,12 @@ public record ItemKind(String value) {
     public static final String GITLAB_WORK_ITEM = "gitlab.work_item";
     public static final String GITLAB_MERGE_REQUEST = "gitlab.merge_request";
 
-    public boolean belongsTo(String tool) {
+    public @Nullable String sourceTool() {
         return switch (value) {
-            case DOCUMENT -> tool.equals("OUTLINE");
-            case "chat.thread" -> tool.equals("SLACK");
-            case CAPTURED_BOARD -> false;
-            default -> tool.equals(value.substring(0, value.indexOf('.')).toUpperCase(Locale.ROOT));
+            case DOCUMENT -> "OUTLINE";
+            case "chat.thread" -> "SLACK";
+            case CAPTURED_BOARD -> null;
+            default -> value.substring(0, value.indexOf('.')).toUpperCase(Locale.ROOT);
         };
     }
 

@@ -20,7 +20,14 @@ import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.api.ItemImports.Imported;
+import de.tum.cit.aet.hephaestus.actions.action.ActionExecutor;
+import de.tum.cit.aet.hephaestus.actions.action.ActionRequest;
+import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
+import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions;
+import de.tum.cit.aet.hephaestus.actions.action.RestoreScope;
+import org.springframework.context.ApplicationContext;
+import tools.jackson.databind.node.JsonNodeFactory;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.sql.SQLException;
@@ -69,13 +76,25 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ItemImports imports;
 
+    @Autowired
+    private AgentActions actions;
+
+    @Autowired
+    private IntegrationActions providerActions;
+
+    @Autowired
+    private ApplicationContext context;
+
+    @Autowired
+    private ActionExecutor executor;
+
     @ParameterizedTest
     @EnumSource(value = IdentityProviderType.class, names = {"GITHUB", "GITLAB"})
-    void shouldKeepOneItemAndSeparateImportsAfterReconnection(IdentityProviderType tool) {
-        long workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("imports-" + UUID.randomUUID())).getId();
+    void shouldKeepOneIdentityAndWithdrawOnlyTheSelectedCopy(IdentityProviderType tool) {
+        long workspace = workspace();
         var first = connected(workspace, tool, 42);
         var second = connected(workspace, tool, 43);
-        var elsewhere = connected(workspaces.save(WorkspaceTestFixtures.activeWorkspace("other-" + UUID.randomUUID())).getId(), tool, 42);
+        var elsewhere = connected(workspace(), tool, 42);
         var root = new ItemKind(tool == IdentityProviderType.GITHUB ? ItemKind.GITHUB_REPOSITORY : ItemKind.GITLAB_PROJECT);
         var issue = new ItemKind(tool == IdentityProviderType.GITHUB ? ItemKind.GITHUB_ISSUE : ItemKind.GITLAB_WORK_ITEM);
         var change = new ItemKind(tool == IdentityProviderType.GITHUB ? ItemKind.GITHUB_PULL_REQUEST : ItemKind.GITLAB_MERGE_REQUEST);
@@ -83,7 +102,7 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         var b = open(second, root, "root", null);
         var other = open(elsewhere, root, "root", null);
         assertThat(a.itemId()).isEqualTo(b.itemId()).isNotEqualTo(other.itemId());
-        assertThat(a.importId()).isNotEqualTo(b.importId());
+        assertThat(a.connectionId()).isNotEqualTo(b.connectionId());
         assertThat(writer.imports(first.toRef())).doesNotContain(a.itemId());
         var another = open(first, root, "another", null);
         long previous = 0;
@@ -92,43 +111,49 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
             var right = open(second, kind, "123", b);
             assertThat(left.itemId()).isEqualTo(right.itemId()).isNotEqualTo(previous);
             previous = left.itemId();
-            assertThatThrownBy(() -> open(first, kind, "123", other)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> open(first, kind, "123", other)).isInstanceOf(IllegalStateException.class);
             assertThatThrownBy(() -> open(first, kind, "123", another)).isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> open(second, kind, "123", another)).isInstanceOf(IllegalStateException.class);
             assertThat(writer.childIds(workspace, a.itemId())).containsExactly(left.itemId());
             assertThat(reads.repositoryItemId(workspace, left.itemId())).isEqualTo(a.itemId());
-            assertThat(left.importId()).isNotEqualTo(right.importId());
-            assertThatThrownBy(() -> transactions.execute(status -> imports.open(first.toRef(), version(first), kind, "123", b)))
-                    .isInstanceOf(IllegalArgumentException.class);
-            assertThatThrownBy(() -> transactions.execute(status -> imports.end(a)))
-                    .isInstanceOf(IllegalStateException.class);
+            assertThat(open(first, kind, "123", a)).isEqualTo(left);
             transactions.executeWithoutResult(status -> {
-                assertThat(imports.open(first.toRef(), version(first), kind, "123", a)).isEqualTo(left);
-                assertThat(imports.end(left)).isTrue();
+                assertThat(imports.withdraw(first.toRef(), left.itemId())).isTrue();
+                assertThat(imports.withdraw(first.toRef(), left.itemId())).isFalse();
                 assertThat(items.findByIdAndWorkspaceId(left.itemId(), workspace).orElseThrow().getRemovedAt()).isNull();
-                var again = imports.open(first.toRef(), version(first), kind, "123", a);
-                assertThat(again.itemId()).isEqualTo(left.itemId());
-                assertThat(again.importId()).isNotEqualTo(left.importId());
-                assertThat(imports.end(left)).isFalse();
-                assertThat(imports.resolve(left)).isEmpty();
-                assertThat(imports.resolve(again)).contains(new ItemRef(workspace, left.itemId(), kind,
-                        tool.name(), a.itemId(), first.getId(), again.importId(), null));
-                assertThat(imports.resolve(right)).isPresent();
-                assertThat(imports.end(again)).isTrue();
-                assertThat(imports.end(right)).isTrue();
+                assertThat(imports.withdraw(second.toRef(), right.itemId())).isTrue();
             });
             assertThat(items.findByIdAndWorkspaceId(left.itemId(), workspace).orElseThrow().getRemovedAt()).isNotNull();
         }
-        transactions.executeWithoutResult(status -> assertThat(imports.end(a)).isTrue());
+        transactions.executeWithoutResult(status -> assertThat(imports.withdraw(first.toRef(), a.itemId())).isTrue());
         assertThat(writer.imports(second.toRef())).contains(b.itemId());
-        transactions.executeWithoutResult(status -> {
-            assertThat(imports.resolve(a)).isEmpty();
-            assertThat(imports.resolve(b)).isPresent();
-        });
-        assertThatThrownBy(() -> transactions.execute(status -> imports.open(first.toRef(), version(first), issue, "123", a)))
-                .isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(() -> transactions.execute(status -> imports.open(first.toRef(),
+        assertThatThrownBy(() -> open(first, issue, "123", a)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> transactions.execute(status -> imports.supply(first.toRef(),
                 new ConnectionVersion(first.getLifecycleGeneration() + 1, first.getCredentialsGeneration()), root, "root", null)))
                 .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void shouldNeverSendAnActionThatWaitedWhenTheRepositoryWasDeselectedAndSelectedAgain() {
+        var source = connected(workspace(), IdentityProviderType.GITHUB, 42);
+        var repository = open(source, new ItemKind(ItemKind.GITHUB_REPOSITORY), "root", null);
+        var issue = open(source, new ItemKind(ItemKind.GITHUB_ISSUE), "123", repository);
+        var payload = JsonNodeFactory.instance.objectNode();
+        var address = payload.putObject("source").put("item", Long.toString(issue.itemId())).put("undo", false);
+        address.putObject("owner").put("workspace", issue.workspaceId()).put("connection", source.getId().longValue());
+        String key = "integration:" + UUID.randomUUID();
+        UUID pending = actions.enqueue(ActionRequest.keyedByIdempotency(providerActions.kind(),
+                issue.workspaceId(), key, key, payload,
+                new ActionRequest.Options(null, 3, null, null, new RestoreScope.SourceTime(Instant.now()))));
+        assertThat(actions.leaseEpoch(issue.workspaceId(), pending)).isPresent();
+
+        transactions.executeWithoutResult(status ->
+                assertThat(imports.withdraw(source.toRef(), repository.itemId())).isTrue());
+        assertThat(writer.find(issue.workspaceId(), issue.itemId()).orElseThrow().removed()).isTrue();
+        var reopened = open(source, repository.kind(), "root", null);
+        assertThat(open(source, issue.kind(), "123", reopened)).isEqualTo(issue);
+        assertThat(actions.leaseEpoch(issue.workspaceId(), pending)).isEmpty();
+        assertThat(ActionTestSupport.claim(context, executor, pending)).isEmpty();
     }
 
     private Connection connected(long workspace, IdentityProviderType tool, long account) {
@@ -201,8 +226,8 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
                     """, workspace, item.itemId());
         }
         transactions.executeWithoutResult(status -> {
-            assertThat(imports.end(new Imported(foreign, source.getId(), kept.itemId(), kept.importId()))).isFalse();
-            assertThat(imports.end(removed)).isTrue();
+            assertThat(imports.withdraw(source.toRef(), other.itemId())).isFalse();
+            assertThat(imports.withdraw(source.toRef(), removed.itemId())).isTrue();
         });
         var ids = Set.of(kept.itemId(), removed.itemId(), other.itemId());
         assertThat(reads.items(workspace, ids)).extracting(WorkItems.Stored::id)
@@ -231,27 +256,27 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
             status.setRollbackOnly();
             jdbc.queryForObject("SELECT set_config('hephaestus.owner_workspace',?,true)",
                     String.class, Long.toString(own.workspaceId()));
-            assertThat(jdbc.queryForList("SELECT item_id FROM item_connection WHERE id IN (?,?)",
-                    Long.class, own.importId(), other.importId())).containsExactly(own.itemId());
-            assertThat(jdbc.update("UPDATE item_connection SET ended_at=now() WHERE id=?", other.importId())).isZero();
+            assertThat(jdbc.queryForList("SELECT item_id FROM item_connection WHERE item_id IN (?,?)",
+                    Long.class, own.itemId(), other.itemId())).containsExactly(own.itemId());
+            assertThat(jdbc.update("DELETE FROM item_connection WHERE item_id=?", other.itemId())).isZero();
             assertThatThrownBy(() -> jdbc.update("""
-                    INSERT INTO item_connection(workspace_id,connection_id,item_id,server_id,source_tool,started_at)
-                    VALUES (?,?,?,1,'GITHUB',now())
+                    INSERT INTO item_connection(workspace_id,connection_id,item_id,server_id,source_tool)
+                    VALUES (?,?,?,1,'GITHUB')
                     """, other.workspaceId(), other.connectionId(), other.itemId()))
                     .rootCause().isInstanceOfSatisfying(SQLException.class,
                             failure -> assertThat(failure.getSQLState()).isEqualTo("42501"));
         });
-        transactions.executeWithoutResult(status -> assertThat(imports.resolve(other)).isPresent());
+        assertThat(writer.find(other.workspaceId(), other.itemId()).orElseThrow().removed()).isFalse();
     }
 
-    private Imported root(long workspace) {
+    private ItemRef root(long workspace) {
         return open(connected(workspace, IdentityProviderType.GITHUB, 42),
                 new ItemKind(ItemKind.GITHUB_REPOSITORY), "root", null);
     }
 
-    private Imported open(Connection source, ItemKind kind, String key, @Nullable Imported parent) {
+    private ItemRef open(Connection source, ItemKind kind, String key, @Nullable ItemRef parent) {
         return Objects.requireNonNull(transactions.execute(status ->
-                imports.open(source.toRef(), version(source), kind, key, parent)));
+                imports.supply(source.toRef(), version(source), kind, key, parent == null ? null : parent.itemId())));
     }
 
     private long workspace() {

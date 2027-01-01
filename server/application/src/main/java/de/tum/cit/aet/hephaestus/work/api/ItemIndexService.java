@@ -37,7 +37,11 @@ public class ItemIndexService {
                 .map(ItemIndexService::ref);
     }
 
-    /** Includes ended intervals for erasure. A remaining live import keeps its own copy. */
+    public Optional<Long> submissionId(long workspaceId, long itemId) {
+        return repository.findByIdAndWorkspaceId(itemId, workspaceId).map(Item::getSubmissionId);
+    }
+
+    /** Work that loses its last copy when this connection is removed. */
     public List<Long> imports(WorkspaceConnectionRef source) {
         return repository.importedIds(source.workspaceId(), source.connectionId(), source.kind().name());
     }
@@ -84,7 +88,6 @@ public class ItemIndexService {
     }
 
     private static ItemRef ref(Item item) {
-        return new ItemRef(item.getWorkspaceId(), item.getId(), item.getKind(), item.getSourceTool(),
-                null, null, null, item.getSubmissionId());
+        return new ItemRef(item.getWorkspaceId(), item.getId(), item.getKind(), null);
     }
 }

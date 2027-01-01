@@ -18,23 +18,19 @@ class ItemRefTest extends BaseUnitTest {
         "SLACK,chat.thread",
         "OUTLINE,docs.document"
     })
-    void shouldRequireTheOwningToolAndAnEntireImportPin(String tool, String name) {
+    void shouldKeepTheSelectedConnectionAndDeriveTheToolFromTheKind(String tool, String name) {
         var kind = new ItemKind(name);
-        var identity = new ItemRef(1, 2, kind, tool, null, null, null, null);
-        var pinned = new ItemRef(1, 2, kind, tool, 3L, 4L, 5L, null);
-        assertThat(pinned).isNotEqualTo(identity).isNotEqualTo(new ItemRef(1, 2, kind, tool, 3L, 4L, 6L, null));
-        assertThatIllegalArgumentException().isThrownBy(() -> new ItemRef(1, 2, kind, "OTHER", null, 4L, 5L, null));
-        assertThatIllegalArgumentException().isThrownBy(() -> new ItemRef(1, 2, kind, tool, null, 4L, null, null));
-        assertThatIllegalArgumentException().isThrownBy(() -> new ItemRef(1, 2, kind, tool, null, null, 5L, null));
-        assertThatIllegalArgumentException().isThrownBy(() -> new ItemRef(1, 2, kind, tool, 3L, null, null, null));
-        assertThatIllegalArgumentException().isThrownBy(() -> ItemRef.submission(1, 2, kind, 5L));
+        var identity = new ItemRef(1, 2, kind, null);
+        var selected = new ItemRef(1, 2, kind, 4L);
+        assertThat(selected.sourceTool()).isEqualTo(tool);
+        assertThat(selected).isNotEqualTo(identity).isNotEqualTo(new ItemRef(1, 2, kind, 6L));
+        assertThatIllegalArgumentException().isThrownBy(() -> new ItemRef(1, 2, kind, 0L));
     }
 
     @Test
     void shouldKeepSubmissionsSeparateFromImports() {
         var board = new ItemKind(ItemKind.CAPTURED_BOARD);
-        assertThat(ItemRef.submission(1, 2, board, 3).submissionId()).isEqualTo(3L);
-        assertThatIllegalArgumentException().isThrownBy(() -> new ItemRef(1, 2, board, "FIGMA", null, 4L, 5L, null));
-        assertThatIllegalArgumentException().isThrownBy(() -> new ItemRef(1, 2, board, null, null, 4L, 5L, 3L));
+        assertThat(new ItemRef(1, 2, board, null).sourceTool()).isNull();
+        assertThatIllegalArgumentException().isThrownBy(() -> new ItemRef(1, 2, board, 4L));
     }
 }
