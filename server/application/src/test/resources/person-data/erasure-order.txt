@@ -168,4 +168,5 @@ MENTORING review_item_copied_identity
 ACCOUNTS person_data_request
 CONNECTIONS provider_event
 CONNECTIONS provider_event_replay
+CONNECTIONS provider_event_closure
 WORK session_look

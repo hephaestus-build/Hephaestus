@@ -3,13 +3,14 @@ package de.tum.cit.aet.hephaestus.context.sync.inbox;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import java.util.List;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Lists the provider events that failed for good and wait for a replay. */
+/** Lists the provider events that failed for good, and closes those that nobody will replay. */
 @Service
 @ConditionalOnServerRole
 public class FailedEventService {
@@ -22,9 +23,24 @@ public class FailedEventService {
     }
 
     @Transactional(readOnly = true)
-    public CursorPageDTO<FailedEventDTO> listWorkspace(Long workspaceId, @Nullable String cursor, int size) {
+    public CursorPageDTO<FailedEventDTO> listWorkspace(
+            Long workspaceId, boolean closed, @Nullable String cursor, int size) {
         int capped = Math.clamp(size, 1, MAX_PAGE);
-        return page(store.failedEvents(workspaceId, idAfter(cursor), capped + 1), capped);
+        return page(store.failedEvents(workspaceId, closed, idAfter(cursor), capped + 1), capped);
+    }
+
+    @Transactional
+    public FailedEventDTO closeWorkspace(Long workspaceId, long id, FailedEventCloseReason reason, long actorId) {
+        return found(store.close(workspaceId, id, reason, actorId));
+    }
+
+    @Transactional
+    public FailedEventDTO reopenWorkspace(Long workspaceId, long id) {
+        return found(store.reopen(workspaceId, id));
+    }
+
+    private static FailedEventDTO found(Optional<ProviderEventStore.FailedEvent> event) {
+        return event.map(FailedEventDTO::from).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 
     private static CursorPageDTO<FailedEventDTO> page(List<ProviderEventStore.FailedEvent> rows, int size) {

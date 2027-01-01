@@ -444,6 +444,12 @@ final class PersonErasureAllStoresFixture {
                 "error_class",
                 "Failure",
                 "replayed_by",
+                account,
+                "closed_at",
+                Timestamp.from(Instant.now()),
+                "close_reason",
+                "NOT_NEEDED",
+                "closed_by",
                 account);
         row("activity_automation", "workspace_id", workspace, "user_id", person.user());
         row(

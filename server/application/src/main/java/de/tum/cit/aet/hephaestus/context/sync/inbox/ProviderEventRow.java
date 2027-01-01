@@ -143,4 +143,13 @@ public class ProviderEventRow extends OrganizationOwned {
 
     @Column(name = "replayed_by")
     private @Nullable Long replayedBy;
+
+    @Column(name = "closed_at")
+    private @Nullable Instant closedAt;
+
+    @Column(name = "close_reason", length = 16)
+    private @Nullable String closeReason;
+
+    @Column(name = "closed_by")
+    private @Nullable Long closedBy;
 }

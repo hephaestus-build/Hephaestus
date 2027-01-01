@@ -1913,6 +1913,14 @@
 		]
 	},
 	{
+		"operation": "PUT /workspaces/{workspaceSlug}/failed-events/{id}/closure",
+		"access": "internal"
+	},
+	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/failed-events/{id}/closure",
+		"access": "internal"
+	},
+	{
 		"operation": "POST /workspaces/{workspaceSlug}/learning/catalog/{key}",
 		"access": "internal"
 	},

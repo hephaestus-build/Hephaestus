@@ -105,6 +105,8 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
             read(CONNECTION + "/unconfirmed-actions"),
             write(HttpMethod.POST, CONNECTION + "/unconfirmed-actions/{actionId}/checks", null),
             read(WORKSPACE + "/failed-events"),
+            write(HttpMethod.PUT, WORKSPACE + "/failed-events/{id}/closure", "{\"reason\": \"OUTDATED\"}"),
+            write(HttpMethod.DELETE, WORKSPACE + "/failed-events/{id}/closure", null),
             write(HttpMethod.POST, WORKSPACE + "/failed-events/{id}/replays", null),
             write(HttpMethod.PATCH, WORKSPACE + "/work/github/teams/{id}", "{\"hidden\": true}"),
             write(HttpMethod.PATCH, WORKSPACE + "/work/gitlab/groups/{id}", "{\"hidden\": true}"),
@@ -438,11 +440,11 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         .replace("{workspaceSlug}", slug)
                         .replace("{cleanupId}", UNKNOWN_ID)
                         .replace("/integration-apps/{id}", "/integration-apps/" + UNKNOWN_ID)
+                        .replace("{actionId}", UNKNOWN_ID)
                         .replace("{selection}", UNKNOWN_ID)
                         .replace("{slackChannelId}", "C012345678")
                         .replaceAll("\\{[^}]*}", "1")
                 + operation.query();
-                        .replace("{actionId}", UNKNOWN_ID)
         var request = webTestClient.method(operation.method()).uri(uri).headers(caller);
         String body = operation.body();
         var response = body == null

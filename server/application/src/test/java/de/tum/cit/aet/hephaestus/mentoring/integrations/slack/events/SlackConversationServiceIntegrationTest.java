@@ -1228,7 +1228,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                         "channel=" + CHANNEL,
                         "user=" + SLACK_USER,
                         "text=" + SlackConversationService.SLACK_MEMBERSHIP_UNAVAILABLE);
-        assertThat(providerEvents.failedEvents(workspace.getId(), 0, 10))
+        assertThat(providerEvents.failedEvents(workspace.getId(), false, 0, 10))
                 .singleElement()
                 .satisfies(dead -> assertThat(dead.id()).isEqualTo(claimed.id()));
 

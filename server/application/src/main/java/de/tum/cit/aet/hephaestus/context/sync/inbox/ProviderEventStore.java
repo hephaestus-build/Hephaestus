@@ -88,7 +88,14 @@ public class ProviderEventStore {
             Instant failedAt,
             @Nullable Instant replayedAt,
             @Nullable Long replayedBy,
-            @Nullable Instant earliestRetryAt) {}
+            @Nullable Instant earliestRetryAt,
+            @Nullable Closure closure) {}
+
+    /** Why and when someone closed a failed event. An erasure removes the account. */
+    public record Closure(
+            Instant at,
+            FailedEventCloseReason reason,
+            @Nullable Long by) {}
 
     /**
      * Stores each arrival once: a delivery that a provider sends again finds its row and adds none. The notification
@@ -469,8 +476,8 @@ public class ProviderEventStore {
     /** The failed events of one workspace, or of the installation when {@code workspaceId} is null, after {@code idAfter}. */
     @Transactional(readOnly = true)
     @WorkspaceAgnostic("The workspace is bound explicitly; null selects only installation rows")
-    public List<FailedEvent> failedEvents(@Nullable Long workspaceId, long idAfter, int limit) {
-        return events.failedEvents(workspaceId, idAfter, limit).stream()
+    public List<FailedEvent> failedEvents(@Nullable Long workspaceId, boolean closed, long idAfter, int limit) {
+        return events.failedEvents(workspaceId, closed, idAfter, limit).stream()
                 .map(ProviderEventStore::failedEvent)
                 .toList();
     }
@@ -487,6 +494,18 @@ public class ProviderEventStore {
         Optional<FailedEvent> replayed = events.replay(workspaceId, id, actor).map(ProviderEventStore::failedEvent);
         replayed.ifPresent(ignored -> notifications.queuedAfterCommit());
         return replayed;
+    }
+
+    /** Closes a failed event that nobody will replay. Empty when no failed event of that workspace has the id. */
+    @Transactional
+    public Optional<FailedEvent> close(long workspaceId, long id, FailedEventCloseReason reason, long actor) {
+        return events.close(workspaceId, id, reason.name(), actor).map(ProviderEventStore::failedEvent);
+    }
+
+    /** Puts a closed event back in the list. Empty when no failed event of that workspace has the id. */
+    @Transactional
+    public Optional<FailedEvent> reopen(long workspaceId, long id) {
+        return events.close(workspaceId, id, null, null).map(ProviderEventStore::failedEvent);
     }
 
     ProviderEventRepository.NewEvent row(Arrival arrival, @Nullable String handlerKey) {
@@ -526,6 +545,8 @@ public class ProviderEventStore {
     }
 
     private static FailedEvent failedEvent(ProviderEventRepository.FailedEventRow row) {
+        Instant closedAt = row.getClosedAt();
+        String reason = row.getCloseReason();
         return new FailedEvent(
                 row.getId(),
                 row.getWorkspaceId(),
@@ -535,6 +556,9 @@ public class ProviderEventStore {
                 row.getFailedAt(),
                 row.getReplayedAt(),
                 row.getReplayedBy(),
-                row.getEarliestRetryAt());
+                row.getEarliestRetryAt(),
+                closedAt == null || reason == null
+                        ? null
+                        : new Closure(closedAt, FailedEventCloseReason.valueOf(reason), row.getClosedBy()));
     }
 }

@@ -88,14 +88,15 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldListAWorkspacesFailedEventsAndKeepThemOutOfOtherWorkspaces() {
         long id = dead(workspace.getId(), "private-canary");
 
-        assertThat(service.listWorkspace(workspace.getId(), null, 100).content())
+        assertThat(service.listWorkspace(workspace.getId(), false, null, 100).content())
                 .singleElement()
                 .satisfies(row -> {
                     assertThat(row.id()).isEqualTo(id);
                     assertThat(row.provider()).isEqualTo(IntegrationKind.GITHUB);
                     assertThat(row.errorClass()).isEqualTo("com.example.Failure");
                 });
-        assertThat(service.listWorkspace(other.getId(), null, 100).content()).isEmpty();
+        assertThat(service.listWorkspace(other.getId(), false, null, 100).content())
+                .isEmpty();
         client.get()
                 .uri("/workspaces/{slug}/failed-events", slug)
                 .headers(TestAuthUtils.withCurrentUser())
@@ -119,9 +120,9 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long second = dead(workspace.getId(), "b");
         long third = dead(workspace.getId(), "c");
 
-        var page = service.listWorkspace(workspace.getId(), null, 2);
+        var page = service.listWorkspace(workspace.getId(), false, null, 2);
         assertThat(page.content()).extracting(FailedEventDTO::id).containsExactly(first, second);
-        var next = service.listWorkspace(workspace.getId(), page.nextCursor(), 2);
+        var next = service.listWorkspace(workspace.getId(), false, page.nextCursor(), 2);
         assertThat(next.content()).extracting(FailedEventDTO::id).containsExactly(third);
         assertThat(next.nextCursor()).isNull();
     }
@@ -148,7 +149,7 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(row.get("attempt")).isEqualTo(0);
         assertThat(new String((byte[]) Objects.requireNonNull(row.get("payload")), StandardCharsets.UTF_8))
                 .contains("replay");
-        assertThat(service.listWorkspace(workspace.getId(), null, 100).content())
+        assertThat(service.listWorkspace(workspace.getId(), false, null, 100).content())
                 .isEmpty();
         client.post()
                 .uri("/workspaces/{slug}/failed-events/{id}/replays", slug, id)
@@ -156,6 +157,74 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isNotFound()
+                .expectBody(Void.class);
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldCloseAFailedEventWithAReasonAndOpenOrReplayItLater() {
+        long id = dead(workspace.getId(), "close");
+
+        client.put()
+                .uri("/workspaces/{slug}/failed-events/{id}/closure", other.getWorkspaceSlug(), id)
+                .headers(TestAuthUtils.withCurrentUser())
+                .bodyValue(new CloseFailedEventDTO(FailedEventCloseReason.OUTDATED))
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+        close(id);
+        assertThat(service.listWorkspace(workspace.getId(), false, null, 100).content())
+                .isEmpty();
+        assertThat(service.listWorkspace(workspace.getId(), true, null, 100).content())
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.closeReason()).isEqualTo(FailedEventCloseReason.OUTDATED);
+                    assertThat(row.closedAt()).isNotNull();
+                    assertThat(row.closedBy()).isNotNull();
+                });
+
+        client.delete()
+                .uri("/workspaces/{slug}/failed-events/{id}/closure", slug, id)
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.closeReason")
+                .doesNotExist();
+        assertThat(service.listWorkspace(workspace.getId(), false, null, 100).content())
+                .extracting(FailedEventDTO::id)
+                .containsExactly(id);
+
+        close(id);
+        client.post()
+                .uri("/workspaces/{slug}/failed-events/{id}/replays", slug, id)
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        assertThat(service.listWorkspace(workspace.getId(), true, null, 100).content())
+                .isEmpty();
+        client.put()
+                .uri("/workspaces/{slug}/failed-events/{id}/closure", slug, id)
+                .headers(TestAuthUtils.withCurrentUser())
+                .bodyValue(new CloseFailedEventDTO(FailedEventCloseReason.HANDLED))
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+    }
+
+    private void close(long id) {
+        client.put()
+                .uri("/workspaces/{slug}/failed-events/{id}/closure", slug, id)
+                .headers(TestAuthUtils.withCurrentUser())
+                .bodyValue(new CloseFailedEventDTO(FailedEventCloseReason.OUTDATED))
+                .exchange()
+                .expectStatus()
+                .isOk()
                 .expectBody(Void.class);
     }
 

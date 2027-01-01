@@ -20,8 +20,15 @@ public record FailedEventDTO(
                 description = "The earliest time a replay can run after a rate limit. The wait is at most 24 hours."
                         + " Absent when no provider wait remains.")
         @Nullable
-        Instant earliestRetryAt) {
+        Instant earliestRetryAt,
+
+        @Schema(description = "Why nobody replays the event. Absent while the event is open.") @Nullable
+        FailedEventCloseReason closeReason,
+
+        @Nullable Instant closedAt,
+        @Nullable Long closedBy) {
     static FailedEventDTO from(ProviderEventStore.FailedEvent row) {
+        var closure = row.closure();
         return new FailedEventDTO(
                 row.id(),
                 row.provider(),
@@ -30,6 +37,9 @@ public record FailedEventDTO(
                 row.failedAt(),
                 row.replayedAt(),
                 row.replayedBy(),
-                row.earliestRetryAt());
+                row.earliestRetryAt(),
+                closure == null ? null : closure.reason(),
+                closure == null ? null : closure.at(),
+                closure == null ? null : closure.by());
     }
 }
