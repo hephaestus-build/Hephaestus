@@ -7814,10 +7814,10 @@ CREATE TABLE public.provider_event (
     trace_context jsonb,
     connection_id bigint,
     unanswered character varying(32),
-    CONSTRAINT ck_provider_event_unanswered CHECK (unanswered IS NULL OR (state = 'DONE' AND unanswered IN ('TOO_LATE', 'OLD_VERSION', 'NOT_LINKED', 'NOT_AVAILABLE', 'BEFORE_CONNECTION', 'INSULT', 'TOOL_UNREACHABLE'))),
     closed_at timestamp(6) with time zone,
     close_reason character varying(16),
     closed_by bigint,
+    CONSTRAINT ck_provider_event_unanswered CHECK (unanswered IS NULL OR (state = 'DONE' AND unanswered IN ('TOO_LATE', 'OLD_VERSION', 'NOT_LINKED', 'NOT_AVAILABLE', 'BEFORE_CONNECTION', 'INSULT', 'TOOL_UNREACHABLE'))),
     CONSTRAINT ck_provider_event_closed CHECK ((closed_at IS NULL) = (close_reason IS NULL)
         AND (closed_at IS NULL OR state = 'DEAD') AND (closed_by IS NULL OR closed_at IS NOT NULL)),
     CONSTRAINT ck_provider_event_close_reason CHECK (close_reason IN ('HANDLED', 'OUTDATED', 'NOT_NEEDED')),
