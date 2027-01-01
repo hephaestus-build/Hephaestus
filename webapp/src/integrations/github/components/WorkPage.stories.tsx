@@ -61,6 +61,7 @@ const meta = preview.meta({
 });
 
 export const PullRequest = meta.story({
+	tags: ["page"],
 	play: async ({ canvas, userEvent }) => {
 		const title = canvas.getByRole("heading", { level: 1 });
 		await expect(title).toHaveTextContent("Save the last stop #18");
@@ -293,6 +294,7 @@ export const PartialData = meta.story({
 
 export const IssuePage = meta.story({
 	name: "Issue",
+	tags: ["page"],
 	args: { detail: issue, reference: issue.work.reference, links: undefined, history: undefined },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { level: 1 })).toBeVisible();

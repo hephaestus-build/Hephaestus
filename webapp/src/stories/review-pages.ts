@@ -52,6 +52,10 @@ export const reviewPages = [
 				"One piece of work, with the feedback that the reader can open.",
 			],
 			[
+				"integrations/github/components/WorkPage",
+				"A GitHub pull request or issue, in the order of GitHub.",
+			],
+			[
 				"integrations/gitlab/components/WorkPage",
 				"A GitLab merge request or issue, in the order of GitLab.",
 			],
