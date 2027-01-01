@@ -30,7 +30,6 @@ export function workspaceIntegrationsBackParent(workspaceSlug: string): BackPare
 
 interface PageBackProps {
 	parent: BackParent;
-	alternateParent?: BackParent;
 }
 
 /**
@@ -40,9 +39,9 @@ interface PageBackProps {
  * **Not for** a destination in the sidebar or the account menu: such a page has no Back. Not for a drawer level: its header has the path. For a destination that stays the same whatever the history, use `PageBackLink` with a router link.
  *
  * A direct visit has no history. The link then names `parent` and goes there. A `returnTo` address that
- * points at a named parent restores its filters.
+ * points at that parent restores its filters.
  */
-export function PageBack({ parent, alternateParent }: PageBackProps) {
+export function PageBack({ parent }: PageBackProps) {
 	const router = useRouter();
 	const canGoBack = useCanGoBack();
 	const returnTo = useLocation({ select: ({ search }) => search.returnTo });
@@ -53,22 +52,20 @@ export function PageBack({ parent, alternateParent }: PageBackProps) {
 		typeof returnTo === "string"
 			? new URL(safeReturnTo(returnTo), "https://return.invalid")
 			: undefined;
-	// Only a named parent can restore filters or an anchor on a direct visit.
-	const destination =
-		alternateParent && target?.pathname === alternateParent.path ? alternateParent : parent;
-	const saved = target?.pathname === destination.path ? target : undefined;
+	// Only the named parent can restore filters or an anchor on a direct visit.
+	const saved = target?.pathname === parent.path ? target : undefined;
 	return (
 		<PageBackLink
 			render={
 				<Link
-					to={destination.path}
-					search={saved ? defaultParseSearch(saved.search) : destination.search}
+					to={parent.path}
+					search={saved ? defaultParseSearch(saved.search) : parent.search}
 					hash={saved?.hash.slice(1)}
 					replace
 				/>
 			}
 		>
-			{`Back to ${destination.name}`}
+			{`Back to ${parent.name}`}
 		</PageBackLink>
 	);
 }
