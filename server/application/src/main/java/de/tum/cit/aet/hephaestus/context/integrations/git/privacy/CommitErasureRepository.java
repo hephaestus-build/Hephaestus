@@ -135,6 +135,15 @@ public interface CommitErasureRepository extends Repository<Commit, Long> {
 
     @Modifying
     @Transactional(propagation = Propagation.MANDATORY)
+    @WorkspaceAgnostic("The sync replaced this role in its repository and owns the lock on the former actor")
+    @Query(value = """
+        DELETE FROM git.actor a WHERE a.repository_id=:repository AND a.id=:actor
+          AND NOT EXISTS (SELECT FROM git.commit_actor ca WHERE ca.actor_id=a.id)
+        """, nativeQuery = true)
+    void deleteDetachedActor(@Param("repository") long repository, @Param("actor") long actor);
+
+    @Modifying
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("An erased author or co-author wrote this commit selected by the sync")
     @Query(value = """
         UPDATE git.commit SET text_erased=true WHERE id=:commit AND NOT text_erased

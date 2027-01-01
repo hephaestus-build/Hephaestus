@@ -74,6 +74,7 @@ context.integrations.git.sync.CommitDetailsPersister#capture -> CommitRepository
 context.integrations.git.entities.CommitAdmissionImpl#store -> CommitErasureRepository#serverOf | NO_REQUEST a sync checks the host of the repository it writes
 context.integrations.git.sync.CommitDetailsPersister#capture -> CommitRepository#storeParentsBySha | NO_REQUEST the Git capture records the parents of the commit it read
 context.integrations.git.entities.GitActors#actor -> CommitErasureRepository#textErased | NO_REQUEST the sync checks its commit before storing a new co-author
+context.integrations.git.entities.GitActors#credit -> CommitErasureRepository#deleteDetachedActor | NO_REQUEST the sync replaced the actor of a commit and holds the old actor's lock
 context.integrations.git.entities.GitActors#credit -> CommitErasureRepository#eraseMessage | NO_REQUEST the sync found an erased writer of the commit it stored
 context.integrations.git.privacy.CommitEmailErasure#eraseLocked -> CommitErasureRepository#erase | NO_REQUEST an erasure removes the person whom the provider named
 context.integrations.git.privacy.CommitEmailErasure#inBatches -> CommitErasureRepository#findActorsWithEmail | NO_REQUEST an erasure removes the person whom the provider named

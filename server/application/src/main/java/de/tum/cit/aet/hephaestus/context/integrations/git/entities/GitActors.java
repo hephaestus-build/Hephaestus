@@ -149,10 +149,7 @@ public class GitActors {
                 .orElse(0L);
         if (replaced != 0L) {
             // A full capture can replace a partial name from a push. Keep no detached copy.
-            jdbc.sql("""
-                    DELETE FROM git.actor a WHERE a.id=? AND NOT EXISTS
-                        (SELECT FROM git.commit_actor ca WHERE ca.actor_id=a.id)
-                    """).param(replaced).update();
+            erasures.deleteDetachedActor(repository, replaced);
         }
         if (actor.erased() && !credit.role().equals("COMMITTER")) {
             erasures.eraseMessage(commit);
