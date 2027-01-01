@@ -4,8 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.provider.IntegrationApp;
-import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider.ProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
@@ -30,14 +28,12 @@ import de.tum.cit.aet.hephaestus.connections.integrations.UnconfirmedAction;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaCatalog.File;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaNotice;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.connection.FigmaConfig;
-import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
-import jakarta.persistence.EntityManager;
 import java.net.URI;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -88,12 +84,6 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private FigmaFileSource source;
-
-    @Autowired
-    private EntityManager entities;
-
-    @Autowired
-    private SystemSecrets secrets;
 
     @Autowired
     private IdentityRepository identities;
@@ -187,13 +177,23 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
     }
 
-    private UUID registration() {
-        var app = IntegrationApp.offer(ProviderType.FIGMA, "https://www.figma.com");
-        app.setClientId("client");
-        app.replaceClientSecret(UUID.randomUUID().toString(), secrets);
-        app.setScopes("current_user:read file_metadata:read");
-        fixtureSql.write(jdbc -> entities.persist(app));
-        return app.getId();
+    private UUID registration(long admin) {
+        var app = Objects.requireNonNull(http.post()
+                .uri("/workspaces/figma-file/integration-apps")
+                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + admin))
+                .bodyValue(Map.of(
+                        "kind", "FIGMA",
+                        "serverUrl", "https://www.figma.com",
+                        "clientId", "client",
+                        "clientSecret", UUID.randomUUID().toString()))
+                .exchange()
+                .expectStatus()
+                .isCreated()
+                .expectBody(JsonNode.class)
+                .returnResult()
+                .getResponseBody());
+        assertThat(app.has("clientSecret")).isFalse();
+        return UUID.fromString(app.path("id").asString());
     }
 
     private JsonNode get(String path, long account) {
@@ -214,7 +214,9 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var other = persistUser("mentor");
         var workspace = createWorkspace("figma-file", "Figma", "figma-file", AccountType.ORG, owner);
         ensureMembership(workspace, other, Membership.WorkspaceRole.MEMBER);
-        var app = registration();
+        long admin = accountId(owner);
+        long member = accountId(other);
+        var app = registration(admin);
         var opening =
                 new Connection(workspace.getId(), IntegrationKind.FIGMA, new FigmaConfig(app, "writer", false, null));
         opening.setCredentials(
@@ -226,8 +228,6 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .call(() -> ConnectionFixtures.connect(lifecycle, connections.saveAndFlush(opening)));
         String setup = "/connections/" + connection.getId() + "/figma";
         String files = "/work/figma/files";
-        long admin = accountId(owner);
-        long member = accountId(other);
         assertThat(get(setup + "/check?scope=file:abc123", admin).path("name").asString())
                 .isEqualTo("Checkout");
         http.get()
@@ -414,7 +414,7 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
         ensureMembership(workspace, other, Membership.WorkspaceRole.MEMBER);
         long admin = accountId(owner);
         long member = accountId(other);
-        var app = registration();
+        var app = registration(admin);
         var opening =
                 new Connection(workspace.getId(), IntegrationKind.FIGMA, new FigmaConfig(app, "writer", false, null));
         opening.setCredentials(

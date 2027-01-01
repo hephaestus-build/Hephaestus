@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { text } from "node:stream/consumers";
@@ -203,8 +204,20 @@ async function course() {
 		workspaceSlug: "figma-course",
 		displayName: "Figma Course",
 	});
+	const app = asRecord(
+		await owner.json("POST", `${place}/integration-apps`, {
+			kind: "FIGMA",
+			serverUrl: "https://www.figma.com",
+			clientId: "figma-course",
+			clientSecret: randomUUID(),
+		}),
+		"Figma app",
+	);
+	assert.equal(app.enabled, true);
+	assert.ok(!Object.hasOwn(app, "clientSecret"));
 	const { url, redirect } = await owner.connect(place, "FIGMA");
 	assert.equal(url.origin, "https://www.figma.com");
+	assert.equal(url.searchParams.get("client_id"), "figma-course");
 	const callback = new URL("/api/oauth/callback/figma", SERVER_URL);
 	callback.searchParams.set("state", asString(url.searchParams.get("state"), "connect state"));
 	callback.searchParams.set("code", "connect");
