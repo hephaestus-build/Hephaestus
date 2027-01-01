@@ -389,7 +389,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         verifyNoInteractions(outlineApiClient, documentRepository, collectionRepository);
         assertThat(workspaces.tokenReads()).isZero();
         var grant = sources.access(WORKSPACE, CONNECTION).orElseThrow();
-        service(10).syncWorkspace(grant, EventSteps.untracked());
+        service(10).syncWorkspace(grant, null, SyncJobType.RECONCILIATION, EventSteps.untracked());
         verify(outlineApiClient).listCollections(SERVER_URL, "token", LimitWaits.JOB);
     }
 
