@@ -29,6 +29,11 @@ public interface IntegrationActions {
     interface Authority {
         String name();
 
+        /** Read any live evidence before the transaction that calls hold. */
+        default Optional<ScopedValue.Carrier> prepare(Source source) {
+            return Optional.empty();
+        }
+
         boolean hold(Source source);
 
         ConnectionClient client(Principal owner);

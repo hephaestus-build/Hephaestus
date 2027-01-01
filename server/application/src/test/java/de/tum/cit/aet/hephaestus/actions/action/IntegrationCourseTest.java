@@ -88,6 +88,15 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
         when(personal.name()).thenReturn(IntegrationActions.PERSONAL);
     }
 
+    private static final ScopedValue<Source> CHECKED = ScopedValue.newInstance();
+    private boolean cannotRead;
+
+    @Override
+    public Optional<ScopedValue.Carrier> prepare(Source source) {
+        if (cannotRead) throw new IllegalStateException("Receipt store unavailable");
+        return Optional.of(ScopedValue.where(CHECKED, source));
+    }
+
     private boolean readable = true;
     private boolean answering = true;
 
@@ -116,6 +125,7 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
 
     @Override
     public boolean hold(Source source) {
+        assertThat(CHECKED.get()).isEqualTo(source);
         return readable && source.authority().equals(name());
     }
 
@@ -362,6 +372,23 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
         provider.stored().clear();
         assertThat(send(source("comment", false), false)).isInstanceOf(ActionResult.Cancelled.class);
         assertThat(events).containsExactly(new IntegrationActions.Changed(source("comment", false), Optional.empty()));
+    }
+
+    @Test
+    void retriesAnUnavailableReadButNeverSendsAfterWithdrawal() {
+        open();
+        var comment = source("comment", false);
+        cannotRead = true;
+        assertThatThrownBy(() -> send(comment, false)).hasMessage("Receipt store unavailable");
+        assertThat(writes).isZero();
+        cannotRead = false;
+        readable = false;
+        assertThat(send(comment, false)).isInstanceOf(ActionResult.Abandoned.class);
+        assertThat(writes).isZero();
+        readable = true;
+        assertThat(send(comment, false)).isInstanceOf(ActionResult.Done.class);
+        assertThat(writes).isOne();
+        assertThat(CHECKED.isBound()).isFalse();
     }
 
     @Test

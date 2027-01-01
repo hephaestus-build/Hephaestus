@@ -19,6 +19,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -320,29 +321,63 @@ class EvidenceService implements ReadVersions, PinnedEvidence, CaseEvidence, Unr
         return index.times(workspaceId, checks);
     }
 
+    private record Comparison(State state, Set<SourceKind> sources, List<UUID> receipts) {}
+
+    private static final Comparison WITHDRAWN = new Comparison(State.WITHDRAWN, Set.of(), List.of());
+    private static final ScopedValue<Map<Check, Comparison>> PREPARED = ScopedValue.newInstance();
+
+    @Override
+    public ScopedValue.Carrier prepare(Collection<Check> checks) {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) throw new EvidenceUnavailable();
+        var prepared = new HashMap<Check, Comparison>();
+        for (var check : checks) prepared.computeIfAbsent(check, key -> compareNow(key, true));
+        return ScopedValue.where(PREPARED, Map.copyOf(prepared));
+    }
+
+    private Comparison compareNow(Check check, boolean delivery) {
+        var access = check.access();
+        if (access.savedCase() != null || access.audience().equals("BOARD"))
+            return new Comparison(State.SAME, Set.of(), List.of());
+        var ids = index.receipts(access.workspaceId(), check.id()).stream()
+                .sorted()
+                .toList();
+        if (delivery && ids.isEmpty()) return WITHDRAWN;
+        var sources = new HashSet<SourceKind>();
+        try {
+            var state = StoredReceipts.current(
+                    access, check.id(), check.item(), check.revision(), tools, index, ids, clock, sources, delivery);
+            return new Comparison(state, Set.copyOf(sources), ids);
+        } catch (SecurityException denied) {
+            return delivery ? WITHDRAWN : new Comparison(State.UNAVAILABLE, Set.of(), ids);
+        }
+    }
+
+    private Comparison comparison(Check check) {
+        var access = check.access();
+        if (access.savedCase() != null || access.audience().equals("BOARD"))
+            return new Comparison(State.SAME, Set.of(), List.of());
+        if (!PREPARED.isBound()) return compareNow(check, false);
+        var prepared = PREPARED.get().get(check);
+        // The newest finding can change between the read and the lock. Retry with that review instead.
+        if (prepared == null) throw new EvidenceUnavailable();
+        long workspace = access.workspaceId();
+        for (var id : prepared.receipts()) {
+            if (!index.hold(workspace, id)) return WITHDRAWN;
+        }
+        if (!prepared.receipts()
+                .equals(index.receipts(workspace, check.id()).stream().sorted().toList())) return WITHDRAWN;
+        return prepared;
+    }
+
     @Override
     public State compare(PinnedSources.Access access, UUID check, long item, ItemVersion revision) {
-        if (access.savedCase() != null || access.audience().equals("BOARD")) return State.SAME;
-        try {
-            return StoredReceipts.current(
-                    access, check, item, revision, tools, index, storage(), clock, new HashSet<>());
-        } catch (SecurityException | IllegalArgumentException | IllegalStateException unavailable) {
-            return State.UNAVAILABLE;
-        }
+        return comparison(new Check(access, check, item, revision)).state();
     }
 
     @Override
     public Set<SourceKind> currentSources(PinnedSources.Access access, UUID check, long item, ItemVersion revision) {
-        if (access.savedCase() != null || access.audience().equals("BOARD")) return Set.of();
-        var sources = new HashSet<SourceKind>();
-        try {
-            return StoredReceipts.current(access, check, item, revision, tools, index, storage(), clock, sources)
-                            == State.SAME
-                    ? Set.copyOf(sources)
-                    : Set.of();
-        } catch (SecurityException | IllegalArgumentException | IllegalStateException unavailable) {
-            return Set.of();
-        }
+        var result = comparison(new Check(access, check, item, revision));
+        return result.state() == State.SAME ? result.sources() : Set.of();
     }
 
     @Override

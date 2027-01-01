@@ -61,6 +61,13 @@ class PointsOnWork {
     /** One question to the gate: the points of one review for one person. */
     private record Group(UUID review, long account) {}
 
+    ScopedValue.Carrier prepare(long workspaceId, Collection<EntryKey> keys) {
+        var said = keys.isEmpty() ? Map.<UUID, Said>of() : findings.newest(workspaceId, problems(keys));
+        return gate.prepare(
+                workspaceId,
+                said.values().stream().map(Said::checkId).distinct().toList());
+    }
+
     /** Reads what may be written now. Nothing holds the answer. */
     @Transactional(readOnly = true)
     public Points read(long workspaceId, Collection<EntryKey> keys) {
@@ -172,6 +179,7 @@ class PointsOnWork {
             case INSTANCE_SILENCED, WORKSPACE_DISABLED, WORKSPACE_DELIVERY_PAUSED ->
                 "the workspace sends no feedback now";
             case WORK_CHANGED, ISSUE_SNAPSHOT_CHANGED, SOURCE_BRANCH_MISSING -> "the work changed after the review";
+            case EVIDENCE_NOT_PERMITTED -> "the evidence for this comment is no longer available";
             case UNCORROBORATED -> "Hephaestus could not check whether this version is still current";
             case PRACTICE_CHANGED -> "the practice changed after the review";
             case WORK_AND_PRACTICE_CHANGED, REVIEWED_VERSION_CHANGED -> "it is not proven that the check still holds";
