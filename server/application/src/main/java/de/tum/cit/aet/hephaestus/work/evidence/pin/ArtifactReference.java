@@ -57,6 +57,10 @@ class ArtifactReference {
     private Instant readAt;
 
     @Nullable
+    @Column(name = "finding_id")
+    private UUID findingId;
+
+    @Nullable
     @Column(name = "trace_ended_at")
     private Instant traceEndedAt;
 

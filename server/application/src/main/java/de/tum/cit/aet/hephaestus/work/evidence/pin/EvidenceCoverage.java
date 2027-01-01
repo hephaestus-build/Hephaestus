@@ -9,6 +9,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
@@ -18,10 +19,17 @@ final class EvidenceCoverage {
     private final PinnedRead work;
     private final Function<JsonNode, WorkTools.Answer> replayRead;
     private final Map<String, SourceOperations.Entry> entries = new HashMap<>();
+    private final Map<String, UUID> originals = new HashMap<>();
+    private final Map<String, Set<UUID>> opened = new HashMap<>();
+    private final List<Set<UUID>> findings = new ArrayList<>();
     private final Map<JsonNode, String> searches = new HashMap<>();
     private final List<Span> presented = new ArrayList<>();
     private final Map<String, PinnedSources.Entry> cited = new HashMap<>();
     private final Set<JsonNode> continuations = new HashSet<>();
+
+    List<Set<UUID>> findings() {
+        return List.copyOf(findings);
+    }
 
     Map<String, PinnedSources.Entry> cited() {
         return Map.copyOf(cited);
@@ -76,9 +84,14 @@ final class EvidenceCoverage {
             if (receipt.has("cursor") && query instanceof ObjectNode request)
                 continuations.add(request.deepCopy().put("cursor", EvidenceQuery.text(receipt, "cursor")));
             for (var gap : receipt.path("omitted")) if (!omitted.contains(gap)) throw EvidenceQuery.invalid();
+            if (query.path("item").equals(work.pin().path("work")) && query.has("part"))
+                answer.object()
+                        .ifPresent(id -> opened.computeIfAbsent(EvidenceQuery.text(query, "part"), _ -> new HashSet<>())
+                                .add(id));
             for (var page : replay.path("pages")) {
                 if (!query.path("op").asString().equals("open")) throw EvidenceQuery.invalid();
                 Span span = Span.of(page);
+                answer.object().ifPresent(id -> originals.put(span.source(), id));
                 var original = new SourceOperations.Entry(
                         span.source(),
                         span.revision(),
@@ -139,9 +152,11 @@ final class EvidenceCoverage {
     private boolean checkClaims(JsonNode claims, boolean closureIsProblem) {
         if (!claims.isArray() || claims.isEmpty()) return false;
         for (var claim : claims) {
+            var inputs = new HashSet<UUID>();
             switch (EvidenceQuery.text(claim, "kind")) {
                 case "missing" -> {
                     var search = claim.path("search");
+                    inputs.addAll(opened.getOrDefault(search.at("/query/part").asString(""), Set.of()));
                     if (!claim.path("scope").equals(search.path("scope"))
                             || !EvidenceQuery.text(claim, "expected").equals(searches.get(search))) return false;
                 }
@@ -154,7 +169,15 @@ final class EvidenceCoverage {
             if (!quotes.isArray()
                     || (quotes.isEmpty() && !(claim.path("kind").asString("").equals("missing") && closureIsProblem)))
                 return false;
-            for (var quote : quotes) if (!quote(quote)) return false;
+            for (var quote : quotes) {
+                if (!quote(quote)) return false;
+                if (closureIsProblem) {
+                    var object = originals.get(EvidenceQuery.text(quote, "source"));
+                    if (object == null) return false;
+                    inputs.add(object);
+                }
+            }
+            if (closureIsProblem) findings.add(Set.copyOf(inputs));
         }
         return true;
     }

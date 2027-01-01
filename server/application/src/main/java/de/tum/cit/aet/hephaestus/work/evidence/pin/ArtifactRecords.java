@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.evidence.pin;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.work.evidence.ArtifactsRetiring;
 import de.tum.cit.aet.hephaestus.work.evidence.ArtifactsRetiring.Reason;
@@ -21,6 +22,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -156,6 +158,19 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
         if (rows.recordRead(
                         workspaceId, object, kind, owner, authority, mapper.writeValueAsString(address), connectionId)
                 != 1) throw new SecurityException();
+    }
+
+    @Override
+    public void keepFinding(long workspaceId, UUID review, UUID manifest, UUID finding, Set<UUID> inputs) {
+        bind(workspaceId);
+        var parts = new TreeSet<>(inputs);
+        for (var member : rows.family(workspaceId, manifest)) parts.add(member.getId());
+        if (!parts.contains(manifest)) throw new SecurityException();
+        for (var id : parts) if (rows.lockReady(workspaceId, id).isEmpty()) throw new SecurityException();
+        var authority =
+                new CanonicalDigest().add("FINDING").add(finding.toString()).hex();
+        if (rows.keepFinding(workspaceId, review, finding, authority, parts.toArray(UUID[]::new)) != parts.size())
+            throw new SecurityException();
     }
 
     @Override

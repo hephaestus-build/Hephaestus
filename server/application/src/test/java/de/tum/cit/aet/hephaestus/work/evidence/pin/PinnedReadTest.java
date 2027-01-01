@@ -11,6 +11,9 @@ import de.tum.cit.aet.hephaestus.work.evidence.WorkTools;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
@@ -218,13 +221,22 @@ class PinnedReadTest {
                                 .writers())
                         .containsExactly(WRITER);
         }
+        var part = UUID.randomUUID();
+        closure.put("kind", "check");
+        closure.putObject("judgment")
+                .put("outcome", "NOT_MET")
+                .putArray("findings")
+                .add(claim);
+        var saved = new EvidenceCoverage(
+                work,
+                q -> new WorkTools.Answer(
+                        PartReceipt.answer(work, q, q.equals(open) ? opened : absent),
+                        List.of(),
+                        new SourceKind("work.part"),
+                        q.equals(open) ? Optional.of(part) : Optional.empty()));
+        assertThat(saved.verifies(closure)).isTrue();
+        assertThat(saved.findings()).containsExactly(Set.of(part));
         quote.put("quote", "never read");
-        assertThat(new EvidenceCoverage(
-                                work,
-                                q -> new WorkTools.Answer(
-                                        PartReceipt.answer(work, q, q.equals(open) ? opened : absent),
-                                        q.equals(open) ? List.of(WRITER) : List.of()))
-                        .verifies(closure))
-                .isFalse();
+        assertThat(saved.verifies(closure)).isFalse();
     }
 }
