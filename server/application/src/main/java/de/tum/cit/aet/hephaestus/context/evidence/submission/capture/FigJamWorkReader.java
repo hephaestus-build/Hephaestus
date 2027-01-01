@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind.CAPT
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.BoardIndexer;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.FigJamDetailDTO;
@@ -162,6 +163,13 @@ class FigJamWorkReader implements SourceActivityReader, WorkDetailReader, WorkSo
                                 row.capturedAt()))
                         .toList(),
                 Set.of());
+    }
+
+    // The inherited default method would call detail without the class's read transaction.
+    @Override
+    public Optional<HistoryPage> history(
+            ItemRef item, long accountId, ProviderReference.Visible reference, @Nullable String revision, Page page) {
+        return WorkDetailReader.super.history(item, accountId, reference, revision, page);
     }
 
     @Override

@@ -150,6 +150,15 @@ class FigJamWorkReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isOk()
                 .expectBody(AdmittedWorkDetailDTO.class)
                 .returnResult();
+        http.get()
+                .uri("/workspaces/board-history/work/items/" + item + "/history")
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content.length()")
+                .isEqualTo(events.size());
         var reference =
                 Objects.requireNonNull(response.getResponseBody()).item().reference();
         var detail = reader.detail(entry.item(), mine, reference, selected.toString())

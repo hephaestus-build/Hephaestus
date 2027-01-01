@@ -362,7 +362,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(W + "/work/durations", "WorkDurationsDTO: numbers and times of repository work."),
             Map.entry(
                     W + "/work/items/{itemId}/history",
-                    "Events and replies from GitHub or GitLab. Boards have no history reader."),
+                    "Source events. For a board, each event gives the sender and the submission time."),
             Map.entry(W + "/work/links/resolve", "The item and place of a link that the reader can open."),
             Map.entry(
                     W + "/work/figma/files", "References to files from Figma. A board submission is a separate item."),
