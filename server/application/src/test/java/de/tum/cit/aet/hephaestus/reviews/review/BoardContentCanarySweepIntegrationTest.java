@@ -602,6 +602,50 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                 .asOneRead(anyLong(), any());
     }
 
+    /** The settings tell people that no admin can open their notes in the app. */
+    @Test
+    void shouldGiveNotesOnlyToTheirPersonAndToNoAdmin() {
+        Workspace course = data.scenario().workspace();
+        long ws = Objects.requireNonNull(course.getId());
+        long person = account(course);
+        long workspaceAdmin = account(course, WorkspaceRole.ADMIN);
+        long instanceAdminAsMember = instanceAdmin();
+        memberships.createMembership(course, instanceAdminAsMember, WorkspaceRole.MEMBER);
+        long elevated = instanceAdmin();
+        assertThat(PostgreSQLTestContainer.ownerJdbc().update("""
+                        INSERT INTO emergency_access(workspace_id, instance_admin_id, reason, started_at, expires_at)
+                        VALUES (?, ?, 'Restore access', now(), now() + interval '1 hour')
+                        """, ws, elevated))
+                .isOne();
+        sessions(
+                ws,
+                Map.of(
+                        person, "The person's note",
+                        workspaceAdmin, "The workspace admin's note",
+                        instanceAdminAsMember, "The instance admin's note"));
+        String notes = "/workspaces/" + course.getWorkspaceSlug() + "/notes";
+
+        assertNotes(read(notes, appToken(person)), "The person's note");
+        assertNotes(read(notes, appToken(workspaceAdmin)), "The workspace admin's note");
+        assertNotes(read(notes, "mock-jwt-admin-" + instanceAdminAsMember), "The instance admin's note");
+
+        String bearer = "mock-jwt-admin-" + elevated;
+        // Emergency access has an address of its own. Under the name of the workspace each route answers 404.
+        String emergency = "/workspaces/~" + ws;
+        assertThat(read(emergency + "/context-echo", bearer).status())
+                .as("emergency access opens other routes of the workspace")
+                .isEqualTo(200);
+        assertThat(read(emergency + "/notes", bearer).status()).isEqualTo(404);
+    }
+
+    private void assertNotes(Response response, String only) {
+        assertThat(response.status()).isEqualTo(200);
+        assertThat(json.readTree(response.body())
+                        .valueStream()
+                        .map(note -> note.required("text").asString()))
+                .containsExactly(only);
+    }
+
     /** Every GET route is probed or listed, and every listed route still exists. */
     @Test
     void shouldProbeOrListEveryGetRoute() {

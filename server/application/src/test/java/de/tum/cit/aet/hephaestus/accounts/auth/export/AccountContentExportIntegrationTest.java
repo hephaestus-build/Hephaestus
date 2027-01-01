@@ -6,6 +6,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import de.tum.cit.aet.hephaestus.accounts.privacy.ExportRunner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Current;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.FeedbackExportAdapter;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.adapter.PersonalMessageData;
 import de.tum.cit.aet.hephaestus.reviews.adapter.BoardReviewExportAdapter;
@@ -16,6 +17,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.EmptyConversationHistory;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.SessionStores;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.adapter.CapturedVersions;
@@ -75,6 +77,9 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
 
     @Autowired
     private OwnerScope owners;
+
+    @Autowired
+    private RuntimeClient runtime;
 
     @BeforeEach
     void clean() {
@@ -257,6 +262,26 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
                 .hasSize(2);
         assertThat(mapper.writeValueAsString(file))
                 .doesNotContain("Another member's board", "An ended board", "A deleted board");
+    }
+
+    @Test
+    void shouldExportTheConversationsAndNotesOfThePersonAlone() {
+        var scenario = data.scenario();
+        long workspace = scenario.workspace().getId();
+        long account = Objects.requireNonNull(scenario.account().getId());
+        long other = Objects.requireNonNull(data.member(workspace).getId());
+        var sessions = new SessionStores(runtime, mapper);
+        sessions.saidNothingOfASource(workspace, account);
+        sessions.alsoSaidOf(workspace, account, "My note");
+        sessions.saidNothingOfASource(workspace, other);
+        sessions.alsoSaidOf(workspace, other, "Another member's note");
+
+        assertThat(export(account).path("conversationHistory").toString())
+                .contains("My note")
+                .doesNotContain("Another member's note");
+        assertThat(export(other).path("conversationHistory").toString())
+                .contains("Another member's note")
+                .doesNotContain("My note");
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
