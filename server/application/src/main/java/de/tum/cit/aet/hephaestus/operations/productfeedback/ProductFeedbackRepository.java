@@ -20,6 +20,10 @@ interface ProductFeedbackRepository extends Repository<ProductFeedback, UUID> {
 
     Optional<ProductFeedback> findById(UUID id);
 
+    @WorkspaceAgnostic("An authenticated draft callback identifies the report before it can bind an organization")
+    @Query(value = "SELECT public.runtime_report_organization(:id)", nativeQuery = true)
+    Optional<Long> organization(@Param("id") UUID id);
+
     List<ProductFeedback> findAllById(Iterable<UUID> ids);
 
     boolean existsById(UUID id);

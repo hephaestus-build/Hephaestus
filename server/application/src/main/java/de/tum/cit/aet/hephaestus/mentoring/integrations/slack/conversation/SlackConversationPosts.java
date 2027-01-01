@@ -8,7 +8,7 @@ import com.slack.api.model.block.composition.PlainTextObject;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys.SlackKind;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys.SlackPayload;
-import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.WritePermit;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackRequests;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.platform.markdown.ModelLinks;
@@ -91,11 +91,11 @@ public final class SlackConversationPosts {
             String text,
             String marker,
             Set<String> hosts,
-            ProviderWriteGuard guard) {
+            WritePermit permit) {
         var blocks = Stream.concat(answer(text, hosts).stream(), aiLabelBlocks(null).stream())
                 .toList();
         return new SlackRequests.Write(
-                destination, stamp, notification(ModelLinks.neutralize(text, hosts)), marker, blocks, guard);
+                destination, stamp, notification(ModelLinks.neutralize(text, hosts)), marker, blocks, permit);
     }
 
     /**

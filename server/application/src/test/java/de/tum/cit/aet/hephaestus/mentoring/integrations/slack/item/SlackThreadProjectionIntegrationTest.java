@@ -8,6 +8,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceItems;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
@@ -25,6 +27,8 @@ import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -240,6 +244,22 @@ class SlackThreadProjectionIntegrationTest extends BaseIntegrationTest {
                         .threadPayload(wsActive, "T" + wsActive, "C1", rootTs)
                         .get("messages"))
                 .hasSize(2);
+    }
+
+    @Test
+    void personalCopiesKeepTheWorkspaceOfEachThread(@Autowired SourceItems sources) {
+        long first = newWorkspace();
+        long second = newWorkspace();
+        seedChannel(first, "C1", "ACTIVE");
+        seedChannel(second, "C1", "ACTIVE");
+        var one = support.seedThread(first, "C1", "100.0", "100.0", 1, "{100}");
+        var two = support.seedThread(second, "C1", "100.0", "100.0", 1, "{101}");
+        long firstId = Objects.requireNonNull(threadRepository.threadId(one));
+        long secondId = Objects.requireNonNull(threadRepository.threadId(two));
+        var direct = new SourceItems.Match(first, one.itemId(), true);
+        assertThat(sources.find(List.of(), List.of(firstId), List.of())).containsExactly(direct);
+        assertThat(sources.find(List.of(), List.of(secondId, firstId), List.of()))
+                .containsExactlyInAnyOrder(direct, new SourceItems.Match(second, two.itemId(), true));
     }
 
     @Test

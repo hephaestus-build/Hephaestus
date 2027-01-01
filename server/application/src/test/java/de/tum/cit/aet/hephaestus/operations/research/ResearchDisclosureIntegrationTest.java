@@ -275,28 +275,6 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 "SELECT max(id) FROM consent_decision WHERE account_id = ?", Long.class, accountId));
     }
 
-    private UUID feedback(ReviewCheck check, String body) {
-        UUID id = UUID.randomUUID();
-        fixtureRows.update(
-                "INSERT INTO feedback(id,workspace_id,review_id,person_account_id,destination,state,body,created_at)"
-                        + " VALUES (?,?,?,?,'PRACTICE_PAGE','READY',?,?)",
-                id,
-                check.getWorkspaceId(),
-                check.getReviewId(),
-                check.getAboutAccountId(),
-                body,
-                Timestamp.from(at));
-        fixtureRows.update(
-                "INSERT INTO text_source(id,workspace_id,feedback_id,check_id,person_account_id,ordinal)"
-                        + " VALUES (?,?,?,?,?,0)",
-                UUID.randomUUID(),
-                check.getWorkspaceId(),
-                id,
-                check.getId(),
-                check.getAboutAccountId());
-        return id;
-    }
-
     private void respond(
             long workspaceId,
             UUID feedbackId,
@@ -320,26 +298,13 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         long workspace = Objects.requireNonNull(course.workspace().getId());
         decide(participant, true, at.minus(10, ChronoUnit.DAYS));
         ReviewCheck earlier = data.check(course, CheckOutcome.NOT_MET, at.minusSeconds(60));
-        ReviewCheck current = data.check(course, CheckOutcome.NOT_MET, at);
-        UUID piece = feedback(current, "SENTINEL_FEEDBACK_BODY https://sentinel.example");
+        ReviewCheck current = data.operationalCheck(course, CheckOutcome.NOT_MET, at);
+        UUID piece = data.commentAt(current, at);
         // The developer marked the piece addressed, replaced that with a rating, then disagreed and kept the
         // rating. The rows go in newest first, so only the read's order exports them as answered.
         respond(workspace, piece, "DISAGREE", "UNHELPFUL", at.plusSeconds(20));
         respond(workspace, piece, null, "UNHELPFUL", at.plusSeconds(10));
         respond(workspace, piece, "ADDRESSED", null, at.plusSeconds(5));
-        // No code writes this reason now, but stored rows keep it.
-        UUID held = feedback(current, "SENTINEL_FEEDBACK_BODY held back");
-        fixtureRows.update(
-                "UPDATE feedback SET state='WITHHELD', stop_reason='REACTED_DISAGREE' WHERE workspace_id=? AND id=?",
-                workspace,
-                held);
-        fixtureRows.update(
-                "INSERT INTO feedback_decision(id,workspace_id,feedback_id,action,actor_account_id,note)"
-                        + " VALUES (?,?,?,'WITHDRAW',?,'SENTINEL_DECISION_NOTE')",
-                UUID.randomUUID(),
-                workspace,
-                piece,
-                participant);
         data.mark(current, CheckMarkKind.INCORRECT, participant);
         fixtureRows.update("UPDATE check_mark SET reason='SENTINEL_MARK_REASON' WHERE workspace_id=?", workspace);
         // A member who never agreed, in the same workspace and review.
@@ -360,7 +325,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
 
         for (String sentinel : SENTINELS) assertThat(json).doesNotContain(sentinel);
         for (Object raw :
-                List.of(current.getId(), earlier.getId(), piece, held, participant, outsider.getId(), workspace)) {
+                List.of(current.getId(), earlier.getId(), piece, participant, outsider.getId(), workspace)) {
             assertThat(json).as("raw identifier %s", raw).doesNotContain("\"" + raw + "\"");
         }
         assertThat(json).doesNotContain(course.workspace().getWorkspaceSlug());
@@ -379,24 +344,17 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         assertThat(dataset.checks()).as("no row loss").hasSize((int) owned);
         assertThat(dataset.problems()).hasSize((int) ownedProblems);
         assertThat(dataset.participants()).hasSize(1);
-        assertThat(dataset.feedback()).hasSize(2);
+        assertThat(dataset.feedback()).extracting(f -> f.state()).containsExactly("DELIVERED");
         assertThat(dataset.feedback())
-                .filteredOn(f -> f.state().equals("READY"))
                 .singleElement()
                 .satisfies(f -> {
                     assertThat(f.basis()).hasSize(1);
-                    assertThat(f.decisions())
-                            .extracting(ResearchDataset.Decision::action)
-                            .containsExactly("WITHDRAW");
+                    assertThat(f.decisions()).isEmpty();
                     assertThat(f.responses())
                             .as("the same history without the Disagree, in the order the developer answered")
                             .extracting(ResearchDataset.Response::resolution, ResearchDataset.Response::usefulness)
                             .containsExactly(tuple("ADDRESSED", null), tuple(null, "UNHELPFUL"));
                 });
-        assertThat(dataset.feedback())
-                .filteredOn(f -> f.state().equals("WITHHELD"))
-                .singleElement()
-                .satisfies(f -> assertThat(f.stopReason()).isEqualTo("NOT_SENT_AGAIN"));
         assertThat(json).doesNotContain("\"DISAGREE\"", "REACTED_DISAGREE");
 
         var header = disclosures.findById(released.disclosure().getId()).orElseThrow();
@@ -717,11 +675,11 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         long participant = Objects.requireNonNull(course.account().getId());
         long workspace = Objects.requireNonNull(course.workspace().getId());
         decide(participant, true, at.minus(10, ChronoUnit.DAYS));
-        ReviewCheck current = data.check(course, CheckOutcome.NOT_MET, at);
+        ReviewCheck current = data.operationalCheck(course, CheckOutcome.NOT_MET, at);
         ReviewCheck outside =
-                data.check(forPractice(course.account()), CheckOutcome.NOT_MET, at.minus(5, ChronoUnit.DAYS));
-        feedback(current, "kept");
-        feedback(outside, "left out");
+                data.operationalCheck(forPractice(course.account()), CheckOutcome.NOT_MET, at.minus(5, ChronoUnit.DAYS));
+        data.commentAt(current, at);
+        data.commentAt(outside, at);
 
         var released = release(workspace, Instant.now().plus(30, ChronoUnit.DAYS));
 
@@ -798,8 +756,8 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         long excludedOnlyId = Objects.requireNonNull(excludedOnly.getId());
         decide(excludedOnlyId, true, at.minus(10, ChronoUnit.DAYS));
         // The support lies outside the window, so the feedback in the window is excluded, not exported.
-        ReviewCheck outside = data.check(forPractice(excludedOnly), CheckOutcome.NOT_MET, at.minus(5, ChronoUnit.DAYS));
-        feedback(outside, "excluded");
+        ReviewCheck outside = data.operationalCheck(forPractice(excludedOnly), CheckOutcome.NOT_MET, at.minus(5, ChronoUnit.DAYS));
+        data.commentAt(outside, at);
         ResearchSnapshot snapshot = snapshot(workspace);
 
         decide(excludedOnlyId, false, Instant.now());

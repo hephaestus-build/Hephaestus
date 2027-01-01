@@ -83,18 +83,28 @@ public record WorkspaceDTO(
         @NonNull Boolean hasScmIdentity,
 
         @NonNull @Schema(description = "Activity source keys for which this member has one verified identity")
-        List<String> ownActivitySources) {
+        List<String> ownActivitySources,
+
+        @Nullable EmergencyVisitDTO emergencyAccess) {
+    public record EmergencyVisitDTO(
+            @NonNull Long grantId,
+            @NonNull Long organizationId,
+            @NonNull String organizationName,
+            @NonNull Instant expiresAt) {}
+
     public static WorkspaceDTO from(
             Workspace workspace,
+            String addressSlug,
             ConnectedProvider.@Nullable Provider source,
             String workspaceAddress,
             boolean hasRoster,
             boolean hasScmIdentity,
-            List<String> ownActivitySources) {
+            List<String> ownActivitySources,
+            @Nullable EmergencyVisitDTO emergencyAccess) {
         var kind = source == null ? null : source.kind();
         return new WorkspaceDTO(
                 workspace.getId(),
-                workspace.getWorkspaceSlug(),
+                addressSlug,
                 workspaceAddress,
                 workspace.getDisplayName(),
                 workspace.getStatus(),
@@ -112,6 +122,7 @@ public record WorkspaceDTO(
                 workspace.getFeatures().getBoardReviewsEnabled(),
                 hasRoster,
                 hasScmIdentity,
-                ownActivitySources);
+                ownActivitySources,
+                emergencyAccess);
     }
 }

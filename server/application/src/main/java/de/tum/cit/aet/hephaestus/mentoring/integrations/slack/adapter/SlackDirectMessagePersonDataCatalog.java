@@ -23,7 +23,10 @@ public class SlackDirectMessagePersonDataCatalog
         implements PersonDataCatalog.ConversationStores, PersonDataCatalog.ProviderStores {
     @Override
     public List<ProviderTable> providerTables() {
-        return List.of(ProviderTable.connection("slack.direct_message_grant"));
+        return List.of(new ProviderTable(
+                "slack.direct_message_grant",
+                List.of("account_id", "workspace_id"),
+                List.of("workspace_id", "connection_id")));
     }
 
     private final NamedParameterJdbcTemplate jdbc;

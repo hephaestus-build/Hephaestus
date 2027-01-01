@@ -6,15 +6,9 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import de.tum.cit.aet.hephaestus.accounts.privacy.ExportRunner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Current;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.actions.spi.FeedbackDecisionAction;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.FeedbackExportAdapter;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.decision.FeedbackDecision;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.decision.FeedbackDecisionRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.adapter.PersonalMessageData;
 import de.tum.cit.aet.hephaestus.reviews.adapter.BoardReviewExportAdapter;
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
@@ -22,7 +16,11 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.EmptyConversationHistory;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.adapter.CapturedVersions;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -31,7 +29,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -51,10 +48,13 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
     private ReviewIntegrationData data;
 
     @Autowired
-    private ConnectionRepository connections;
+    private WorkspaceRepository workspaces;
 
     @Autowired
-    private FeedbackDecisionRepository decisions;
+    private FixtureSql fixtures;
+
+    @Autowired
+    private PersonalMessageData messageData;
 
     @Autowired
     private ObjectMapper mapper;
@@ -83,12 +83,12 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
 
     @Test
     void shouldPutTheGoalGrantAndMilestoneInTheirOwnFields() {
-        var scenario = data.scenario();
-        long account = Objects.requireNonNull(scenario.account().getId());
-        long workspace = scenario.workspace().getId();
+        long workspace = WorkspaceTestFixtures.saveWithSettings(
+                        workspaces, fixtures, WorkspaceTestFixtures.activeWorkspace("export-" + UUID.randomUUID()))
+                .getId();
+        long account = Objects.requireNonNull(data.member(workspace).getId());
         var plan = UUID.randomUUID();
-        var connection =
-                connections.saveAndFlush(ConnectionFixtures.slack(workspace, new SlackConfig("TGRANT", null, null)));
+        long connection = WorkFixtures.active(workspace, new ItemKind("slack.thread"));
         var owner = PostgreSQLTestContainer.ownerJdbc();
         owner.update("""
                 INSERT INTO learning_goal(id,account_id,words,started_by,state,revision,created_at)
@@ -98,7 +98,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
                 INSERT INTO slack.direct_message_grant
                     (workspace_id,account_id,connection_id,slack_user_id,granted_at)
                 VALUES (?,?,?,'UUNLINKED',now())
-                """, workspace, account, connection.getId());
+                """, workspace, account, connection);
         owner.update("""
                 INSERT INTO mentoring_plan(id,workspace_id,draft,revision,audience,created_at,updated_at)
                 VALUES (?,?,'{}',1,'NAMED_PEOPLE',now(),now())
@@ -112,6 +112,22 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
                 VALUES (?,?,'merged',?,3,false,now())
                 """, account, plan, workspace);
 
+        UUID place = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO personal_message_place
+                      (organization_id,id,workspace_id,account_id,connection_id,channel,sender,native_id,revision)
+                SELECT organization_id,?,id,?,?,'DPRIVATE','UUNLINKED','123.4','123.5' FROM workspace WHERE id=?
+                """, place, account, connection, workspace);
+        owner.update("""
+                INSERT INTO personal_message_delivery
+                      (organization_id,place_id,account_id,message_id,connection_id,channel,workspace_id,delivery_key,state,updated_at)
+                SELECT organization_id,id,account_id,?,connection_id,channel,workspace_id,'secret-key','confirmed',now()
+                FROM personal_message_place WHERE id=?
+                """, UUID.randomUUID(), place);
+
+        owner.update(
+                "UPDATE integration_app SET disabled_at=now() WHERE id=(SELECT app_id FROM connection WHERE id=?)",
+                connection);
         var file = export(account);
         assertThat(file.path("profile").path("goals"))
                 .singleElement()
@@ -120,12 +136,25 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
             assertThat(grant.has("grantedAt")).isTrue();
             assertThat(grant.has("revokedAt")).isFalse();
         });
-        assertThat(file.toString()).doesNotContain("UUNLINKED");
+        assertThat(file.path("personalMessages")).singleElement().satisfies(message -> {
+            assertThat(message.path("removed").asBoolean()).isFalse();
+            assertThat(message.path("delivery").asString()).isEqualTo("confirmed");
+        });
+        assertThat(file.toString()).doesNotContain("UUNLINKED", "DPRIVATE", "secret-key");
         assertThat(file.path("mentoringPlanMilestones")).singleElement().satisfies(change -> {
             assertThat(change.path("planId").asString()).isEqualTo(plan.toString());
             assertThat(change.path("milestone").asString()).isEqualTo("merged");
             assertThat(change.path("daysLater").asInt()).isEqualTo(3);
         });
+        transactions.executeWithoutResult(status -> {
+            owners.ofJob(account);
+            messageData.eraseAccount(account);
+        });
+        assertThat(owner.queryForObject("SELECT count(*) FROM personal_message_place WHERE id=?", Long.class, place))
+                .isZero();
+        assertThat(owner.queryForObject(
+                        "SELECT count(*) FROM personal_message_delivery WHERE place_id=?", Long.class, place))
+                .isZero();
     }
 
     @Test
@@ -135,29 +164,16 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
         long workspace = scenario.workspace().getId();
         var other = data.member(workspace);
 
-        var check = data.check(scenario, CheckOutcome.NOT_MET, AT);
-        UUID delivered = feedback(check, account, "DELIVERED", "Name the tests after the behaviour.", AT);
-        copy(delivered, workspace, 0, "POSTED", "Posted on the work.");
-        copy(delivered, workspace, 1, "PLANNED", "Never posted.");
-        UUID withdrawn = feedback(check, account, "DELIVERED", "Withdrawn words.", AT.plusSeconds(1));
-        copy(withdrawn, workspace, 0, "POSTED", "Withdrawn piece.");
-        decisions.saveAndFlush(FeedbackDecision.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(workspace)
-                .feedbackId(withdrawn)
-                .actorAccountId(account)
-                .action(FeedbackDecisionAction.WITHDRAW)
-                .reason("The wording was wrong.")
-                .decidedAt(AT.plusSeconds(60))
-                .build());
-        feedback(check, account, "READY", "Not delivered yet.", null);
-        feedback(check, account, "REPLACED", "Replaced words.", AT.plusSeconds(2));
-        feedback(
-                check,
-                Objects.requireNonNull(other.getId()),
-                "DELIVERED",
-                "Feedback for another member.",
-                AT.plusSeconds(3));
+        var check = data.operationalCheck(scenario, CheckOutcome.NOT_MET, AT);
+        var delivered = data.commentAt(check, AT);
+        var second = data.operationalCheck(data.onOtherWork(scenario), CheckOutcome.NOT_MET, AT.plusSeconds(1));
+        var withdrawn = data.commentAt(second, AT.plusSeconds(1));
+        data.removeComment(second, withdrawn);
+        data.operationalCheck(data.onOtherWork(scenario), CheckOutcome.NOT_MET, AT.plusSeconds(2));
+        var work = data.onOtherWork(scenario);
+        var unrelated = new ReviewIntegrationData.Scenario(work.workspace(), other, work.practice(), work.item());
+        var foreign = data.commentAt(data.operationalCheck(unrelated, CheckOutcome.NOT_MET, AT), AT);
+        response(foreign, workspace, "DISAGREE", "Another person's words.");
         response(delivered, workspace, "DISAGREE", "The tests already say it.");
 
         var file = export(account);
@@ -166,49 +182,28 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
         assertThat(file.path("mentoringPlanMilestones")).isEmpty();
         var bundle = mapper.treeToValue(file, Contents.class);
         assertThat(file.path("feedbackReceived").path(0).propertyNames())
-                .containsExactly(
-                        "workspace",
-                        "feedbackId",
-                        "destination",
-                        "body",
-                        "pieces",
-                        "createdAt",
-                        "deliveredAt",
-                        "erasurePending");
+                .containsExactly("workspace", "findingId", "place", "deliveredAt", "withdrawn", "erasurePending");
         assertThat(file.path("feedbackResponses").path(0).propertyNames())
-                .containsSubsequence("workspace", "feedbackId", "resolution", "comment", "createdAt");
+                .containsSubsequence("workspace", "findingId", "resolution", "comment", "createdAt");
         assertThat(file.path("workspaceMemberships"))
                 .extracting(row -> row.path("slug").asString())
                 .contains(scenario.workspace().getWorkspaceSlug());
         assertThat(bundle.feedbackReceived())
-                .extracting(FeedbackExportAdapter.Received::feedbackId)
+                .extracting(FeedbackExportAdapter.Received::findingId)
                 .containsExactly(delivered, withdrawn);
         assertThat(bundle.feedbackReceived().getFirst()).satisfies(received -> {
-            assertThat(received.body()).isEqualTo("Name the tests after the behaviour.");
-            assertThat(received.pieces())
-                    .extracting(FeedbackExportAdapter.Piece::body)
-                    .containsExactly("Posted on the work.");
-            assertThat(received.withdrawnAt()).isNull();
+            assertThat(received.place()).isEqualTo("WORK");
+            assertThat(received.deliveredAt()).isEqualTo(AT);
+            assertThat(received.withdrawn()).isFalse();
         });
-        assertThat(bundle.feedbackReceived().getLast()).satisfies(received -> {
-            assertThat(received.body()).isNull();
-            assertThat(received.pieces()).isEmpty();
-            assertThat(received.withdrawnAt()).isEqualTo(AT.plusSeconds(60));
-        });
+        assertThat(bundle.feedbackReceived().getLast().withdrawn()).isTrue();
         assertThat(bundle.feedbackResponses()).singleElement().satisfies(response -> {
-            assertThat(response.feedbackId()).isEqualTo(delivered);
+            assertThat(response.findingId()).isEqualTo(delivered);
             assertThat(response.resolution()).isEqualTo("DISAGREE");
             assertThat(response.comment()).isEqualTo("The tests already say it.");
             assertThat(response.adminsMayRead()).isTrue();
         });
-        assertThat(mapper.writeValueAsString(file))
-                .doesNotContain(
-                        "Withdrawn",
-                        "Never posted",
-                        "Not delivered",
-                        "Replaced words",
-                        "another member",
-                        "The wording was wrong");
+        assertThat(mapper.writeValueAsString(file)).doesNotContain(foreign.toString(), "Another person's words.");
     }
 
     /**
@@ -276,7 +271,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
                 file,
                 "schemaVersion generatedAt account identities workspaceMemberships featureFlags preferences authEvents"
                         + " aiChoice? notificationPreferences passkeys feedbackReceived feedbackResponses"
-                        + " profile? conversationHistory? slackDirectMessages capturedWork boardReviewChecks mentoringPlanMilestones");
+                        + " profile? conversationHistory? slackDirectMessages personalMessages capturedWork boardReviewChecks mentoringPlanMilestones");
         fields(
                 file.path("account"),
                 "id displayName primaryEmail? timeZone? status createdAt passkeyProtectionEnabled");
@@ -287,16 +282,12 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
         if (file.has("aiChoice")) fields(file.path("aiChoice"), "aiChoice updatedAt wordingVersion?");
         fields(file.path("notificationPreferences"), "productFeedback workspaceAlerts productFeedbackUpdates");
         fields(file.path("passkeys"), "label createdAt? lastUsedAt?");
-        fields(
-                file.path("feedbackReceived"),
-                "workspace feedbackId destination body? pieces createdAt deliveredAt withdrawnAt? erasurePending");
-        for (var feedback : file.path("feedbackReceived")) {
-            fields(feedback.path("pieces"), "kind path? startLine? endLine? body? postedAt");
-        }
+        fields(file.path("feedbackReceived"), "workspace findingId place deliveredAt withdrawn erasurePending");
         fields(
                 file.path("feedbackResponses"),
-                "workspace feedbackId resolution? usefulness? comment? adminsMayRead createdAt");
+                "workspace findingId resolution? usefulness? comment? adminsMayRead createdAt");
         fields(file.path("slackDirectMessages"), "workspace? grantedAt");
+        fields(file.path("personalMessages"), "removed delivery? updatedAt?");
         fields(file.path("capturedWork"), "workspace versionId kind title? extent capturedAt expiresAt content");
         fields(
                 file.path("boardReviewChecks"),
@@ -316,50 +307,6 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
                 .map(name -> name.replace("?", ""))
                 .toList();
         assertThat(node.propertyNames()).containsExactlyElementsOf(expected);
-    }
-
-    private UUID feedback(ReviewCheck check, long developer, String state, String body, @Nullable Instant deliveredAt) {
-        var id = UUID.randomUUID();
-        jdbc.sql("""
-            INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,delivered_at)
-            VALUES(:id,:ws,:review,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:developer,'ON_WORK',:state,:body,:at,:delivered)
-            """)
-                .param("id", id)
-                .param("ws", check.getWorkspaceId())
-                .param("review", check.getReviewId())
-                .param("item", check.getItemId())
-                .param("developer", developer)
-                .param("state", state)
-                .param("body", body)
-                .param("at", Timestamp.from(AT))
-                .param("delivered", deliveredAt == null ? null : Timestamp.from(deliveredAt))
-                .update();
-        return id;
-    }
-
-    private void copy(UUID feedback, long workspace, int position, String state, String body) {
-        boolean posted = state.equals("POSTED");
-        JdbcClient.create(PostgreSQLTestContainer.ownerJdbc())
-                .sql("""
-                WITH sample (id,workspace_id,feedback_id,kind,position,path,body,state,created_at,posted_at) AS (
-                 VALUES (CAST(:id AS uuid),:ws,CAST(:feedback AS uuid),'FILE_NOTE',CAST(:position AS integer),'src/Example.java',:body,:state,CAST(:at AS timestamptz),CAST(:posted AS timestamptz))
-                ), stored AS (
-                 INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position,path,body,created_at)
-                 SELECT id,workspace_id,feedback_id,kind,position,path,body,created_at FROM sample RETURNING id
-                )
-                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,posted_at)
-                SELECT id,workspace_id,feedback_id,'PRESENT',CASE state WHEN 'POSTED' THEN 'PRESENT' WHEN 'RETRACTED' THEN 'GONE' WHEN 'WRITE_STARTED' THEN 'UNKNOWN' ELSE 'NOTHING' END,
-                       state,posted_at FROM sample JOIN stored USING(id)
-                """)
-                .param("id", UUID.randomUUID())
-                .param("ws", workspace)
-                .param("feedback", feedback)
-                .param("position", position)
-                .param("body", body)
-                .param("state", state)
-                .param("at", Timestamp.from(AT))
-                .param("posted", posted ? Timestamp.from(AT.plusSeconds(10)) : null)
-                .update();
     }
 
     private void response(UUID feedback, long workspace, String resolution, String comment) {

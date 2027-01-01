@@ -1,10 +1,13 @@
 package de.tum.cit.aet.hephaestus.mentoring.together;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
@@ -18,33 +21,13 @@ interface PersonQuietRepository extends Repository<PersonQuiet, PersonQuiet.Id> 
     @Transactional
     PersonQuiet save(PersonQuiet quiet);
 
+    @Query("SELECT q.momentId FROM PersonQuiet q WHERE q.id.workspaceId=:workspaceId AND q.id.accountId=:accountId")
+    Optional<UUID> moment(long workspaceId, long accountId);
+
     @Transactional(propagation = Propagation.MANDATORY)
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("DELETE FROM PersonQuiet q WHERE q.id.workspaceId = :workspaceId AND q.id.accountId = :accountId")
-    void end(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
-
-    @Query(
-            "SELECT q FROM PersonQuiet q JOIN FETCH q.moment WHERE q.id.workspaceId = :workspaceId AND q.id.accountId = :accountId")
-    Optional<PersonQuiet> find(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
-
-    @Query("""
-            SELECT q.id.accountId FROM PersonQuiet q
-            WHERE q.id.workspaceId = :workspaceId AND q.id.accountId IN :accountIds AND q.moment.dueAt > :now
-            """)
-    List<Long> among(
-            @Param("workspaceId") long workspaceId,
-            @Param("accountIds") Collection<Long> accountIds,
-            @Param("now") Instant now);
-
-    /** Compares the time in the same statement, so a longer time that the person set just before stays. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("""
-            DELETE FROM PersonQuiet q
-            WHERE q.id.workspaceId = :workspaceId AND q.id.accountId = :accountId AND q.moment.dueAt <= :now
-            """)
-    int deleteOver(
-            @Param("workspaceId") long workspaceId, @Param("accountId") long accountId, @Param("now") Instant now);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT q FROM PersonQuiet q WHERE q.id.workspaceId=:workspaceId AND q.id.accountId=:accountId")
+    Optional<PersonQuiet> lock(long workspaceId, long accountId);
 
     /** The workspaces where a quiet time is over. */
     @WorkspaceAgnostic("The clock ends quiet times in every workspace; each is then ended inside its own workspace")
@@ -52,10 +35,10 @@ interface PersonQuietRepository extends Repository<PersonQuiet, PersonQuiet.Id> 
     List<Long> workspacesWithQuietOver(@Param("now") Instant now);
 
     @Query("""
-            SELECT q FROM PersonQuiet q JOIN FETCH q.moment WHERE q.id.workspaceId = :workspaceId AND q.moment.dueAt <= :now
+            SELECT q FROM PersonQuiet q WHERE q.id.workspaceId=:workspaceId AND q.momentId IN :ids
             ORDER BY q.id.accountId
             """)
-    List<PersonQuiet> over(@Param("workspaceId") long workspaceId, @Param("now") Instant now);
+    List<PersonQuiet> over(long workspaceId, Collection<UUID> ids);
 
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying

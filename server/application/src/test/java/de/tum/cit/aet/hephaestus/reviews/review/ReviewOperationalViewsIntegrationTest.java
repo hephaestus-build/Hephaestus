@@ -225,9 +225,7 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
                         3,
                         12,
                         6,
-                        0,
-                        8,
-                        5));
+                        0));
         get("/timing" + RANGE)
                 .expectStatus()
                 .isOk()
@@ -247,9 +245,7 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.finishedAfterMerge")
                 .isEqualTo(12)
                 .jsonPath("$.finishedAfterMergeStartedByMerge")
-                .isEqualTo(6)
-                .jsonPath("$.feedbackWithheldAsMerged")
-                .isEqualTo(8);
+                .isEqualTo(6);
     }
 
     /** A stage, a part of the shares and a merge count each count reviews, not measurements. */
@@ -270,9 +266,7 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
                         1,
                         7,
                         6,
-                        0,
-                        12,
-                        4));
+                        0));
         get("/timing" + RANGE)
                 .expectStatus()
                 .isOk()
@@ -293,8 +287,6 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
                 .isEmpty()
                 // One review finished after the merge that the merge did not start.
                 .jsonPath("$.finishedAfterMergeStartedByMerge")
-                .isEmpty()
-                .jsonPath("$.feedbackWithheldAsMerged")
                 .isEmpty();
     }
 
@@ -303,7 +295,7 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
         var firstDay = FROM.minusSeconds(500L * 86400);
         data.check(scenario, CheckOutcome.MET, firstDay.plusSeconds(3600));
         when(runtime.timing(eq(scenario.workspace().getId()), eq(firstDay), eq(TO), any()))
-                .thenReturn(new ReviewTimingSnapshot(Map.of(), null, null, 0, 0, 0, 0, 0, 0, 0));
+                .thenReturn(new ReviewTimingSnapshot(Map.of(), null, null, 0, 0, 0, 0, 0));
         get("/timing" + RANGE + "&allTime=true")
                 .expectStatus()
                 .isOk()

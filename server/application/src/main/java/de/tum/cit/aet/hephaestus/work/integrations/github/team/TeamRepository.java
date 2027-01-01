@@ -22,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Teams are shared mirror rows with no {@code workspace_id} (ADR 0077). A login is never a key: a provider can give it to
  * another organization. The tenancy check accepts a query with an id, with {@code provider_id} or with a bound
- * workspace. The marker on the type opens no bypass, so any other query needs its own (ADR 0084).
+ * workspace. The marker on the type opens no bypass, so any other query needs its own (ADR 0206).
  */
 @Repository
 @WorkspaceAgnostic("SCM mirror rows are shared across workspaces; callers validate the provider or monitored scope")

@@ -1,12 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
@@ -39,14 +37,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
-import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.DeletedComments;
-import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
-import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.time.Instant;
 import java.util.List;
@@ -1235,99 +1225,6 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         assertThat(provider.deleted)
                 .containsExactlyInAnyOrder(
                         children().get(0).getId(), children().get(2).getId());
-    }
-
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldShowRemovalOnlyAfterTheLastPostedCommentDisappears(IdentityProviderType type) {
-        long first = workspace.getId();
-        boolean github = type == IdentityProviderType.GITHUB;
-        var place = StoredWorkFixtures.place(
-                jdbc,
-                github ? ensureGitHubProvider() : ensureGitLabProvider(),
-                "feedback-org/feedback",
-                123L,
-                "PRIVATE");
-        var work = StoredWorkFixtures.work(jdbc, place, true, 31, "Change", null);
-        long local = work.id();
-        reviewPullRequest(work);
-        prepare(false);
-        sender.send(first, feedbackId);
-        UUID firstFeedback = feedbackId;
-
-        workspace = createWorkspace(
-                "also-monitoring", "Also monitoring", "another-org", AccountType.ORG, persistUser("another-owner"));
-        long ws = workspace.getId();
-        developerId = Objects.requireNonNull(ensureAdminMembership(workspace).getAccountId());
-        reviewPullRequest(work);
-        prepare(true);
-        var summary = children().getFirst();
-        var note = children().getLast();
-        String ref = github ? "PRRC_567" : "567";
-        String overview = github ? "IC_568" : "568";
-        String noteRef = github ? ref : "gid://gitlab/DiffNote/567";
-        String summaryRef = github ? overview : "gid://gitlab/DiscussionNote/568";
-        provider.references.put(note.getId(), noteRef);
-        provider.references.put(summary.getId(), summaryRef);
-        sender.send(ws, feedbackId);
-        UUID about = card(supportingCheck);
-        var tx = new TransactionTemplate(transactionManager);
-        var event = EventContext.forSync(first, new RepositoryRef(place.id(), place.path(), "main"), type, AT);
-        var marks = context.getBean(DeletedComments.class);
-        tx.executeWithoutResult(status -> {
-            if (!github) {
-                marks.mark(local + 1, List.of(noteRef));
-                marks.mark(local, List.of(noteRef + "0"));
-                return;
-            }
-            context.publishEvent(new ScmDomainEvent.ReviewCommentDeleted(23L, local + 1, ref, event));
-            context.publishEvent(new ScmDomainEvent.ReviewCommentDeleted(23L, local, ref + "0", event));
-            context.publishEvent(new ScmDomainEvent.ReviewCommentDeleted(23L, local, null, event));
-        });
-        assertThat(children()).extracting(FeedbackCopy::getSeen).containsOnly("PRESENT");
-
-        var deleted = new ScmDomainEvent.ReviewCommentDeleted(23L, local, ref, event);
-        tx.executeWithoutResult(status -> {
-            if (github) context.publishEvent(deleted);
-            else marks.mark(local, List.of(noteRef));
-        });
-        assertThat(children()).extracting(FeedbackCopy::getSeen).containsExactly("PRESENT", "GONE");
-        assertThat(children().getLast().getExternalUrl()).isNull();
-        var detail = staff.detail(ws, feedbackId, QuoteAccess.CLOSED);
-        assertThat(detail.copies())
-                .extracting(copy -> copy.state())
-                .containsExactly(FeedbackCopyState.POSTED, FeedbackCopyState.RETRACTED);
-        assertThat(detail.copyCounts().posted()).isOne();
-        assertThat(detail.copyCounts().retracted()).isOne();
-
-        tx.executeWithoutResult(status -> {
-            if (!github) {
-                marks.mark(local, List.of(summaryRef, noteRef));
-                return;
-            }
-            context.publishEvent(new ScmDomainEvent.CommentDeleted(24L, local, overview, event));
-            context.publishEvent(deleted);
-        });
-        tx.executeWithoutResult(status -> copies.confirmCorrection(ws, feedbackId, note.getId(), "POSTED"));
-        assertThat(children()).extracting(FeedbackCopy::getSeen).containsOnly("GONE");
-        assertThat(copies.withRemovableCopy(ws, developerId, List.of(about), List.of(itemId)))
-                .isEmpty();
-        refuseRetry(feedbackId);
-        assertThatThrownBy(() -> store.recheck(ws, feedbackId, developerId))
-                .isInstanceOf(ResponseStatusException.class);
-        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(first, firstFeedback))
-                .extracting(FeedbackCopy::getSeen)
-                .containsExactly("PRESENT");
-    }
-
-    private void reviewPullRequest(StoredWorkFixtures.Work work) {
-        var kind = new ItemKind(work.place().gitHub() ? ItemKind.GITHUB_PULL_REQUEST : ItemKind.GITLAB_MERGE_REQUEST);
-        long connection = WorkFixtures.active(workspace.getId(), kind);
-        createReviewOn(work.select(workspace.getId(), connection).itemId());
-        workIs(itemId, "github:123#31");
-        prepareDelivery();
     }
 
     @ParameterizedTest

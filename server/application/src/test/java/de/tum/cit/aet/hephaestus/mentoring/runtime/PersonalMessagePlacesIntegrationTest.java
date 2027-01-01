@@ -152,12 +152,13 @@ class PersonalMessagePlacesIntegrationTest extends AbstractWorkspaceIntegrationT
         ConnectionClients clients = mock();
         Requests.Transport recording = mock();
         when(recording.principal()).thenReturn(new Requests.Principal(ws, id, 5, "slack", "T1", "UBOT"));
-        when(clients.open(receiver)).thenReturn(new Requests.ConnectionClient(receiver, recording, Set.of()));
+        var client = new Requests.ConnectionClient(receiver, recording, Set.of());
+        when(clients.open(receiver)).thenReturn(client);
         var writes = new ArrayList<String>();
         when(recording.change(any(), any())).thenAnswer(call -> {
             Requests.Change<?, ?> operation = call.getArgument(0);
             SlackRequests.Write write = call.getArgument(1);
-            write.guard().requireAllowed(operation.operation());
+            write.permit().admit(operation);
             assertThat(write.thread()).isEqualTo(new SlackRequests.Direct("D1", null));
             writes.add(operation.operation() + "/" + write.stamp());
             return new SlackRequests.Result(true, "1790000002.000002");

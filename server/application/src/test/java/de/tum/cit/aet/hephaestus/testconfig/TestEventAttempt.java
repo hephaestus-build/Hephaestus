@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderEventHandling;
-import de.tum.cit.aet.hephaestus.mentoring.handler.events.MentorEventHandling;
+import de.tum.cit.aet.hephaestus.mentoring.handler.events.MentoringEventHandling;
 import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import java.time.Instant;
 import java.util.Objects;
@@ -77,7 +77,7 @@ public record TestEventAttempt(Instant eventReceipt, TransactionTemplate transac
 
     public static void configure(EventHandler handler, TransactionTemplate transactions, ObjectMapper mapper) {
         if ((handler instanceof WorkEventHandling<?>
-                        || handler instanceof MentorEventHandling<?>
+                        || handler instanceof MentoringEventHandling<?>
                         || handler instanceof ProviderEventHandling<?>)
                 && ReflectionTestUtils.getField(handler, "eventMapper") == null) {
             ReflectionTestUtils.invokeMethod(handler, "configureEventHandling", mapper, transactions);

@@ -1,10 +1,17 @@
-import { hashKey, useQuery } from "@tanstack/react-query";
-import { createFileRoute, Outlet, redirect, useMatch } from "@tanstack/react-router";
+import { hashKey, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { createFileRoute, Outlet, redirect, useMatch, useNavigate } from "@tanstack/react-router";
+import { useCallback, useEffect, useState } from "react";
+import { endEmergencyAccessMutation } from "@/api/@tanstack/react-query.gen";
+import type { Workspace, EmergencyVisit } from "@/api/types.gen";
 import { WORK_ITEM_ID } from "@/areas/work/items/work-item-id";
+import { EmergencyAccessBar } from "@/areas/workspaces/admin/workspaces/EmergencyAccessBar";
+import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { DetailBoundary } from "@/components/patterns/details/DetailBoundary";
 import { WorkWorkspace } from "@/components/patterns/details/WorkLink";
+import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { EvidenceReaderContext, OwnEvidenceReader } from "@/hooks/use-evidence";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
+import { problemDetailOf, stepUpChallengeOf, type StepUpChallenge } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 import { workOptions, WorkOptionsContext } from "@/lib/work-options";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
@@ -15,6 +22,7 @@ import {
 	WorkspaceToolsContext,
 } from "@/lib/workspace-tools";
 import { useAuth } from "@/runtime/auth/AuthContext";
+import { forgetWorkspace } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 import { BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 import { itemSearch } from "./-detail-address";
@@ -113,6 +121,13 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug")({
 			return { workspace, administrationWorkspace: undefined };
 		}
 
+		if (
+			params.workspaceSlug.startsWith("~") &&
+			(location.pathname === "/w/" + params.workspaceSlug ||
+				location.pathname === "/w/" + params.workspaceSlug + "/")
+		) {
+			throw redirect({ to: "/w/$workspaceSlug/admin/settings", params, replace: true });
+		}
 		const adminPath = `/w/${encodeURIComponent(params.workspaceSlug)}/admin`;
 		if (
 			(location.pathname === adminPath || location.pathname.startsWith(`${adminPath}/`)) &&
@@ -164,7 +179,7 @@ function WorkspaceLayout() {
 	const { workspaces } = useActiveWorkspaceSlug();
 	const workspace = workspaces.find((candidate) => candidate.workspaceSlug === workspaceSlug);
 	const reader = useAuth().getUserId();
-	const { role, error } = useWorkspaceAccess();
+	const { role, error, administrationWorkspace } = useWorkspaceAccess();
 	const member =
 		workspace !== undefined && reader !== undefined && role !== undefined && error === undefined;
 	const tools = useQuery({
@@ -234,6 +249,12 @@ function WorkspaceLayout() {
 												);
 											}}
 										>
+											{administrationWorkspace?.emergencyAccess && (
+												<Visit
+													workspace={administrationWorkspace}
+													grant={administrationWorkspace.emergencyAccess}
+												/>
+											)}
 											<Outlet />
 										</DetailBoundary>
 									</SlackEarlierMessagesProvider>
@@ -244,5 +265,57 @@ function WorkspaceLayout() {
 				</WorkOptionsContext>
 			</WorkspaceToolsContext>
 		</ModelLinkHostsContext>
+	);
+}
+
+function Visit({ workspace, grant }: { workspace: Workspace; grant: EmergencyVisit }) {
+	const navigate = useNavigate();
+	const client = useQueryClient();
+	const [challenge, setChallenge] = useState<StepUpChallenge>();
+	const proof = useConfirmAccess(challenge !== undefined);
+	const leave = useCallback(() => {
+		forgetWorkspace(client, workspace.workspaceSlug);
+		void navigate({ to: "/admin/settings", replace: true });
+	}, [client, navigate, workspace.workspaceSlug]);
+	useEffect(() => {
+		const timer = window.setTimeout(leave, Math.max(0, grant.expiresAt.getTime() - Date.now()));
+		return () => window.clearTimeout(timer);
+	}, [leave, grant.expiresAt]);
+	const end = useMutation({
+		...endEmergencyAccessMutation(),
+		onSuccess: leave,
+		onError: (error) => setChallenge(stepUpChallengeOf(error)),
+	});
+	return (
+		<>
+			<EmergencyAccessBar
+				organizationName={grant.organizationName}
+				workspaceName={workspace.displayName}
+				expiresAt={grant.expiresAt}
+				pending={end.isPending}
+				error={
+					end.isError && !challenge
+						? problemDetailOf(end.error, "We could not end emergency access. Try again.")
+						: undefined
+				}
+				onEnd={() =>
+					end.mutate({
+						path: {
+							workspaceId: workspace.id,
+							organizationId: grant.organizationId,
+							grantId: grant.grantId,
+						},
+					})
+				}
+			/>
+			<ConfirmAccessDialog
+				open={challenge !== undefined}
+				onOpenChange={(open) => {
+					if (!open) setChallenge(undefined);
+				}}
+				maxAgeSeconds={challenge?.maxAgeSeconds}
+				{...proof}
+			/>
+		</>
 	);
 }

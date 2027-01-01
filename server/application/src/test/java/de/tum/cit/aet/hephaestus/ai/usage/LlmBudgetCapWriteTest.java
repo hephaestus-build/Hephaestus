@@ -59,6 +59,7 @@ class LlmBudgetCapWriteTest extends BaseUnitTest {
 
     private LlmUsageAdminService adminService;
     private LlmUsageService workspaceService;
+
     @Mock
     private ApplicationEventPublisher events;
 
@@ -76,7 +77,8 @@ class LlmBudgetCapWriteTest extends BaseUnitTest {
                 workspaces,
                 mock(Workspaces.class),
                 mock(OwnerScope.class));
-        adminService = new LlmUsageAdminService(usageRepository, budgetRepository, choices, configAudit, fxRateLookup, events);
+        adminService =
+                new LlmUsageAdminService(usageRepository, budgetRepository, choices, configAudit, fxRateLookup, events);
         workspaceService = new LlmUsageService(
                 usageRepository,
                 WorkspacePortFixtures.queries(workspaceRepository),
@@ -90,9 +92,8 @@ class LlmBudgetCapWriteTest extends BaseUnitTest {
     void shouldRequireAnAuditRecordForAnInstallationChoiceAndItsReversal() {
         var limit = new AdminAction.InstallationBudgetChanged(BigDecimal.TEN, false);
         when(configAudit.adminAction(limit)).thenReturn(true);
-        new OrganizationContext(1, "first.example", true).bind().run(() ->
-                adminService.chooseInstallation(new UpdateLlmBudgetRequestDTO(BigDecimal.TEN, null)));
-        verify(events).publishEvent(new SessionWaits.BudgetChanged(1));
+        adminService.chooseInstallation(new UpdateLlmBudgetRequestDTO(BigDecimal.TEN, null));
+        verify(events).publishEvent(new SessionWaits.BudgetChanged());
         verify(budgetRepository).chooseInstallation(BigDecimal.TEN, "ADMIN");
         assertThatThrownBy(() -> adminService.chooseInstallation(new UpdateLlmBudgetRequestDTO(null, true)))
                 .isInstanceOf(IllegalStateException.class);

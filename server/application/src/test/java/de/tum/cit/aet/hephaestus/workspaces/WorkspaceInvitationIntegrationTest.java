@@ -196,13 +196,13 @@ class WorkspaceInvitationIntegrationTest extends AbstractWorkspaceIntegrationTes
         String token = replace(target);
         open(slug, token, student, false).expectStatus().isNotFound();
         connectActivitySource(organization, ensureGitHubProvider());
-        assertThat(queries.createdWorkspace(organization.getId()).hasRoster()).isFalse();
+        assertThat(queries.workspaceById(organization.getId()).hasRoster()).isFalse();
         var connected = workspaces.findById(organization.getId()).orElseThrow();
         long roster = WorkspaceTestFixtures.sourceId(organization.getId());
         connected.setMembershipConnectionId(roster);
         connected.letMembersJoinFrom(roster, true);
         workspaces.saveAndFlush(connected);
-        assertThat(queries.createdWorkspace(organization.getId()).hasRoster()).isTrue();
+        assertThat(queries.workspaceById(organization.getId()).hasRoster()).isTrue();
 
         open(target, token, student, false).expectStatus().isOk();
         open(target, replace(target), student, true).expectStatus().isOk();

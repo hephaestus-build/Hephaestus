@@ -37,7 +37,7 @@ class OutlineDocumentErasureTest {
             new WorkspaceConnectionRef(IntegrationKind.OUTLINE, WORKSPACE, null, CONNECTION);
     private final OutlineDocumentRepository documents = mock(OutlineDocumentRepository.class);
     private final ItemErasure module = mock(ItemErasure.class);
-    private final OutlineActivityService activity = mock();
+    private final OutlineActivityRepository activity = mock();
     private final ItemImports imports = mock();
     private final OutlineDocumentErasure erasure =
             new OutlineDocumentErasure(documents, List.of(module), activity, imports);

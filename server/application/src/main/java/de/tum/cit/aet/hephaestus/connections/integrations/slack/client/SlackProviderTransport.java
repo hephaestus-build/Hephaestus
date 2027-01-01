@@ -132,7 +132,7 @@ class SlackProviderTransport implements ProviderTransport {
         return calls.sendAdmitted(
                 grant,
                 () -> {
-                    write.guard().requireAllowed(operation.operation());
+                    write.permit().admit(operation);
                     return true;
                 },
                 api -> {

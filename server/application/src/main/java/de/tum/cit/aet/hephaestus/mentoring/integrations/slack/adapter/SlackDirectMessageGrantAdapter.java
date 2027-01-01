@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackDirectMessageGrants;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
@@ -30,6 +31,22 @@ class SlackDirectMessageGrantAdapter implements DirectMessagePermission {
     private final AccountMembershipQuery members;
     private final EndedConnections endedConnections;
     private final GitProviderRegistry providers;
+
+    @Override
+    @Transactional
+    public Optional<Recipient> recipient(long workspaceId, long accountId) {
+        return grants.find(workspaceId, accountId).flatMap(grant -> {
+            var team =
+                    teams.findUse(workspaceId, grant.connectionId()).allowed().orElse(null);
+            if (team == null || team.botUserId() == null) return Optional.empty();
+            return providers
+                    .findProviderId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL)
+                    .map(server -> new Principal(
+                            workspaceId, grant.connectionId(), server, "slack", team.teamId(), team.botUserId()))
+                    .filter(owner -> allows(owner, accountId, grant.slackUserId()))
+                    .map(owner -> new Recipient(owner, grant.slackUserId()));
+        });
+    }
 
     @Override
     @Transactional

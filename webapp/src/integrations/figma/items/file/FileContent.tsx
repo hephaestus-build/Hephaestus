@@ -2,6 +2,7 @@ import type { ReactElement } from "react";
 import type { FigmaFilePage } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -10,6 +11,11 @@ import type { PanelState } from "@/lib/panel-state";
 interface Props {
 	state: PanelState<Pick<FigmaFilePage, "parts" | "gap" | "image">>;
 	partLink?: (anchor: string) => ReactElement;
+	history?: {
+		before: string[];
+		onEarlier: (id: string) => void;
+		onNewer: () => void;
+	};
 }
 
 function gapText(reason: string) {
@@ -29,7 +35,7 @@ function gapText(reason: string) {
 	}
 }
 
-export function FileContent({ state, partLink }: Props) {
+export function FileContent({ state, partLink, history }: Props) {
 	if (state.status === "loading") {
 		return (
 			<LoadingRegion label="Opening Figma…">
@@ -40,6 +46,13 @@ export function FileContent({ state, partLink }: Props) {
 	if (state.status === "error") {
 		return <QueryErrorAlert title="Couldn’t open this part of the design" {...state} />;
 	}
+	const last = state.parts.at(-1)?.place;
+	const earlier =
+		history !== undefined &&
+		state.gap === "INCOMPLETE" &&
+		last !== undefined &&
+		/^\d{1,30}$/u.test(last) &&
+		!history.before.includes(last);
 	const picture = state.image;
 	const text = state.parts.filter((part) => part.kind !== "IMAGE");
 	return (
@@ -51,7 +64,7 @@ export function FileContent({ state, partLink }: Props) {
 					alt={text[0]?.content.trim() ?? "Figma frame"}
 				/>
 			)}
-			{state.gap && (
+			{state.gap && !earlier && (
 				<Alert variant="warning">
 					<AlertTitle>
 						{text.length === 0 ? "Couldn’t open this part" : "Some details are unavailable"}
@@ -60,7 +73,9 @@ export function FileContent({ state, partLink }: Props) {
 				</Alert>
 			)}
 			{!state.gap && state.parts.length === 0 && (
-				<p className="text-sm text-muted-foreground">Nothing here yet.</p>
+				<p className="text-sm text-muted-foreground">
+					{(history?.before.length ?? 0) > 0 ? "No earlier versions." : "Nothing here yet."}
+				</p>
 			)}
 			<ul className="grid min-w-0 gap-2 text-sm">
 				{text.map((part) => (
@@ -73,6 +88,20 @@ export function FileContent({ state, partLink }: Props) {
 					</li>
 				))}
 			</ul>
+			{history && (earlier || history.before.length > 0) && (
+				<div className="flex flex-wrap gap-2">
+					{history.before.length > 0 && (
+						<Button variant="outline" size="sm" onClick={history.onNewer}>
+							Show newer versions
+						</Button>
+					)}
+					{earlier && (
+						<Button variant="outline" size="sm" onClick={() => history.onEarlier(last)}>
+							Show earlier versions
+						</Button>
+					)}
+				</div>
+			)}
 		</div>
 	);
 }

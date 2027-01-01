@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventCoverage;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -65,6 +66,8 @@ class PracticeItemEventCoverageTest {
         when(definition.trigger()).thenReturn(ItemEventDefinition.Trigger.PROVIDER);
         when(descriptor.events()).thenReturn(List.of(definition));
         when(coverage.connectedCoverage(1)).thenReturn(Set.of());
+        when(descriptor.reviewable()).thenReturn(true);
+        when(descriptor.kind()).thenReturn(new ItemKind(ItemKind.GITHUB_PULL_REQUEST));
         when(practices.inUse(1))
                 .thenReturn(List.of(
                         ReviewTestData.practice(1, 1, "active"),

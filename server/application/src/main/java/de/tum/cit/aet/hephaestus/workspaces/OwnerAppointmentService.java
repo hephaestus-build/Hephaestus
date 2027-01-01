@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceElevationContext;
 import java.time.Clock;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -34,6 +35,9 @@ public class OwnerAppointmentService {
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));
         if (memberships
                 .holdEmergencyAccess(workspaceId, CurrentAccount.requireId())
+                .filter(id -> WorkspaceElevationContext.grant(workspaceId)
+                        .filter(id::equals)
+                        .isPresent())
                 .isEmpty()) {
             throw new EntityNotFoundException("Workspace", workspaceId);
         }

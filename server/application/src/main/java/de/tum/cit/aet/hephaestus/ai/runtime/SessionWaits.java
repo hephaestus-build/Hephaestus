@@ -6,8 +6,8 @@ import java.util.UUID;
 public interface SessionWaits {
     record Changed(long workspaceId) {}
 
-    /** A budget shared by the workspaces of an organization changed. */
-    record BudgetChanged(long organizationId) {}
+    /** The installation budget changed. */
+    record BudgetChanged() {}
 
     void register(long workspace, String address, UUID id);
 

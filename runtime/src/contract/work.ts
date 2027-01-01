@@ -60,7 +60,14 @@ export const validators = {
 	follow: compile(readSchemas.follow),
 };
 
-const gap = oneOf(["unavailable", "refused", "too_large", "unsupported", "incomplete"]);
+const gap = oneOf([
+	"unavailable",
+	"refused",
+	"too_large",
+	"unsupported",
+	"incomplete",
+	"unresolved",
+]);
 const refused = obj({
 	state: lit("gap"),
 	reason: gap,

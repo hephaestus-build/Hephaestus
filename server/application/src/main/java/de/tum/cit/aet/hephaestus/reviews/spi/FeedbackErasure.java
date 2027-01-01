@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * The personal's part when Reviews delete checks: the feedback that cites a check goes before it. Each call that writes
+ * The part of Mentoring when Reviews delete checks: the feedback that cites a check goes before it. Each call that writes
  * runs in the caller's transaction, so it commits or rolls back with the caller's own deletes. Only {@link
  * #deleteExpired} runs in transactions of its own.
  */

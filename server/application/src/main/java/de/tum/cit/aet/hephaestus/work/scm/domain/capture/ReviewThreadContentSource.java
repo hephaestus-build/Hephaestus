@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.work.scm.context.WorkspaceScmProjection;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredDiscussion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredThread;
@@ -87,7 +86,7 @@ public class ReviewThreadContentSource {
             List<String> missing) {
         long workspaceId = request.workspaceId();
         try {
-            var posted = deliveredComments.findForPullRequest(workspaceId, changeId, ScmItemEvents.PULL_REQUEST);
+            var posted = deliveredComments.findForPullRequest(workspaceId, changeId);
             List<StoredReview> reviews = new ArrayList<>(stored.reviewsOf(changeId));
             reviews.sort(
                     Comparator.comparing(StoredReview::submittedAt, Comparator.nullsLast(Comparator.naturalOrder())));

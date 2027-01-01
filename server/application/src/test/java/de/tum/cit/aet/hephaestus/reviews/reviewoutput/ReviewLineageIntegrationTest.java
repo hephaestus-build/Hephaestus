@@ -1,34 +1,30 @@
 package de.tum.cit.aet.hephaestus.reviews.reviewoutput;
 
+import org.springframework.data.domain.PageRequest;
+import org.springframework.transaction.support.TransactionTemplate;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckCommunicationRepository;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.mentoring.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackBasisRepository;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.TextSource;
-import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewLineageEdgeDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.LineageKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Stream;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -70,16 +66,12 @@ class ReviewLineageIntegrationTest extends BaseIntegrationTest {
     ReviewLineageService lineage;
 
     @Autowired
+    @FixtureSql.Rows
     JdbcTemplate jdbc;
 
     @Autowired
     FindingRepository findings;
 
-    @Autowired
-    FeedbackRepository feedback;
-
-    @Autowired
-    FeedbackBasisRepository basis;
 
     @Autowired
     ReviewLineageRepository rows;
@@ -91,11 +83,45 @@ class ReviewLineageIntegrationTest extends BaseIntegrationTest {
         long other =
                 requireNonNull(data.inAnotherWorkspace(scenario).workspace().getId());
 
-        assertThat(rows.findResultsOfReview(check.getWorkspaceId(), check.getReviewId(), 100))
+        assertThat(rows.findChecksOfReview(check.getWorkspaceId(), check.getReviewId(), 100))
                 .containsExactly(check.getId());
-        assertThat(rows.findResultsOfReview(check.getWorkspaceId(), check.getReviewId(), 0))
+        assertThat(rows.findChecksOfReview(check.getWorkspaceId(), check.getReviewId(), 0))
                 .isEmpty();
-        assertThat(rows.findResultsOfReview(other, check.getReviewId(), 100)).isEmpty();
+        assertThat(rows.findChecksOfReview(other, check.getReviewId(), 100)).isEmpty();
+    }
+
+    @Test
+    void shouldFilterOnlyByTheLatestSharedAnswer(
+            @Autowired CheckCommunicationRepository communication,
+            @Autowired OwnerScope owners,
+            @Autowired TransactionTemplate transactions) {
+        var check = data.operationalCheck(scenario, CheckOutcome.NOT_MET, Instant.now());
+        long ws = check.getWorkspaceId();
+        var ids = List.of(check.getId());
+        var finding = findings.findSeen(ws, ids).getFirst();
+        data.comment(check, finding);
+        for (boolean visible : List.of(true, false)) {
+            jdbc.update("""
+                INSERT INTO feedback_response(id, workspace_id, feedback_id, resolution, admins_may_read, created_at)
+                VALUES (?, ?, ?, 'DISAGREE', ?, clock_timestamp())
+                """, UUID.randomUUID(), ws, finding.getId(), visible);
+            transactions.executeWithoutResult(status -> {
+                owners.keepWorkspaceJob(ws);
+                var page = PageRequest.ofSize(10);
+                assertThat(communication.matchingAnswers(ws, ids, "HELPFUL", page)).isEmpty();
+                for (String signal : List.of("ANSWERED", "DISAGREE")) {
+                    var answers = communication.matchingAnswers(ws, ids, signal, page);
+                    if (visible) {
+                        assertThat(answers).singleElement().satisfies(answer -> {
+                            assertThat(answer.getCheckId()).isEqualTo(check.getId());
+                            assertThat(answer.getFindingId()).isEqualTo(finding.getId());
+                        });
+                    } else {
+                        assertThat(answers).isEmpty();
+                    }
+                }
+            });
+        }
     }
 
     @Test
@@ -104,8 +130,8 @@ class ReviewLineageIntegrationTest extends BaseIntegrationTest {
         var problem = findings.findSeen(check.getWorkspaceId(), List.of(check.getId()))
                 .getFirst();
         var sibling = ReviewIntegrationData.seeAnotherProblem(jdbc, check.getId(), problem.requireProblemId());
-        var specific = feedbackFrom(check, problem.requireProblemId());
-        var wholeCheck = feedbackFrom(check, null);
+        var specific = problem.getId();
+        data.comment(check, problem);
 
         var graph = lineage.graph(
                 check.getWorkspaceId(),
@@ -116,57 +142,26 @@ class ReviewLineageIntegrationTest extends BaseIntegrationTest {
                 .contains(
                         new ReviewLineageEdgeDTO(
                                 "problem:" + problem.requireProblemId(), "feedback:" + specific, "BASIS"),
-                        new ReviewLineageEdgeDTO("check:" + check.getId(), "feedback:" + specific, "BASIS"),
-                        new ReviewLineageEdgeDTO("check:" + check.getId(), "feedback:" + wholeCheck, "BASIS"));
+                        new ReviewLineageEdgeDTO("check:" + check.getId(), "feedback:" + specific, "BASIS"));
         assertThat(graph.edges())
-                .noneMatch(edge -> edge.relation().equals("BASIS")
-                        && (edge.from().equals("problem:" + sibling)
-                                || (edge.from().equals("problem:" + problem.requireProblemId())
-                                        && edge.to().equals("feedback:" + wholeCheck))));
+                .noneMatch(edge -> edge.relation().equals("BASIS") && edge.from().equals("problem:" + sibling));
     }
 
     @Test
-    void shouldListResultsInTheOrderTheGraphReachesThemWhateverOrderTheirRowsAreStoredIn() {
-        var now = Instant.now();
-        // Stored oldest first; the feedback rests on them newest first, so the binding order reverses the row order.
-        var checks = new ArrayList<ReviewCheck>();
-        for (int i = 0; i < 3; i++)
-            checks.add(data.operationalCheck(data.onOtherWork(scenario), CheckOutcome.NOT_MET, now.plusSeconds(i)));
-        var bound = checks.reversed();
-        var developerId = requireNonNull(scenario.account().getId());
-        var first = bound.getFirst();
-        var piece = feedback.saveAndFlush(Feedback.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(first.getWorkspaceId())
-                .reviewId(first.getReviewId())
-                .itemKind("github.pull_request")
-                .itemId(first.getItemId())
-                .developerId(developerId)
-                .destination(FeedbackDestination.ON_WORK)
-                .state(FeedbackState.WITHHELD)
-                .stopReason(FeedbackStopReason.WORKSPACE_DELIVERY_PAUSED)
-                .createdAt(first.getRecordedAt())
-                .build());
-        for (int i = 0; i < bound.size(); i++)
-            basis.saveAndFlush(TextSource.builder()
-                    .id(UUID.randomUUID())
-                    .workspaceId(first.getWorkspaceId())
-                    .feedbackId(piece.getId())
-                    .checkId(bound.get(i).getId())
-                    .developerId(developerId)
-                    .ordinal(i)
-                    .build());
-
-        var graph = lineage.graph(
-                first.getWorkspaceId(),
-                new ReviewLineageFilterParams(LineageKind.FEEDBACK, null, null, null, null, piece.getId()),
-                reader());
-
-        assertThat(graph.nodes())
+    void aFeedbackRootOpensOnlyTheCheckOfItsFinding() {
+        var check = data.operationalCheck(scenario, CheckOutcome.NOT_MET, Instant.now());
+        var finding = findings.findSeen(check.getWorkspaceId(), List.of(check.getId())).getFirst();
+        var filter = new ReviewLineageFilterParams(LineageKind.FEEDBACK, null, null, null, null, finding.getId());
+        assertThatThrownBy(() -> lineage.graph(check.getWorkspaceId(), filter, reader()))
+                .isInstanceOf(EntityNotFoundException.class);
+        data.comment(check, finding);
+        assertThat(lineage.graph(check.getWorkspaceId(), filter, reader()).nodes())
                 .filteredOn(node -> node.kind() == LineageKind.CHECK)
                 .extracting(node -> node.id())
-                .containsExactlyElementsOf(
-                        bound.stream().map(r -> "check:" + r.getId()).toList());
+                .containsExactly("check:" + check.getId());
+        var other = data.inAnotherWorkspace(scenario);
+        assertThatThrownBy(() -> lineage.graph(other.workspace().getId(), filter, reader()))
+                .isInstanceOf(EntityNotFoundException.class);
     }
 
     @Test
@@ -194,31 +189,6 @@ class ReviewLineageIntegrationTest extends BaseIntegrationTest {
                     .containsExactlyElementsOf(newestIdFirst);
     }
 
-    private UUID feedbackFrom(ReviewCheck check, @Nullable UUID problemId) {
-        var developerId = requireNonNull(scenario.account().getId());
-        var piece = feedback.saveAndFlush(Feedback.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(check.getWorkspaceId())
-                .reviewId(check.getReviewId())
-                .itemKind("github.pull_request")
-                .itemId(check.getItemId())
-                .developerId(developerId)
-                .destination(FeedbackDestination.ON_WORK)
-                .state(FeedbackState.WITHHELD)
-                .stopReason(FeedbackStopReason.WORKSPACE_DELIVERY_PAUSED)
-                .createdAt(check.getRecordedAt())
-                .build());
-        basis.saveAndFlush(TextSource.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(check.getWorkspaceId())
-                .feedbackId(piece.getId())
-                .checkId(check.getId())
-                .problemId(problemId)
-                .developerId(developerId)
-                .ordinal(0)
-                .build());
-        return piece.getId();
-    }
 
     @Test
     void checkLineageUsesDurableReviewAndProblemIds() {

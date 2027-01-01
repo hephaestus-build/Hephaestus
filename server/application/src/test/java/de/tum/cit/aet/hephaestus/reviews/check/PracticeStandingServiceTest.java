@@ -65,7 +65,7 @@ class PracticeStandingServiceTest {
             practices,
             new PracticeTrendService(new TrendProperties(), clock),
             clock,
-            mock(QuotesInText.class));
+            mock(CheckFeedback.class));
 
     @BeforeEach
     void data() {

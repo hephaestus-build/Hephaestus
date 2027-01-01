@@ -4,42 +4,31 @@ import de.tum.cit.aet.hephaestus.ai.productfeedback.drafting.ProductFeedbackDraf
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
-import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.stereotype.Service;
 
 /** Only the authenticated runtime connector calls this. The directory lookup ends before the callback starts. */
-@Component
+@Service
 @ConditionalOnServerRole
 @ConditionalOnProperty("hephaestus.runtime.url")
 @RequiredArgsConstructor
 class RuntimeOrganizations {
-    private final JdbcClient jdbc;
-    private final TransactionTemplate transactions;
+    private final RuntimeDirectory directory;
     private final OrganizationJobs jobs;
 
     OrganizationContext workspace(long workspace) {
-        return resolve(
-                jdbc.sql("SELECT public.runtime_workspace_organization(?)").param(workspace));
+        return resolve(directory.workspace(workspace));
     }
 
     OrganizationContext report(String run) {
         var subject = ProductFeedbackDrafts.Subject.fromKey(run);
         if (!subject.key().equals(run) || subject.generation() <= 0) throw new SecurityException("denied");
-        return resolve(jdbc.sql("SELECT public.runtime_report_organization(?)").param(subject.feedbackId()));
+        return resolve(directory.report(subject.feedbackId()));
     }
 
-    private OrganizationContext resolve(JdbcClient.StatementSpec lookup) {
-        Optional<Long> owner = Objects.requireNonNull(transactions.execute(status -> {
-            jdbc.sql("SELECT set_config('hephaestus.runtime_callback', 'on', true)")
-                    .query(String.class)
-                    .single();
-            return lookup.query(Long.class).optional();
-        }));
+    private OrganizationContext resolve(Optional<Long> owner) {
         return owner.flatMap(jobs::active).orElseThrow(() -> new SecurityException("denied"));
     }
 }

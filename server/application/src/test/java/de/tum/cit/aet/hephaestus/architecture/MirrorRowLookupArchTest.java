@@ -40,7 +40,7 @@ import org.springframework.data.repository.query.Param;
 
 /**
  * Workspaces share the provider's rows ({@link WorkspaceScopedTables#MIRROR_TABLES}), so the id of such a row proves
- * nothing about the workspace that names it. A query that takes the workspace resolves an id from a request (ADR 0084
+ * nothing about the workspace that names it. A query that takes the workspace resolves an id from a request (ADR 0206
  * rule 6).
  * Every other lookup that takes no workspace is listed in {@code mirror-row-lookups.txt} with the origin of its key.
  *

@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource.Preview;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class ScmLinkedWorkTest extends BaseUnitTest {
@@ -40,10 +41,12 @@ class ScmLinkedWorkTest extends BaseUnitTest {
         var items = mock(ScmItemRows.class);
         var stored = mock(StoredWorkReader.class);
         var references = mock(ScmItemReferences.class);
-        var linked = new ScmLinkedWork(items, mock(), stored, references);
+        var access = mock(ScmItemAccess.class);
+        var linked = new ScmLinkedWork(items, access, stored, references);
         var pull = ScmItemEvents.PULL_REQUEST;
         var issue = ScmItemEvents.ISSUE;
         var root = new ItemRef(1, 11, pull, 7L);
+        when(access.selectedRow(root)).thenReturn(Optional.of(40L));
         var ref = visible(pull, 40, 7);
         var current = new Preview(ref, null, "sha");
         var wrongSource = new Preview(visible(issue, 41, 8), null, null);

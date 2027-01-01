@@ -23,7 +23,9 @@ final class BoardAudienceReaderFixtures {
     @NoRepositoryBean
     interface Checks extends CrudRepository<ReviewCheck, UUID>, Joined {
         /** A table of review content after a LATERAL item in the FROM list. */
-        @Query(value = "SELECT r.* FROM generate_series(1, 1) g, LATERAL (SELECT 1) l, check r", nativeQuery = true)
+        @Query(
+                value = "SELECT r.* FROM generate_series(1, 1) g, LATERAL (SELECT 1) l, review_check r",
+                nativeQuery = true)
         List<ReviewCheck> afterLateral();
 
         /** A guarded piece beside an unguarded one. */

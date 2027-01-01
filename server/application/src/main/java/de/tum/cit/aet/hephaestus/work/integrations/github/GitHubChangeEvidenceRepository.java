@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullReques
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.repository.Repository;
@@ -24,6 +25,27 @@ interface GitHubChangeEvidenceRepository extends Repository<PullRequest, Long> {
 
     /** The names of the item kinds. */
     record Kinds(String review, String change, String issue, String repository) {}
+
+    @NativeQuery("""
+            SELECT DISTINCT v.owner_id FROM (
+                SELECT DISTINCT owner_id,workspace_id,connection_id,item_id,address->'address'->>'version' AS sha
+                FROM artifact_reference WHERE workspace_id=:workspaceId AND owner_kind='WORK'
+                  AND address->'address'->>'part'='change'
+            ) v
+            JOIN item i ON i.workspace_id=v.workspace_id AND i.id=v.item_id AND i.kind=:change
+            JOIN github.pull_request w ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
+            WHERE w.head_sha<>v.sha AND w.discussion_read_whole
+              AND EXISTS (SELECT FROM artifact_reference head
+                  WHERE head.workspace_id=v.workspace_id AND head.item_id=v.item_id AND head.connection_id=v.connection_id
+                    AND head.owner_kind='WORK' AND head.address->'address'->>'part'='change'
+                    AND head.address->'address'->>'member' IS NULL AND head.address->'address'->>'version'=w.head_sha)
+              AND NOT EXISTS (SELECT FROM github.review_thread t
+                     LEFT JOIN github.review_comment c ON c.thread_id=t.id
+                     WHERE t.pull_request_id=w.id AND (v.sha IN (t.commit_sha,c.original_commit_id,c.commit_id)
+                       OR coalesce(t.commit_sha,c.original_commit_id,c.commit_id) IS NULL))
+            ORDER BY v.owner_id LIMIT :limit
+            """)
+    List<UUID> superseded(long workspaceId, String change, int limit);
 
     interface WorkRow {
         long getId();

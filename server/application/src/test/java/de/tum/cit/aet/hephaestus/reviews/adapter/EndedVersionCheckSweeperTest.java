@@ -20,8 +20,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CheckErasureCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import java.time.Clock;
 import java.time.Duration;
@@ -179,19 +177,16 @@ class EndedVersionCheckSweeperTest extends BaseUnitTest {
         // Read from the row before a stubbing starts: Mockito counts a call on a mock inside one as part of it.
         UUID review = row.getReviewId();
         var ref = new SubmittedVersions.Ref(
-                row.getItemId(), UUID.fromString(Objects.requireNonNull(row.getItemVersion())));
+                row.getItemId() + 100, UUID.fromString(Objects.requireNonNull(row.getItemVersion())));
         when(reviews.lockReview(WORKSPACE, review)).thenReturn(List.of(review));
         when(reviews.checkIds(WORKSPACE, review)).thenReturn(List.of(check));
         return new Ended(row, ref, check);
     }
 
     private void states(Ended... ended) {
-        Map<Long, ItemRef> rows = Arrays.stream(ended)
-                .map(Ended::ref)
-                .collect(Collectors.toMap(
-                        SubmittedVersions.Ref::boardId,
-                        ref -> new ItemRef(WORKSPACE, ref.boardId(), new ItemKind("design.board"), null)));
-        when(items.findAll(anyLong(), anyCollection())).thenReturn(rows);
+        Map<Long, Long> rows = Arrays.stream(ended)
+                .collect(Collectors.toMap(one -> one.row().getItemId(), one -> one.ref().boardId()));
+        when(items.submissionIds(anyLong(), anyCollection())).thenReturn(rows);
         when(reviews.page(any(), anyInt()))
                 .thenReturn(Arrays.stream(ended).map(Ended::row).toList());
         var ids = Arrays.stream(ended).map(one -> one.row().getReviewId()).toList();

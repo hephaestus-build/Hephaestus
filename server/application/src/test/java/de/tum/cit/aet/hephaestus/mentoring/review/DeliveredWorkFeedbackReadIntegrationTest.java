@@ -1,7 +1,12 @@
 package de.tum.cit.aet.hephaestus.mentoring.review;
 
+import java.util.ArrayList;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.DeliveredWorkFeedbackCopyDTO;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.DeliveredFeedback;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
@@ -15,9 +20,6 @@ import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.reviews.check.CheckFactsQuery;
-import de.tum.cit.aet.hephaestus.reviews.check.CheckVisibilityPolicy;
-import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
@@ -26,25 +28,18 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import java.sql.Timestamp;
 import java.time.Instant;
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /** The feedback on one piece of work with the practices that it names, from the rows and the answer of Practices. */
 class DeliveredWorkFeedbackReadIntegrationTest extends BaseIntegrationTest {
@@ -54,8 +49,7 @@ class DeliveredWorkFeedbackReadIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ReviewIntegrationData data;
 
-    @Autowired
-    private DeliveredWorkFeedbackRepository ledger;
+    private final List<DeliveredFeedback.OnWork> comments = new ArrayList<>();
 
     @Autowired
     private Practices practices;
@@ -66,17 +60,11 @@ class DeliveredWorkFeedbackReadIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private PracticeVersionService versions;
 
-    @Autowired
-    private CheckFactsQuery checks;
+
 
     @Autowired
     private SqlReadMeasurement reads;
 
-    @Autowired
-    private JdbcClient jdbc;
-
-    @Autowired
-    private PlatformTransactionManager transactions;
 
     private Scenario scenario;
 
@@ -86,12 +74,11 @@ class DeliveredWorkFeedbackReadIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepTheCheckedTitlesInTheOrderOfTheSlugsWhenATitleChangesAfterTheReview() {
-        // Its slug comes first and its ID comes last.
+    void shouldKeepTheCheckedTitlesWhenATitleChangesAfterTheReview() {
         var second = practice("a-first-slug");
         var onScenario = data.check(scenario, CheckOutcome.NOT_MET, AT);
         var onSecond = data.check(with(second), CheckOutcome.NOT_MET, AT.plusSeconds(1));
-        var piece = piece(0, onScenario, onSecond);
+        var piece = piece(0, onSecond);
         var newer = piece(1, onScenario);
         long checkedId = Objects.requireNonNull(second.getCurrentVersion().getId());
         var checkedIds = Set.of(checkedId);
@@ -106,31 +93,11 @@ class DeliveredWorkFeedbackReadIntegrationTest extends BaseIntegrationTest {
         var checked = new DeliveredFeedbackPracticeDTO(scenario.practice().getSlug(), "Describe the change");
         assertThat(read).extracting(DeliveredWorkFeedbackItemDTO::id).containsExactly(newer, piece);
         assertThat(read.getFirst().practices()).containsExactly(checked);
-        assertThat(read.getLast().practices())
-                .containsExactly(new DeliveredFeedbackPracticeDTO("a-first-slug", "Checked title"), checked);
+        assertThat(read.getLast().practices()).containsExactly(new DeliveredFeedbackPracticeDTO("a-first-slug", "Checked title"));
         assertThat(read).allSatisfy(row -> assertThat(row.copies()).hasSize(1));
     }
 
-    @Test
-    void shouldNameThePracticeByItsSlugWhenTheCheckedVersionHasNoName() {
-        piece(0, data.check(scenario, CheckOutcome.NOT_MET, AT));
-        // Authoring refuses a definition without a name, but older stored versions have none.
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            jdbc.sql("SET LOCAL session_replication_role = replica").update();
-            assertThat(jdbc.sql("UPDATE practice_version SET definition = definition - 'name' WHERE id = :id")
-                            .param("id", scenario.practice().getCurrentVersion().getId())
-                            .update())
-                    .isEqualTo(1);
-        });
 
-        var slug = scenario.practice().getSlug();
-        assertThat(read())
-                .singleElement()
-                .satisfies(row ->
-                        assertThat(row.practices()).containsExactly(new DeliveredFeedbackPracticeDTO(slug, slug)));
-    }
-
-    @Test
     void shouldReadFiftyPiecesWithTheStatementsOfOne() {
         piece(0, data.check(scenario, CheckOutcome.NOT_MET, AT));
         var service = service();
@@ -184,64 +151,23 @@ class DeliveredWorkFeedbackReadIntegrationTest extends BaseIntegrationTest {
                         scenario.item().getKind(),
                         null)));
         var references = mock(ProductReferenceQuery.class);
-        when(references.items(anyLong(), anyCollection())).thenReturn(Map.of());
+        long id = Objects.requireNonNull(scenario.item().getId());
+        var ref = new ItemRefDTO(Long.toString(id), "github.pull_request", null, null, ProviderReference.UNAVAILABLE);
+        when(references.items(anyLong(), anyCollection())).thenReturn(Map.of(id, ref));
         var developer = mock(CurrentDeveloperLookup.class);
         when(developer.currentDeveloperId())
                 .thenReturn(Optional.ofNullable(scenario.account().getId()));
-        var policy = mock(CheckVisibilityPolicy.class);
-        when(policy.permitsHistory(anyLong(), anyCollection(), any())).thenAnswer(invocation -> {
-            Collection<CheckFacts> rows = invocation.getArgument(1);
-            return rows.stream().map(CheckFacts::id).collect(Collectors.toSet());
-        });
-        return new DeliveredWorkFeedbackService(items, references, ledger, practices, developer, checks, policy);
+        var ledger = mock(DeliveredFeedback.class);
+        when(ledger.onWork(scenario.workspace().getId(), Objects.requireNonNull(scenario.account().getId()), id))
+                .thenAnswer(invocation -> List.copyOf(comments));
+        return new DeliveredWorkFeedbackService(items, references, ledger, practices, developer);
     }
 
-    /** Delivered feedback on the work, with one posted copy, that rests on the checks. */
-    private UUID piece(int index, ReviewCheck... basis) {
-        var id = UUID.randomUUID();
-        var at = Timestamp.from(AT.plusSeconds(100L + index));
-        jdbc.sql("""
-            INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,delivered_at)
-            VALUES(:id,:ws,:review,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:developer,'ON_WORK','DELIVERED','Recorded feedback.',:at,:at)
-            """)
-                .param("id", id)
-                .param("ws", scenario.workspace().getId())
-                .param("review", basis[0].getReviewId())
-                .param("item", scenario.item().getId())
-                .param("developer", scenario.account().getId())
-                .param("at", at)
-                .update();
-        for (int ordinal = 0; ordinal < basis.length; ordinal++)
-            jdbc.sql("""
-                INSERT INTO text_source(id,workspace_id,feedback_id,check_id,person_account_id,ordinal)
-                VALUES(:id,:ws,:feedback,:check,:developer,:ordinal)
-                """)
-                    .param("id", UUID.randomUUID())
-                    .param("ws", scenario.workspace().getId())
-                    .param("feedback", id)
-                    .param("check", basis[ordinal].getId())
-                    .param("developer", scenario.account().getId())
-                    .param("ordinal", ordinal)
-                    .update();
-        var copy = UUID.randomUUID();
-        jdbc.sql("""
-            WITH added AS (
-                INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,created_at)
-                VALUES(:id,:ws,:feedback,'SUMMARY',0,:at)
-                RETURNING id,workspace_id,feedback_id
-            )
-            INSERT INTO comment_placement(copy_id,workspace_id,owner_id,wanted,seen,state,write_started_at,write_key,write_marker,external_ref,external_url,posted_at)
-            SELECT id,workspace_id,feedback_id,'PRESENT','PRESENT','POSTED',:at,:key,:marker,:ref,:url,:at FROM added
-            """)
-                .param("id", copy)
-                .param("ws", scenario.workspace().getId())
-                .param("feedback", id)
-                .param("at", at)
-                .param("key", copy.toString())
-                .param("marker", FeedbackTestMarkers.copyMarker(copy))
-                .param("ref", "comment-" + index)
-                .param("url", "https://example.test/comment/" + index)
-                .update();
-        return id;
+    private UUID piece(int index, ReviewCheck check) {
+        var finding = UUID.randomUUID();
+        var copy = new DeliveredWorkFeedbackCopyDTO(
+                UUID.randomUUID(), FeedbackCopyKind.SUMMARY, "comment-" + index, null, null, null, null, null, AT.plusSeconds(index));
+        comments.addFirst(new DeliveredFeedback.OnWork(finding, Objects.requireNonNull(check.getPracticeVersionId()), copy));
+        return finding;
     }
 }

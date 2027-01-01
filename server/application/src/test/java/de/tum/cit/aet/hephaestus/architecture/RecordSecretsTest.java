@@ -21,6 +21,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -141,6 +142,7 @@ class RecordSecretsTest extends HephaestusArchitectureTest {
         Class<?> type = component.getType();
         String text = isSecret(component) ? SECRET + component.getName() : "example";
         if (type == String.class) return text;
+        if (type == Optional.class) return Optional.of(text);
         if (type == List.class) return isSecret(component) ? List.of(text) : List.of();
         if (type == Map.class) return isSecret(component) ? Map.of("NAME", text) : Map.of();
         if (type == HttpHeaders.class) return headers(text);

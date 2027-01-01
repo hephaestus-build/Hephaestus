@@ -57,7 +57,7 @@ class WorkspaceCreationControllerTest {
         var request = new CreateWorkspaceRequestDTO("test-workspace", "Test Workspace");
         var dto = mock(WorkspaceDTO.class);
         when(workspaceCreation.create(request)).thenReturn(11L);
-        when(workspaceQueryService.createdWorkspace(11L)).thenReturn(dto);
+        when(workspaceQueryService.workspaceById(11L)).thenReturn(dto);
         when(dto.workspaceSlug()).thenReturn("test-workspace");
         var servletRequest = new MockHttpServletRequest("POST", "/workspaces");
         servletRequest.setScheme("http");

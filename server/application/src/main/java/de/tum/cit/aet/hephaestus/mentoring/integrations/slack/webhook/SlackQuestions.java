@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationEvents;
+import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackDirectChanges;
@@ -23,7 +24,7 @@ import tools.jackson.databind.JsonNode;
 @RequiredArgsConstructor
 public class SlackQuestions {
     private final Integration<Void, Void, SlackMessageEvents.Delivery, SlackAccess.Scope> integration;
-    private final IntegrationEvents.Routing routing;
+    private final EventRouter.Routing routing;
     private final TransactionTemplate transactions;
     private final SlackAccess access;
     private final SlackDirectChanges changes;

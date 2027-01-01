@@ -1,4 +1,3 @@
-import { RotateCcwIcon, SearchCheckIcon } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { address } from "@/lib/external-address";
@@ -24,7 +23,6 @@ import {
 import {
 	anotherAccountLine,
 	FEEDBACK_SEND_STATE_DEFS,
-	feedbackActions,
 	feedbackNow,
 	sendWords,
 	writtenByAnotherAccount,
@@ -49,7 +47,6 @@ import {
 	FEEDBACK_USEFULNESS_DEFS,
 	UNKNOWN_USEFULNESS_DEF,
 } from "@/components/practice-vocabulary/feedback-usefulness-defs";
-import { Button } from "@/components/ui/button";
 import {
 	CodeBlock,
 	CodeBlockActions,
@@ -58,7 +55,7 @@ import {
 	CodeBlockTitle,
 } from "@/components/ui/code-block";
 import { CopyButton } from "@/components/ui/copy-button";
-import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
+import { DrawerBody } from "@/components/ui/drawer";
 import { DotSeparator } from "@/components/ui/separator";
 import { FEEDBACK_LOCATION_DEFS } from "@/integrations/items/feedback-location-defs";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
@@ -94,18 +91,6 @@ export interface FeedbackLevelProps {
 	nested?: boolean;
 	path: LevelPath;
 	feedback: PanelState<{ feedback: FeedbackRecord }>;
-	/**
-	 * Tries again to take comments off the work: those of withdrawn feedback whose removal the provider
-	 * did not acknowledge, or those that rest on a check marked as incorrect.
-	 */
-	onRetryRemoval: () => void;
-	isRetryingRemoval: boolean;
-	/**
-	 * Asks the provider again whether a comment whose write was never confirmed appeared on the work.
-	 * It posts nothing. Offered only while the post has finished with that write still unknown.
-	 */
-	onCheckDelivery: () => void;
-	isCheckingDelivery: boolean;
 }
 
 function inOrder(copies: readonly FeedbackCopy[]): FeedbackCopy[] {
@@ -123,15 +108,7 @@ function feedbackTitle(feedback: FeedbackRecord): string {
 		: `For ${developerLabel(feedback.person)} · ${where}`;
 }
 
-export function FeedbackLevel({
-	nested,
-	path,
-	feedback: state,
-	onRetryRemoval,
-	isRetryingRemoval,
-	onCheckDelivery,
-	isCheckingDelivery,
-}: FeedbackLevelProps) {
+export function FeedbackLevel({ nested, path, feedback: state }: FeedbackLevelProps) {
 	const feedback = state.status === "ready" ? state.feedback : undefined;
 	const withdrawal = feedback && withdrawalMark(feedback);
 	let flag: ReactNode;
@@ -191,10 +168,6 @@ export function FeedbackLevel({
 	}
 
 	const { feedback: record } = state;
-	const actions = feedbackActions(record);
-	// Both recoveries queue the feedback's one send, so while either is asked for, the other would
-	// only be refused.
-	const recovering = isCheckingDelivery || isRetryingRemoval;
 	return (
 		<>
 			{header}
@@ -258,22 +231,6 @@ export function FeedbackLevel({
 					/>
 				</SectionStack>
 			</DrawerBody>
-			{actions && (
-				<DrawerFooter>
-					{actions.checkDelivery && (
-						<Button variant="outline" disabled={recovering} onClick={onCheckDelivery}>
-							<SearchCheckIcon aria-hidden />
-							Check delivery
-						</Button>
-					)}
-					{actions.retryRemoval && (
-						<Button variant="outline" disabled={recovering} onClick={onRetryRemoval}>
-							<RotateCcwIcon aria-hidden />
-							Retry removal
-						</Button>
-					)}
-				</DrawerFooter>
-			)}
 		</>
 	);
 }

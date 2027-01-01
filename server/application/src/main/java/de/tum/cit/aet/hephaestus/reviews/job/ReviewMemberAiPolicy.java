@@ -59,7 +59,7 @@ public class ReviewMemberAiPolicy {
         if (!permitsSharedWork(workspaceId, reviewId)) return Optional.empty();
         var pinned = assignments.load(
                 workspaceId, reviewId, new ReviewJobInput(selected.getFirst().itemId(), selected));
-        if (suppressed(workspaceId, pinned)) return Optional.empty();
+        if (suppressionCause(pinned) != null) return Optional.empty();
         var people = people(pinned);
         return permitsAi(people) ? ReviewModelScope.of(null, people).route(routing, workspaceId) : Optional.empty();
     }
@@ -92,7 +92,7 @@ public class ReviewMemberAiPolicy {
         var requester = requesters.requesterOf(workspaceId, reviewId).orElse(null);
         // The account goes from the review when the person's data is removed.
         if (requester != null && erased(requester)) return ReviewJobCancellationReason.PERSON_DATA_ERASED;
-        return suppressionCause(workspaceId, assigned);
+        return suppressionCause(assigned);
     }
 
     /**
@@ -138,16 +138,11 @@ public class ReviewMemberAiPolicy {
                         .isPresent();
     }
 
-    private boolean suppressed(long workspaceId, List<ReviewAssignmentSnapshot> loaded) {
-        return suppressionCause(workspaceId, loaded) != null;
-    }
-
     /**
      * Why a person's restriction or an unattributed source suppresses the assignments, or null. A restriction wins over
      * an unattributed source in any assignment: the job then records the erasure, which is the stronger cause.
      */
-    private @Nullable ReviewJobCancellationReason suppressionCause(
-            long workspaceId, List<ReviewAssignmentSnapshot> loaded) {
+    private @Nullable ReviewJobCancellationReason suppressionCause(List<ReviewAssignmentSnapshot> loaded) {
         var developers = loaded.stream()
                 .flatMap(assignment -> assignment.people().stream())
                 .collect(Collectors.toSet());
@@ -157,10 +152,7 @@ public class ReviewMemberAiPolicy {
         var items =
                 loaded.stream().map(ReviewAssignmentSnapshot::item).distinct().toList();
         for (var item : items) {
-            var source = item.itemId();
-            switch (item.kind().isDocument()
-                    ? sourceSuppressions.document(item)
-                    : sourceSuppressions.cause(workspaceId, item.kind().value(), source)) {
+            switch (sourceSuppressions.cause(item)) {
                 case NONE -> {}
                 case PERSON_RESTRICTED -> {
                     return ReviewJobCancellationReason.PERSON_DATA_ERASED;

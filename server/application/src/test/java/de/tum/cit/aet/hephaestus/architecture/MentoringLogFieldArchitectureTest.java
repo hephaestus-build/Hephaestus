@@ -258,7 +258,6 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.mentoring.feedback.BoardFeedbackDoor$Answer",
             "de.tum.cit.aet.hephaestus.mentoring.feedback.BoardFeedbackDoor$Waiting",
             "de.tum.cit.aet.hephaestus.mentoring.feedback.BoardFeedbackDoor$Words",
-            "de.tum.cit.aet.hephaestus.mentoring.feedback.OverdueFeedback",
             // Which results and items were erased, by id and time, and since when a person's work is gone.
             "de.tum.cit.aet.hephaestus.reviews.contract.ChecksErased",
             "de.tum.cit.aet.hephaestus.work.evidence.ItemsErased",

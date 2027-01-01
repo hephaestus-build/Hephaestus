@@ -519,18 +519,7 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
 
             assertThat(approval().getWithdrawnAt()).isNull();
             assertThat(stored().getApproved()).isTrue();
-            assertThat(reported(ScmDomainEvent.ReviewSubmitted.class)).hasSize(1);
-            // GitLab does not name the approved commit, so the review has no version to review.
-            assertThat(PostgreSQLTestContainer.ownerJdbc()
-                            .queryForList(
-                                    "SELECT item_version, state, reason FROM review_occasion"
-                                            + " WHERE name = 'scm.pull_request_review.submitted' AND workspace_id = ?",
-                                    workspaceId))
-                    .singleElement()
-                    .satisfies(occasion -> assertThat(occasion)
-                            .containsEntry("item_version", null)
-                            .containsEntry("state", "WITHHELD")
-                            .containsEntry("reason", "OCCASION_EVIDENCE_UNAVAILABLE"));
+            assertThat(reported(ScmDomainEvent.ReviewSubmitted.class)).isEmpty();
 
             var withdrawal = event("merge_request.unapproved", attributes -> {});
             when(readinessReader.read(any(), any(), anyInt())).thenReturn(null);
@@ -548,7 +537,7 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
 
             assertThat(approval().getWithdrawnAt()).isNotNull();
             assertThat(stored().getApproved()).isFalse();
-            assertThat(reported(ScmDomainEvent.ReviewDismissed.class)).hasSize(1);
+            assertThat(reported(ScmDomainEvent.ReviewDismissed.class)).isEmpty();
         }
 
         /** The user of a reset is whoever pushed. A reset says neither whose approvals went nor that all of them did. */

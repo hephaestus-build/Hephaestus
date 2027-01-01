@@ -23,7 +23,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
-import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineActivityService;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineActivityRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection.Selection;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentErasure;
@@ -65,7 +65,7 @@ class OutlinePersonDataTeamIntegrationTest extends BaseIntegrationTest {
     private OwnerScope owners;
 
     @Autowired
-    private OutlineActivityService activity;
+    private OutlineActivityRepository activity;
 
     @Autowired
     private OutlineDocumentErasure erasure;

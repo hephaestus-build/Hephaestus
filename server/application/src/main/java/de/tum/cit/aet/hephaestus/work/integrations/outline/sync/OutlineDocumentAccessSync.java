@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Com
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.DocumentUser;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Revision;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineActivityService;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineActivityRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection.Selection;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
@@ -42,7 +42,7 @@ class OutlineDocumentAccessSync {
     private final SyncRunFence fence;
     private final OutlineCollectionRepository collections;
     private final OutlineDocumentRepository documents;
-    private final OutlineActivityService activity;
+    private final OutlineActivityRepository activity;
 
     @Transactional(propagation = Propagation.MANDATORY)
     public Set<Long> confirm(

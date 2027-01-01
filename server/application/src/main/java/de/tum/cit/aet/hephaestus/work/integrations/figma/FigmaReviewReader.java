@@ -22,7 +22,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -99,26 +98,29 @@ public class FigmaReviewReader implements SourceOperationManifest.Reader {
     }
 
     private static Section section(CapturedContents.Content content, String revision) {
-        // Keep one entry and the staged line numbers. A citation resolves to the same element on both paths.
-        var text = content.elements().stream().map(NumberedElement::text).collect(Collectors.joining("\n", "", "\n"));
-        var kind = CapturedWorkSource.ELEMENTS;
-        var entry = new Entry(
-                kind.value() + "/" + revision,
-                revision,
-                BoardElementsAdapter.CITED_PATH,
-                text,
-                null,
-                null,
-                null,
-                List.of(),
-                kind,
-                null,
-                // A board shows at most a display name. Its sender is an account, which the proof carries.
-                List.of());
+        var entries = content.elements().stream()
+                .map(element -> entry(element, revision))
+                .toList();
         var omissions = new ArrayList<String>();
         if (content.extent() == CapturedExtent.PART_OF_PAGE)
             omissions.add(content.extent().name());
         for (var limitation : content.limitations()) omissions.add(limitation.code());
-        return new Section("record", omissions.isEmpty() ? "complete" : "partial", List.of(entry), omissions);
+        return new Section("record", omissions.isEmpty() ? "complete" : "partial", entries, omissions);
+    }
+
+    private static Entry entry(NumberedElement element, String revision) {
+        return new Entry(
+                element.element().id(),
+                revision,
+                BoardElementsAdapter.CITED_PATH,
+                element.text(),
+                null,
+                null,
+                null,
+                List.of(),
+                CapturedWorkSource.ELEMENTS,
+                null,
+                // A board shows at most a display name. Its sender is an account, which the proof carries.
+                List.of());
     }
 }

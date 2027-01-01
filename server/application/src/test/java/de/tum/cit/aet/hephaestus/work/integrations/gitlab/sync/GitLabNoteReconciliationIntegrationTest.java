@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabWebClients;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabTablesIntegrationTest;
@@ -106,23 +107,47 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
         mr = mergeRequest(1, null);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"%d", "gid://gitlab/DiffNote/%d", "gid://gitlab/DiscussionNote/%d"})
-    void shouldKeepTheMarkWhenTheMirrorWriteIsRefused(String ref, @Autowired ApplicationContext context) {
+    @Test
+    void eachWorkspaceConfirmsItsOwnDeletedMergeRequestReceipt(@Autowired ApplicationContext context) {
+        var deleted = comment(mr, 5001);
+        var shared = delivered(context, new ScmReviewFixtures.Work(
+                mr.getId(), project.getId(), author, Objects.requireNonNull(mr.getTitle()), mr.getDescription()));
+        ExchangeFunction remaining = request -> Mono.just(page(listed(mr, 5003), 1, 1, ""));
+        ExchangeFunction missing = request -> Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build());
+        ExchangeFunction present = request -> Mono.just(parent("{\"id\":" + mr.getNativeId() + "}"));
+        assertThat(service(remaining).reconcileParent(workspaceId, project, mr, null).removed()).isOne();
+        assertThat(notes.findById(deleted.getId())).isEmpty();
+        shared.assertTakenBack(true, false);
+
+        long second = shared.second();
+        ExchangeFunction incomplete = request -> Mono.just(page("[]", 1, 1, ""));
+        assertThat(service(second, incomplete, missing, present)
+                .reconcileParent(second, project, mr, null).skipped()).isTrue();
+        shared.assertTakenBack(true, false);
+        assertThat(service(second, remaining, missing, missing)
+                .reconcileParent(second, project, mr, null).skipped()).isTrue();
+        shared.assertTakenBack(true, false);
+        assertThat(service(second, remaining, missing, present)
+                .reconcileParent(second, project, mr, null).removed()).isZero();
+        shared.assertTakenBack(true, true);
+    }
+
+    @Test
+    void shouldKeepTheMarkWhenTheMirrorWriteIsRefused(@Autowired ApplicationContext context) {
         var deleted = comment(issue, 5001);
-        var shared = delivered(context, ref);
+        var shared = delivered(context);
         var service = service(request -> Mono.just(page("[]", 0, 1, "")));
         when(access.mayWrite(workspaceId, project)).thenReturn(true, false, true);
 
         assertThat(service.reconcileParent(workspaceId, project, issue, null).removed())
                 .isZero();
         assertThat(notes.findById(deleted.getId())).isPresent();
-        shared.assertSeen("GONE");
+        shared.assertTakenBack(true, false);
 
         assertThat(service.reconcileParent(workspaceId, project, issue, null).removed())
                 .isOne();
         assertThat(notes.findById(deleted.getId())).isEmpty();
-        shared.assertSeen("GONE");
+        shared.assertTakenBack(true, false);
     }
 
     @Test
@@ -130,11 +155,11 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
             @Autowired ApplicationContext context) {
         var deleted = comment(issue, 5001);
         var other = comment(mr, 5002);
-        var shared = delivered(context, "gid://gitlab/Note/%d");
+        var shared = delivered(context);
         var service = service(request -> Mono.just(page("[]", 0, 1, "")));
         assertThat(service.reconcileParent(workspaceId, project, issue, null).removed())
                 .isEqualTo(1);
-        shared.assertSeen("GONE");
+        shared.assertTakenBack(true, false);
         assertThat(notes.findById(deleted.getId())).isEmpty();
         assertThat(notes.findById(other.getId())).isPresent();
         // The live-content query used by Hephaestus and evidence reads has no deleted body left to capture.
@@ -161,10 +186,10 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
     private GitLabNoteProcessor.Result syncNote(GitLabWork parent, int number) {
         var at = Instant.parse("2026-01-31T18:27:14Z");
         var data = new GitLabNoteProcessor.NoteData(
-                note(number), "Words", "https://gitlab.com/note/" + number, null, at, at, null, null, null);
+                note(number), "Words", "https://gitlab.com/note/" + number, null, at, at, null, null);
         var context = EventContext.forSync(workspaceId, project.ref(), IdentityProviderType.GITLAB, Instant.now());
         return Objects.requireNonNull(transactions.execute(
-                status -> noteWriter.storeRead(data, parent, null, true, context, CommentRead.UNCONFIRMED)));
+                status -> noteWriter.storeRead(data, parent, null, context, CommentRead.UNCONFIRMED)));
     }
 
     /** A GitLab replica that is behind neither lists the new note nor finds it. */
@@ -530,7 +555,7 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
                 }
             });
             gitLab.start();
-            var service = service(gitLab.url("/").toString().replaceAll("/$", ""), () -> webClients.getObject());
+            var service = service(workspaceId, gitLab.url("/").toString().replaceAll("/$", ""), () -> webClients.getObject());
 
             assertThat(service.reconcileParent(workspaceId, project, issue, null)
                             .removed())
@@ -593,8 +618,13 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
 
     private GitLabNoteReconciliationService service(
             ExchangeFunction exchange, ExchangeFunction confirmation, ExchangeFunction parent) {
+        return service(workspaceId, exchange, confirmation, parent);
+    }
+
+    private GitLabNoteReconciliationService service(
+            long workspace, ExchangeFunction exchange, ExchangeFunction confirmation, ExchangeFunction parent) {
         return service(
-                providers.findById(providerId).orElseThrow().getServerUrl(),
+                workspace, providers.findById(providerId).orElseThrow().getServerUrl(),
                 () -> WebClient.builder().exchangeFunction(request -> {
                     assertThat(request.url().getRawPath())
                             .startsWith("/api/v4/projects/" + project.getNativeId() + "/");
@@ -606,17 +636,17 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
                 }));
     }
 
-    private GitLabNoteReconciliationService service(String serverUrl, GitLabWebClients clients) {
+    private GitLabNoteReconciliationService service(long workspace, String serverUrl, GitLabWebClients clients) {
         var credentials = new ConnectedWorkspaces();
         var grant = projectAdmission
-                .capture(workspaceId, project)
+                .capture(workspace, project)
                 .orElseThrow()
                 .connection()
                 .fencingToken();
         var source = ActiveConnectionFixtures.gitLab(grant.connectionId(), 41L, serverUrl);
-        credentials.connect(workspaceId, ActiveConnectionFixtures.withGrant(source, grant), "stored-token");
+        credentials.connect(workspace, ActiveConnectionFixtures.withGrant(source, grant), "stored-token");
         var gitlab = GitLabCallsFixture.over(credentials, clients);
-        when(access.mayWrite(workspaceId, project)).thenReturn(true);
+        when(access.mayWrite(workspace, project)).thenReturn(true);
         var properties = new GitLabSyncProperties(Duration.ofSeconds(5), Duration.ofSeconds(5), Duration.ZERO);
         return new GitLabNoteReconciliationService(
                 access,
@@ -658,15 +688,21 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
         return firstNote + number;
     }
 
-    /** A receipt in this workspace and in one without a connection. The first note of the issue has the reference. */
-    private ScmReviewFixtures.SharedComment delivered(ApplicationContext context, String reference) {
+    private ScmReviewFixtures.SharedComment delivered(ApplicationContext context) {
         var work = new ScmReviewFixtures.Work(
                 issue.getId(),
                 project.getId(),
                 author,
                 Objects.requireNonNull(issue.getTitle()),
                 issue.getDescription());
-        return ScmReviewFixtures.deliveredToBoth(context, workspaceId, work, reference.formatted(note(5001)));
+        return delivered(context, work);
+    }
+
+    private ScmReviewFixtures.SharedComment delivered(ApplicationContext context, ScmReviewFixtures.Work work) {
+        var place = new StoredWorkFixtures.Place(false, project.getId(), providerId,
+                project.getNativeId(), project.getPathWithNamespace(), Objects.requireNonNull(project.getWebUrl()));
+        return ScmReviewFixtures.deliveredToBoth(context, workspaceId, place, work,
+                "note:" + note(5001), mr.getId().equals(work.id()) ? "note:" + note(5003) : null);
     }
 
     /** A note on the work itself. */

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -92,6 +93,13 @@ public class SlackDirectMessageGrants {
     }
 
     public record Grant(long workspaceId, long connectionId, String slackUserId, Instant grantedAt) {}
+
+    public Optional<Grant> find(long workspace, long account) {
+        return jdbc.sql("""
+                SELECT workspace_id,connection_id,slack_user_id,granted_at FROM slack.direct_message_grant
+                WHERE workspace_id=? AND account_id=?
+                """).param(workspace).param(account).query(Grant.class).optional();
+    }
 
     public List<Grant> findByAccountId(long account) {
         return jdbc.sql("""

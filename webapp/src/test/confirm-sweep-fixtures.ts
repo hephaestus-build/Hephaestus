@@ -63,7 +63,6 @@ import {
 } from "@/areas/practices/admin/practices/review/fixtures";
 import {
 	deliveredByLocationCounts,
-	feedbackDecisions,
 	feedbackDetail,
 	idleReviewQueue,
 	monitoredRepository,
@@ -1101,10 +1100,6 @@ export function workspaceHandlers() {
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback/reasons", () =>
 			HttpResponse.json(withheldByReasonCounts),
-		),
-		http.get(
-			"*/workspaces/:workspaceSlug/practices/reviews/feedback/:feedbackId/decisions",
-			({ params }) => HttpResponse.json(feedbackDecisions(String(params.feedbackId))),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback/:feedbackId", ({ params }) =>
 			HttpResponse.json(feedbackDetail(String(params.feedbackId))),

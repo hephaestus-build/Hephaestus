@@ -1,6 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { currentUser } from "@/mocks/fixtures/auth";
 
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { consentOutstanding, unauthenticatedUser } from "@/mocks/handlers";
@@ -100,4 +101,21 @@ describe("the address of a workspace", () => {
 
 		await waitFor(() => expect(router.state.location.pathname).toBe("/consent"), ROUTE_RENDER_WAIT);
 	});
+});
+
+it("opens only the privacy settings when the organization is suspended", async () => {
+	const workspaces: string[] = [];
+	server.use(
+		http.get("*/user", () => HttpResponse.json({ ...currentUser, organizationSuspended: true })),
+		http.get("*/user/person-data-deliveries", () => HttpResponse.json([])),
+		http.get("*/workspaces", ({ request }) => {
+			workspaces.push(request.url);
+			return HttpResponse.json([]);
+		}),
+	);
+	renderRouteAtWithRouter("/w/acme/admin/settings");
+	await screen.findByRole("heading", { name: "This organization is suspended" }, ROUTE_RENDER_WAIT);
+	expect(screen.getByRole("button", { name: "Export data" })).toBeTruthy();
+	expect(screen.getByRole("button", { name: "Delete account" })).toBeTruthy();
+	expect(workspaces).toHaveLength(0);
 });

@@ -65,6 +65,7 @@ export function SlackConnection({
 	// An installed app that works is managed last. Anything else is the next step, so it stands first.
 	const appWorks =
 		app.state === "connected" &&
+		!app.appUnavailable &&
 		app.problem === undefined &&
 		(app.scopeCheck.status !== "ready" ||
 			(app.scopeCheck.accepted && app.scopeCheck.missingScopes.length === 0)) &&
@@ -104,7 +105,7 @@ export function SlackConnection({
 					/>
 				)}
 
-				{ready && hasConnection && (
+				{ready && hasConnection && slack.entry?.noActionReason !== "APP_UNAVAILABLE" && (
 					<WorkspaceSyncStatusHeader
 						label={name}
 						notEnabled={notEnabled}

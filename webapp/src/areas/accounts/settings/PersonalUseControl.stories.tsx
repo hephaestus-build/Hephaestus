@@ -45,6 +45,35 @@ export const ConfirmedNotSetUp = meta.story({
 	},
 });
 
+export const PersonalLimit = meta.story({
+	args: { readiness: "PERSONAL_LIMIT" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/your monthly limit.*organization administrator/i)).toBeVisible();
+	},
+});
+
+export const OrganizationLimit = meta.story({
+	args: { readiness: "ORGANIZATION_LIMIT" },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText(/organization’s monthly limit.*organization administrator/i),
+		).toBeVisible();
+	},
+});
+
+export const InstallationLimit = meta.story({
+	args: { readiness: "INSTALLATION_LIMIT" },
+	play: async ({ args, canvas, userEvent }) => {
+		await expect(
+			canvas.getByText(/installation’s monthly limit.*instance administrator/i),
+		).toBeVisible();
+		await userEvent.click(
+			canvas.getByRole("button", { name: "Stop using it outside a workspace" }),
+		);
+		await expect(args.onWithdraw).toHaveBeenCalledOnce();
+	},
+});
+
 /** While the change saves, the control waits: a second press sends nothing, and the focus stays. */
 export const Saving = meta.story({
 	args: { pending: true },

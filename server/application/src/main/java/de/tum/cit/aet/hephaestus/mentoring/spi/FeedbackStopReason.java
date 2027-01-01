@@ -12,7 +12,6 @@ public enum FeedbackStopReason {
     REPEATS_DELIVERED_NOTE,
     REACTED_DISAGREE,
     REACTED_NOT_APPLICABLE,
-    CONVERSATION_EXPIRED,
     DELIVERY_UNCONFIRMED,
     ITEM_GONE,
     /** Hephaestus may no longer read the work, for example after its access or connection ended. */

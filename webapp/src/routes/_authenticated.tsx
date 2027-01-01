@@ -19,6 +19,9 @@ export const Route = createFileRoute("/_authenticated")({
 				search: { returnTo: location.href },
 			});
 		}
+		if (user.organizationSuspended) {
+			throw redirect({ to: "/", replace: true });
+		}
 		if (await consentIsPending(context.queryClient)) {
 			throw redirect({
 				to: "/consent",

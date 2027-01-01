@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceElevationContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
 import java.util.Optional;
 import java.util.Set;
@@ -29,6 +30,13 @@ class StandingWorkspaceAccessAdapter implements StandingWorkspaceAccess {
     }
 
     private boolean holds(long workspaceId, long accountId, WorkspaceRole required) {
+        var grant = WorkspaceElevationContext.grant(workspaceId);
+        if (grant.isPresent()) {
+            return required == WorkspaceRole.ADMIN
+                    && memberships
+                            .currentEmergencyAccess(workspaceId, accountId)
+                            .equals(grant);
+        }
         Optional<Boolean> activeInstanceAdmin = instanceRoles.activeInstanceAdmin(accountId);
         Optional<Workspace> workspace = workspaces.findById(workspaceId).filter(WorkspaceAdmission::serves);
         if (activeInstanceAdmin.isEmpty() || workspace.isEmpty()) return false;
@@ -38,9 +46,6 @@ class StandingWorkspaceAccessAdapter implements StandingWorkspaceAccess {
                 .flatMap(WorkspaceAdmission::roleOf)
                 .map(Set::of)
                 .orElseGet(Set::of);
-        return WorkspaceAdmission.grants(roles, required)
-                || (activeInstanceAdmin.get()
-                        && !workspace.get().isPersonal()
-                        && memberships.hasEmergencyAccess(workspaceId, accountId));
+        return WorkspaceAdmission.grants(roles, required);
     }
 }

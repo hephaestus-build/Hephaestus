@@ -22,6 +22,7 @@ import {
 	outlineFilterOf,
 	outlineFilterSchema,
 } from "@/areas/work/outline/outline-filter";
+import { toolKey } from "@/areas/work/work-address";
 import { useNow } from "@/hooks/use-now";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { itemLevel } from "@/integrations/levels/level-kinds";
@@ -55,7 +56,7 @@ function filterLink(next: OutlineFilter) {
 }
 
 /** Sync jobs are private to admins. Members see only the freshness of tools they can read. */
-function useFirstOutlineImport(workspaceSlug: string, empty: boolean) {
+function useFirstImport(workspaceSlug: string, selected: string, empty: boolean) {
 	const { isAdmin, adminWorkspaceSlug } = useWorkspaceAccess();
 	const { tools } = useWorkspaceTools();
 	const admin = empty && isAdmin && adminWorkspaceSlug === workspaceSlug;
@@ -68,7 +69,7 @@ function useFirstOutlineImport(workspaceSlug: string, empty: boolean) {
 		admin && connections.isSuccess
 			? connections.data.filter(
 					(connection) =>
-						connection.kind === "OUTLINE" &&
+						toolKey(connection.kind) === selected &&
 						connection.state === "ACTIVE" &&
 						connection.progress !== undefined &&
 						connection.progress.included.total > 0 &&
@@ -103,7 +104,7 @@ function useFirstOutlineImport(workspaceSlug: string, empty: boolean) {
 	}
 	return tools.some(
 		(tool) =>
-			tool.key === "OUTLINE" &&
+			toolKey(tool.key) === selected &&
 			tool.connected === true &&
 			tool.importing === false &&
 			tool.updatedAt === undefined,
@@ -113,7 +114,7 @@ function useFirstOutlineImport(workspaceSlug: string, empty: boolean) {
 }
 
 /** The documents of Outline under Work: their own filters, their numbers and their list. */
-export default function DocumentsWork({ workspaceSlug, search, frame }: ToolWorkProps) {
+export default function DocumentsWork({ workspaceSlug, tool, search, frame }: ToolWorkProps) {
 	const setSearch = useSearchPatch<WorkSearch>();
 	const today = new Date(useNow());
 	const importing = useImportingTools();
@@ -136,8 +137,9 @@ export default function DocumentsWork({ workspaceSlug, search, frame }: ToolWork
 		getNextPageParam: nextCursorOf,
 	};
 	const documents = useInfiniteQuery({ ...documentsOptions, queryKeyHashFn });
-	const firstImport = useFirstOutlineImport(
+	const firstImport = useFirstImport(
 		workspaceSlug,
+		tool,
 		documents.isSuccess &&
 			documents.data.pages.every((page) => page.content.length === 0) &&
 			!documents.hasNextPage &&

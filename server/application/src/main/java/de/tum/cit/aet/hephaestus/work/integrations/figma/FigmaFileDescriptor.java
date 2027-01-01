@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersionScheme;
 import de.tum.cit.aet.hephaestus.work.spi.OccasionKind;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewCapabilities;
+import de.tum.cit.aet.hephaestus.work.submission.adapter.CapturedBoardDescriptor;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.util.List;
 import java.util.Set;
@@ -20,7 +21,7 @@ import org.springframework.stereotype.Component;
 public class FigmaFileDescriptor implements ItemDescriptor {
     public static final ItemKind FILE = new ItemKind(FigmaSync.KIND);
     public static final ItemEventName UPDATED = new ItemEventName("figma.file.updated");
-    private static final SourceKind PAGES = new SourceKind("design.file.pages");
+    static final SourceKind PAGES = new SourceKind("design.file.pages");
 
     @Override
     public ItemKind kind() {
@@ -67,7 +68,8 @@ public class FigmaFileDescriptor implements ItemDescriptor {
 
     @Override
     public List<ReviewPart> reviewParts() {
-        return List.of(new ReviewPart(PAGES, "pages", "Design pages and frames", false));
+        return List.of(
+                CapturedBoardDescriptor.CONTENT, new ReviewPart(PAGES, "pages", "Design pages and frames", false));
     }
 
     @Override

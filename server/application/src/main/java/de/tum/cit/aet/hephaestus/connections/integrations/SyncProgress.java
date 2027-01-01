@@ -38,7 +38,7 @@ public record SyncProgress(
         @Nullable String currentRepository,
         @Nullable Integer unitsCompleted,
         @Nullable Integer unitsTotal) {
-    /** Detail key carrying {@link SyncPhase#token()}. */
+    /** Detail key carrying {@link SyncPhase#code()}. */
     public static final String KEY_PHASE = "phase";
     /** Detail key carrying the human sentence — the UI's render key. */
     public static final String KEY_CURRENT_STEP = "currentStep";
@@ -82,7 +82,7 @@ public record SyncProgress(
      */
     public Map<String, Object> toDetail() {
         Map<String, Object> detail = new LinkedHashMap<>();
-        detail.put(KEY_PHASE, phase.token());
+        detail.put(KEY_PHASE, phase.code());
         detail.put(KEY_CURRENT_STEP, currentStep);
         if (currentRepository != null) {
             detail.put(KEY_CURRENT_REPOSITORY, currentRepository);

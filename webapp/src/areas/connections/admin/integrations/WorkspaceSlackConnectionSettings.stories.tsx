@@ -61,6 +61,15 @@ const meta = preview.meta({
 	parameters: { layout: "centered" },
 });
 
+export const AppUnavailable = meta.story({
+	args: { ...connected, appUnavailable: true },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Disconnect Slack…" })).toBeEnabled();
+		await expect(canvas.queryByRole("button", { name: "Reconnect Slack" })).toBeNull();
+		await expect(canvas.queryByRole("button", { name: "Check connection" })).toBeNull();
+	},
+});
+
 export const Default = meta.story({
 	args: connected,
 	play: async ({ canvas, userEvent }) => {

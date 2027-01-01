@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans.Look;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans.ProblemUpdate;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends.Send;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends.Start;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -306,6 +307,24 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .extracting(Entry::state, Entry::held, Entry::receipt, Entry::owes)
                 .containsExactly(Entry.State.SAID, null, "comment-9", false);
         assertThat(sends.attempt(ws, item, "w1").go()).isFalse();
+    }
+
+    @Test
+    void shouldWithdrawOnlyTheExactDeletedReceiptAndHandleRepeatedNotificationsOnce() {
+        review("review-1", "A", open(P1, maya));
+        sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
+        sends.receipt(ws, item, "w1", "issue:9", List.of());
+        long before = n();
+        plans.removed(ws, item, List.of("review:9"));
+        assertThat(n()).isEqualTo(before);
+        assertThat(entry(P1, maya, Place.WORK).tookBack()).isFalse();
+        plans.removed(ws, item, List.of("issue:9", "issue:9"));
+        plans.removed(ws, item, List.of("issue:9"));
+        assertThat(n()).isEqualTo(before + 1);
+        assertThat(entry(P1, maya, Place.WORK))
+                .extracting(Entry::state, Entry::receipt, Entry::tookBack, Entry::owes)
+                .containsExactly(Entry.State.SAID, "issue:9", true, false);
+        assertThat(entry(P1, maya, Place.PRIVATE).tookBack()).isFalse();
     }
 
     @Test
@@ -913,14 +932,14 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long seen = n();
         CountDownLatch start = new CountDownLatch(1);
         List<CompletableFuture<Answer<Intent>>> tries = List.of("w1", "w2").stream()
-                .map(key -> CompletableFuture.supplyAsync(() -> {
+                .map(key -> CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(() -> {
                     try {
                         start.await();
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
                     }
                     return sends.send(ws, item, tell(key, seen, List.of(), key(P1, maya, Place.WORK)));
-                }))
+                })))
                 .toList();
         start.countDown();
 

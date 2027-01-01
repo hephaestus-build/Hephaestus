@@ -144,6 +144,7 @@ public interface DataOwner {
         PROFILE,
         CONVERSATION_HISTORY,
         SLACK_DIRECT_MESSAGES,
+        PERSONAL_MESSAGES,
         CAPTURED_WORK,
         BOARD_REVIEW_CHECKS,
         MENTORING_PLAN_MILESTONES;

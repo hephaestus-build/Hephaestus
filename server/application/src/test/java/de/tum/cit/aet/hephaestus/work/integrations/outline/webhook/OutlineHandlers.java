@@ -5,7 +5,7 @@ import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineWebhookEvents.Payload;
-import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationEvents;
+import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.sync.OutlineDocumentSyncService;
@@ -26,7 +26,7 @@ final class OutlineHandlers {
                 integration,
                 JsonMapper.shared(),
                 new PassThroughTransactionTemplate(),
-                mock(IntegrationEvents.Routing.class),
+                mock(EventRouter.Routing.class),
                 access,
                 sync,
                 retention,

@@ -58,7 +58,7 @@ class NativeHibernateJsonPersistenceIntegrationTest extends BaseIntegrationTest 
                         null,
                         null,
                         TEXT,
-                        false),
+                        null),
                 995501L,
                 now,
                 null,
@@ -67,7 +67,7 @@ class NativeHibernateJsonPersistenceIntegrationTest extends BaseIntegrationTest 
         var config = ConfigAuditEvent.create(
                 now,
                 null,
-                new ConfigAuditActor(ConfigAuditActorKind.SYSTEM, null, null, false, null),
+                new ConfigAuditActor(ConfigAuditActorKind.SYSTEM, null, null, null, null),
                 ConfigAuditEntityType.CATALOG_PRACTICE,
                 "text-fixture",
                 ConfigAuditAction.UPDATED,

@@ -46,7 +46,8 @@ export function useSlackIntegration(
 		hasConnection &&
 		entry?.connectionState === "ACTIVE" &&
 		entry.credentialsStored &&
-		entry.noActionReason !== "NOT_ENABLED";
+		entry.noActionReason !== "NOT_ENABLED" &&
+		entry.noActionReason !== "APP_UNAVAILABLE";
 
 	const { isLoading, error: loadError } = catalogQuery;
 	const loadFailure = combineReadFailures([catalogQuery]);
@@ -163,9 +164,10 @@ export function useSlackIntegration(
 	}
 
 	function connectionSettings(): WorkspaceSlackConnectionSettingsProps {
-		if (isConnectionActive) {
+		if (isConnectionActive || entry?.noActionReason === "APP_UNAVAILABLE") {
 			return {
 				state: "connected",
+				appUnavailable: entry.noActionReason === "APP_UNAVAILABLE",
 				problem: entry.problem,
 				scopeCheck: panelState(tokenQuery, ({ accepted, missingPermissions }) => ({
 					status: "ready" as const,

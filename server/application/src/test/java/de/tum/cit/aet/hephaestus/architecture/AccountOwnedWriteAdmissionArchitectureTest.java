@@ -74,8 +74,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         "calibration_session",
                         "calibration_file",
                         "captured_version",
-                        "mentoring_plan_person_milestone",
-                        "contact_settings");
+                        "mentoring_plan_person_milestone");
         assertThat(classes.stream()
                         .filter(type -> type.isAnnotatedWith(PersonDataStores.class))
                         .flatMap(type -> Arrays.stream(

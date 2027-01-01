@@ -19,7 +19,6 @@
 		"webapp/.storybook/**/*.d.ts",
 		"extension/**/*.d.ts",
 		"extension/.storybook/**/*.d.ts",
-		"docs/**/*.d.ts",
-		"docker/agents/**/*.d.ts"
+		"docs/**/*.d.ts"
 	]
 }

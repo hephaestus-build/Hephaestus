@@ -28,7 +28,6 @@ import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
@@ -81,7 +80,7 @@ public class PracticeStandingService {
     private final ReviewPracticeQueries practiceQueries;
     private final PracticeTrendService practiceTrendService;
     private final Clock clock;
-    private final QuotesInText quotes;
+    private final CheckFeedback feedback;
 
     /** @param access which quoted work the developer may open now, for the words of the delivered feedback */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
@@ -264,8 +263,9 @@ public class PracticeStandingService {
         Set<UUID> visible = history.permitted;
         Map<UUID, String> deliveredGuidance = access == null
                 ? Map.of()
-                : deliveredGuidanceByCheck(
+                : feedback.guidance(
                         workspaceId,
+                        currentDeveloperLookup.currentDeveloperIdElseThrow(),
                         window.stream()
                                 .map(view -> view.check().id())
                                 .filter(visible::contains)
@@ -827,25 +827,7 @@ public class PracticeStandingService {
         }
     }
 
-    // Practice-page feedback covers several items and cannot describe guidance for one check.
-    private Map<UUID, String> deliveredGuidanceByCheck(Long ws, Set<UUID> ids, QuoteAccess access) {
-        if (ids.isEmpty()) return Map.of();
-        var delivered = checks.deliveredGuidance(ws, ids);
-        var words = quotes.of(
-                ws,
-                delivered.stream()
-                        .collect(Collectors.toMap(
-                                CheckRepository.DeliveredGuidance::getCheckId,
-                                guidance -> Arrays.stream(guidance.getBasis().split(","))
-                                        .map(UUID::fromString)
-                                        .toList())),
-                access);
-        return delivered.stream()
-                .collect(Collectors.toMap(
-                        CheckRepository.DeliveredGuidance::getCheckId,
-                        guidance -> Objects.requireNonNull(words.get(guidance.getCheckId()))
-                                .shown(guidance.getBody())));
-    }
+
 
     private static final int UNRANKED = Integer.MAX_VALUE;
 

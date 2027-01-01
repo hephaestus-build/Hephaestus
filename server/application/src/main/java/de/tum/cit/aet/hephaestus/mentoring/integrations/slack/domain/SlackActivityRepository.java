@@ -151,7 +151,7 @@ public interface SlackActivityRepository extends Repository<SlackMessage, Long> 
           WINDOW day_kind AS (PARTITION BY itemId, (stamp=root), CAST(left(stamp,10) AS bigint) / 86400)
         )
         SELECT itemId,threadId,stamp,root,actor,author,actorName,authorName,total,openings,dayCount FROM ranked
-        WHERE CASE WHEN :#{#window.daily()} THEN inDay=1 ELSE position<=:maximum END ORDER BY itemId,stamp DESC
+        WHERE CASE WHEN :#{#window.daily()} THEN inDay=1 ELSE position>:offset AND position<=:offset+:maximum END ORDER BY itemId,stamp DESC
         """)
     List<Turn> turns(
             long workspaceId,
@@ -159,5 +159,6 @@ public interface SlackActivityRepository extends Repository<SlackMessage, Long> 
             String activeTeamId,
             Window window,
             Collection<Long> itemIds,
+            int offset,
             int maximum);
 }

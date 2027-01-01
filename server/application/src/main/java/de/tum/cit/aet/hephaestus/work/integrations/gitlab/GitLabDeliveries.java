@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationEvents;
+import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Actor;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Address;
@@ -30,8 +31,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class GitLabDeliveries {
     private static final Pattern MENTION = Pattern.compile("(?i)(?<![\\w-])@hephaestus(?![\\w-])");
     private final GitLabSelection selection;
+    private final GitLabDiscussionReads discussions;
     private final Integration<?, ?, Change, ?> integration;
-    private final IntegrationEvents.Routing routing;
+    private final EventRouter.Routing routing;
     private final TransactionTemplate transactions;
 
     public void merge(Event event, GitLabMergeRequestEventDTO payload, StoredVersion stored, EventSteps steps) {
@@ -50,8 +52,7 @@ public class GitLabDeliveries {
                 .orElse(null);
         if (subject == null) return;
         var change = new GitLabObservations.Merge(subject.id(), subject.actor(), stored, payload);
-        GitLabDiffs.duringDelivery(
-                () -> IntegrationEvents.deliver(integration, change, event, steps, transactions, routing));
+        IntegrationEvents.deliver(integration, change, event, steps, transactions, routing);
     }
 
     public void note(Event event, GitLabNoteEventDTO payload, EventSteps steps) {
@@ -92,6 +93,8 @@ public class GitLabDeliveries {
                     .findFirst()
                     .orElse(null);
             if (live == null || live.by(account)) continue;
+            var pin = discussions.pin(work, client.principal().server(), discussion, live);
+            if (pin.isEmpty()) return;
             var root = discussion.notes().getFirst();
             var parent = root.id() == live.id()
                     ? Optional.<String>empty()
@@ -114,7 +117,8 @@ public class GitLabDeliveries {
                     Boolean.TRUE.equals(live.author().bot()) ? Actor.BOT : Actor.PERSON,
                     live.author().id(),
                     Optional.ofNullable(BaseGitLabProcessor.parseGitLabTimestamp(note.updatedAt())),
-                    address);
+                    address,
+                    pin.orElseThrow());
             IntegrationEvents.deliver(integration, message, event, steps, transactions, routing);
             return;
         }

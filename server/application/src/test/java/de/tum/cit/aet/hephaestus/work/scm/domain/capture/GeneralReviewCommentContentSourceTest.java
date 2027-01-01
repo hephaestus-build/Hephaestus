@@ -6,7 +6,6 @@ import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubStoredWor
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.spy;
@@ -23,7 +22,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.IssueComm
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.IssueCommentRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
@@ -72,7 +70,7 @@ class GeneralReviewCommentContentSourceTest extends BaseUnitTest {
         var pull = new PullRequest();
         pull.setDiscussionReadWhole(true);
         lenient()
-                .when(deliveredCommentLookup.findForPullRequest(anyLong(), anyLong(), eq(ScmItemEvents.PULL_REQUEST)))
+                .when(deliveredCommentLookup.findForPullRequest(anyLong(), anyLong()))
                 .thenReturn(new DeliveredPullRequestCommentLookup.CommentIds(Set.of(), Set.of(), Set.of()));
         holds(pullRequestRepository, PR_ID, pull);
         provider = new GeneralReviewCommentContentSource(
@@ -111,7 +109,7 @@ class GeneralReviewCommentContentSourceTest extends BaseUnitTest {
         IssueComment human = comment("reviewer", advice, Instant.parse("2025-06-01T10:00:00Z"));
         human.setNativeId(82L);
         IssueComment unknownId = comment("other-reviewer", advice, Instant.parse("2025-06-01T11:00:00Z"));
-        when(deliveredCommentLookup.findForPullRequest(99L, PR_ID, ScmItemEvents.PULL_REQUEST))
+        when(deliveredCommentLookup.findForPullRequest(99L, PR_ID))
                 .thenReturn(new DeliveredPullRequestCommentLookup.CommentIds(Set.of(81L), Set.of(82L), Set.of()));
         when(issueCommentRepository.findMessages(PR_ID)).thenReturn(messages(List.of(own, human, unknownId)));
 
@@ -131,7 +129,7 @@ class GeneralReviewCommentContentSourceTest extends BaseUnitTest {
                 comment("reviewer", "Advice <!-- hephaestus-diff-note -->", Instant.parse("2025-06-01T09:00:00Z"));
         copy.setNativeId(81L);
         when(issueCommentRepository.findMessages(PR_ID)).thenReturn(messages(List.of(copy)));
-        when(deliveredCommentLookup.findForPullRequest(100L, PR_ID, ScmItemEvents.PULL_REQUEST))
+        when(deliveredCommentLookup.findForPullRequest(100L, PR_ID))
                 .thenReturn(new DeliveredPullRequestCommentLookup.CommentIds(Set.of(81L), Set.of(), Set.of()));
         var other = provider.capture(request(metadataWithPr()), provider.sourceKinds());
         var retained = objectMapper.readTree(other.files().get(FILE_KEY)).path("comments");
@@ -148,7 +146,7 @@ class GeneralReviewCommentContentSourceTest extends BaseUnitTest {
         IssueComment own =
                 comment("provider-bot", "Explain how to try the timer.", Instant.parse("2025-06-01T09:00:00Z"));
         own.setNativeId(81L);
-        when(deliveredCommentLookup.findForPullRequest(99L, PR_ID, ScmItemEvents.PULL_REQUEST))
+        when(deliveredCommentLookup.findForPullRequest(99L, PR_ID))
                 .thenReturn(new DeliveredPullRequestCommentLookup.CommentIds(Set.of(81L), Set.of(), Set.of()));
         when(issueCommentRepository.findMessages(PR_ID)).thenReturn(messages(List.of(own)));
 
@@ -269,7 +267,7 @@ class GeneralReviewCommentContentSourceTest extends BaseUnitTest {
                 "<!-- hephaestus:practice-review:abc --> 2 issues to fix before merging",
                 Instant.parse("2025-06-01T09:00:00Z"));
         posted.setNativeId(83L);
-        when(deliveredCommentLookup.findForPullRequest(99L, PR_ID, ScmItemEvents.PULL_REQUEST))
+        when(deliveredCommentLookup.findForPullRequest(99L, PR_ID))
                 .thenReturn(new DeliveredPullRequestCommentLookup.CommentIds(Set.of(83L), Set.of(), Set.of()));
         when(issueCommentRepository.findMessages(PR_ID))
                 .thenReturn(messages(List.of(

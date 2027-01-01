@@ -2,17 +2,17 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.integrations.scm.ScmActs;
+import de.tum.cit.aet.hephaestus.work.activity.overview.RepositoryActivity;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.place.ScmPlaces;
 import de.tum.cit.aet.hephaestus.work.spi.WorkActivityReader;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 
 /**
  * What happened on GitLab's work, from GitLab's own tables.
  */
-@Component
+@Repository
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class GitLabWorkActivityReader implements WorkActivityReader {
@@ -64,7 +64,7 @@ class GitLabWorkActivityReader implements WorkActivityReader {
             WHERE a.kind='gitlab.merge_request' AND a.files AND r.state='REQUESTED_CHANGES' AND r.user_id IS DISTINCT FROM w.author_id
             """;
 
-    private final ScmActs acts;
+    private final RepositoryActivity acts;
     private final ScmPlaces places;
 
     @Override

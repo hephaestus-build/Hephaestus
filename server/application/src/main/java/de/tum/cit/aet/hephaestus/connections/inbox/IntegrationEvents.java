@@ -6,13 +6,12 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventHandler.Answer;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.integrations.DeliveryId;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter;
+import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Routing;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.State;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Cause;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Observed;
-import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
-import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.util.ArrayList;
@@ -32,19 +31,6 @@ public final class IntegrationEvents<E> {
     private final Function<Event, E> decode;
     private final TransactionTemplate transactions;
     private final Routing routing;
-
-    @NamedInterface(name = "spi", propagate = false)
-    public interface Routing {
-        ConnectionClient client(Receiver receiver);
-
-        EventRouter.Facts facts(Observed event, Principal principal, Optional<State> current);
-
-        void capture(Observed event);
-
-        void apply(EventRouter.Route route, Principal principal, Optional<State> current);
-
-        void direct(Observation.DirectMessage message);
-    }
 
     /** Apply a verified removal locally even if the workspace cannot open a client.
      * Claim refresh writes with steps.claim(name). Returning empty ends the event without routing. */

@@ -4,8 +4,14 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { text } from "node:stream/consumers";
+import { CourseModel } from "../runtime/test/course-model.ts";
 import { startCourseRuntime } from "../runtime/test/course-runtime.ts";
-import { configureCourse, firstReview, checkPrivateReviews } from "./lib/application-course.ts";
+import {
+	courseModelProbe,
+	configureCourse,
+	firstReview,
+	checkPrivateReviews,
+} from "./lib/application-course.ts";
 import { asArray, asRecord, asString, parseJson } from "./lib/json.ts";
 import { Person, SERVER_URL, eventually } from "./promises/server.ts";
 
@@ -29,6 +35,9 @@ const project = {
 	web_url: `${origin}/course/queue`,
 	visibility: "private",
 	default_branch: "main",
+	issues_access_level: "enabled",
+	merge_requests_access_level: "enabled",
+	repository_access_level: "enabled",
 	archived: false,
 	created_at: now,
 	last_activity_at: now,
@@ -93,8 +102,23 @@ const file = {
 	diff: "@@ -0,0 +1 @@\n+const limit = input || 10;\n",
 };
 const pages = new Set<string>();
+const courseModel = new CourseModel({
+	title: "limits.ts",
+	passage: failure,
+	place: "limits.ts#L1",
+	explanation,
+	comment,
+	objection,
+	correction,
+	discussion: "discussion",
+});
+const diffReads: string[] = [];
+const reads = new Set<string>();
 const notes: Record<string, unknown>[] = [];
 const edits: string[] = [];
+const awards = `${mr}/notes/901/award_emoji`;
+const eyes = { id: 999, name: "eyes", user: bot };
+let acknowledged = false;
 let hook: { url: string; token: string } | undefined;
 const list = (nodes: unknown[] = [], endCursor: string | null = null) => ({
 	nodes,
@@ -109,11 +133,18 @@ function graph(raw: string) {
 	const operation = /^\s*query\s+(?<operation>\w+)/mu.exec(query)?.groups?.operation;
 	const { after } = variables;
 	const user = { ...author, id: "gid://gitlab/User/42", webUrl: author.web_url };
+	if (operation === "GetTokenUserType") {
+		return { data: { currentUser: { type: "PROJECT_BOT" } } };
+	}
+	if (operation === "GetUsersByIds") {
+		const ids = asArray(variables.ids, "requested users");
+		const people = [user, { ...bot, id: "gid://gitlab/User/43", webUrl: bot.web_url }];
+		return { data: { users: list(people.filter((person) => ids.includes(person.id))) } };
+	}
 	const pipeline = {
 		id: "gid://gitlab/Ci::Pipeline/99",
 		sha: tested,
 		source: "merge_request_event",
-		ref: "refs/merge-requests/12/merge",
 		status: "FAILED",
 		updatedAt: now,
 		mergeRequestEventType: "MERGED_RESULT",
@@ -179,6 +210,9 @@ function graph(raw: string) {
 		milestones: list(),
 		labels: list(),
 	};
+	if (operation === "GetProjectJobVisibility") {
+		reads.add("job visibility");
+	}
 	if (operation === "GetMergeRequestTestSuites") {
 		assert.ok(after == null || after === "more-suites");
 		pages.add(after == null ? "suites" : "last suite");
@@ -242,9 +276,25 @@ const groups = "/api/v4/groups/";
 const unknown = new Set<string>();
 const hooks = new Map<string, Record<string, unknown>>();
 
-function reply(method: string, path: string, raw: string, login: boolean) {
+function model(method: string, path: string, raw: string) {
 	if (method === "GET" && path === "/model/v1/models") {
 		return { object: "list", data: [{ id: "stand-in", object: "model" }] };
+	}
+	if (method === "POST" && path === "/model/v1/chat/completions") {
+		try {
+			return courseModelProbe(raw);
+		} catch {
+			unknown.add(`${method} ${path}`);
+			return null;
+		}
+	}
+	unknown.add(`${method} ${path}`);
+	return null;
+}
+
+function reply(method: string, path: string, raw: string, login: boolean) {
+	if (path.startsWith("/model/")) {
+		return model(method, path, raw);
 	}
 	if (path === "/api/graphql") {
 		return graph(raw);
@@ -262,7 +312,14 @@ function reply(method: string, path: string, raw: string, login: boolean) {
 		return login ? author : bot;
 	}
 	if (path === "/api/v4/personal_access_tokens/self") {
-		return { id: 51, active: true, revoked: false, user_id: bot.id, scopes: ["api"] };
+		return {
+			id: 51,
+			active: true,
+			revoked: false,
+			expires_at: null,
+			user_id: bot.id,
+			scopes: ["api"],
+		};
 	}
 	if (path === `${groups}21` || path === `${groups}course`) {
 		return { ...group, permissions: { group_access: { access_level: 50 } } };
@@ -270,12 +327,23 @@ function reply(method: string, path: string, raw: string, login: boolean) {
 	if (path === `${groups}21/projects` || path === `${groups}course/projects`) {
 		return [project];
 	}
+	if (method === "GET" && path === "/api/v4/projects/35/repository/commits") {
+		reads.add("commits");
+		return [];
+	}
 	if (path === "/api/v4/projects/35/users") {
 		return [author];
 	}
 	if (path === "/api/v4/projects/35" || path === "/api/v4/projects/course/queue") {
 		return { ...project, permissions: { project_access: { access_level: 50 } } };
 	}
+	if (path.includes("/hooks")) {
+		return registration(method, path, raw);
+	}
+	return discussion(method, path, raw);
+}
+
+function registration(method: string, path: string, raw: string) {
 	if (/^\/api\/v4\/(?:groups\/21|projects\/35)\/hooks$/u.test(path)) {
 		if (method === "POST") {
 			const input = asRecord(parseJson(raw), "hook");
@@ -293,23 +361,52 @@ function reply(method: string, path: string, raw: string, login: boolean) {
 		const registered = hooks.get(path);
 		return registered ? [registered] : [];
 	}
+	if (method === "GET" && path === "/api/v4/groups/21/hooks/34/events") {
+		return [];
+	}
 	if (path.endsWith("/hooks/34")) {
 		return hooks.get(path.slice(0, -3));
 	}
-	return discussion(method, path, raw);
+	unknown.add(`${method} ${path}`);
+	return null;
+}
+
+function diffs() {
+	reads.add("diffs");
+	// GitLab can announce one file before it returns the diff. Repeat the fault after judgment.
+	const first = diffReads.length === 0;
+	const afterJudgment =
+		courseModel.stage !== "review" && diffReads.every((stage) => stage === "review");
+	diffReads.push(courseModel.stage);
+	return first || afterJudgment ? [] : [file];
 }
 
 function discussion(method: string, path: string, raw: string) {
+	if (path === awards && method === "GET") {
+		return acknowledged ? [eyes] : [];
+	}
+	if (path === awards && method === "POST") {
+		assert.equal(asRecord(parseJson(raw), "reaction").name, "eyes");
+		assert.equal(acknowledged, false);
+		acknowledged = true;
+		return eyes;
+	}
+	if (path === `${awards}/999` && method === "DELETE" && acknowledged) {
+		acknowledged = false;
+		return eyes;
+	}
 	if (path === mr) {
+		reads.add("merge request");
 		return merge;
 	}
 	if (path === `${mr}/closes_issues`) {
 		return [];
 	}
 	if (path === `${mr}/diffs`) {
-		return [file];
+		return diffs();
 	}
 	if (path === `${mr}/discussions`) {
+		reads.add("discussions");
 		if (method === "POST") {
 			const input = asRecord(parseJson(raw), "comment");
 			assert.deepEqual(input.position, {
@@ -335,6 +432,7 @@ function discussion(method: string, path: string, raw: string) {
 		const original = notes[0];
 		assert.ok(original);
 		original.body = body;
+		original.updated_at = new Date().toISOString();
 		edits.push(body);
 		return original;
 	}
@@ -343,6 +441,7 @@ function discussion(method: string, path: string, raw: string) {
 }
 
 function note(id: number, user: typeof bot, body: string) {
+	const created = new Date().toISOString();
 	return {
 		id,
 		author: user,
@@ -352,8 +451,8 @@ function note(id: number, user: typeof bot, body: string) {
 		noteable_id: merge.id,
 		noteable_type: "MergeRequest",
 		project_id: project.id,
-		created_at: now,
-		updated_at: now,
+		created_at: created,
+		updated_at: created,
 	};
 }
 
@@ -475,10 +574,26 @@ async function course() {
 			if (initial?.finishedAt == null) {
 				return;
 			}
-			assert.equal(initial.status, "SUCCEEDED");
+			assert.equal(initial.status, "SUCCEEDED", JSON.stringify(initial.progress));
+			assert.ok(
+				reads.has("commits"),
+				"Read the default branch through GitLab when local checkout is off",
+			);
 			return true;
 		},
 		{ seconds: 75, pause: 750 },
+	);
+	assert.deepEqual(
+		diffReads.filter((stage) => stage === "review"),
+		["review", "review"],
+	);
+	assert.ok(
+		!diffReads.includes("comment") && !diffReads.includes("edit"),
+		"Close verifies stored files",
+	);
+	assert.ok(
+		diffReads.filter((stage) => stage === "recheck").length >= 2,
+		"Verify the inline position at delivery",
 	);
 	assert.equal(notes.length, 2, "One comment and one objection");
 	assert.equal(edits.length, 1, "One correction despite the repeated delivery");
@@ -512,18 +627,14 @@ const server = createServer((request, response) => {
 server.listen(port, "127.0.0.1");
 await once(server, "listening");
 try {
-	await using runtime = await startCourseRuntime({
-		title: "limits.ts",
-		passage: failure,
-		place: "limits.ts#L1",
-		explanation,
-		comment,
-		objection,
-		correction,
-		discussion: "discussion",
-	});
-	await course();
-	runtime.verify();
+	await using runtime = await startCourseRuntime(courseModel);
+	try {
+		await course();
+		runtime.verify();
+	} catch (error) {
+		console.error("GitLab reads before failure", [...reads, ...pages]);
+		throw error;
+	}
 	assert.deepEqual([...unknown], []);
 } finally {
 	if (unknown.size > 0) {

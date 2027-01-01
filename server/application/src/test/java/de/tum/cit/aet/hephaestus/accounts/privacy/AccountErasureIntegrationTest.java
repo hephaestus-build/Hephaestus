@@ -2537,7 +2537,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                         new IdentityProvider(IdentityProviderType.FIGMA, "https://www.figma.com")));
         String figmaSubject = "figma-42";
         long figmaIdentity = link(targetAccount, figma, figmaSubject, null);
-        allStores.seedFigma(firstWorkspace, Objects.requireNonNull(figma.getId()), figmaIdentity, figmaSubject);
+        var figmaFile = allStores.seedFigma(firstWorkspace, Objects.requireNonNull(figma.getId()), figmaSubject);
+        allStores.seedFigmaReader(figmaFile, figmaIdentity, figmaSubject);
         var outline = providers.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.OUTLINE, "https://privacy-outline.example.test"));
         String outlineSubject = "00000000-0000-4000-8000-000000000042";
@@ -2546,6 +2547,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 firstWorkspace, IntegrationKind.OUTLINE, new OutlineConfig(outline.getServerUrl(), "privacy-team")));
         allStores.seedOutline(firstWorkspace, Objects.requireNonNull(outlineConnection.getId()), outlineSubject);
         var otherSourceRows = new PersonErasureAllStoresFixture(jdbc, 995100L);
+        otherSourceRows.seedFigmaReader(figmaFile, link(otherAccount, figma, "figma-84", null), "figma-84");
         otherSourceRows.seedGitLab(
                 other.getId(), Objects.requireNonNull(scm.getId()), 997400L, firstWorkspace, groupConnection);
         var otherGitHub = users.saveAndFlush(TestUserFactory.createUser(8484L, "other-github", github));
@@ -2707,6 +2709,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 .containsExactlyInAnyOrder("workspace_id", "connection_id");
         assertThat(outlineStores.path("figma.file_access").get(0).propertyNames())
                 .containsExactlyInAnyOrder("workspace_id", "connection_id", "item_id", "expires_at");
+        assertThat(outlineStores.path("figma.file_access").size()).isOne();
+        assertThat(outlineStores.path("figma.member_grant").size()).isOne();
         assertThat(outlineStores
                         .path("outline_collection")
                         .get(0)

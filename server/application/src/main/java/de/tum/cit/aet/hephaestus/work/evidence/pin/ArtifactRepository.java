@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.evidence.pin;
 
+import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -31,9 +32,15 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
 
         byte @Nullable [] getObjectKey();
 
+        boolean getRetained();
+
         String[] getSources();
 
         Long[] getPeople();
+    }
+
+    interface ErasableRow extends StoredRow {
+        String[] getMembers();
     }
 
     interface CandidateRow {
@@ -67,9 +74,28 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
             String metadata,
             @Nullable UUID reviewId) {}
 
-    String STORED = """
+    /** What {@link RecordedScmWork} does not know. No look at a document was before Hephaestus stored it. */
+    @NativeQuery("""
+            SELECT min(first) FROM (
+                SELECT min(i.created_at) AS first FROM item i
+                WHERE i.workspace_id=:workspaceId AND i.id=ANY(CAST(:documents AS bigint[]))
+                UNION ALL SELECT min(e.occurred_at) FROM item_event e
+                WHERE e.workspace_id=:workspaceId AND e.actor_user_id=ANY(CAST(:users AS bigint[]))
+                UNION ALL SELECT min(v.captured_at) FROM captured_version v
+                WHERE v.workspace_id=:workspaceId AND v.account_id=:account
+                UNION ALL SELECT min(a.created_at) FROM artifact a
+                WHERE a.workspace_id=:workspaceId AND EXISTS (SELECT 1 FROM artifact_dependency d
+                    WHERE d.workspace_id=a.workspace_id AND d.artifact_id=a.id
+                      AND (d.account_id=:account OR d.source_key=ANY(CAST(:writers AS text[]))))
+            ) work
+            """)
+    Optional<Instant> firstWork(
+            long workspaceId, @Nullable Long account, Long[] users, Long[] documents, String[] writers);
+
+    String FIELDS = """
             SELECT a.id,a.request_key AS requestKey,a.expires_at AS expiresAt,a.state,a.object_version AS objectVersion,
               CAST(a.metadata AS text) AS metadata,a.review_id AS reviewId,a.object_key AS objectKey,
+              EXISTS (SELECT FROM artifact_reference r WHERE r.workspace_id=a.workspace_id AND r.artifact_id=a.id) AS retained,
               ARRAY(SELECT d.source_key FROM artifact_dependency d
                     WHERE d.workspace_id=a.workspace_id AND d.artifact_id=a.id AND d.source_key IS NOT NULL
                       AND d.ordinal<""" + ArtifactDependency.FIRST_ADDED + """
@@ -78,8 +104,13 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
                     WHERE d.workspace_id=a.workspace_id AND d.artifact_id=a.id AND d.account_id IS NOT NULL
                       AND d.ordinal<0
                     ORDER BY d.ordinal DESC) AS people
-            FROM artifact a WHERE a.workspace_id=:workspaceId
             """;
+    String FROM_WORKSPACE = " FROM artifact a WHERE a.workspace_id=:workspaceId ";
+    String STORED = FIELDS + FROM_WORKSPACE;
+
+    /** Deleting a case must still work when its stored content cannot be opened. */
+    @NativeQuery("SELECT EXISTS(SELECT 1 FROM artifact WHERE workspace_id=:workspaceId AND request_key=:requestKey)")
+    boolean hasRequest(@Param("workspaceId") long workspaceId, @Param("requestKey") String requestKey);
 
     @NativeQuery(STORED + " AND a.request_key=:requestKey")
     Optional<StoredRow> find(@Param("workspaceId") long workspaceId, @Param("requestKey") String requestKey);
@@ -156,7 +187,6 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
      * The sweep holds the exclusive copy fence. Each read holds the shared fence until its reference commits.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    @Modifying
     @NativeQuery("""
             WITH due AS (
                 SELECT owner_id FROM artifact_trace
@@ -167,18 +197,18 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
                 WHERE t.workspace_id=:workspaceId AND t.owner_id=due.owner_id
                 RETURNING t.owner_id
             )
-            DELETE FROM artifact_reference r USING expired
-            WHERE r.workspace_id=:workspaceId AND r.owner_kind='TRACE' AND r.owner_id=expired.owner_id
+            SELECT count(*) FROM expired
+            CROSS JOIN LATERAL public.release_artifacts(:workspaceId,'TRACE',expired.owner_id)
             """)
-    void releaseEndedTraces(
+    int releaseEndedTraces(
             @Param("workspaceId") long workspaceId, @Param("cutoff") Instant cutoff, @Param("limit") int limit);
 
     /** Copy only the references of the verified inputs, never the text or the trace deadline. */
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
-            INSERT INTO artifact_reference(workspace_id,artifact_id,owner_kind,owner_id,authority,read_at,address,finding_id)
-            SELECT workspace_id,artifact_id,'FINDING',:finding,:authority,read_at,address,:finding
+            INSERT INTO artifact_reference(workspace_id,artifact_id,owner_kind,owner_id,authority,read_at,address)
+            SELECT workspace_id,artifact_id,'FINDING',:finding,:authority,read_at,address
             FROM artifact_reference WHERE workspace_id=:workspaceId AND owner_kind='TRACE' AND owner_id=:review
               AND artifact_id=ANY(CAST(:parts AS uuid[]))
             """)
@@ -212,10 +242,9 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
-            INSERT INTO artifact_reference(workspace_id,artifact_id,owner_kind,owner_id,authority,read_at,address,connection_id,item_id,finding_id)
+            INSERT INTO artifact_reference(workspace_id,artifact_id,owner_kind,owner_id,authority,read_at,address,connection_id,item_id)
             VALUES (:workspaceId,:object,:kind,:owner,:authority,now(),CAST(:address AS jsonb),:connectionId,
-                    CASE WHEN :kind='WORK' THEN CAST(CAST(:address AS jsonb)->'address'->>'item' AS bigint) END,
-                    CASE WHEN :kind='FINDING' THEN :owner END)
+                    CASE WHEN :kind='WORK' THEN CAST(CAST(:address AS jsonb)->'address'->>'item' AS bigint) END)
             ON CONFLICT (workspace_id,artifact_id,owner_kind,owner_id)
             DO UPDATE SET address=excluded.address
             WHERE artifact_reference.authority=excluded.authority AND artifact_reference.address->'address'=excluded.address->'address'
@@ -229,25 +258,9 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
             @Param("address") String address,
             @Param("connectionId") @Nullable Long connectionId);
 
-    @NativeQuery("""
-            SELECT a.id FROM artifact a JOIN artifact_reference r
-              ON r.workspace_id=a.workspace_id AND r.artifact_id=a.id
-            WHERE a.workspace_id=:workspaceId AND r.owner_kind=:kind AND r.owner_id=:owner
-            ORDER BY a.id FOR UPDATE OF a
-            """)
-    List<UUID> owned(@Param("workspaceId") long workspaceId, @Param("kind") String kind, @Param("owner") UUID owner);
-
     @Transactional(propagation = Propagation.MANDATORY)
-    @Modifying
-    @NativeQuery("""
-            DELETE FROM artifact_reference WHERE workspace_id=:workspaceId AND owner_kind=:kind AND owner_id=:owner
-              AND artifact_id=ANY(CAST(:ids AS uuid[]))
-            """)
-    int release(
-            @Param("workspaceId") long workspaceId,
-            @Param("kind") String kind,
-            @Param("owner") UUID owner,
-            @Param("ids") UUID[] ids);
+    @NativeQuery("SELECT true FROM public.release_artifacts(:workspaceId,:kind,:owner)")
+    boolean release(@Param("workspaceId") long workspaceId, @Param("kind") String kind, @Param("owner") UUID owner);
 
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
@@ -348,7 +361,7 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
             UPDATE artifact a SET state=CASE WHEN :expired THEN 'expired' ELSE 'deleted' END,
                    metadata=NULL,object_version=NULL,object_key=NULL,
                    erased_at=CASE WHEN a.metadata->'pin'->>'ciphertext' IS NOT NULL THEN now() ELSE a.erased_at END,
-                   request_key=CASE WHEN :expired AND a.metadata->>'authority'='part'
+                   request_key=CASE WHEN :expired AND a.metadata->>'authority' IN ('part','inventory','receipt')
                                     THEN CAST(a.id AS text) ELSE a.request_key END,
                    review_id=CASE WHEN due.keep_link THEN a.review_id END
             FROM due WHERE a.workspace_id=due.workspace_id AND a.id=due.id
@@ -429,17 +442,21 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
             """)
     int removed(@Param("workspaceId") long workspaceId, @Param("id") UUID id);
 
-    @NativeQuery(STORED + """
+    @NativeQuery(FIELDS + """
+              ,ARRAY(SELECT DISTINCT r.address->'address'->>'member' FROM artifact_reference r
+                     WHERE r.workspace_id=a.workspace_id AND r.artifact_id=a.id
+                       AND r.address->'address'->>'member' IS NOT NULL) AS members
+            """ + FROM_WORKSPACE + """
               AND a.id>CAST(:after AS uuid) AND a.state='ready'
               AND (a.expires_at IS NULL OR a.expires_at>clock_timestamp())
-              AND (a.metadata->>'authority' IN ('part','run-detail') OR
+              AND (a.metadata->>'authority' IN ('part','run-detail','receipt','inventory') OR
                    a.metadata->'pin'->'manifest'->>'id'=CAST(a.id AS text))
               AND :own = EXISTS (SELECT 1 FROM artifact_dependency writer
                     WHERE writer.workspace_id=:workspaceId AND writer.artifact_id=a.id
                       AND writer.source_key=ANY(CAST(:writers AS text[])))
             ORDER BY a.id LIMIT 100
             """)
-    List<StoredRow> page(
+    List<ErasableRow> page(
             @Param("workspaceId") long workspaceId,
             @Param("after") UUID after,
             @Param("writers") String[] writers,

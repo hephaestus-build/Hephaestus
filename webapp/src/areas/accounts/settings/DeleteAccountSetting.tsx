@@ -42,7 +42,7 @@ export interface DeleteAccountSettingProps {
 	available: boolean;
 	deleting: boolean;
 	/** The confirmation names them and offers a handover. No state of this check holds the deletion back. */
-	solelyOwned: PanelState<{ items: SolelyOwnedWorkspace[] }>;
+	solelyOwned: PanelState<{ items: SolelyOwnedWorkspace[] }> | { status: "suspended" };
 	onDelete: () => void;
 	/** Shown when the server asks for a recent sign-in before it deletes the account. */
 	confirmation: ConfirmAccessDialogProps;
@@ -100,6 +100,12 @@ function SolelyOwnedCheck({ solelyOwned }: Pick<DeleteAccountSettingProps, "sole
 				/>
 			)}
 			<AlertRegion>
+				{solelyOwned.status === "suspended" && (
+					<p className="text-sm text-muted-foreground">
+						While the organization is suspended, you cannot transfer your workspaces to another
+						owner.
+					</p>
+				)}
 				{solelyOwned.status === "loading" && (
 					<p className="text-sm text-muted-foreground">Checking which workspaces only you own…</p>
 				)}

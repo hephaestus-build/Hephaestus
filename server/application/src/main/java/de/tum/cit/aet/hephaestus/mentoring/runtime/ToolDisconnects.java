@@ -32,7 +32,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Tells the sessions of a workspace that a source ended. After a tool is disconnected, each Mentor ends what its person
+ * Tells the sessions of a workspace that a source ended. After a tool is disconnected, each personal session ends what its person
  * wrote over that connection. After a message without a known sender is deleted, Hephaestus that has it ends it. After an
  * erasure of what a tool could show, of results, or of what a person wrote, each session ends what it wrote after a look
  * at it.
@@ -58,7 +58,7 @@ public class ToolDisconnects {
     public record ForgetTool(
             UUID id, long workspaceId, @ContentFree String connection, Instant at) {}
 
-    /** Nobody can say who wrote the deleted message, so each Mentor hears of it. */
+    /** Nobody can say who wrote the deleted message, so each personal session hears of it. */
     public record ForgetMessage(
             UUID id,
             long workspaceId,
@@ -126,7 +126,7 @@ public class ToolDisconnects {
 
     /** A restore repeats the end of a connection with its recorded time. */
     public void forgetTool(long workspace, String connection, Instant at) {
-        // The runtime can be away for hours, so the ready exports do not wait for Hephaestuss.
+        // The runtime can be away for hours, so the ready exports do not wait for personal sessions.
         copies.withdrawExports(workspace);
         events.publishEvent(new ForgetTool(UUID.randomUUID(), workspace, connection, at));
     }
@@ -188,7 +188,7 @@ public class ToolDisconnects {
         if (account != null) copies.endExports(account);
     }
 
-    /** A ready export of this Mentor can hold what the session ended. */
+    /** A ready export of this personal session can hold what the session ended. */
     private void endExports(long workspace, String address) {
         Long account = transactions.execute(status -> {
             owners.ofWorkspaceJob(workspace);
@@ -255,14 +255,14 @@ public class ToolDisconnects {
     private void each(long workspace, LongFunction<List<String>> addresses, Consumer<String> act) {
         var done = new HashSet<String>();
         ResponseStatusException open = null;
-        // An account claim can move a history to another Mentor meanwhile, so the rows are read until none is new.
+        // An account claim can move a history to another personal session meanwhile, so the rows are read until none is new.
         var there = read(workspace, addresses);
         while (!done.containsAll(there)) {
             for (String address : there) {
                 if (!done.add(address)) continue;
                 try {
                     Long person = Sessions.personOf(workspace, address);
-                    // A history that is still on its way to this Mentor would arrive after it was told.
+                    // A history that is still on its way to this personal session would arrive after it was told.
                     if (person != null) absorption.check(workspace, person);
                     act.accept(address);
                 } catch (ResponseStatusException failure) {

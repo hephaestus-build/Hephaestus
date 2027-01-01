@@ -59,8 +59,8 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
     private static final Registration APP = new Registration(UUID.randomUUID(), "client-id", "test", "read", "A1");
     private final WorkspaceApps apps = new WorkspaceApps() {
         @Override
-        public boolean available(long workspace, UUID appId) {
-            return find(workspace, IntegrationKind.SLACK, appId).isPresent();
+        public boolean available(long workspaceId, UUID appId) {
+            return find(workspaceId, IntegrationKind.SLACK, appId).isPresent();
         }
 
         @Override

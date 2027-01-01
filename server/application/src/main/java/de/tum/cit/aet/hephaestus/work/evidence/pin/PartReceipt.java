@@ -25,14 +25,19 @@ final class PartReceipt {
         return query;
     }
 
-    static JsonNode answer(PinnedRead work, JsonNode query, JsonNode result) {
+    static CanonicalDigest question(PinnedRead work, JsonNode query) {
+        var hash = new CanonicalDigest().add(work.binding());
+        for (var key : new TreeSet<>(query.propertyNames()))
+            hash.add(key).add(query.required(key).toString());
+        return hash;
+    }
+
+    static ObjectNode answer(PinnedRead work, JsonNode query, JsonNode result) {
         var answer = EvidenceService.JSON.createObjectNode();
         answer.set("result", result);
         var receipt = answer.putObject("receipt");
         var pages = answer.putArray("pages");
-        var hash = new CanonicalDigest().add(work.binding());
-        for (var key : new TreeSet<>(query.propertyNames()))
-            hash.add(key).add(query.required(key).toString());
+        var hash = question(work, query);
         var opened = result.path("state").asString().equals("opened");
         var candidates = result.path("state").asString().equals("candidates");
         var id = hash.add(result.toString()).hex();
@@ -44,7 +49,7 @@ final class PartReceipt {
             for (var section : result.required("content")) {
                 var kind = section.path("kind").asString();
                 // The receipt binds the caption to the exact image digest and bytes. A placeholder proves nothing.
-                if (!Set.of("text", "code", "table").contains(kind)
+                if (!Set.of("text", "code", "table", "frame").contains(kind)
                         && !(kind.equals("image") && result.hasNonNull("image"))) continue;
                 String text = section.required("content").asString();
                 if (text.isEmpty()) continue;

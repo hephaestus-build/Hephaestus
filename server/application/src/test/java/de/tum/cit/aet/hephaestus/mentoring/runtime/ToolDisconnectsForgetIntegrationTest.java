@@ -50,7 +50,7 @@ class ToolDisconnectsForgetIntegrationTest implements IdempotentListenerIntegrat
         return new Events<>(event(subject, "2026-01-01T00:00:00Z"), event(subject, "2026-01-02T00:00:00Z"));
     }
 
-    /** The workspace has one Mentor. */
+    /** The workspace has one personal session. */
     private ToolDisconnects disconnects(long workspace) {
         var sessions = mock(SessionRecordRepository.class);
         when(sessions.findPersonalSessions(anyLong())).thenReturn(List.of("personal:" + workspace + "/7"));
@@ -109,7 +109,7 @@ class ToolDisconnectsForgetIntegrationTest implements IdempotentListenerIntegrat
         }
     }
 
-    /** Hephaestuss of two people each lose a message. */
+    /** Two people each lose a message from their personal session. */
     @Nested
     class Removals implements IdempotentListenerIntegrationTest<ToolDisconnects, SessionMessageRemoved> {
         private SessionMessageRemoved event(int person) {

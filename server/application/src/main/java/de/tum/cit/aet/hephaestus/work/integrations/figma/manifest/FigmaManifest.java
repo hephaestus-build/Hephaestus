@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.figma.manifest;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaFileDescriptor;
+import de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaFileReader;
 import de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaReviewReader;
 import de.tum.cit.aet.hephaestus.work.spi.ActivityWord;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
@@ -19,6 +20,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class FigmaManifest implements SourceOperationManifest {
     private Optional<Reader> boards = Optional.empty();
+    private Optional<Reader> files = Optional.empty();
 
     // The declaration remains available when the server role is disabled.
     @Autowired(required = false)
@@ -26,9 +28,15 @@ public class FigmaManifest implements SourceOperationManifest {
         boards = Optional.of(reader);
     }
 
+    @Autowired(required = false)
+    void registerFiles(FigmaFileReader reader) {
+        files = Optional.of(reader);
+    }
+
     @Override
     public Optional<Reader> reader(ItemKind kind) {
-        return kind.isCapturedWork() ? boards : Optional.empty();
+        if (kind.isCapturedWork()) return boards;
+        return FigmaFileDescriptor.FILE.equals(kind) ? files : Optional.empty();
     }
 
     @Override

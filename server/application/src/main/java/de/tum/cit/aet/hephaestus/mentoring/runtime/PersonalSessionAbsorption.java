@@ -11,7 +11,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * The claim commits its publication with the account changes. Until the listener finishes, that publication
- * closes the gap between the database commit and the fences on the two Mentor objects.
+ * closes the gap between the database commit and the fences on the two personal sessions.
  */
 @Component
 @ConditionalOnServerRole

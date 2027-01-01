@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.work.scm.context.WorkspaceScmProjection;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetails;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestChecksRecord;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredChange;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredDiscussion;
@@ -512,7 +511,7 @@ public class PullRequestContentSource {
     }
 
     private CommentCapture loadComments(long workspaceId, long changeId) {
-        var posted = deliveredCommentLookup.findForPullRequest(workspaceId, changeId, ScmItemEvents.PULL_REQUEST);
+        var posted = deliveredCommentLookup.findForPullRequest(workspaceId, changeId);
         return loadComments(changeId, Integer.MAX_VALUE, posted);
     }
 

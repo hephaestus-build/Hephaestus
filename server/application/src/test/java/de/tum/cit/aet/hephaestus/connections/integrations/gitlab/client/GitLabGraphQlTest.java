@@ -93,7 +93,11 @@ class GitLabGraphQlTest extends BaseUnitTest {
                 })
                 .when(problems)
                 .observeCredential(1L, grant(10L, 0L, "stored"), clock.instant(), false);
-        other.bind().run(() -> read(client, LABELS));
+        other.bind().run(() -> assertEnds(client, LABELS, IllegalStateException.class));
+        assertThat(asked).isEmpty();
+        assertThat(observed).isEmpty();
+        assertThat(OrganizationContext.current()).isEmpty();
+        read(client, LABELS);
         assertThat(observed).containsExactly(owner);
     }
 

@@ -57,7 +57,7 @@ export async function startCourseRuntime(
 					assert.equal(req.url, "/v1/chat/completions");
 					appendFileSync(
 						stages,
-						JSON.stringify({ at: new Date().toISOString(), stage: model.stage }) + "\n",
+						`${JSON.stringify({ at: new Date().toISOString(), stage: model.stage })}\n`,
 					);
 					const answer = model.answer(await json(req));
 					res.writeHead(200, { "content-type": answer.type }).end(answer.body);

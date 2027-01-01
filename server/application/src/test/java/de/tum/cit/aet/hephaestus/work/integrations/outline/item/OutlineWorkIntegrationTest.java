@@ -34,7 +34,7 @@ import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentProjection;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentProjection.ProjectedDocument;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
-import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineActivityService;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineActivityRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
@@ -256,7 +256,7 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private Outline sources;
 
     @Autowired
-    private OutlineActivityService activity;
+    private OutlineActivityRepository activity;
 
     @Autowired
     private DocumentProjection projection;

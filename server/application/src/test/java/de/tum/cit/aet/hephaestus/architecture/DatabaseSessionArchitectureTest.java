@@ -14,6 +14,7 @@ import java.util.stream.Stream;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.datasource.DataSourceUtils;
+import org.springframework.jdbc.datasource.DelegatingDataSource;
 
 /**
  * The connections that the server holds as a whole session, not for one transaction (docs/contributor/transactions.mdx
@@ -37,10 +38,11 @@ class DatabaseSessionArchitectureTest extends HephaestusArchitectureTest {
 
     /**
      * SQL that changes the session: a session advisory lock, {@code LISTEN}, or a setting that outlives its transaction.
+     * A switch label that recognizes a command does not execute it.
      * {@code SET CONSTRAINTS} and {@code SET TRANSACTION} end with their transaction.
      */
     private static final Pattern SESSION_SQL = Pattern.compile(
-            "pg_(try_)?advisory_(un)?lock(_shared)?\\b|\"LISTEN |\"SET (?!(LOCAL|CONSTRAINTS|TRANSACTION)\\b)|set_config\\([^)]*,\\s*false\\s*\\)");
+            "pg_(try_)?advisory_(un)?lock(_shared)?\\b|\"LISTEN |(?<!case )\"SET (?!(LOCAL|CONSTRAINTS|TRANSACTION)\\b)|set_config\\([^)]*,\\s*false\\s*\\)");
 
     private static final Path SOURCES = Path.of("src/main/java");
 
@@ -85,6 +87,10 @@ class DatabaseSessionArchitectureTest extends HephaestusArchitectureTest {
     private static Set<String> callersOf(Class<?> owner) {
         return classes.stream()
                 .filter(type -> type.getCodeUnitAccessesFromSelf().stream()
+                        // An override that forwards to the pool returns the caller's connection.
+                        .filter(access -> !(access.getTargetOwner().isEquivalentTo(DelegatingDataSource.class)
+                                && access.getOriginOwner().isAssignableTo(DelegatingDataSource.class)
+                                && access.getOrigin().getName().equals("getConnection")))
                         .anyMatch(access -> access.getTargetOwner().isAssignableTo(owner)
                                 && access.getName().equals("getConnection")))
                 .map(DatabaseSessionArchitectureTest::topLevelName)

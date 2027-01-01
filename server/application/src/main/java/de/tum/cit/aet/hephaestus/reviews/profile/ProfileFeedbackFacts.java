@@ -13,7 +13,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
 /**
- * The developer's Practice page feedback that the profile reads. The personal owns feedback, how it closes and which of it
+ * The developer's Practice page feedback that the profile reads. Mentoring owns feedback, how it closes and which of it
  * the developer reads, so it answers.
  */
 @NamedInterface(name = "profile", propagate = false)

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync;
 
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncExecutionHandle;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabCommentReferences;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabWork;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.DiscussionRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.GitLabNoteRemoval;
@@ -147,7 +148,8 @@ public class GitLabNoteReconciliationService {
         Instant settled = clock.instant().minus(GitLabDeletedIssues.REPLICA_LAG);
         var local = storedNotes.findListed(parent.getId(), settled);
         var localDiscussions = discussions.findIds(parent.getId());
-        if (local.isEmpty() && localDiscussions.isEmpty()) return new Outcome(0, false, 0);
+        var receipts = GitLabCommentReferences.noteIds(deletedComments.present(workspaceId, parent.getId()));
+        if (local.isEmpty() && localDiscussions.isEmpty() && receipts.isEmpty()) return new Outcome(0, false, 0);
         try {
             // The pass can last longer than the token that it began with.
             var read = admission.renewed(start);
@@ -161,8 +163,12 @@ public class GitLabNoteReconciliationService {
                     .toList();
             // Offset pages can shift after a deletion plus an insertion without changing X-Total.
             // A direct 404 proves each candidate is absent, rather than just missed by pagination.
-            var missingNativeIds =
-                    stale.stream().map(NoteRepository.Listed::getNativeId).toList();
+            // Another workspace may have removed the shared row before this sync started.
+            var missingReceipts = receipts.stream().filter(id -> !upstream.contains(id)).sorted().toList();
+            var missingNativeIds = Stream.concat(
+                            stale.stream().map(NoteRepository.Listed::getNativeId), missingReceipts.stream())
+                    .distinct()
+                    .toList();
             // A parent with nothing to delete does not pay for the parent reads.
             if (missingNativeIds.isEmpty()
                     && (localDiscussions.isEmpty()
@@ -184,22 +190,11 @@ public class GitLabNoteReconciliationService {
             if (!admission.current(read)) return new Outcome(0, false, 0);
             if (cancellation.stopsHere()) return new Outcome(0, true, 0);
             // The direct 404 holds even if the mirror write stops. Its admission binds only one workspace.
-            if (!missingNativeIds.isEmpty()) {
-                var refs = missingNativeIds.stream()
-                        .flatMap(id -> Stream.of(
-                                Long.toString(id),
-                                "gid://gitlab/Note/" + id,
-                                "gid://gitlab/DiffNote/" + id,
-                                "gid://gitlab/DiscussionNote/" + id))
-                        .toList();
-                transactions.executeWithoutResult(status -> {
-                    // A project check binds this transaction to one workspace. The same note can have receipts in
-                    // several.
-                    if (admission.held(read.connection())) {
-                        deletedComments.mark(parent.getId(), refs);
-                    }
-                });
+            if (!missingReceipts.isEmpty()) {
+                var refs = missingReceipts.stream().map(id -> "note:" + id).toList();
+                admission.runWrite(read, () -> deletedComments.mark(workspaceId, parent.getId(), refs));
             }
+            if (stale.isEmpty() && localDiscussions.isEmpty()) return new Outcome(0, false, 0);
             Integer removed = transactions.execute(status -> {
                 if (cancellation.stopsHere() || !admission.hold(read) || !access.mayWrite(workspaceId, repository))
                     return 0;

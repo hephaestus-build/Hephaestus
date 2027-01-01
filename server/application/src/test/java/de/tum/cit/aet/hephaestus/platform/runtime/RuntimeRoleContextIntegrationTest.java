@@ -65,6 +65,7 @@ import jakarta.servlet.Filter;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -78,6 +79,7 @@ import java.util.Map;
 import java.util.Objects;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.convert.ApplicationConversionService;
@@ -92,7 +94,6 @@ import org.springframework.test.context.BootstrapUtils;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import java.sql.Connection;
 
 /** Refreshes the complete application graph without running image pulls or opening worker sessions. */
 @Tag("integration")
@@ -230,7 +231,7 @@ class RuntimeRoleContextIntegrationTest {
             throws SQLException {
         var borrowed = new ArrayList<Connection>();
         try {
-            var pool = application.getBean(HikariDataSource.class);
+            var pool = application.getBean("dataSource", DataSource.class).unwrap(HikariDataSource.class);
             assertThat(pool.getMaximumPoolSize()).isEqualTo(maximum);
             assertThat(pool.getMinimumIdle()).isEqualTo(2);
             var pooled = new HashSet<Integer>();

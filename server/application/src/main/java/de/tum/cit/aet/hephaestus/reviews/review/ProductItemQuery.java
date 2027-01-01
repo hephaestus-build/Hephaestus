@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -240,6 +241,30 @@ public class ProductItemQuery {
     public record FingerprintRead(
             Map<SourceKind, String> fingerprints, @Nullable String unreadReason) {}
 
+    /** A change between the pin and the queue must not give an old review the fingerprint of newer work. */
+    Map<SourceKind, String> queued(ItemSnapshot pinned, Set<SourceKind> kinds, @Nullable UUID occasion) {
+        var item = pinned.item();
+        if (item.kind().isCapturedWork())
+            return read(item, kinds, occasion, pinned.version()).fingerprints();
+        if (fingerprintReaders.stream().anyMatch(reader -> reader.supports(item)))
+            return read(item, kinds, occasion, null).fingerprints();
+        return revision(item, pinned.version(), kinds).fingerprints();
+    }
+
+    private static FingerprintRead revision(ItemRef item, ItemVersion version, Set<SourceKind> kinds) {
+        var fingerprints = new HashMap<SourceKind, String>();
+        for (var kind : kinds)
+            fingerprints.put(
+                    kind,
+                    new CanonicalDigest()
+                            .add(item.kind().value())
+                            .add(kind.value())
+                            .add(version.value())
+                            .addNullable(version.baseVersion())
+                            .hex());
+        return new FingerprintRead(Map.copyOf(fingerprints), null);
+    }
+
     /**
      * Fingerprints of the currently readable source records, without a sandbox or a provider write. An
      * {@link ItemFingerprintReader} receives no submitted version, here or in {@link #sync}, so a captured
@@ -263,6 +288,11 @@ public class ProductItemQuery {
             var source = matching.getFirst();
             ItemSnapshot current;
             try {
+                if (!item.kind().isCapturedWork()) {
+                    var version = source.currentVersion(item)
+                            .orElseGet(() -> source.pin(item, null).version());
+                    return revision(item, version, kinds);
+                }
                 current = source.pin(item, submittedVersion);
             } catch (ItemCaptureException unavailable) {
                 // Work that its source no longer shows, as current() named it; any other code is the read's failure.
@@ -272,7 +302,7 @@ public class ProductItemQuery {
                     return new FingerprintRead(Map.of(), "NO_CURRENT_WORK");
                 throw unavailable;
             }
-            // A source without its own reader captures only rows that this server stores.
+            // A submitted board can expire between pinning its version and reading its stored selection.
             return new FingerprintRead(
                     ItemSource.recordFingerprints(source::capture, current, kinds, occasion, mapper), null);
         } catch (ItemCaptureException unavailable) {

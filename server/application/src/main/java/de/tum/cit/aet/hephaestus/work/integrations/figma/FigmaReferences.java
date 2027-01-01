@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders.Purpose;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Authorized;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Content;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaApi;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.AdmittedWorkItemDTO;
@@ -50,10 +49,11 @@ record FigmaReferences(WorkReads reads) implements ItemReferenceSource.Local {
 
     static Optional<AdmittedWorkItemDTO> file(Authorized reader, String item, Address target) {
         var title = new Address(FigmaSync.KIND, item, "metadata", Optional.empty(), Optional.empty());
-        if (!reader.provider().equals("figma") || !(reader.open(title) instanceof Content content))
-            return Optional.empty();
+        if (!reader.provider().equals("figma")) return Optional.empty();
+        var content = reader.metadata(title).orElse(null);
+        if (content == null) return Optional.empty();
         // The metadata already names this authorized file. Resolving each row would open each remote document.
-        var fields = content.value().parts().stream().collect(Collectors.toMap(ItemContent.Part::place, part -> part));
+        var fields = content.parts().stream().collect(Collectors.toMap(ItemContent.Part::place, part -> part));
         var name = fields.get("name");
         var type = fields.get("editor");
         var selected = fields.get("scope");
@@ -68,7 +68,7 @@ record FigmaReferences(WorkReads reads) implements ItemReferenceSource.Local {
                 ? new Noun("FigJam board", "FigJam boards")
                 : new Noun("Figma design", "Figma designs");
         var scope = selected.content();
-        String project = scope.startsWith("folder:") ? "Project " + scope.substring(7) : null;
+        String folder = scope.startsWith("folder:") ? "Folder " + scope.substring(7) : null;
         var reference = new Visible(
                 "AVAILABLE",
                 item,
@@ -77,7 +77,7 @@ record FigmaReferences(WorkReads reads) implements ItemReferenceSource.Local {
                 noun,
                 null,
                 name.content(),
-                project,
+                folder,
                 url.toASCIIString(),
                 null,
                 null,

@@ -82,6 +82,9 @@ class GitLabNoteReconciliationServiceTest extends BaseUnitTest {
     @Mock
     private TransactionTemplate transactions;
 
+    @Mock
+    private DeletedComments receipts;
+
     private GitLabProjectAdmission.ProjectRead read;
     private final AtomicInteger requests = new AtomicInteger();
     private final Set<Long> answered = new HashSet<>();
@@ -106,6 +109,22 @@ class GitLabNoteReconciliationServiceTest extends BaseUnitTest {
         parent.setNativeId(100 + number);
         parent.setProject(repository);
         return parent;
+    }
+
+    @Test
+    void confirmsOnlyAbsentNotesFromThisWorkspacesReceiptsWhenTheMirrorIsEmpty() {
+        when(receipts.present(WORKSPACE, 2L))
+                .thenReturn(List.of("note:67", "note:67", "note:92", "issue:8", "note:007", "note:-7"));
+        var client = mock(GitLabNoteClient.class);
+        when(client.listNotes(eq(read), anyString(), any(), any())).thenReturn(Set.of(92L));
+        when(client.confirmParent(eq(read), any(), any())).thenReturn(true);
+        when(client.confirmMissingNotes(eq(read), anyString(), eq(2), eq(false), eq(List.of(67L)), any()))
+                .thenReturn(true);
+
+        assertThat(service(client).reconcileRepository(WORKSPACE, repository, null).unverified()).isZero();
+
+        verify(receipts).mark(WORKSPACE, 2L, List.of("note:67"));
+        verify(removal, never()).remove(any(), any(), any(), anyLong(), any());
     }
 
     @Test
@@ -283,7 +302,7 @@ class GitLabNoteReconciliationServiceTest extends BaseUnitTest {
         return new GitLabNoteReconciliationService(
                 links,
                 admission,
-                mock(DeletedComments.class),
+                receipts,
                 issues,
                 mock(MergeRequestRepository.class),
                 comments,

@@ -25,7 +25,10 @@ public interface InstanceLlmSettingsRepository extends JpaRepository<InstanceLlm
     Optional<InstanceLlmSettings> findByIdForUpdate(@Param("id") Short id);
 
     @Transactional(propagation = Propagation.MANDATORY)
-    @Query(value = "SELECT monthly_usd FROM llm_budget WHERE purse = 'INSTALLATION' FOR SHARE", nativeQuery = true)
+    @Query(
+            value =
+                    "SELECT monthly_usd FROM llm_budget WHERE organization_id IS NULL AND workspace_id IS NULL AND purse = 'INSTALLATION' FOR SHARE",
+            nativeQuery = true)
     Optional<BigDecimal> lockInstallationLimit();
 
     record PersonalCaps(
@@ -48,8 +51,8 @@ public interface InstanceLlmSettingsRepository extends JpaRepository<InstanceLlm
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
-            INSERT INTO llm_budget (id, organization_id, purse, monthly_usd, account_limit_usd, version)
-            VALUES (gen_random_uuid(), current_organization(), 'PERSONAL', :shared, :account, 0)
+            INSERT INTO llm_budget (id, organization_id, workspace_id, purse, monthly_usd, account_limit_usd, version)
+            VALUES (gen_random_uuid(), current_organization(), NULL, 'PERSONAL', :shared, :account, 0)
             ON CONFLICT ON CONSTRAINT uk_llm_budget_purse DO UPDATE
             SET monthly_usd = excluded.monthly_usd, account_limit_usd = excluded.account_limit_usd,
                 version = llm_budget.version + 1

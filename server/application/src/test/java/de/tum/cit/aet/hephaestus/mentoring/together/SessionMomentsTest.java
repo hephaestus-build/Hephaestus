@@ -6,6 +6,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
+import de.tum.cit.aet.hephaestus.reviews.spi.SessionTimers;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -18,7 +19,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class SessionMomentsTest {
     @Test
     void opensEachDeadlineInItsOwnWorkspace() {
-        var repository = mock(SessionMomentRepository.class);
+        var repository = mock(SessionTimers.class);
         when(repository.workspaces(Instant.EPOCH)).thenReturn(List.of(1L, 2L));
         for (long ws : List.of(1L, 2L)) {
             when(repository.due(ws, Instant.EPOCH)).thenAnswer(call -> {

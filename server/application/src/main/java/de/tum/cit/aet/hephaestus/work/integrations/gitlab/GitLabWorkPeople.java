@@ -10,7 +10,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Component;
@@ -20,14 +19,6 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class GitLabWorkPeople implements ToolWorkPeople {
     private static final String ON_CHANGES = "(n.new_path IS NOT NULL OR n.old_path IS NOT NULL)";
-
-    /** GitLab has no review of its own. The first note of a discussion on the changes is one. */
-    private static final String STARTING_NOTES = """
-            gitlab.note n JOIN gitlab.merge_request m ON m.id=n.merge_request_id
-            WHERE n.discussion_id IS NOT NULL AND (n.new_path IS NOT NULL OR n.old_path IS NOT NULL)
-                AND NOT EXISTS (SELECT 1 FROM gitlab.note earlier WHERE earlier.discussion_id=n.discussion_id
-                    AND (earlier.created_at,earlier.native_id)<(n.created_at,n.native_id))
-            """;
 
     private static final Map<Part, String> ROLES = Map.of(
             Part.AUTHOR,
@@ -46,10 +37,10 @@ class GitLabWorkPeople implements ToolWorkPeople {
                     + " WHERE n.merge_request_id IS NOT NULL AND "
                     + ON_CHANGES,
             Part.REVIEW,
-            "SELECT merge_request_id AS item_id,user_id FROM gitlab.approval"
-                    + " UNION ALL SELECT n.merge_request_id,n.author_id FROM "
-                    + STARTING_NOTES
-                    + " AND n.author_id IS DISTINCT FROM m.author_id",
+            """
+            SELECT merge_request_id AS item_id,user_id FROM gitlab.approval
+            UNION ALL SELECT merge_request_id,user_id FROM gitlab.reviewer WHERE state='REQUESTED_CHANGES'
+            """,
             Part.THREAD,
             """
             SELECT merge_request_id AS item_id,resolved_by_id AS user_id FROM gitlab.discussion
@@ -124,40 +115,14 @@ class GitLabWorkPeople implements ToolWorkPeople {
                 bigints(itemIds));
     }
 
-    /** An approval, or a discussion that somebody started on the changes. The ids of both come from one sequence. */
     @Override
     public List<StoredReview> reviews(Collection<Long> reviewIds) {
-        return jdbc.query(
-                """
-                SELECT review.id,review.change_id,review.erased,u.provider_id,u.native_id::text FROM (
-                    SELECT a.id,a.merge_request_id AS change_id,m.authored_text_erased AS erased,a.user_id
-                    FROM gitlab.approval a JOIN gitlab.merge_request m ON m.id=a.merge_request_id
-                    UNION ALL SELECT n.discussion_id,n.merge_request_id,n.authored_text_erased OR m.authored_text_erased,n.author_id
-                    FROM
-                """ + STARTING_NOTES + """
-                ) review LEFT JOIN "user" u ON u.id=review.user_id WHERE review.id=ANY(?)
-                """,
-                (rs, row) -> {
-                    @Nullable String author = rs.getString(5);
-                    return new StoredReview(
-                            rs.getLong(1),
-                            rs.getLong(2),
-                            rs.getBoolean(3),
-                            author == null ? null : person(rs.getLong(4), author));
-                },
-                bigints(reviewIds));
+        return List.of();
     }
 
-    /** With a discussion whose first author is erased: nobody can say any more whether it was the merge request's own. */
     @Override
     public List<Long> reviewsOf(Collection<Long> changeIds) {
-        return ids("""
-                SELECT id FROM (SELECT id,merge_request_id FROM gitlab.approval
-                    UNION ALL SELECT n.discussion_id,n.merge_request_id FROM
-                """ + STARTING_NOTES + """
-                        AND (n.author_id IS NULL OR n.author_id IS DISTINCT FROM m.author_id)
-                ) review WHERE merge_request_id=ANY(?)
-                """, changeIds);
+        return List.of();
     }
 
     @Override

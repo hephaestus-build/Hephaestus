@@ -80,7 +80,7 @@ export const FirstSyncFailed = meta.story({
 		integrationLink: <a href="#integrations" />,
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("The first Outline sync failed")).toBeVisible();
+		await expect(canvas.getByText("The first document sync failed")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Open integrations" })).toHaveAttribute(
 			"href",
 			"#integrations",

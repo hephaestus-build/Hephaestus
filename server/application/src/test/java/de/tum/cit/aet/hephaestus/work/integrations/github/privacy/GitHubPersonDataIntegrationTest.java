@@ -19,6 +19,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Each store finds, exports and erases the rows of one person, and leaves the rows of another person. */
 class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
@@ -56,27 +57,30 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldFindExportAndEraseEachRowOfThePersonOnly() {
+    void shouldFindExportAndEraseEachRowOfThePersonOnly(@Autowired TransactionTemplate transactions) {
         var scope = new PersonScope(null, List.of(), List.of(person));
         var others = new PersonScope(null, List.of(), List.of(other));
-        assertThat(personData.named(List.of(person, other))).containsExactlyInAnyOrder(person, other);
+        transactions.executeWithoutResult(status -> {
+            assertThat(personData.named(List.of(person, other))).containsExactlyInAnyOrder(person, other);
 
-        for (var store : personData.stores()) {
-            var selection = store.select(scope);
-            assertThat(selection.rows()).as(store.store()).hasSize(1);
-            var exported = ((PersonDataCatalog.Store) store).export(selection, scope);
-            assertThat(exported).as(store.store()).hasSize(1);
-            if (store.store().equals("github.pull_request")) {
-                assertThat(exported.getFirst().toString()).contains("work-" + person, "check-" + person);
+            for (var store : personData.stores()) {
+                var selection = store.select(scope);
+                assertThat(selection.rows()).as(store.store()).hasSize(1);
+                var exported = ((PersonDataCatalog.Store) store).export(selection, scope);
+                assertThat(exported).as(store.store()).hasSize(1);
+                if (store.store().equals("github.pull_request")) {
+                    assertThat(exported.getFirst().toString()).contains("work-" + person, "check-" + person);
+                }
+                assertThat(store.erase(selection, scope)).as(store.store()).isEqualTo(1);
             }
-            assertThat(store.erase(selection, scope)).as(store.store()).isEqualTo(1);
-        }
-
-        assertThat(personData.named(List.of(person, other))).containsExactly(other);
-        for (var store : personData.stores()) {
-            assertThat(store.left(scope).rows()).as(store.store()).isEmpty();
-            assertThat(store.select(others).rows()).as(store.store()).hasSize(1);
-        }
+        });
+        transactions.executeWithoutResult(status -> {
+            assertThat(personData.named(List.of(person, other))).containsExactly(other);
+            for (var store : personData.stores()) {
+                assertThat(store.left(scope).rows()).as(store.store()).isEmpty();
+                assertThat(store.select(others).rows()).as(store.store()).hasSize(1);
+            }
+        });
         for (String table : List.of("comment", "review", "review_comment", "milestone", "issue", "pull_request")) {
             assertThat(jdbc.queryForObject(
                             "SELECT count(*) FROM github." + table + " t WHERE to_jsonb(t)::text LIKE ?",

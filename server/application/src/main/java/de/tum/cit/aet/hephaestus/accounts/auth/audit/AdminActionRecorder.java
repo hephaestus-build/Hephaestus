@@ -173,6 +173,13 @@ public class AdminActionRecorder {
                 if (reason != null) details.put("reason", reason);
                 yield current(AuthEvent.EventType.SILENT_MODE_CHANGED, details).record();
             }
+            case AdminAction.EmergencyAccessChanged(var actor, var workspace, var grant, var started) ->
+                event(
+                                AuthEvent.EventType.EMERGENCY_ACCESS_CHANGED,
+                                actor,
+                                fields().put("grantId", grant).put("started", started))
+                        .workspace(workspace)
+                        .recordNowInCurrentTransaction();
             case AdminAction.EmergencyStopChanged(var engaged) ->
                 current(AuthEvent.EventType.EMERGENCY_STOP_CHANGED, fields().put("engaged", engaged))
                         .record();

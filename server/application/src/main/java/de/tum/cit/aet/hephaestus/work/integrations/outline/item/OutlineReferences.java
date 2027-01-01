@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentContentSource;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineReaders;
-import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineActivityService;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineActivityRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository.Reference;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentSnapshot;
@@ -46,7 +46,7 @@ public class OutlineReferences implements ItemReferenceSource.Local {
     private final OutlineDocumentRepository documents;
     private final OutlineReaders viewers;
     private final ItemOrigins.References words;
-    private final OutlineActivityService activities;
+    private final OutlineActivityRepository activities;
 
     boolean supports(ItemKind kind) {
         return DocumentEvents.DOCUMENT.equals(kind);
@@ -105,7 +105,7 @@ public class OutlineReferences implements ItemReferenceSource.Local {
                             .toList());
             var byDocument = events.stream()
                     .filter(event -> !event.at().isAfter(reader.get().now()) && allowed.containsAll(event.subjects()))
-                    .collect(Collectors.groupingBy(OutlineActivityService.Activity::id));
+                    .collect(Collectors.groupingBy(OutlineActivityRepository.Activity::id));
             for (var row : rows) {
                 Long id = ids.get(row.getId());
                 if (id == null || !permitted.contains(row.getId())) continue;

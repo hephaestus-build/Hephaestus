@@ -1,6 +1,12 @@
 import type { OrganizationView } from "@/api/types.gen";
 import type { PanelState } from "@/lib/panel-state";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
+import {
+	OrganizationChange,
+	changeLabels,
+	type OrganizationChangeKind,
+	type OrganizationChangeProps,
+} from "./OrganizationChange";
 
 import { Building2 } from "lucide-react";
 import { LoadMore } from "@/components/patterns/results/LoadMore";
@@ -17,13 +23,28 @@ import {
 export interface OrganizationsCardProps {
 	state: PanelState<MorePages & { organizations: OrganizationView[] }>;
 	enrollment?: OrganizationEnrollmentFormProps;
+	change?: OrganizationChangeProps;
+	onSelect: (organization: OrganizationView, action: OrganizationChangeKind) => void;
 	checkingId?: number;
 	onAdd: () => void;
 	onChangeFirst: (organization: OrganizationView) => void;
 }
 const stateLabels = { ACTIVE: "Active", SUSPENDED: "Suspended", ERASING: "Scheduled for erasure" };
 
+function choices(row: OrganizationView): OrganizationChangeKind[] {
+	switch (row.state) {
+		case "ERASING":
+			return ["CANCEL_ERASURE"];
+		case "SUSPENDED":
+			return ["RESUME", "REQUEST_ERASURE"];
+		case "ACTIVE":
+			return row.first ? ["RENAME", "EMERGENCY"] : ["RENAME", "SUSPEND", "EMERGENCY"];
+	}
+}
+
 export function OrganizationsCard({
+	change,
+	onSelect,
 	state,
 	enrollment,
 	checkingId,
@@ -59,7 +80,9 @@ export function OrganizationsCard({
 								{...state.refreshFailure}
 							/>
 						)}
-						{enrollment ? (
+						{change ? (
+							<OrganizationChange {...change} />
+						) : enrollment ? (
 							<OrganizationEnrollmentForm {...enrollment} />
 						) : (
 							<>
@@ -86,21 +109,45 @@ export function OrganizationsCard({
 													</div>
 													<p className="text-sm break-all text-muted-foreground">
 														{organization.host}
+														{organization.eraseAfter && (
+															<>
+																{" "}
+																· Erasure on{" "}
+																<time dateTime={organization.eraseAfter.toISOString()}>
+																	{organization.eraseAfter.toLocaleDateString()}
+																</time>
+															</>
+														)}
 													</p>
 												</div>
-												{!organization.first && organization.state === "ACTIVE" && (
-													<Button
-														type="button"
-														variant="outline"
-														size="sm"
-														pending={checkingId === organization.id}
-														disabled={checkingId !== undefined}
-														aria-label={`First administrator for ${organization.name}`}
-														onClick={() => onChangeFirst(organization)}
-													>
-														First administrator
-													</Button>
-												)}
+												<div className="flex flex-wrap gap-2">
+													{choices(organization).map((option) => (
+														<Button
+															key={option}
+															size="sm"
+															type="button"
+															variant="outline"
+															aria-label={changeLabels[option] + " · " + organization.name}
+															disabled={checkingId !== undefined}
+															onClick={() => onSelect(organization, option)}
+														>
+															{changeLabels[option]}
+														</Button>
+													))}
+													{!organization.first && organization.state === "ACTIVE" && (
+														<Button
+															type="button"
+															variant="outline"
+															size="sm"
+															pending={checkingId === organization.id}
+															disabled={checkingId !== undefined}
+															aria-label={`First administrator for ${organization.name}`}
+															onClick={() => onChangeFirst(organization)}
+														>
+															First administrator
+														</Button>
+													)}
+												</div>
 											</li>
 										))}
 									</ul>

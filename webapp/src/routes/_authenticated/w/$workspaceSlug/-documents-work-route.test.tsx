@@ -79,7 +79,7 @@ function firstSyncFailure(role: "MEMBER" | "ADMIN") {
 
 it("links admins to the failed first import", async () => {
 	firstSyncFailure("ADMIN");
-	await screen.findByText("The first Outline sync failed", undefined, ROUTE_RENDER_WAIT);
+	await screen.findByText("The first document sync failed", undefined, ROUTE_RENDER_WAIT);
 	expect(screen.getByRole("link", { name: "Open integrations" }).getAttribute("href")).toContain(
 		"/w/acme/admin/integrations",
 	);

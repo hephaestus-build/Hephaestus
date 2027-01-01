@@ -233,23 +233,6 @@ export const FinishedAfterMerge = meta.story({
 	play: async ({ canvas }) => {
 		// Neither a figure nor a sentence in the (i): the Reviews list cannot open exactly these.
 		await expect(canvas.queryByText(/after merge/u)).toBeNull();
-		await expect(await infoOf(canvas)).not.toContain("merge");
-	},
-});
-
-/**
- * Twenty-one comments were ready only after the work merged. No list opens exactly those, so they are
- * neither a figure nor a sentence in the (i).
- */
-export const CommentsLostToMerge = meta.story({
-	args: {
-		state: {
-			status: "ready",
-			stale: false,
-			timing: { ...practiceReviewTiming, feedbackWithheldAsMerged: 21 },
-		},
-	},
-	play: async ({ canvas }) => {
 		await expect(canvas.queryByText(/lost to merge/u)).toBeNull();
 		await expect(
 			[...canvas.getByLabelText("Review time figures").querySelectorAll("li")].map(
@@ -273,7 +256,6 @@ const NO_TIME = {
 	finished: EMPTY_STAGE,
 	finishedShares: null,
 	finishedSharesUnavailable: "NO_MEASURED_TIME" as const,
-	read: EMPTY_STAGE,
 	finishedAfterMerge: 0,
 };
 

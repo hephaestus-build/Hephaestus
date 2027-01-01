@@ -1,8 +1,12 @@
-import { useQuery, useQueries } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueries } from "@tanstack/react-query";
 import { lazyRouteComponent, useLocation, useNavigate } from "@tanstack/react-router";
 import { Suspense, useEffect } from "react";
 
-import { getOwnCheckOptions, getWorkItemOptions } from "@/api/@tanstack/react-query.gen";
+import {
+	getOwnCheckOptions,
+	getWorkHistoryInfiniteOptions,
+	getWorkItemOptions,
+} from "@/api/@tanstack/react-query.gen";
 import type { GetWorkItemResponse, WorkCheck, VisibleReference } from "@/api/types.gen";
 import { chooseSubject, openSubject, subjectAt } from "@/areas/mentoring/lib/question-subject";
 import { ProblemList } from "@/areas/reviews/practice-problems/ProblemList";
@@ -27,6 +31,7 @@ import { isAvailableReference, isVisibleReference, refKey } from "@/lib/item-ref
 import { entryLabel } from "@/lib/navigation-labels";
 import { panelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
+import { loadedPages, nextCursorOf, pageContents } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 import { isOwnItem, useOpenedItem } from "./-opened-item";
 import { PersonalFeedback } from "./-PersonalFeedback";
@@ -51,6 +56,53 @@ function contentOf(
 	level: 2 | 3,
 ) {
 	return isOwnItem(opened) ? opened.detail(level) : artwork?.workDetail?.(opened, level);
+}
+
+function useEarlierHistory(workspaceSlug: string, itemId: string, count: number) {
+	const cursor = String(count);
+	const options = {
+		...getWorkHistoryInfiniteOptions({ path: { workspaceSlug, itemId }, query: { cursor } }),
+		initialPageParam: cursor,
+		getNextPageParam: nextCursorOf,
+	};
+	const pages = useInfiniteQuery({ ...options, enabled: false, retry: false, gcTime: 0 });
+	useQueryReadRefusal(options.queryKey, pages.isError, pages.error);
+	return {
+		events: pageContents(loadedPages(pages.data)),
+		earlier: {
+			hasMore: pages.data === undefined || pages.hasNextPage,
+			isLoadingMore: pages.isFetching,
+			loadMoreError: pages.isError ? pages.error : undefined,
+			onLoadMore: () => {
+				void pages.fetchNextPage({ cancelRefetch: false });
+			},
+		},
+	};
+}
+
+function historyOf(
+	itemId: string,
+	opened: GetWorkItemResponse | OwnItem,
+	native: ReturnType<typeof contentOf>,
+	previous: ReturnType<typeof useEarlierHistory>,
+) {
+	const { item, history, earlier } = opened;
+	if (
+		item.id !== itemId ||
+		!isAvailableReference(item.reference) ||
+		(history.length === 0 && !native?.historyDetails)
+	) {
+		return;
+	}
+	return (
+		<WorkHistory
+			provider={item.reference.origin.provider}
+			events={earlier === true ? [...history, ...previous.events] : history}
+			discussions={native?.discussions}
+			historyDetails={native?.historyDetails}
+			earlier={earlier === true ? previous.earlier : undefined}
+		/>
+	);
 }
 
 export function WorkItem({
@@ -79,6 +131,7 @@ export function WorkItem({
 	const feedback = hash === "feedback";
 	const { chromeWorkspace, isAdmin, error } = useWorkspaceAccess();
 	const query = useOpenedItem(workspaceSlug, itemId, type);
+	const previous = useEarlierHistory(workspaceSlug, itemId, query.data?.history.length ?? 0);
 	const artwork = useArtwork(query.data?.item.reference.origin.provider);
 	const requestReview = query.data?.actions?.find(({ kind }) => kind === "REQUEST_REVIEW");
 	const {
@@ -158,7 +211,7 @@ export function WorkItem({
 		if (!query.isFetchedAfterMount) {
 			return { status: "loading" };
 		}
-		const { item, asOf, revision, relations, outcome, history, earlier, checks } = opened;
+		const { item, asOf, revision, relations, outcome, checks } = opened;
 		const native = isAvailableReference(item.reference)
 			? contentOf(opened, artwork, panel ? 3 : 2)
 			: undefined;
@@ -170,16 +223,7 @@ export function WorkItem({
 				refKey(ref) === refKey(item.reference));
 		return {
 			...(matches ? native : undefined),
-			history:
-				history.length > 0 || native?.historyDetails ? (
-					<WorkHistory
-						provider={item.reference.origin.provider}
-						events={history}
-						discussions={matches ? native?.discussions : undefined}
-						historyDetails={native?.historyDetails}
-						earlier={earlier}
-					/>
-				) : undefined,
+			history: matches ? historyOf(itemId, opened, native, previous) : undefined,
 			status: "ready",
 			reviews:
 				isAdmin &&

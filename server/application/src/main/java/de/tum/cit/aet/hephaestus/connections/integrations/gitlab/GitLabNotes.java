@@ -2,12 +2,13 @@ package de.tum.cit.aet.hephaestus.connections.integrations.gitlab;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Location;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Change;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Read;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.WritePermit;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabWorkRequests.Subject;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -39,7 +40,8 @@ public final class GitLabNotes {
             @Nullable String body,
             boolean internal,
             boolean system,
-            @JsonProperty("noteable_id") long noteableId) {
+            @JsonProperty("noteable_id") long noteableId,
+            @JsonProperty("created_at") @Nullable Instant createdAt) {
         public boolean by(String account) {
             return author != null && account.equals(Long.toString(author.id()));
         }
@@ -105,8 +107,9 @@ public final class GitLabNotes {
             Optional<Location> message,
             String text,
             Optional<Position> position,
-            ProviderWriteGuard guard) {
+            WritePermit permit) {
         public Write {
+            Objects.requireNonNull(permit);
             thread.ifPresent(GitLabNotes::requireDiscussion);
         }
 
@@ -154,22 +157,22 @@ public final class GitLabNotes {
     public static <Q, R> R change(GitLabCalls.Access access, Change<Q, R> operation, Q request, String account) {
         if (!(request instanceof Write write)) throw new IllegalArgumentException("Invalid GitLab write");
         var subject = write.subject();
-        var action = operation.operation();
         String discussions = subject.path() + "/discussions";
         if (operation == REMOVE) {
             var location = write.message().orElseThrow();
             String path = location.object().startsWith("award:")
                     ? new OnNote(subject, location.place()).path() + "/" + number(location.object(), "award:")
                     : discussions + "/" + write.thread().orElseThrow() + "/notes/" + number(location.object(), "note:");
-            access.send(TIMEOUT, write.guard(), action, HttpMethod.DELETE, null, Void.class, path);
+            write.permit().send(access, TIMEOUT, operation, HttpMethod.DELETE, null, Void.class, path);
             return (R) Optional.empty();
         }
         if (operation == REACT) {
             var note = new OnNote(subject, write.message().orElseThrow().object());
-            var award = access.send(
+            var award = write.permit()
+                    .send(
+                            access,
                             TIMEOUT,
-                            write.guard(),
-                            action,
+                            operation,
                             HttpMethod.POST,
                             Map.of("name", write.text()),
                             Award.class,
@@ -190,8 +193,8 @@ public final class GitLabNotes {
         Note note;
         String thread;
         if (operation == COMMENT) {
-            var discussion = access.send(
-                            TIMEOUT, write.guard(), action, HttpMethod.POST, body, Discussion.class, discussions)
+            var discussion = write.permit()
+                    .send(access, TIMEOUT, operation, HttpMethod.POST, body, Discussion.class, discussions)
                     .getBody();
             if (discussion == null || discussion.notes().size() != 1) return (R) Optional.empty();
             thread = discussion.id();
@@ -201,10 +204,11 @@ public final class GitLabNotes {
             String path = discussions + "/" + thread + "/notes";
             if (operation == EDIT)
                 path += "/" + number(write.message().orElseThrow().object(), "note:");
-            note = access.send(
+            note = write.permit()
+                    .send(
+                            access,
                             TIMEOUT,
-                            write.guard(),
-                            action,
+                            operation,
                             operation == EDIT ? HttpMethod.PUT : HttpMethod.POST,
                             body,
                             Note.class,
