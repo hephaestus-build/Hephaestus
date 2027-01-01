@@ -3214,20 +3214,22 @@ BEGIN
 END
 $$;
 
--- The session of a question can be gone, and then the question never gets an end. So a question counts for 24 hours.
+-- A session that waits for a budget, a model or its workspace does so on purpose. A budget wait ends with the month.
 CREATE FUNCTION public.oldest_open_question() RETURNS timestamp with time zone
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
-    SELECT min(asked.at) FROM (
-        SELECT (n.delivery->>'at')::timestamptz AS at FROM public.item_news n
-        JOIN public.workspace w ON w.id=n.workspace_id AND w.organization_id=public.current_organization()
-            AND w.status='ACTIVE' AND w.practices_enabled
-        JOIN public.item i ON i.workspace_id=n.workspace_id AND i.id=n.item_id AND i.removed_at IS NULL
-            AND i.acting_connection_id=(n.delivery->>'connection')::bigint
-        WHERE n.decided_at IS NULL AND n.delivery->>'message' IS NOT NULL
-            AND n.delivery->>'effect' IN ('TURN','CLARIFY','RECHECK')) asked
-    WHERE asked.at > now() - interval '24 hours'
+    SELECT min((n.delivery->>'at')::timestamptz) FROM public.item_news n
+    JOIN public.workspace w ON w.id=n.workspace_id AND w.organization_id=public.current_organization()
+        AND w.status='ACTIVE' AND w.practices_enabled
+    JOIN public.item i ON i.workspace_id=n.workspace_id AND i.id=n.item_id AND i.removed_at IS NULL
+        AND i.acting_connection_id=(n.delivery->>'connection')::bigint
+    WHERE n.decided_at IS NULL AND n.delivery->>'message' IS NOT NULL
+        AND n.delivery->>'effect' IN ('TURN','CLARIFY','RECHECK')
+        AND NOT EXISTS (SELECT FROM public.session s
+            WHERE s.workspace_id=n.workspace_id AND s.address=n.delivery->>'session'
+                AND (s.state='CLOSED' OR (s.model_wait IS NOT NULL
+                    AND (s.model_wait_until IS NULL OR s.model_wait_until > now()))))
 $$;
 
 ALTER FUNCTION public.oldest_open_question() OWNER TO hephaestus_owner;
@@ -4347,6 +4349,7 @@ CREATE TABLE public.session (
     state text DEFAULT 'OPEN'::text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     model_wait uuid,
+    model_wait_until timestamp with time zone,
     copies_gone_from timestamp with time zone,
     copies_gone_to timestamp with time zone,
     copies_gone_items bigint[],

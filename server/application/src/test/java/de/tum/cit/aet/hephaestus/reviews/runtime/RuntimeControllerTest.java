@@ -186,7 +186,7 @@ class RuntimeControllerTest {
         assertThat(controller.invoke("model", request).at("/value/id").asString())
                 .isEqualTo("bound");
         var registered = ArgumentCaptor.forClass(UUID.class);
-        verify(waits).register(eq(7L), eq("personal:7/4"), registered.capture());
+        verify(waits).register(eq(7L), eq("personal:7/4"), registered.capture(), eq(false));
         verify(waits).clear(7, "personal:7/4", registered.getValue());
     }
 

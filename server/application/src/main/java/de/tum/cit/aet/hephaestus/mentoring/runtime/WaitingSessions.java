@@ -32,10 +32,10 @@ class WaitingSessions implements SessionWaits {
     private final Workspaces workspaces;
 
     @Override
-    public void register(long workspace, String address, UUID id) {
+    public void register(long workspace, String address, UUID id, boolean budget) {
         transactions.executeWithoutResult(status -> {
             owners.ofWorkspaceJob(workspace);
-            if (sessions.waitForModel(workspace, address, id) != 1) throw new SecurityException();
+            if (sessions.waitForModel(workspace, address, id, budget) != 1) throw new SecurityException();
         });
     }
 

@@ -38,9 +38,16 @@ interface SessionRecordRepository extends JpaRepository<SessionRecord, String> {
 
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
-    @Query("UPDATE SessionRecord s SET s.modelWait = :id WHERE s.workspaceId = :workspaceId AND s.address = :address"
-            + " AND s.state = OPEN")
-    int waitForModel(@Param("workspaceId") long workspaceId, @Param("address") String address, @Param("id") UUID id);
+    @Query(value = """
+            UPDATE session SET model_wait = :id, model_wait_until = CASE WHEN :budget THEN
+                (date_trunc('month', now() AT TIME ZONE 'UTC') + interval '1 month') AT TIME ZONE 'UTC' END
+            WHERE workspace_id = :workspaceId AND address = :address AND state = 'OPEN'
+            """, nativeQuery = true)
+    int waitForModel(
+            @Param("workspaceId") long workspaceId,
+            @Param("address") String address,
+            @Param("id") UUID id,
+            @Param("budget") boolean budget);
 
     interface Waiting {
         String getAddress();
@@ -55,8 +62,8 @@ interface SessionRecordRepository extends JpaRepository<SessionRecord, String> {
 
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
-    @Query("UPDATE SessionRecord s SET s.modelWait = NULL WHERE s.workspaceId = :workspaceId AND s.address = :address"
-            + " AND s.modelWait = :id")
+    @Query("UPDATE SessionRecord s SET s.modelWait = NULL, s.modelWaitUntil = NULL"
+            + " WHERE s.workspaceId = :workspaceId AND s.address = :address AND s.modelWait = :id")
     void resumed(@Param("workspaceId") long workspaceId, @Param("address") String address, @Param("id") UUID id);
 
     boolean existsByWorkspaceIdAndAddress(long workspaceId, String address);

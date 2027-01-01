@@ -215,6 +215,20 @@ class SessionWakesTest {
         verifyNoInteractions(runtime, sessions);
     }
 
+    /** Nothing brings it again after the pause. Without an end, it would count as a question that waits for ever. */
+    @Test
+    void endsAQuestionThatComesWhileTheWorkspaceIsPaused() {
+        var wake = objection();
+        when(workspaces.holdActive(11)).thenReturn(false);
+        wakes.wake(wake);
+        verify(deliveries).decided(eq(11L), eq(4L), eq(wake.id()), any());
+        verify(meters).ended(QuestionMeters.Outcome.STOPPED, null);
+        removed(wake);
+        wakes.wake(wake);
+        verify(deliveries).decided(eq(11L), eq(4L), eq(wake.id()), any());
+        verifyNoInteractions(runtime, sessions, reviews);
+    }
+
     @Test
     void shouldRefuseASessionOfAnotherWorkspace() {
         assertThatThrownBy(() -> wakes.wake(new SessionWoken(11, "personal:12/7")))

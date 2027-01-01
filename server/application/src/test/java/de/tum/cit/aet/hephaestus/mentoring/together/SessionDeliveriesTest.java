@@ -53,7 +53,8 @@ class SessionDeliveriesTest {
                 false,
                 false,
                 null,
-                null);
+                null,
+                wake.session());
         for (int repeat = 0; repeat < 2; repeat++)
             plans.lock(1, 11).observed(wake, input, "question", List.of(), Stops.ONCE);
         assertThat(events).containsExactly(wake);
@@ -73,7 +74,8 @@ class SessionDeliveriesTest {
                                         false,
                                         false,
                                         null,
-                                        null),
+                                        null,
+                                        wake.session()),
                                 "question",
                                 List.of(),
                                 Stops.ONCE))
@@ -100,7 +102,19 @@ class SessionDeliveriesTest {
         for (boolean removed : List.of(false, true)) {
             var wake = SessionWoken.from(1, "shared:1/3/T1/C1", "inbox:" + removed, Instant.EPOCH, 11L);
             var input = new SessionDeliveries.Input(
-                    2, null, Effect.NOTE, new MessageId("m"), null, "t", null, List.of(), removed, false, null, null);
+                    2,
+                    null,
+                    Effect.NOTE,
+                    new MessageId("m"),
+                    null,
+                    "t",
+                    null,
+                    List.of(),
+                    removed,
+                    false,
+                    null,
+                    null,
+                    wake.session());
             plans.lock(1, 11)
                     .observed(wake, input, removed ? "MESSAGE_REMOVED" : "MESSAGE_EDITED", List.of(), Stops.NEVER);
             assertThat(events).isEqualTo(removed ? List.of(wake) : List.of());

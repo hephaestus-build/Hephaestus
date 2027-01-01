@@ -155,6 +155,7 @@ class IntegrationRouting implements EventRouter.Routing {
                         wake,
                         SessionDeliveries.Input.of(
                                 route,
+                                wake.session(),
                                 event.thread()
                                         .filter(thread -> items.onItem(ws, item, thread))
                                         .isPresent()),

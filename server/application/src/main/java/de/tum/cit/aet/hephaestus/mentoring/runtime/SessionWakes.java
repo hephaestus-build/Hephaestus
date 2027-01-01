@@ -64,7 +64,10 @@ public class SessionWakes {
         var person = person(workspace, session);
         var input = transactions.execute(status -> {
             // An erasure or a purge that starts now waits, so it finds the row of a store that this wake makes.
-            if (person == null ? !workspaces.holdActive(workspace) : !admits(workspace, person)) return null;
+            if (person == null ? !workspaces.holdActive(workspace) : !admits(workspace, person)) {
+                stopped(woken);
+                return null;
+            }
             owners.ofWorkspaceJob(workspace);
             var body = deliveries.load(woken);
             if (body.isEmpty()) return null;
@@ -74,7 +77,7 @@ public class SessionWakes {
             sessions.record(session, workspace, person, clock.instant());
             return body.orElseThrow();
         });
-        // The workspace is closed, or the person left it. A later wake finds what still waits.
+        // The workspace is closed, or the person left it. A later wake finds what still waits, except a question.
         if (input == null) return;
         if (input.path("effect").asString("").equals("RECHECK")) {
             if (recheck(woken, input)) return;
@@ -91,6 +94,19 @@ public class SessionWakes {
                     return sessions.existsByWorkspaceIdAndAddress(workspace, Sessions.shared(item));
                 }))) return;
         send(woken, Sessions.shared(item), input.put("effect", "NOTE"));
+    }
+
+    /** Nothing brings a question again after a pause, so it ends here. */
+    private void stopped(SessionWoken woken) {
+        var item = woken.item();
+        if (item == null) return;
+        owners.ofWorkspaceJob(woken.workspaceId());
+        deliveries
+                .load(woken)
+                .filter(input -> input.has("message")
+                        && !input.path("effect").asString("").equals("NOTE"))
+                .filter(_ -> deliveries.decided(woken.workspaceId(), item, woken.id(), clock.instant()))
+                .ifPresent(_ -> meters.ended(QuestionMeters.Outcome.STOPPED, null));
     }
 
     private void send(SessionWoken woken, String session, ObjectNode input) {

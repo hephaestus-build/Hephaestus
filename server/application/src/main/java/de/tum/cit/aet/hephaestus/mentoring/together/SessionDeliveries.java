@@ -41,12 +41,14 @@ public class SessionDeliveries {
             boolean removed,
             boolean onItem,
             @Nullable Long event,
-            @Nullable Instant at) {
+            @Nullable Instant at,
+            String session) {
         /**
+         * @param session the session that gets it, as the wake names it
          * @param onItem whether the thread of the message is a comment on the item itself. The record also keeps the
          *     stored event and the time when it arrived.
          */
-        static Input of(Route route, boolean onItem) {
+        static Input of(Route route, String session, boolean onItem) {
             var event = route.source().event();
             return new Input(
                     route.source().cause().receiver().connectionId(),
@@ -67,7 +69,8 @@ public class SessionDeliveries {
                             .delivery()
                             .map(delivery -> Long.valueOf(delivery.value()))
                             .orElse(null),
-                    route.source().cause().at());
+                    route.source().cause().at(),
+                    session);
         }
     }
 
@@ -155,7 +158,10 @@ public class SessionDeliveries {
                 .map(input -> json.readValue(input, Input.class).at());
     }
 
-    /** When the oldest question arrived that Hephaestus can answer and that has no end yet. */
+    /**
+     * When the oldest question arrived that has no end yet, of those that Hephaestus can answer now. A question whose
+     * session waits for a budget, a model or its workspace is not one of them.
+     */
     public Optional<Instant> oldestQuestion() {
         return news.oldestQuestion();
     }

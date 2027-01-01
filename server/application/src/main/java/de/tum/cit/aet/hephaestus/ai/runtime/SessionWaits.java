@@ -9,7 +9,8 @@ public interface SessionWaits {
     /** The installation budget changed. */
     record BudgetChanged() {}
 
-    void register(long workspace, String address, UUID id);
+    /** @param budget whether a used budget is the cause. Then the session goes on by itself in the next month */
+    void register(long workspace, String address, UUID id, boolean budget);
 
     void clear(long workspace, String address, UUID id);
 }

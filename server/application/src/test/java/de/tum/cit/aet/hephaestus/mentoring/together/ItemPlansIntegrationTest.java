@@ -33,6 +33,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -117,7 +118,8 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     false,
                     false,
                     null,
-                    null);
+                    null,
+                    work);
             lock.lock(ws, item).observed(wake, input, "question", List.of(), Stops.ONCE);
         });
         for (String call : List.of("first", "first", "next")) {
@@ -156,6 +158,43 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         });
     }
 
+    /** A fault of our own server can hold a question for days. A wait on purpose is no fault, however long it takes. */
+    @Test
+    void shouldCountAnOldQuestionUnlessItsSessionWaitsOnPurpose() {
+        fixtureSql.write(jdbc -> jdbc.update("UPDATE workspace SET practices_enabled = true WHERE id = ?", ws));
+        long connection = WorkFixtures.active(ws, new ItemKind(ItemKind.GITHUB_PULL_REQUEST));
+        var asked = Instant.now().minus(3, ChronoUnit.DAYS).truncatedTo(ChronoUnit.MILLIS);
+        ask("inbox:1", connection, 41, asked);
+        assertThat(oldestQuestion()).contains(asked);
+
+        fixtureSql.write(jdbc -> jdbc.update("INSERT INTO session(address, workspace_id) VALUES (?, ?)", work, ws));
+        assertThat(oldestQuestion()).contains(asked);
+        waits("gen_random_uuid()", "NULL");
+        assertThat(oldestQuestion()).isEmpty();
+        waits("gen_random_uuid()", "now() + interval '1 day'");
+        assertThat(oldestQuestion()).isEmpty();
+        waits("gen_random_uuid()", "now() - interval '1 minute'");
+        assertThat(oldestQuestion()).contains(asked);
+        waits("NULL", "NULL");
+        assertThat(oldestQuestion()).contains(asked);
+
+        fixtureSql.write(jdbc -> jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", ws));
+        assertThat(oldestQuestion()).isEmpty();
+    }
+
+    private void waits(String id, String until) {
+        fixtureSql.write(jdbc -> jdbc.update(
+                "UPDATE session SET model_wait = " + id + ", model_wait_until = " + until + " WHERE address = ?",
+                work));
+    }
+
+    private Optional<Instant> oldestQuestion() {
+        return Objects.requireNonNull(transactions.execute(_ -> {
+            owners.ofWorkspaceJob(ws);
+            return deliveries.oldestQuestion();
+        }));
+    }
+
     private UUID ask(String cause, long connection, long event, Instant at) {
         var wake = SessionWoken.from(ws, work, cause, at, item);
         transactions.executeWithoutResult(_ -> {
@@ -172,7 +211,8 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     false,
                     false,
                     event,
-                    at);
+                    at,
+                    work);
             lock.lock(ws, item).observed(wake, input, "question", List.of(), Stops.ONCE);
         });
         return wake.id();

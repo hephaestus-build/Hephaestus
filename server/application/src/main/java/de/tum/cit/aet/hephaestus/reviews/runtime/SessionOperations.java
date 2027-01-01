@@ -59,7 +59,7 @@ class SessionOperations {
             }
             var address = text(owner, "address");
             var id = UUID.randomUUID();
-            waits.register(binding.workspace(), address, id);
+            waits.register(binding.workspace(), address, id, "budget".equals(refusal.getMessage()));
             // Settings can change between the refusal and the registration. Check the same request under
             // the same call ID once after registration. No model request left the server on a refusal.
             var result = call(binding, op, body, session, kind);

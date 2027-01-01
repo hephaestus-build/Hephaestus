@@ -64,6 +64,9 @@ public class SessionRecord {
 
     private @Nullable UUID modelWait;
 
+    /** The session goes on by itself then, without a word to the server. Null means that it waits for a change. */
+    private @Nullable Instant modelWaitUntil;
+
     /** What the session wrote after a look in this time must end. Null means that nothing waits. */
     private @Nullable Instant copiesGoneFrom;
 
