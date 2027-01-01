@@ -68,7 +68,8 @@ class IssueDetailsTest extends BaseUnitTest {
                         comment(10, ada, " "),
                         new StoredMessage(9, null, null, true, NOW, null)));
 
-        var said = Objects.requireNonNull(details.read(7, issue, GITLAB, PURPOSE).said());
+        var said =
+                Objects.requireNonNull(details.read(7, issue, GITLAB, PURPOSE).said());
 
         assertThat(said.general()).singleElement().satisfies(comment -> {
             assertThat(comment.body()).isEqualTo("The export works now.");

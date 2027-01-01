@@ -324,8 +324,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         String json = new String(released.bytes(), StandardCharsets.UTF_8);
 
         for (String sentinel : SENTINELS) assertThat(json).doesNotContain(sentinel);
-        for (Object raw :
-                List.of(current.getId(), earlier.getId(), piece, participant, outsider.getId(), workspace)) {
+        for (Object raw : List.of(current.getId(), earlier.getId(), piece, participant, outsider.getId(), workspace)) {
             assertThat(json).as("raw identifier %s", raw).doesNotContain("\"" + raw + "\"");
         }
         assertThat(json).doesNotContain(course.workspace().getWorkspaceSlug());
@@ -345,16 +344,14 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         assertThat(dataset.problems()).hasSize((int) ownedProblems);
         assertThat(dataset.participants()).hasSize(1);
         assertThat(dataset.feedback()).extracting(f -> f.state()).containsExactly("DELIVERED");
-        assertThat(dataset.feedback())
-                .singleElement()
-                .satisfies(f -> {
-                    assertThat(f.basis()).hasSize(1);
-                    assertThat(f.decisions()).isEmpty();
-                    assertThat(f.responses())
-                            .as("the same history without the Disagree, in the order the developer answered")
-                            .extracting(ResearchDataset.Response::resolution, ResearchDataset.Response::usefulness)
-                            .containsExactly(tuple("ADDRESSED", null), tuple(null, "UNHELPFUL"));
-                });
+        assertThat(dataset.feedback()).singleElement().satisfies(f -> {
+            assertThat(f.basis()).hasSize(1);
+            assertThat(f.decisions()).isEmpty();
+            assertThat(f.responses())
+                    .as("the same history without the Disagree, in the order the developer answered")
+                    .extracting(ResearchDataset.Response::resolution, ResearchDataset.Response::usefulness)
+                    .containsExactly(tuple("ADDRESSED", null), tuple(null, "UNHELPFUL"));
+        });
         assertThat(json).doesNotContain("\"DISAGREE\"", "REACTED_DISAGREE");
 
         var header = disclosures.findById(released.disclosure().getId()).orElseThrow();
@@ -676,8 +673,8 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         long workspace = Objects.requireNonNull(course.workspace().getId());
         decide(participant, true, at.minus(10, ChronoUnit.DAYS));
         ReviewCheck current = data.operationalCheck(course, CheckOutcome.NOT_MET, at);
-        ReviewCheck outside =
-                data.operationalCheck(forPractice(course.account()), CheckOutcome.NOT_MET, at.minus(5, ChronoUnit.DAYS));
+        ReviewCheck outside = data.operationalCheck(
+                forPractice(course.account()), CheckOutcome.NOT_MET, at.minus(5, ChronoUnit.DAYS));
         data.commentAt(current, at);
         data.commentAt(outside, at);
 
@@ -756,7 +753,8 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         long excludedOnlyId = Objects.requireNonNull(excludedOnly.getId());
         decide(excludedOnlyId, true, at.minus(10, ChronoUnit.DAYS));
         // The support lies outside the window, so the feedback in the window is excluded, not exported.
-        ReviewCheck outside = data.operationalCheck(forPractice(excludedOnly), CheckOutcome.NOT_MET, at.minus(5, ChronoUnit.DAYS));
+        ReviewCheck outside =
+                data.operationalCheck(forPractice(excludedOnly), CheckOutcome.NOT_MET, at.minus(5, ChronoUnit.DAYS));
         data.commentAt(outside, at);
         ResearchSnapshot snapshot = snapshot(workspace);
 

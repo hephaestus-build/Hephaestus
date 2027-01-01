@@ -53,12 +53,12 @@ import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Reference;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Unread;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkTools;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import java.awt.image.BufferedImage;
@@ -924,14 +924,15 @@ class ItemEvidenceTest {
             context.publishEvent(new Observation.Observed(source, Optional.empty(), event));
             assertThat(rows).isEmpty();
             var delivery = new Observation.Observed(source, Optional.of(new DeliveryId("3")), event);
-            when(index.version(eq(1L), anyString())).thenAnswer(call -> rows.values().stream()
-                    .filter(row -> Objects.requireNonNull(row.metadata())
-                            .pin()
-                            .path("identity")
-                            .asString()
-                            .equals(call.getArgument(1)))
-                    .map(ArtifactIndex.Stored::id)
-                    .findFirst());
+            when(index.version(eq(1L), anyString()))
+                    .thenAnswer(call -> rows.values().stream()
+                            .filter(row -> Objects.requireNonNull(row.metadata())
+                                    .pin()
+                                    .path("identity")
+                                    .asString()
+                                    .equals(call.getArgument(1)))
+                            .map(ArtifactIndex.Stored::id)
+                            .findFirst());
             context.publishEvent(delivery);
             assertThat(rows).hasSize(2);
             assertThat(receipts).hasSize(2);

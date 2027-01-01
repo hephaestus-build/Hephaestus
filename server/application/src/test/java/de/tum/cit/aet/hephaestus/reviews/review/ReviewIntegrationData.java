@@ -1,18 +1,17 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
-import de.tum.cit.aet.hephaestus.mentoring.together.Answer;
-import de.tum.cit.aet.hephaestus.mentoring.together.Intent;
-import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
-import de.tum.cit.aet.hephaestus.mentoring.together.Place;
-import de.tum.cit.aet.hephaestus.mentoring.together.EntryKey;
-import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends;
-import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.ai.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.mentoring.together.Answer;
+import de.tum.cit.aet.hephaestus.mentoring.together.EntryKey;
+import de.tum.cit.aet.hephaestus.mentoring.together.Intent;
+import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
+import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends;
+import de.tum.cit.aet.hephaestus.mentoring.together.Place;
+import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
@@ -21,7 +20,9 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckMarkRepository;
 import de.tum.cit.aet.hephaestus.reviews.check.StoredChecks;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckMark;
+import de.tum.cit.aet.hephaestus.reviews.model.Finding;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.CitationVerification;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
@@ -70,7 +71,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
-import de.tum.cit.aet.hephaestus.reviews.model.Finding;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -152,19 +152,49 @@ public class ReviewIntegrationData {
         long ws = check.getWorkspaceId();
         long item = check.getItemId();
         var person = Objects.requireNonNull(check.getAboutAccountId()).toString();
-        comment(plans, sends, ws, item, check.getReviewId(), Objects.requireNonNull(check.getRevision()),
-                person, finding.requireProblemId(), finding.getId(), "comment:" + finding.getId());
+        comment(
+                plans,
+                sends,
+                ws,
+                item,
+                check.getReviewId(),
+                Objects.requireNonNull(check.getRevision()),
+                person,
+                finding.requireProblemId(),
+                finding.getId(),
+                "comment:" + finding.getId());
     }
 
-    public static void comment(ItemPlans plans, ItemSends sends, long ws, long item, UUID review, String revision,
-            String person, UUID problem, UUID finding, String receipt) {
+    public static void comment(
+            ItemPlans plans,
+            ItemSends sends,
+            long ws,
+            long item,
+            UUID review,
+            String revision,
+            String person,
+            UUID problem,
+            UUID finding,
+            String receipt) {
         var entry = new EntryKey(problem, person, Place.WORK);
-        var seen = plans.reviewCompleted(ws, item, "review:" + review, revision, List.of(
-                        new ItemPlans.ProblemUpdate(entry.problem(), List.of(person), true, false, false, null, null)));
+        var seen = plans.reviewCompleted(
+                ws,
+                item,
+                "review:" + review,
+                revision,
+                List.of(new ItemPlans.ProblemUpdate(entry.problem(), List.of(person), true, false, false, null, null)));
         var words = "Check this branch before the next release.";
         var key = "comment:" + finding;
-        var send = new ItemSends.Send(key, Sessions.shared(item), Intent.Kind.TELL,
-                List.of(entry), List.of(), seen, words, List.of(), Map.of(entry, words));
+        var send = new ItemSends.Send(
+                key,
+                Sessions.shared(item),
+                Intent.Kind.TELL,
+                List.of(entry),
+                List.of(),
+                seen,
+                words,
+                List.of(),
+                Map.of(entry, words));
         if (!(sends.send(ws, item, send, Map.of(entry, finding)) instanceof Answer.Done<?>))
             throw new IllegalStateException("The shared session could not claim the Finding");
         sends.receipt(ws, item, key, receipt, List.of());

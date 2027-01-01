@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback.adapter;
 
-import java.util.List;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentoring.contract.FeedbackFigures;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -30,8 +30,16 @@ class FeedbackFiguresAdapter implements FeedbackFigures {
         return Optional.of(new ForResearch(
                 shared.stream()
                         .map(row -> new FeedbackRow(
-                                row.id(), row.reviewId(), row.itemId(), row.developerId(),
-                                "ON_WORK", "DELIVERED", null, row.deliveredAt(), row.deliveredAt(), null))
+                                row.id(),
+                                row.reviewId(),
+                                row.itemId(),
+                                row.developerId(),
+                                "ON_WORK",
+                                "DELIVERED",
+                                null,
+                                row.deliveredAt(),
+                                row.deliveredAt(),
+                                null))
                         .toList(),
                 shared.stream()
                         .map(row -> new BasisRow(row.id(), row.checkId(), row.problemId(), 0))

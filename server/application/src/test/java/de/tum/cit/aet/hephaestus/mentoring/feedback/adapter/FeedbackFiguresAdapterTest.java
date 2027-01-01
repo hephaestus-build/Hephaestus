@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -10,6 +9,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentoring.contract.FeedbackFigures.ForResearch;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
@@ -38,7 +38,8 @@ class FeedbackFiguresAdapterTest extends BaseUnitTest {
     private void serve(UUID... stored) {
         when(rows.inWindow(anyLong(), any(), any(), any(), anyLong())).thenAnswer(call -> {
             long limit = call.getArgument(4);
-            return Arrays.stream(stored).limit(limit)
+            return Arrays.stream(stored)
+                    .limit(limit)
                     .map(id -> new ResearchFeedbackRepository.Shared(id, id, 11, 1, id, id, Instant.EPOCH))
                     .toList();
         });

@@ -417,7 +417,9 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         // GitHub closes what it merges: that is one event, not two.
         StoredWorkFixtures.change(
-                fixtureRows, work, Map.of("closed_at", Timestamp.from(MERGED.plusMillis(100)), "closed_by_id", id(merger)));
+                fixtureRows,
+                work,
+                Map.of("closed_at", Timestamp.from(MERGED.plusMillis(100)), "closed_by_id", id(merger)));
         assertThat(kinds(opened)).contains("PULL_REQUEST_MERGED").doesNotContain("PULL_REQUEST_CLOSED");
         fixtureRows.update(
                 "UPDATE github.pull_request SET state='CLOSED', merged=false, merged_at=NULL WHERE id=?", work.id());

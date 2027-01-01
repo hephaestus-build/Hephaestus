@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
 import de.tum.cit.aet.hephaestus.mentoring.feedback.response.FeedbackResponse;
-import java.time.Instant;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckCommunicationRepository;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -43,8 +43,18 @@ public interface FeedbackQueryRepository extends Repository<FeedbackResponse, UU
         )
         """;
 
-    record Message(UUID id, UUID checkId, UUID problemId, UUID reviewId, long itemId, String itemKind,
-            long practiceId, @Nullable Long person, String location, String receipt, Instant deliveredAt,
+    record Message(
+            UUID id,
+            UUID checkId,
+            UUID problemId,
+            UUID reviewId,
+            long itemId,
+            String itemKind,
+            long practiceId,
+            @Nullable Long person,
+            String location,
+            String receipt,
+            Instant deliveredAt,
             boolean withdrawn) {}
 
     @Query(value = MESSAGES + " AND f.id=:id" + NEWEST, nativeQuery = true)
@@ -76,5 +86,4 @@ public interface FeedbackQueryRepository extends Repository<FeedbackResponse, UU
 
         int getCount();
     }
-
 }

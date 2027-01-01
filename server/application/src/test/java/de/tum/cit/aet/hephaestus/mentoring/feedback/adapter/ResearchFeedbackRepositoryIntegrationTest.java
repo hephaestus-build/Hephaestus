@@ -1,19 +1,19 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback.adapter;
 
-import org.springframework.transaction.annotation.Transactional;
-import java.util.Set;
-import de.tum.cit.aet.hephaestus.mentoring.contract.FeedbackFigures;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.mentoring.contract.FeedbackFigures;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.annotation.Transactional;
 
 class ResearchFeedbackRepositoryIntegrationTest extends BaseIntegrationTest {
     @Autowired
@@ -41,11 +41,16 @@ class ResearchFeedbackRepositoryIntegrationTest extends BaseIntegrationTest {
         var from = at.minusSeconds(600);
         var to = Instant.now().plusSeconds(600);
 
-        var all = feedback.forResearch(ws, accounts, from, to, 100).orElseThrow().feedback();
-        assertThat(all).extracting(FeedbackFigures.FeedbackRow::id)
-                .containsExactlyInAnyOrderElementsOf(expected).doesNotHaveDuplicates();
+        var all =
+                feedback.forResearch(ws, accounts, from, to, 100).orElseThrow().feedback();
+        assertThat(all)
+                .extracting(FeedbackFigures.FeedbackRow::id)
+                .containsExactlyInAnyOrderElementsOf(expected)
+                .doesNotHaveDuplicates();
         assertThat(feedback.forResearch(ws, accounts, from, to, 2)).isEmpty();
-        assertThat(feedback.forResearch(ws, accounts, to, to.plusSeconds(600), 100).orElseThrow().feedback())
+        assertThat(feedback.forResearch(ws, accounts, to, to.plusSeconds(600), 100)
+                        .orElseThrow()
+                        .feedback())
                 .isEmpty();
     }
 }

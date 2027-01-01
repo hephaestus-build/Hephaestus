@@ -395,15 +395,13 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
     record Times(@Nullable Instant createdAt, @Nullable Instant resolvedAt) {}
 
     Map<String, Times> times(Work work) {
-        var query = ItemKind.GITLAB_MERGE_REQUEST.equals(work.kind())
-                ? jdbc.sql("""
+        var query = ItemKind.GITLAB_MERGE_REQUEST.equals(work.kind()) ? jdbc.sql("""
                 SELECT 'note:' || c.native_id AS member,c.created_at,t.resolved_at
                 FROM gitlab.note c JOIN gitlab.discussion t ON t.id=c.discussion_id
                 JOIN connection a ON a.server_id=c.provider_id AND a.workspace_id=:workspace AND a.id=:connection
                   AND a.state='ACTIVE'
                 WHERE c.merge_request_id=:row AND t.merge_request_id=:row
-                """)
-                : jdbc.sql("""
+                """) : jdbc.sql("""
                 SELECT 'note:' || c.native_id AS member,c.created_at,t.resolved_at
                 FROM gitlab.note c JOIN gitlab.discussion t ON t.id=c.discussion_id
                 JOIN connection a ON a.server_id=c.provider_id AND a.workspace_id=:workspace AND a.id=:connection
