@@ -205,25 +205,27 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
 
     public List<Located> find(List<ItemAccess<Scope>> access, Find find) {
         if (access.isEmpty()) return List.of();
-        String copies = String.join(" UNION ALL ", Collections.nCopies(access.size(), VISIBLE));
+        String matching = VISIBLE + """
+                AND i.kind=? AND (
+                    i.id IN (SELECT * FROM public.matching_items(?,?,?))
+                    OR strpos(lower(r.name_with_owner || '#' || w.number || ' ' || w.title),lower(?))>0)
+                """;
+        String copies = String.join(" UNION ALL ", Collections.nCopies(access.size(), matching));
         var query = jdbc.sql("""
                 WITH permitted AS (
                 """ + copies + """
-                ), chosen AS (
-                    SELECT DISTINCT ON (id) id,kind,connection_id,updated_at,name_with_owner,number,title
-                    FROM permitted
-                    ORDER BY id,acting DESC NULLS LAST,connection_id
                 )
-                SELECT id,kind,connection_id,updated_at FROM chosen
-                WHERE kind=? AND strpos(lower(name_with_owner || '#' || number || ' ' || title),lower(?))>0
-                ORDER BY id LIMIT ? OFFSET ?
+                SELECT DISTINCT ON (id) id,kind,connection_id,updated_at
+                FROM permitted
+                ORDER BY id,acting DESC NULLS LAST,connection_id
+                LIMIT ? OFFSET ?
                 """);
-        for (var grant : access) bind(query, grant, false);
-        return query.params(
-                        find.kind(),
-                        find.filter().strip(),
-                        find.page().limit() + 1,
-                        find.page().offset())
+        String terms = find.filter().strip();
+        for (var grant : access) {
+            var scope = grant.parameters();
+            bind(query, grant, false).params(find.kind(), scope.workspaceId(), scope.connectionId(), terms, terms);
+        }
+        return query.params(find.page().limit() + 1, find.page().offset())
                 .query((row, index) -> new Located(
                         row.getLong("connection_id"),
                         new Address(

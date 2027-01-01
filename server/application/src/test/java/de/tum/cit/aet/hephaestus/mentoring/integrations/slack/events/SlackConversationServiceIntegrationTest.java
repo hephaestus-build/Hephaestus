@@ -570,7 +570,10 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                         payload))))
                 .isOne();
         return Objects.requireNonNull(fixtureRows.queryForObject(
-                "SELECT id FROM provider_event WHERE delivery_key = ?", Long.class, delivery));
+                "SELECT id FROM provider_event WHERE workspace_id = ? AND delivery_key = ?",
+                Long.class,
+                workspace.getId(),
+                delivery));
     }
 
     private Connection activeConnection() {
@@ -594,7 +597,9 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
     private void assertPayloadIsGone(long event) {
         assertThat(fixtureRows.queryForMap(
-                        "SELECT state, octet_length(payload) AS bytes FROM provider_event WHERE id = ?", event))
+                        "SELECT state, octet_length(payload) AS bytes FROM provider_event WHERE workspace_id = ? AND id = ?",
+                        workspace.getId(),
+                        event))
                 .containsEntry("state", "DONE")
                 .containsEntry("bytes", 0);
     }
@@ -777,7 +782,10 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         long question = storedMessageEvent("slack.T1.U1.message_im", HELP_NEEDED);
         long deletion = storedMessageEvent("slack.T1.D9.message_im", DELETION);
         age(7);
-        fixtureRows.update("UPDATE provider_event SET available_at = now() + interval '1 hour' WHERE id = ?", question);
+        fixtureRows.update(
+                "UPDATE provider_event SET available_at = now() + interval '1 hour' WHERE workspace_id = ? AND id = ?",
+                workspace.getId(),
+                question);
 
         handleNext(deletion);
 
@@ -897,7 +905,10 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         assertThatThrownBy(() -> dispatchDm(claimed))
                 .isInstanceOfSatisfying(
                         ConnectionEndedException.class, failure -> inboxFailures.handleFailure(claimed, failure));
-        assertThat(fixtureRows.update("UPDATE provider_event SET available_at = now() WHERE id = ?", question))
+        assertThat(fixtureRows.update(
+                        "UPDATE provider_event SET available_at = now() WHERE workspace_id = ? AND id = ?",
+                        workspace.getId(),
+                        question))
                 .isOne();
         assertThat(countNotices()).isZero();
         assertThat(StoredEventHandling.claim(providerEvents, resolver, Duration.ofMinutes(2)))
@@ -1015,7 +1026,10 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         // A purge locks the workspace like this, and then deletes the events.
         HeldTransaction purging = HeldTransaction.holdIn(transactionTemplate, jdbc, () -> {
             fixtureRows.queryForList("SELECT id FROM workspace WHERE id = ? FOR NO KEY UPDATE", workspace.getId());
-            fixtureRows.queryForList("SELECT id FROM provider_event WHERE id = ? FOR UPDATE", question);
+            fixtureRows.queryForList(
+                    "SELECT id FROM provider_event WHERE workspace_id = ? AND id = ? FOR UPDATE",
+                    workspace.getId(),
+                    question);
         });
         CompletableFuture<Void> deleting =
                 CompletableFuture.runAsync(OrganizationJobs.capture(() -> dispatchDm(deletion)));
@@ -1023,7 +1037,9 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         purging.commitAfter(deleting, () -> {
             assertThat(deleting).as("waits for the purge").isNotDone();
             assertThat(fixtureRows.queryForList(
-                            "SELECT id FROM provider_event WHERE id = ? FOR UPDATE SKIP LOCKED", deletion.id()))
+                            "SELECT id FROM provider_event WHERE workspace_id = ? AND id = ? FOR UPDATE SKIP LOCKED",
+                            workspace.getId(),
+                            deletion.id()))
                     .as("the purge can delete the event of the deletion")
                     .hasSize(1);
         });
@@ -1053,7 +1069,10 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     private void assertQueuedForRetry(ProviderEventStore.Claimed claimed, int failures) {
-        assertThat(fixtureRows.queryForMap("SELECT state, failures FROM provider_event WHERE id = ?", claimed.id()))
+        assertThat(fixtureRows.queryForMap(
+                        "SELECT state, failures FROM provider_event WHERE workspace_id = ? AND id = ?",
+                        workspace.getId(),
+                        claimed.id()))
                 .containsEntry("state", "QUEUED")
                 .containsEntry("failures", failures);
         assertNothingAsked("100.1");
@@ -1062,7 +1081,9 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
     private ProviderEventStore.Claimed claimRetry(long eventId) {
         assertThat(fixtureRows.update(
-                        "UPDATE provider_event SET available_at = clock_timestamp() WHERE id = ?", eventId))
+                        "UPDATE provider_event SET available_at = clock_timestamp() WHERE workspace_id = ? AND id = ?",
+                        workspace.getId(),
+                        eventId))
                 .isOne();
         var retry = StoredEventHandling.claim(providerEvents, resolver, Duration.ofMinutes(2))
                 .orElseThrow();
@@ -1189,8 +1210,9 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         failMembershipLookup(claimed);
         assertQueuedForRetry(claimed, 1);
         fixtureRows.update(
-                "UPDATE provider_event SET failures = ? WHERE id = ?",
+                "UPDATE provider_event SET failures = ? WHERE workspace_id = ? AND id = ?",
                 consumerProperties.retry().maxAttempts() - 1,
+                workspace.getId(),
                 claimed.id());
 
         var last = claimRetry(claimed.id());
@@ -1211,8 +1233,9 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(providerEvents.replay(workspace.getId(), claimed.id(), developerId))
                 .isPresent();
         fixtureRows.update(
-                "UPDATE provider_event SET failures = ? WHERE id = ?",
+                "UPDATE provider_event SET failures = ? WHERE workspace_id = ? AND id = ?",
                 consumerProperties.retry().maxAttempts() - 1,
+                workspace.getId(),
                 claimed.id());
         failMembershipLookup(claimRetry(claimed.id()));
         assertThat(ephemeralReplies).hasSize(1);
@@ -1356,7 +1379,10 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(claimed.workspaceId()).isEqualTo(workspace.getId());
         assertThat(claimed.event().payload()).isEqualTo(payload);
         assertThat(fixtureRows.queryForObject(
-                        "SELECT state FROM provider_event WHERE id=?", String.class, claimed.id()))
+                        "SELECT state FROM provider_event WHERE workspace_id = ? AND id=?",
+                        String.class,
+                        workspace.getId(),
+                        claimed.id()))
                 .isEqualTo("LEASED");
         for (int attempt = 0; attempt < 2; attempt++) {
             dispatchDm(claimed);
@@ -1366,7 +1392,10 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(question("100.1").text()).isEqualTo("How is my review practice?");
         assertSubmissions(1);
         assertThat(fixtureRows.queryForObject(
-                        "SELECT state FROM provider_event WHERE id=?", String.class, claimed.id()))
+                        "SELECT state FROM provider_event WHERE workspace_id = ? AND id=?",
+                        String.class,
+                        workspace.getId(),
+                        claimed.id()))
                 .isEqualTo("DONE");
         assertThat(providerEvents.store(List.of(arrival)))
                 .as("a late redelivery also stays deduplicated")
@@ -1416,7 +1445,10 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 .isInstanceOfSatisfying(
                         ConnectionEndedException.class, failure -> inboxFailures.handleFailure(claimed, failure));
 
-        assertThat(fixtureRows.queryForMap("SELECT state, failures FROM provider_event WHERE id = ?", claimed.id()))
+        assertThat(fixtureRows.queryForMap(
+                        "SELECT state, failures FROM provider_event WHERE workspace_id = ? AND id = ?",
+                        workspace.getId(),
+                        claimed.id()))
                 .containsEntry("state", "QUEUED")
                 .containsEntry("failures", 0);
         var retry = claimRetry(claimed.id());

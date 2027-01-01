@@ -40,7 +40,7 @@ export class SlackCourseModel {
 			if (this.stage === "direct") {
 				assert.ok(prompt.includes(direct));
 				this.stage = "find";
-				return { name: "find", args: { kind: "slack.thread", filter: "smaller package" } };
+				return { name: "find", args: { kind: "slack.thread", filter: "package smaller" } };
 			}
 			if (this.stage === "question" || this.stage === "correction" || this.stage === "find") {
 				if (this.stage === "find") {

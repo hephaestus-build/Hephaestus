@@ -13844,6 +13844,57 @@ ALTER TABLE public.item_relation ENABLE ROW LEVEL SECURITY;
 CREATE POLICY item_relation_owner ON public.item_relation TO hephaestus_app
     USING (workspace_id = public.required_workspace()) WITH CHECK (workspace_id = public.required_workspace());
 
+-- Shared native rows can disappear in a different workspace or during erasure outside any workspace.
+-- A trigger can invalidate only the imports of the row that changed, and returns no workspace data.
+CREATE FUNCTION public.clear_work_description() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    WITH copies AS (
+        UPDATE public.item_connection c SET words = NULL, link_keys = NULL
+        FROM public.item i
+        WHERE i.server_id = OLD.provider_id AND i.kind = TG_ARGV[0] AND i.native_id = OLD.native_id::text
+          AND c.workspace_id = i.workspace_id AND c.item_id = i.id
+        RETURNING c.workspace_id, c.connection_id, c.item_id
+    )
+    DELETE FROM public.item_relation r USING copies c
+    WHERE r.workspace_id = c.workspace_id AND r.connection_id = c.connection_id
+      AND r.from_item_id = c.item_id AND r.kind = 'mentions' AND r.from_part = 'description';
+    RETURN NULL;
+END
+$$;
+REVOKE ALL ON FUNCTION public.clear_work_description() FROM PUBLIC, hephaestus_app;
+
+CREATE TRIGGER clear_description_after_edit AFTER UPDATE ON github.issue
+    FOR EACH ROW WHEN (OLD.title IS DISTINCT FROM NEW.title OR OLD.body IS DISTINCT FROM NEW.body
+        OR OLD.deleted_at IS DISTINCT FROM NEW.deleted_at OR OLD.authored_text_erased IS DISTINCT FROM NEW.authored_text_erased)
+    EXECUTE FUNCTION public.clear_work_description('github.issue');
+CREATE TRIGGER clear_description_after_delete AFTER DELETE ON github.issue
+    FOR EACH ROW EXECUTE FUNCTION public.clear_work_description('github.issue');
+
+CREATE TRIGGER clear_description_after_edit AFTER UPDATE ON github.pull_request
+    FOR EACH ROW WHEN (OLD.title IS DISTINCT FROM NEW.title OR OLD.body IS DISTINCT FROM NEW.body
+        OR OLD.deleted_at IS DISTINCT FROM NEW.deleted_at OR OLD.authored_text_erased IS DISTINCT FROM NEW.authored_text_erased)
+    EXECUTE FUNCTION public.clear_work_description('github.pull_request');
+CREATE TRIGGER clear_description_after_delete AFTER DELETE ON github.pull_request
+    FOR EACH ROW EXECUTE FUNCTION public.clear_work_description('github.pull_request');
+
+CREATE TRIGGER clear_description_after_edit AFTER UPDATE ON gitlab.issue
+    FOR EACH ROW WHEN (OLD.title IS DISTINCT FROM NEW.title OR OLD.description IS DISTINCT FROM NEW.description
+        OR OLD.deleted_at IS DISTINCT FROM NEW.deleted_at OR OLD.authored_text_erased IS DISTINCT FROM NEW.authored_text_erased
+        OR OLD.confidential IS DISTINCT FROM NEW.confidential)
+    EXECUTE FUNCTION public.clear_work_description('gitlab.work_item');
+CREATE TRIGGER clear_description_after_delete AFTER DELETE ON gitlab.issue
+    FOR EACH ROW EXECUTE FUNCTION public.clear_work_description('gitlab.work_item');
+
+CREATE TRIGGER clear_description_after_edit AFTER UPDATE ON gitlab.merge_request
+    FOR EACH ROW WHEN (OLD.title IS DISTINCT FROM NEW.title OR OLD.description IS DISTINCT FROM NEW.description
+        OR OLD.deleted_at IS DISTINCT FROM NEW.deleted_at OR OLD.authored_text_erased IS DISTINCT FROM NEW.authored_text_erased)
+    EXECUTE FUNCTION public.clear_work_description('gitlab.merge_request');
+CREATE TRIGGER clear_description_after_delete AFTER DELETE ON gitlab.merge_request
+    FOR EACH ROW EXECUTE FUNCTION public.clear_work_description('gitlab.merge_request');
+
 CREATE TABLE public.agreed_moment (
     id uuid PRIMARY KEY,
     workspace_id bigint NOT NULL REFERENCES public.workspace(id) ON DELETE CASCADE,
@@ -14310,7 +14361,7 @@ CREATE INDEX idx_host_pairing_organization_id ON public.host_pairing (organizati
 CREATE INDEX idx_identity_organization_id_account_id ON public.identity (organization_id, account_id);
 CREATE INDEX idx_integration_app_organization_id_server_id ON public.integration_app (organization_id, server_id);
 CREATE INDEX idx_integration_app_organization_id_workspace_id ON public.integration_app (organization_id, workspace_id);
-CREATE INDEX idx_item_server_id ON public.item (server_id);
+CREATE INDEX idx_item_server_kind_native ON public.item (server_id, kind, native_id);
 CREATE INDEX idx_item_workspace_id_acting_connection_id_id ON public.item (workspace_id, acting_connection_id, id);
 CREATE INDEX idx_item_connection_workspace_id_connection_id_source_tool_serv ON public.item_connection (workspace_id, connection_id, source_tool, server_id);
 CREATE INDEX idx_item_connection_workspace_id_item_id_source_tool_server_id ON public.item_connection (workspace_id, item_id, source_tool, server_id);

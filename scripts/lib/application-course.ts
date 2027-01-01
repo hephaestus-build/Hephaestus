@@ -1,7 +1,39 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import type { CourseQuestion } from "../../runtime/test/course-model.ts";
 import { type Person, eventually } from "../promises/server.ts";
 import { provisionLlmModel } from "./e2e-llm.ts";
 import { asArray, asRecord, asString, parseJson } from "./json.ts";
+
+export async function askCourseQuestion(owner: Person, place: string, question: CourseQuestion) {
+	const submission = asRecord(
+		await owner.json("POST", `${place}/conversation/turns`, {
+			requestId: randomUUID(),
+			text: question.text,
+		}),
+		"submitted question",
+	);
+	const id = asString(asRecord(submission.turn, "turn").id, "turn ID");
+	await eventually(
+		"an answer from the opened search result",
+		async () => {
+			const entries = asRecord(
+				await owner.json("GET", `${place}/conversation/entries`),
+				"conversation",
+			);
+			const reply = asArray(entries.content, "entries")
+				.map((entry) => asRecord(entry, "entry"))
+				.find((entry) => entry.kind === "ANSWER" && entry.turnId === id);
+			if (!reply) {
+				return;
+			}
+			const text = asString(reply.text, "answer");
+			assert.ok(text.includes(question.answer) && text.includes(question.link));
+			return true;
+		},
+		{ seconds: 75 },
+	);
+}
 
 /** Model setup tests automatic and forced tool choice independently of the workflow runtime. */
 export function courseModelProbe(raw: string) {

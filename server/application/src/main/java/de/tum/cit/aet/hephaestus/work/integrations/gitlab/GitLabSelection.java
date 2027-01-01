@@ -138,15 +138,18 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
             JOIN gitlab.connected_project selected ON selected.workspace_id=c.workspace_id
                 AND selected.connection_id=c.connection_id AND selected.provider_id=r.provider_id
                 AND selected.native_id=r.native_id AND selected.path_with_namespace=r.path_with_namespace
+            -- Project the text key before the join so row security permits an index lookup on item.native_id.
             JOIN (
-                SELECT 'gitlab.merge_request' AS kind,project_id,native_id,iid,id,head_sha,updated_at,title,description,author_id,provider_id,
+                SELECT 'gitlab.merge_request' AS kind,project_id,native_id,CAST(native_id AS text) AS native_text,
+                       iid,id,head_sha,updated_at,title,description,author_id,provider_id,
                        state,created_at,closed_at,merged_at,author_id=merge_user_id AS merged_by_author,base_sha
                 FROM gitlab.merge_request WHERE deleted_at IS NULL AND NOT authored_text_erased
                 UNION ALL
-                SELECT 'gitlab.work_item',project_id,native_id,iid,id,NULL,updated_at,title,description,author_id,provider_id,
+                SELECT 'gitlab.work_item',project_id,native_id,CAST(native_id AS text) AS native_text,
+                       iid,id,NULL,updated_at,title,description,author_id,provider_id,
                        state,created_at,closed_at,NULL,NULL,NULL
                 FROM gitlab.issue WHERE NOT confidential AND deleted_at IS NULL AND NOT authored_text_erased
-            ) w ON w.kind=i.kind AND w.provider_id=i.server_id AND w.project_id=r.id AND CAST(w.native_id AS text)=i.native_id
+            ) w ON w.kind=i.kind AND w.provider_id=i.server_id AND w.project_id=r.id AND w.native_text=i.native_id
             LEFT JOIN public."user" a ON a.id=w.author_id AND a.provider_id=w.provider_id
             WHERE (a.id IS NULL OR NOT public.person_identity_erased(a.provider_id,CAST(a.native_id AS text),''))
               AND i.workspace_id=? AND c.connection_id=? AND i.removed_at IS NULL
@@ -307,25 +310,27 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
 
     public List<Located> find(List<ItemAccess<Scope>> access, Find find) {
         if (access.isEmpty()) return List.of();
-        String copies = String.join(" UNION ALL ", Collections.nCopies(access.size(), VISIBLE));
+        String matching = VISIBLE + """
+                AND i.kind=? AND (
+                    i.id IN (SELECT * FROM public.matching_items(?,?,?))
+                    OR strpos(lower(r.path_with_namespace || CASE WHEN i.kind='gitlab.merge_request' THEN '!' ELSE '#' END || w.iid || ' ' || w.title),lower(?))>0)
+                """;
+        String copies = String.join(" UNION ALL ", Collections.nCopies(access.size(), matching));
         var query = jdbc.sql("""
                 WITH permitted AS (
                 """ + copies + """
-                ), chosen AS (
-                    SELECT DISTINCT ON (id) id,kind,connection_id,updated_at,path_with_namespace,iid,title
-                    FROM permitted
-                    ORDER BY id,acting DESC NULLS LAST,connection_id
                 )
-                SELECT id,kind,connection_id,updated_at FROM chosen
-                WHERE kind=? AND strpos(lower(path_with_namespace || CASE WHEN kind='gitlab.merge_request' THEN '!' ELSE '#' END || iid || ' ' || title),lower(?))>0
-                ORDER BY id LIMIT ? OFFSET ?
+                SELECT DISTINCT ON (id) id,kind,connection_id,updated_at
+                FROM permitted
+                ORDER BY id,acting DESC NULLS LAST,connection_id
+                LIMIT ? OFFSET ?
                 """);
-        for (var grant : access) bind(query, grant, false);
-        return query.params(
-                        find.kind(),
-                        find.filter().strip(),
-                        find.page().limit() + 1,
-                        find.page().offset())
+        String terms = find.filter().strip();
+        for (var grant : access) {
+            var scope = grant.parameters();
+            bind(query, grant, false).params(find.kind(), scope.workspaceId(), scope.connectionId(), terms, terms);
+        }
+        return query.params(find.page().limit() + 1, find.page().offset())
                 .query((row, index) -> new Located(
                         row.getLong("connection_id"),
                         new Address(

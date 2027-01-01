@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.github;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.work.api.ItemText;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
@@ -56,6 +57,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Whom Hephaestus lets read the work of a GitHub repository, from the lists that GitHub gave each workspace. */
 class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest implements ServiceWorkspace {
@@ -73,6 +75,12 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
 
     @Autowired
     private ItemReaders readers;
+
+    @Autowired
+    private ItemText text;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     @Autowired
     private ItemRelations relations;
@@ -129,9 +137,21 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
         var view = readers.bind(space, source, accountId(reader), ItemReaders.Purpose.VIEW);
         var page = new ItemParts.Page(0, 10);
         var find = new ItemParts.Find(change.kind().value(), "restore", page);
+        var body = new ItemParts.Find(change.kind().value(), "URL", page);
+        assertThat(view.find(body).items()).isEmpty();
+        var places = Map.of("title", "Restore the route", "body", "Read the route from the URL.");
+        transactions.executeWithoutResult(
+                status -> text.stored(change, "description", MERGED.toString(), List.of(), places));
         var candidates = view.find(find);
         assertThat(candidates.items()).hasSize(1);
         var description = candidates.items().getFirst();
+        assertThat(view.find(body).items()).containsExactly(description);
+        StoredWorkFixtures.change(fixtureRows, pull, Map.of("body", "A different route."));
+        assertThat(view.find(body).items()).isEmpty();
+        StoredWorkFixtures.change(fixtureRows, pull, Map.of("body", "Read the route from the URL."));
+        transactions.executeWithoutResult(
+                status -> text.stored(change, "description", MERGED.toString(), List.of(), places));
+        assertThat(view.find(body).items()).containsExactly(description);
         assertThat(description.item()).isEqualTo(Long.toString(change.itemId()));
         assertThat(view.open(description)).isInstanceOf(ItemParts.Content.class);
         var search = new ItemParts.Search(description, "URL", page);
@@ -154,9 +174,16 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
                 .containsExactly(Long.toString(linked.itemId()));
         listed(workspace, repository);
         assertThat(view.find(find).items()).isEmpty();
+        assertThat(view.find(body).items()).isEmpty();
         assertThat(view.open(description)).isEqualTo(ItemParts.Gap.REFUSED);
         assertThat(view.search(search).gap()).contains(ItemParts.Gap.REFUSED);
         assertThat(relations.follow(view, follow).gap()).contains(ItemParts.Gap.REFUSED);
+        StoredWorkFixtures.change(fixtureRows, pull, Map.of("authored_text_erased", true));
+        assertThat(fixtureRows.queryForObject(
+                        "SELECT words IS NULL AND link_keys IS NULL FROM item_connection"
+                                + " WHERE workspace_id=? AND connection_id=? AND item_id=?",
+                        Boolean.class, space, source, change.itemId()))
+                .isTrue();
     }
 
     @Test

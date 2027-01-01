@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationEvents;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackDirectChanges;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackAccess;
@@ -80,7 +81,14 @@ public class SlackQuestions {
                 ? event.path("deleted_ts").asString("")
                 : source.path("ts").asString("");
         String root = source.path("thread_ts").asString(stamp);
-        var client = clients.open(new Receiver(workspace, connection));
+        ConnectionClient client;
+        try {
+            client = clients.open(new Receiver(workspace, connection));
+        } catch (SecurityException unavailable) {
+            // The local tombstone is durable even when a suspended workspace cannot route a change.
+            if (deletion) return;
+            throw unavailable;
+        }
         var principal = client.principal();
         if (!principal.team().equals(SlackEventHandler.teamId(envelope))) return;
         var selected = access.addressed(principal, 0, channel, root).orElse(null);
