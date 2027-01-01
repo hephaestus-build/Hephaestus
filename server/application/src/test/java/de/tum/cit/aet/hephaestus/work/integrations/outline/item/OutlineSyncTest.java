@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollect
 import de.tum.cit.aet.hephaestus.work.integrations.outline.sync.OutlineDocumentSyncService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobHandle;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -83,7 +84,7 @@ class OutlineSyncTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseAJobForAnotherToolOrTeam() {
-        for (var rejected : java.util.List.of(
+        for (var rejected : List.of(
                 run(SyncRun.Pass.WAITING, "slack", "team-1", 6),
                 run(SyncRun.Pass.WAITING, "outline", "other", 6),
                 run(SyncRun.Pass.WAITING, "outline", "team-1", 5))) {
