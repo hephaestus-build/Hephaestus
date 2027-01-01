@@ -27,13 +27,14 @@ const restricted = "onlyMe";
 const hooks = new Map<string, Record<string, unknown>>();
 const comments: Record<string, unknown>[] = [];
 let version = "41";
-let touched = new Date(Date.now() - 60000).toISOString();
+let touched = new Date(Date.now() - 60_000).toISOString();
 let failed = false;
 
 function recorded(method: string, url: URL, auth: string | undefined, raw: string) {
 	const path = url.pathname;
-	if (path === "/model/v1/models")
+	if (path === "/model/v1/models") {
 		return { object: "list", data: [{ id: "stand-in", object: "model" }] };
+	}
 	if (path === "/v1/oauth/token") {
 		const code = new URLSearchParams(raw).get("code");
 		assert.ok(code === "link" || code === "connect" || code === "member");
@@ -45,7 +46,9 @@ function recorded(method: string, url: URL, auth: string | undefined, raw: strin
 		};
 	}
 	if (path === "/v1/me") {
-		if (auth === "Bearer connect") return writer;
+		if (auth === "Bearer connect") {
+			return writer;
+		}
 		assert.ok(auth === "Bearer member" || auth === "Bearer link");
 		return author;
 	}
@@ -53,7 +56,7 @@ function recorded(method: string, url: URL, auth: string | undefined, raw: strin
 		assert.equal(auth, undefined);
 		return Buffer.from(png.data, "base64");
 	}
-	if (path === "/v1/files/" + restricted + "/meta") {
+	if (path === `/v1/files/${restricted}/meta`) {
 		assert.ok(auth === "Bearer connect" || auth === "Bearer member");
 		return {
 			file: {
@@ -79,20 +82,31 @@ function recorded(method: string, url: URL, auth: string | undefined, raw: strin
 			),
 		};
 	}
-	if (path.startsWith("/v2/webhooks/")) return hooks.get(path.split("/").at(-1) ?? "");
-	const key = "/v1/files/" + file;
-	if (path === key + "/meta")
+	if (path.startsWith("/v2/webhooks/")) {
+		return hooks.get(path.split("/").at(-1) ?? "");
+	}
+	return recordedFile(method, url, raw);
+}
+
+function recordedFile(method: string, url: URL, raw: string) {
+	const path = url.pathname;
+	const key = `/v1/files/${file}`;
+	if (path === `${key}/meta`) {
 		return {
 			file: { name: example.title, editorType: "figma", version, last_touched_at: touched },
 		};
-	if (path === key + "/versions")
+	}
+	if (path === `${key}/versions`) {
 		return {
 			versions: [
 				{ id: version, user: author, created_at: touched, label: "Checkout", description: null },
 			],
 		};
-	if (path === key + "/comments") {
-		if (method === "GET") return { comments };
+	}
+	if (path === `${key}/comments`) {
+		if (method === "GET") {
+			return { comments };
+		}
 		assert.equal(method, "POST");
 		const input = asRecord(parseJson(raw), "comment");
 		const entry = {
@@ -123,21 +137,22 @@ function recorded(method: string, url: URL, auth: string | undefined, raw: strin
 			},
 		};
 	}
-	if (path === key + "/nodes" || path === "/v1/images/" + file) {
+	if (path === `${key}/nodes` || path === `/v1/images/${file}`) {
 		assert.equal(url.searchParams.get("version"), version);
 		assert.equal(url.searchParams.get("ids"), example.place);
-		if (path === key + "/nodes")
+		if (path === `${key}/nodes`) {
 			return {
 				version,
 				nodes: { [example.place]: { document: { ...frame, children: [] }, components: {} } },
 			};
+		}
 		return { images: { [example.place]: "https://images.figma.com/frame.png" } };
 	}
 	throw new Error("Missing recording");
 }
 
 async function notify(event: string, comment?: string) {
-	const hook = await eventually("the " + event + " subscription", async () =>
+	const hook = await eventually(`the ${event} subscription`, async () =>
 		[...hooks.values()].find((h) => h.context_id === file && h.event_type === event),
 	);
 	const path = new URL(asString(hook.endpoint, "receiver")).pathname;
@@ -151,13 +166,13 @@ async function notify(event: string, comment?: string) {
 		timestamp: touched,
 		comment_id: comment,
 	});
-	for (let i = 0; i < 2; i++) {
+	for (let i = 0; i < 2; i += 1) {
 		const result = await fetch(new URL(path, SERVER_URL), {
 			method: "POST",
 			headers: { "content-type": "application/json" },
 			body,
 		});
-		assert.ok(result.ok, "Webhook status " + String(result.status));
+		assert.ok(result.ok, `Webhook status ${String(result.status)}`);
 	}
 }
 
@@ -174,7 +189,8 @@ async function course() {
 	const result = new URL("/api/login/oauth2/code/figma", SERVER_URL);
 	result.searchParams.set("code", "link");
 	result.searchParams.set("state", asString(login.searchParams.get("state"), "link state"));
-	assert.equal((await link(result)).pathname, "/settings");
+	const settings = await link(result);
+	assert.equal(settings.pathname, "/settings");
 	const identities = asArray(await owner.json("GET", "/user/identities"), "identities");
 	assert.ok(
 		identities.some((v) => {
@@ -193,22 +209,24 @@ async function course() {
 	callback.searchParams.set("state", asString(url.searchParams.get("state"), "connect state"));
 	callback.searchParams.set("code", "connect");
 	const landing = await redirect(callback);
-	assert.ok(landing.searchParams.has("connectionId"), "Figma setup failed: " + landing.pathname);
+	assert.ok(landing.searchParams.has("connectionId"), `Figma setup failed: ${landing.pathname}`);
 	const connectionId = asString(landing.searchParams.get("connectionId"), "connection ID");
-	const endpoint = place + "/connections/" + connectionId;
-	const setup = endpoint + "/figma";
-	const designs = place + "/work/figma/files";
+	const endpoint = `${place}/connections/${connectionId}`;
+	const setup = `${endpoint}/figma`;
+	const designs = `${place}/work/figma/files`;
 	const list = async () =>
 		asArray(asRecord(await owner.json("GET", designs), "designs").files, "files").map((v) =>
 			asRecord(v, "file"),
 		);
-	await owner.json("GET", setup + "/check?scope=file:" + file);
-	assert.equal((await list()).length, 0);
-	await owner.json("POST", setup + "/selections", {
-		scope: "file:" + file,
+	await owner.json("GET", `${setup}/check?scope=file:${file}`);
+	const beforeSelection = await list();
+	assert.equal(beforeSelection.length, 0);
+	await owner.json("POST", `${setup}/selections`, {
+		scope: `file:${file}`,
 		workspaceVisible: true,
 	});
-	const design = asRecord((await list())[0], "selected file");
+	const selected = await list();
+	const design = asRecord(selected[0], "selected file");
 	assert.equal(asRecord(design.reference, "reference").title, example.title);
 	await configureCourse(owner, place, port, {
 		kind: "design",
@@ -217,8 +235,8 @@ async function course() {
 		criteria:
 			"Does the frame explain why the order limit defaults to ten? Check the rendered frame.",
 	});
-	await owner.json("PUT", endpoint + "/reviews", { enabled: true });
-	assert.deepEqual(await owner.json("GET", endpoint + "/reviews"), { enabled: true });
+	await owner.json("PUT", `${endpoint}/reviews`, { enabled: true });
+	assert.deepEqual(await owner.json("GET", `${endpoint}/reviews`), { enabled: true });
 	version = "42";
 	touched = new Date().toISOString();
 	await notify("FILE_UPDATE");
@@ -242,19 +260,22 @@ async function course() {
 	assert.ok(asString(corrected.message, "correction").includes(example.correction));
 	await checkPrivateReviews(owner, place, reviewId);
 	assert.equal(comments.length, 3);
-	await owner.json("POST", setup + "/selections", {
-		scope: "file:" + restricted,
+	await owner.json("POST", `${setup}/selections`, {
+		scope: `file:${restricted}`,
 		workspaceVisible: false,
 	});
-	assert.equal((await list()).length, 1);
-	const access = setup + "/access";
+	const beforeGrant = await list();
+	assert.equal(beforeGrant.length, 1);
+	const access = `${setup}/access`;
 	const grant = asRecord(await owner.json("POST", access), "authorization");
 	const state = new URL(asString(grant.url, "authorization URL")).searchParams.get("state");
-	await owner.json("POST", access + "/return", { state, code: "member" });
-	await owner.json("POST", access + "/files", { fileKey: restricted });
-	assert.equal((await list()).length, 2);
+	await owner.json("POST", `${access}/return`, { state, code: "member" });
+	await owner.json("POST", `${access}/files`, { fileKey: restricted });
+	const afterGrant = await list();
+	assert.equal(afterGrant.length, 2);
 	await owner.json("DELETE", access);
-	assert.equal((await list()).length, 1);
+	const afterRevoke = await list();
+	assert.equal(afterRevoke.length, 1);
 	assert.equal(comments.length, 3);
 }
 
@@ -268,12 +289,13 @@ const server = createServer((request, response) => {
 				request.headers.authorization,
 				await text(request),
 			);
-			if (Buffer.isBuffer(output))
+			if (Buffer.isBuffer(output)) {
 				response.writeHead(200, { "content-type": "image/png" }).end(output);
-			else
+			} else {
 				response
 					.writeHead(output === undefined ? 404 : 200, { "content-type": "application/json" })
 					.end(JSON.stringify(output ?? {}));
+			}
 		} catch {
 			failed = true;
 			console.error("Unexpected Figma request", request.method, url.pathname);
