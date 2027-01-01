@@ -76,6 +76,7 @@ public class GitHubActions {
             Optional<Location> message,
             String originalKey)
             implements ActionHandler.EditTarget {
+        @Override
         public Location location() {
             return message.orElseThrow();
         }
@@ -206,8 +207,8 @@ public class GitHubActions {
                     : target.fields(marker(action.marker()));
             var location = client.sendAtTransport(operation, guard -> new Write(at, id, fields, guard));
             if (location.isEmpty()
-                    || operation == GitHubRequests.EDIT
-                            && !location.orElseThrow().equals(target.location())) return Failure.UNKNOWN;
+                    || (operation == GitHubRequests.EDIT
+                            && !location.orElseThrow().equals(target.location()))) return Failure.UNKNOWN;
             return new Performed(List.of(location.orElseThrow()));
         }
 

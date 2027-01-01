@@ -128,10 +128,11 @@ function ReviewSetup({
 					getWorkspaceQueryKey({ path: { workspaceSlug } }),
 					getWorkspaceSetupQueryKey({ path: { workspaceSlug } }),
 					listWorkspacesQueryKey(),
-				].map((queryKey) => client.invalidateQueries({ queryKey })),
+				].map(async (queryKey) => client.invalidateQueries({ queryKey })),
 			);
 		},
 	});
+	const saving = choice.variables?.body.enabled === true ? "allow" : "private";
 	return (
 		<div id={id} tabIndex={-1}>
 			{credentialConfirmation(choice, id) ?? (
@@ -143,9 +144,7 @@ function ReviewSetup({
 							? { status: "ready" as const, enabled, reviewsEnabled }
 							: { status: "loading" as const },
 					)}
-					saving={
-						choice.isPending ? (choice.variables.body.enabled ? "allow" : "private") : undefined
-					}
+					saving={choice.isPending ? saving : undefined}
 					onChange={(enabled) => choice.mutate({ path, body: { enabled } })}
 				/>
 			)}

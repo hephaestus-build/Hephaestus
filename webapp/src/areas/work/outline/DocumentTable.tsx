@@ -121,7 +121,7 @@ function DocumentLine({
 				<WorkReference item={reference} itemId={id} itemLink={itemLink} />
 			</TableCell>
 			<TableCell label="Collection" className="max-w-48 whitespace-normal">
-				{collection !== undefined && (
+				{collectionId !== undefined && collection !== undefined && (
 					<InlineLink tone="inherit" render={collectionLink(collectionId)}>
 						<bdi className="wrap-anywhere">{collection}</bdi>
 					</InlineLink>
