@@ -72,7 +72,8 @@ class FigmaDeliveriesTest {
         var subject = verified.event().apply(json.readTree(content)).subject();
         var event = new ProviderEvent(
                 subject,
-                new ProviderEvent.Details(null, new ProviderEvent.Subscription(route), List.of("abc"), Map.of(), 12L),
+                new ProviderEvent.Details(
+                        null, null, new ProviderEvent.Subscription(route), List.of("abc"), Map.of(), 12L),
                 content,
                 Instant.EPOCH);
         var subscription = new WebhookSet.Hook(hook, null, "22", null, selection + "/file:abc/FILE_COMMENT");

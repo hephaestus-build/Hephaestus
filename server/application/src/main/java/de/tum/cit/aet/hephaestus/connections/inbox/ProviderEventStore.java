@@ -253,6 +253,7 @@ public class ProviderEventStore {
             String sender = row.getSender();
             String trace = row.getTraceContext();
             var details = new ProviderEvent.Details(
+                    row.getServerId(),
                     row.getSourceServerUrl(),
                     sender == null ? null : mapper.readValue(sender, ProviderEvent.Sender.class),
                     List.of(row.getAbout()),
@@ -488,6 +489,7 @@ public class ProviderEventStore {
                 handlerKey,
                 scopeKey(arrival),
                 arrival.deliveryKey(),
+                arrival.details().serverId(),
                 arrival.details().sourceServerUrl(),
                 arrival.details().connectionId(),
                 arrival.details().sender() == null

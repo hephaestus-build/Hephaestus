@@ -536,6 +536,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                         new ProviderEvent.Details(
                                 null,
                                 null,
+                                null,
                                 verified.about(),
                                 Map.of(),
                                 activeConnection().getId()),

@@ -763,7 +763,11 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         long person = Objects.requireNonNull(
                 accounts.saveAndFlush(new Account("Person with a replay")).getId());
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("replayed-retention"));
-        String delivery = inboxArrival(workspace.getId(), IntegrationKind.GITHUB, "https://github.com", "owner", "{}");
+        var provider = providers
+                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
+                .orElseGet(() -> providers.saveAndFlush(
+                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        String delivery = inboxArrival(workspace.getId(), IntegrationKind.GITHUB, provider, "owner", "{}");
         jdbc.update(
                 "UPDATE provider_event SET replayed_by=?,state='DONE',ended_at=clock_timestamp()-interval '4 days'"
                         + " WHERE delivery_key=?",
@@ -798,10 +802,12 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                         Map.of("user_id", 42, "object_attributes", Map.of("author_id", 42), "text", "private");
                     default -> Map.of("user", "U42", "text", "private");
                 });
-        String frozen = inboxArrival(first.getId(), kind, origin, "T1", body);
-        String foreign = inboxArrival(second.getId(), kind, "https://another-source.example.test", "T1", body);
+        var otherServer = providers.saveAndFlush(
+                new IdentityProvider(IdentityProviderType.valueOf(kind.name()), "https://another-source.example.test"));
+        String frozen = inboxArrival(first.getId(), kind, provider, "T1", body);
+        String foreign = inboxArrival(second.getId(), kind, otherServer, "T1", body);
         String anotherTeam =
-                inboxArrival(second.getId(), kind, origin, "T2", IntegrationKind.SLACK.equals(kind) ? body : "{}");
+                inboxArrival(second.getId(), kind, provider, "T2", IntegrationKind.SLACK.equals(kind) ? body : "{}");
         var preview = personData.preview(
                 administratorId,
                 null,
@@ -810,9 +816,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                         subject,
                         IntegrationKind.SLACK.equals(kind) ? "T1" : null)));
         UUID request = preview.request().getId();
-        String beforeAdmission = inboxArrival(second.getId(), kind, origin, "T1", body);
+        String beforeAdmission = inboxArrival(second.getId(), kind, provider, "T1", body);
         personData.requestErasure(request, administratorId, true, false);
-        String afterAdmission = inboxArrival(first.getId(), kind, origin, "T1", body);
+        String afterAdmission = inboxArrival(first.getId(), kind, provider, "T1", body);
         List<String> erasedDeliveries = new ArrayList<>(List.of(frozen, beforeAdmission, afterAdmission));
         if (resume) {
             // The inbox step committed, then a later store failed. Recovery must run the live predicate again.
@@ -828,7 +834,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                             + " state='FAILED',failure_code='STORE_ERASURE_FAILED',completed_json=? WHERE id=?",
                     completed,
                     request);
-            erasedDeliveries.add(inboxArrival(second.getId(), kind, origin, "T1", body));
+            erasedDeliveries.add(inboxArrival(second.getId(), kind, provider, "T1", body));
             personData.requestErasure(request, administratorId, true, false);
         }
         personData.run(request);
@@ -849,7 +855,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         }
     }
 
-    private String inboxArrival(long workspace, IntegrationKind kind, String origin, String team, String body) {
+    private String inboxArrival(
+            long workspace, IntegrationKind kind, IdentityProvider server, String team, String body) {
         String delivery = UUID.randomUUID().toString();
         String provider = kind.name().toLowerCase(Locale.ROOT);
         providerEvents.store(List.of(new InboxArrivals.Arrival(
@@ -858,7 +865,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 provider + "." + team + ".channel.message",
                 delivery,
                 false,
-                ProviderEvents.from(origin),
+                ProviderEvents.from(Objects.requireNonNull(server.getId()), server.getServerUrl()),
                 body.getBytes(StandardCharsets.UTF_8))));
         return delivery;
     }
@@ -2531,7 +2538,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         var githubUser = users.saveAndFlush(TestUserFactory.createUser(4242L, "target-github", github));
         link(targetAccount, github, "4242", null);
         allStores.seedGitHub(githubUser.getId(), Objects.requireNonNull(github.getId()), 998000L);
-        allStores.seedProviderEvent(firstWorkspace, 4242L, PersonErasureAllStoresFixture.CANARY);
+        allStores.seedProviderEvent(
+                firstWorkspace, Objects.requireNonNull(github.getId()), 4242L, PersonErasureAllStoresFixture.CANARY);
         long readerConnection = WorkspaceTestFixtures.retainedSource(firstWorkspace);
         allStores.seedGitHubReader(
                 firstWorkspace, readerConnection, Objects.requireNonNull(github.getId()), 4242L, 998500L);
@@ -2570,7 +2578,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         var otherGitHub = users.saveAndFlush(TestUserFactory.createUser(8484L, "other-github", github));
         link(otherAccount, github, "8484", null);
         otherSourceRows.seedGitHub(otherGitHub.getId(), Objects.requireNonNull(github.getId()), 998100L);
-        otherSourceRows.seedProviderEvent(firstWorkspace, 8484L, "other-github");
+        otherSourceRows.seedProviderEvent(
+                firstWorkspace, Objects.requireNonNull(github.getId()), 8484L, "other-github");
         otherSourceRows.seedGitHubReader(
                 firstWorkspace, readerConnection, Objects.requireNonNull(github.getId()), 8484L, 998600L);
         otherSourceRows.seedGitLabReader(

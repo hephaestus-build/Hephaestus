@@ -1536,7 +1536,7 @@ final class PersonErasureAllStoresFixture {
     }
 
     /** A dead GitHub delivery whose sender is the person with {@code githubUserId}. */
-    void seedProviderEvent(long workspace, long githubUserId, String login) {
+    void seedProviderEvent(long workspace, long server, long githubUserId, String login) {
         row(
                 "provider_event",
                 "workspace_id",
@@ -1545,6 +1545,8 @@ final class PersonErasureAllStoresFixture {
                 "github",
                 "subject",
                 "github.acme.app.issues",
+                "server_id",
+                server,
                 "source_server_url",
                 "https://github.com",
                 "scope_key",

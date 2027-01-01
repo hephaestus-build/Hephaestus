@@ -76,6 +76,9 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
         String getSubject();
 
         @Nullable
+        Long getServerId();
+
+        @Nullable
         String getSourceServerUrl();
 
         @Nullable
@@ -179,6 +182,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
             @Nullable String handlerKey,
             String scopeKey,
             String deliveryKey,
+            @Nullable Long serverId,
             @Nullable String sourceServerUrl,
             @Nullable Long connectionId,
             @Nullable String sender,
@@ -192,11 +196,11 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
     @Modifying
     @Query(value = """
             INSERT INTO provider_event
-              (workspace_id, provider, subject, handler_key, scope_key, delivery_key, source_server_url, connection_id, sender, about, trace_context, payload, received_at, available_at,
+              (workspace_id, provider, subject, handler_key, scope_key, delivery_key, server_id, source_server_url, connection_id, sender, about, trace_context, payload, received_at, available_at,
                state, attempt, failures, lease_epoch)
             SELECT CAST(:#{#event.workspaceId()} AS bigint), :#{#event.provider()}, :#{#event.subject()},
                     :#{#event.handlerKey()}, :#{#event.scopeKey()}, :#{#event.deliveryKey()},
-                    :#{#event.sourceServerUrl()}, CAST(:#{#event.connectionId()} AS bigint), CAST(:#{#event.sender()} AS jsonb), CAST(:#{#event.about()} AS text[]),
+                    CAST(:#{#event.serverId()} AS bigint), :#{#event.sourceServerUrl()}, CAST(:#{#event.connectionId()} AS bigint), CAST(:#{#event.sender()} AS jsonb), CAST(:#{#event.about()} AS text[]),
                     CAST(:#{#event.traceContext()} AS jsonb),
                     :#{#event.payload()}, clock_timestamp(), clock_timestamp(), 'QUEUED', 0, 0, 0
             """ + NEW_DELIVERY, nativeQuery = true)
@@ -211,11 +215,11 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
     @Transactional(propagation = Propagation.MANDATORY)
     @Query(value = """
             INSERT INTO provider_event
-              (workspace_id, provider, subject, scope_key, delivery_key, source_server_url, connection_id, sender, about, trace_context, payload, received_at, available_at,
+              (workspace_id, provider, subject, scope_key, delivery_key, server_id, source_server_url, connection_id, sender, about, trace_context, payload, received_at, available_at,
                state, attempt, failures, lease_epoch, ended_at)
             SELECT CAST(:#{#event.workspaceId()} AS bigint), :#{#event.provider()}, :#{#event.subject()},
                     :#{#event.scopeKey()}, :#{#event.deliveryKey()},
-                    :#{#event.sourceServerUrl()}, CAST(:#{#event.connectionId()} AS bigint), CAST(:#{#event.sender()} AS jsonb), CAST(:#{#event.about()} AS text[]),
+                    CAST(:#{#event.serverId()} AS bigint), :#{#event.sourceServerUrl()}, CAST(:#{#event.connectionId()} AS bigint), CAST(:#{#event.sender()} AS jsonb), CAST(:#{#event.about()} AS text[]),
                     CAST(:#{#event.traceContext()} AS jsonb),
                     :#{#event.payload()}, clock_timestamp(), clock_timestamp(), 'DONE', 0, 0, 0, clock_timestamp()
             """ + NEW_DELIVERY + """
@@ -315,7 +319,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
               FROM picked WHERE e.id = picked.id
             RETURNING e.id AS id, e.workspace_id AS "workspaceId", e.provider AS provider, e.handler_key AS "handlerKey", e.subject AS subject,
                       e.available_at AS "availableAt",
-                      e.source_server_url AS "sourceServerUrl", e.connection_id AS "connectionId", CAST(e.sender AS text) AS sender, e.about AS about,
+                      e.server_id AS "serverId", e.source_server_url AS "sourceServerUrl", e.connection_id AS "connectionId", CAST(e.sender AS text) AS sender, e.about AS about,
                       CAST(e.trace_context AS text) AS "traceContext", e.payload AS payload, e.received_at AS "receivedAt",
                       e.transient_since AS "transientSince", e.attempt AS attempt, e.failures AS failures, e.lease_epoch AS "leaseEpoch"
             """,

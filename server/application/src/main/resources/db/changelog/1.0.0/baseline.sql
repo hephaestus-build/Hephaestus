@@ -7387,6 +7387,7 @@ CREATE TABLE public.provider_event (
     handler_key character varying(550),
     lock_wait_started_at timestamp with time zone,
     credential_wait_started_at timestamp with time zone,
+    server_id bigint,
     source_server_url character varying(2048),
     sender jsonb,
     about text[] DEFAULT '{}'::text[] NOT NULL,
@@ -13362,6 +13363,12 @@ ALTER TABLE public.membership ADD CONSTRAINT fk_membership_organization FOREIGN 
 
 ALTER TABLE public.identity ADD CONSTRAINT fk_identity_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id);
 
+ALTER TABLE public.provider_event ADD CONSTRAINT fk_provider_event_server
+    FOREIGN KEY (organization_id,server_id) REFERENCES public.integration_server(organization_id,id);
+ALTER TABLE public.provider_event ADD CONSTRAINT ck_provider_event_server
+    CHECK (organization_id IS NOT NULL OR server_id IS NULL);
+CREATE INDEX idx_provider_event_server ON public.provider_event(organization_id,server_id) WHERE server_id IS NOT NULL;
+
 ALTER TABLE public.provider_event ADD CONSTRAINT fk_provider_event_organization
     FOREIGN KEY (organization_id) REFERENCES public.organization(id) ON DELETE CASCADE;
 
@@ -13795,6 +13802,9 @@ BEGIN
     END IF;
     RETURN NEW;
 END $$;
+
+CREATE TRIGGER provider_event_server_owner AFTER INSERT OR UPDATE OF workspace_id,server_id ON public.provider_event
+    FOR EACH ROW WHEN (NEW.workspace_id IS NOT NULL) EXECUTE FUNCTION public.check_workspace_server();
 
 CREATE TRIGGER connection_server_owner AFTER INSERT OR UPDATE OF workspace_id,server_id ON public.connection
     FOR EACH ROW EXECUTE FUNCTION public.check_workspace_server();

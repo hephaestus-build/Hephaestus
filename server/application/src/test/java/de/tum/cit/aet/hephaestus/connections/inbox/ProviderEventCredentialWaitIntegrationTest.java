@@ -474,7 +474,7 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
                 99L,
                 connection.getLifecycleGeneration());
         var details = new ProviderEvent.Details(
-                sender.serverUrl(), sender, List.of(), Map.of("traceparent", "parent"), sender.connectionId());
+                null, sender.serverUrl(), sender, List.of(), Map.of("traceparent", "parent"), sender.connectionId());
         var delivery = new Arrival(
                 sender.workspaceId(),
                 IntegrationKind.GITLAB,
@@ -659,6 +659,7 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
                 delivery,
                 false,
                 new ProviderEvent.Details(
+                        null,
                         null,
                         null,
                         IntegrationKind.SLACK.equals(connection.getKind()) ? List.of("message:" + item) : List.of(),
