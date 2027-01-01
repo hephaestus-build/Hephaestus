@@ -3,20 +3,20 @@ package de.tum.cit.aet.hephaestus.work.registry;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.work.spi.SubmissionPins;
-import de.tum.cit.aet.hephaestus.work.spi.WorkPins;
-import de.tum.cit.aet.hephaestus.work.spi.WorkRead;
 import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.SubmissionPins;
+import de.tum.cit.aet.hephaestus.work.spi.WorkPins;
+import de.tum.cit.aet.hephaestus.work.spi.WorkRead;
 import java.util.Map;
-import org.springframework.beans.factory.ObjectProvider;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 
 class StoredWorkReadsTest extends BaseUnitTest {
     private static final ItemKind KIND = new ItemKind("github.issue");

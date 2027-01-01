@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item;
 
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.WorkRead;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
@@ -20,6 +18,8 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackAccess
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.sync.status.SlackSync;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook.SlackMessageEvents;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.WorkRead;
 import de.tum.cit.aet.hephaestus.workspaces.contract.LinkHosts;
 import java.net.URI;
 import java.util.List;

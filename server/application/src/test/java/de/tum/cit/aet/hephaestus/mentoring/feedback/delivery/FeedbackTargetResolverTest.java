@@ -44,8 +44,7 @@ class FeedbackTargetResolverTest extends BaseUnitTest {
     private final WorkPins source = mock(WorkPins.class);
     private final StoredWorkReads stored = mock();
     private final Evidence evidence = mock(Evidence.class);
-    private final FeedbackTargetResolver resolver =
-            new FeedbackTargetResolver(work, reviews, stored, evidence);
+    private final FeedbackTargetResolver resolver = new FeedbackTargetResolver(work, reviews, stored, evidence);
     private final UUID reviewId = UUID.randomUUID();
     private final Feedback feedback = Feedback.builder()
             .id(UUID.randomUUID())

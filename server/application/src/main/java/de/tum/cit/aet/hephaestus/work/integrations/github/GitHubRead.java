@@ -4,17 +4,6 @@ import static de.tum.cit.aet.hephaestus.work.spi.ItemKind.GITHUB_ISSUE;
 import static de.tum.cit.aet.hephaestus.work.spi.ItemKind.GITHUB_PULL_REQUEST;
 import static de.tum.cit.aet.hephaestus.work.spi.ItemKind.GITHUB_PULL_REQUEST_REVIEW;
 
-import de.tum.cit.aet.hephaestus.work.spi.ItemChecksSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestChecksSource;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
-import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmToolPause;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReviewHold;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
-import de.tum.cit.aet.hephaestus.work.spi.WorkRead;
-import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Target;
@@ -31,13 +20,24 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubWorkReque
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
-import de.tum.cit.aet.hephaestus.work.integrations.scm.git.GitChanges;
-import de.tum.cit.aet.hephaestus.work.integrations.scm.git.GitCommits;
-import de.tum.cit.aet.hephaestus.work.integrations.scm.git.GitFiles;
 import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubSelection.Scope;
 import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubSelection.Work;
 import de.tum.cit.aet.hephaestus.work.integrations.github.sync.status.GitHubIntegrationSyncRunner;
+import de.tum.cit.aet.hephaestus.work.integrations.scm.git.GitChanges;
+import de.tum.cit.aet.hephaestus.work.integrations.scm.git.GitCommits;
+import de.tum.cit.aet.hephaestus.work.integrations.scm.git.GitFiles;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestChecksSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReviewHold;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmToolPause;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls;
+import de.tum.cit.aet.hephaestus.work.spi.ItemChecksSource;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
+import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
+import de.tum.cit.aet.hephaestus.work.spi.WorkRead;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -46,12 +46,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -503,7 +503,9 @@ class GitHubRead implements WorkRead<Void, Void, Scope>, ItemParts<Scope> {
 
     @Override
     public Optional<ItemContent.Destination> destination(URI origin, URI link) {
-        var work = ReviewedWorkUrls.page(origin, link).flatMap(GitHubManifest::workAddress).orElse(null);
+        var work = ReviewedWorkUrls.page(origin, link)
+                .flatMap(GitHubManifest::workAddress)
+                .orElse(null);
         if (work == null) return Optional.empty();
         String key = work.repositoryName().toLowerCase(Locale.ROOT) + "#" + work.number();
         var anchor = link.getRawFragment();
@@ -516,13 +518,16 @@ class GitHubRead implements WorkRead<Void, Void, Scope>, ItemParts<Scope> {
 
     @Override
     public Optional<Target> parse(ItemAccess<Scope> access, URI origin, URI link) {
-        var work = ReviewedWorkUrls.page(origin, link).flatMap(GitHubManifest::workAddress).orElse(null);
+        var work = ReviewedWorkUrls.page(origin, link)
+                .flatMap(GitHubManifest::workAddress)
+                .orElse(null);
         if (work == null) return Optional.empty();
         var anchor = link.getRawFragment();
         if (anchor != null && anchor.startsWith("pullrequestreview-")) {
             var review = REVIEW.matcher(anchor);
             if (!work.kind().isChange() || !review.matches()) return Optional.empty();
-            return selection.submissionAt(access, work.repositoryName(), work.number(), review.group(1))
+            return selection
+                    .submissionAt(access, work.repositoryName(), work.number(), review.group(1))
                     .map(row -> new Target(row.address(), Optional.empty()));
         }
         var scope = access.parameters();

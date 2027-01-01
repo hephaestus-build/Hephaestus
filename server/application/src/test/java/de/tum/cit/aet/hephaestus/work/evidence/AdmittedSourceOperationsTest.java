@@ -39,13 +39,13 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
-import de.tum.cit.aet.hephaestus.work.spi.WorkPins;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotIndex;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest.Proof;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest.Standing;
+import de.tum.cit.aet.hephaestus.work.spi.WorkPins;
 import de.tum.cit.aet.hephaestus.work.submission.adapter.CapturedBoardDescriptor;
 import de.tum.cit.aet.hephaestus.work.submission.adapter.CapturedWorkSource;
 import de.tum.cit.aet.hephaestus.work.submission.capture.BoardReviewGate;
@@ -571,9 +571,11 @@ class AdmittedSourceOperationsTest {
         var manifests = new IntegrationManifestRegistry(List.copyOf(tools));
         var descriptors = new ItemDescriptorRegistry(List.of(descriptor));
         StoredWorkReads stored = mock();
-        when(stored.pins(any())).thenAnswer(call -> Optional.of(itemSource).filter(p -> p.supports(call.getArgument(0))));
-        when(stored.permissions(any())).thenAnswer(call ->
-                Optional.of(access).filter(check -> ItemSourceAccess.owns(check, call.getArgument(0))));
+        when(stored.pins(any()))
+                .thenAnswer(call -> Optional.of(itemSource).filter(p -> p.supports(call.getArgument(0))));
+        when(stored.permissions(any()))
+                .thenAnswer(
+                        call -> Optional.of(access).filter(check -> ItemSourceAccess.owns(check, call.getArgument(0))));
         return new AdmittedSourceOperations(
                 items,
                 new WorkReferences(manifests, descriptors),

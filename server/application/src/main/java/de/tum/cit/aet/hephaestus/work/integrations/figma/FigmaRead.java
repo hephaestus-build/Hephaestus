@@ -4,7 +4,6 @@ import static de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaFileContent
 import static de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaFileContent.text;
 import static de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaSync.KIND;
 
-import de.tum.cit.aet.hephaestus.work.spi.WorkRead;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
@@ -25,6 +24,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaFileRepository.Access;
 import de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaFileRepository.Selected;
+import de.tum.cit.aet.hephaestus.work.spi.WorkRead;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
@@ -37,7 +37,12 @@ import org.springframework.stereotype.Component;
 
 @Component
 @ConditionalOnServerRole
-record FigmaRead(FigmaFileRepository files, ConnectionClients clients, FigmaSync refresh, FigmaMembers members, FigmaFileSource pins)
+record FigmaRead(
+        FigmaFileRepository files,
+        ConnectionClients clients,
+        FigmaSync refresh,
+        FigmaMembers members,
+        FigmaFileSource pins)
         implements WorkRead<File, List<File>, Access>, ItemParts<Access> {
     @Override
     public FigmaFileSource permissions() {

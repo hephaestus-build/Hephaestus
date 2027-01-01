@@ -10,16 +10,15 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.work.spi.WorkRead;
-import de.tum.cit.aet.hephaestus.work.registry.StoredWorkReads;
-import de.tum.cit.aet.hephaestus.connections.integrations.PartReads;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
+import de.tum.cit.aet.hephaestus.connections.integrations.PartReads;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.StoredWorkReads;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
@@ -28,8 +27,9 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
-import de.tum.cit.aet.hephaestus.work.spi.WorkPins;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.work.spi.WorkPins;
+import de.tum.cit.aet.hephaestus.work.spi.WorkRead;
 import java.net.URI;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -63,10 +63,12 @@ class ProductItemQueryTest extends BaseUnitTest {
 
     private ProductItemQuery queryFor(WorkPins reader) {
         StoredWorkReads stored = mock();
-        lenient().when(stored.pins(any())).thenAnswer(call ->
-                Optional.of(reader).filter(pin -> pin.supports(call.getArgument(0))));
-        lenient().when(stored.reader(any(ItemRef.class))).thenAnswer(call ->
-                Optional.of(integration).filter(read -> reader.supports(call.getArgument(0))));
+        lenient()
+                .when(stored.pins(any()))
+                .thenAnswer(call -> Optional.of(reader).filter(pin -> pin.supports(call.getArgument(0))));
+        lenient()
+                .when(stored.reader(any(ItemRef.class)))
+                .thenAnswer(call -> Optional.of(integration).filter(read -> reader.supports(call.getArgument(0))));
         return new ProductItemQuery(rows, stored, readers, descriptors, mock(ReviewWriters.class));
     }
 
@@ -91,7 +93,8 @@ class ProductItemQueryTest extends BaseUnitTest {
         assertThat(query.atUrl(4, url, "9")).contains(target);
         when(first.match(link)).thenThrow(new SecurityException());
         assertThat(query.atUrl(4, url)).contains(target);
-        when(source.pin(target, null)).thenThrow(new ItemCaptureException(ItemCaptureCode.CONSENT_WITHHELD, "Withheld"));
+        when(source.pin(target, null))
+                .thenThrow(new ItemCaptureException(ItemCaptureCode.CONSENT_WITHHELD, "Withheld"));
         assertThat(query.atUrl(4, url)).isEmpty();
     }
 

@@ -336,13 +336,15 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                         List.of())));
         var pinned = pin(item);
 
-        assertThat(OrganizationJobs.workspace(item.workspaceId()).call(() -> sources.fetchMissing(pinned))).isTrue();
+        assertThat(OrganizationJobs.workspace(item.workspaceId()).call(() -> sources.fetchMissing(pinned)))
+                .isTrue();
 
         assertThat(issues.findById(StoredWorkFixtures.mirrorId(item))
                         .orElseThrow()
                         .getDiscussionsUnstoredNotes())
                 .isEqualTo(UnstoredNotes.NONE);
-        assertThat(OrganizationJobs.workspace(item.workspaceId()).call(() -> sources.fetchMissing(pinned))).isFalse();
+        assertThat(OrganizationJobs.workspace(item.workspaceId()).call(() -> sources.fetchMissing(pinned)))
+                .isFalse();
         assertThat(transactionAtProvider).containsExactly(false);
     }
 
@@ -715,8 +717,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     void shouldHoldNothingWhenTheServerReadsNoClone() {
         when(git.isEnabled()).thenReturn(false);
 
-        assertThat(hold.hold(pin(pullRequestItem(fixture())), null))
-                .isEmpty();
+        assertThat(hold.hold(pin(pullRequestItem(fixture())), null)).isEmpty();
 
         verify(git, never()).forEachCommitSignature(any(), anyString(), anyString(), any());
     }

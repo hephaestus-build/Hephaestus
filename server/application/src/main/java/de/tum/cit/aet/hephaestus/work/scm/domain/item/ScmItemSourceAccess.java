@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.Node;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
@@ -14,6 +13,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.scm.ScmPersonSourceIdentityContributor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.Node;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
@@ -145,10 +145,13 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
         long workspaceId = refs.iterator().next().workspaceId();
         // Each person is read once, however many of the items they contributed to.
         var facts = new Read(workspaceId, List.of());
-        return affected(refs, (kind, ids) -> contributors.changeSubjects(workspaceId, kind.value(), ids).entrySet().stream()
-                .filter(row -> row.getValue().stream().anyMatch(identity -> refusesOrConflicts(identity, audience, facts)))
-                .map(Map.Entry::getKey)
-                .collect(Collectors.toSet()));
+        return affected(
+                refs,
+                (kind, ids) -> contributors.changeSubjects(workspaceId, kind.value(), ids).entrySet().stream()
+                        .filter(row -> row.getValue().stream()
+                                .anyMatch(identity -> refusesOrConflicts(identity, audience, facts)))
+                        .map(Map.Entry::getKey)
+                        .collect(Collectors.toSet()));
     }
 
     @Override
@@ -159,13 +162,16 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
 
     private Set<ItemRef> affected(Collection<ItemRef> refs, BiFunction<ItemKind, Set<Long>, Set<Long>> lookup) {
         if (refs.isEmpty()) return Set.of();
-        var rows = connected(refs.iterator().next().workspaceId(), refs.stream().map(ItemRef::itemId).distinct().toList());
+        var rows = connected(
+                refs.iterator().next().workspaceId(),
+                refs.stream().map(ItemRef::itemId).distinct().toList());
         Set<ItemRef> withheld = new HashSet<>();
         Map<ItemKind, Map<ItemRef, Long>> selected = new HashMap<>();
         for (var ref : refs) {
             var row = rows.get(ref.itemId());
             if (row == null || !ref.equals(reference(row))) withheld.add(ref);
-            else selected.computeIfAbsent(ref.kind(), ignored -> new HashMap<>()).put(ref, row.getRowId());
+            else
+                selected.computeIfAbsent(ref.kind(), ignored -> new HashMap<>()).put(ref, row.getRowId());
         }
         selected.forEach((kind, items) -> {
             var affected = lookup.apply(kind, Set.copyOf(items.values()));
@@ -178,7 +184,8 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
 
     private Map<Long, Node> connected(long workspace, List<Long> ids) {
         return selections.nodes(workspace, ids).stream()
-                .filter(row -> row.getWorkspaceId() == workspace && !row.getRemoved() && row.getConnectedServerId() != null)
+                .filter(row ->
+                        row.getWorkspaceId() == workspace && !row.getRemoved() && row.getConnectedServerId() != null)
                 .collect(Collectors.toMap(Node::getId, Function.identity()));
     }
 
@@ -446,7 +453,8 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
                         .collect(Collectors.toSet());
             }
             for (var row : indexed.values())
-                sources.computeIfAbsent(new ItemKind(row.getKind()), ignored -> new HashSet<>()).add(row.getRowId());
+                sources.computeIfAbsent(new ItemKind(row.getKind()), ignored -> new HashSet<>())
+                        .add(row.getRowId());
             var repositoryIds = new HashSet<>(sources.getOrDefault(ScmItemEvents.REPOSITORY, Set.of()));
             repositoryIds.addAll(sources.getOrDefault(ScmItemEvents.PROJECT, Set.of()));
             if (!repositoryIds.isEmpty()) {
@@ -476,7 +484,8 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
         public ItemRef parent(ItemRef item, ItemKind kind) {
             var parentId = selected(item).getParentId();
             var parent = parentId == null ? null : indexed.get(parentId);
-            if (parent == null || !kind.value().equals(parent.getKind())
+            if (parent == null
+                    || !kind.value().equals(parent.getKind())
                     || !Objects.equals(item.connectionId(), parent.getConnectionId())
                     || !Objects.equals(item.sourceTool(), parent.getTool())) throw ScmItemAccess.invisible();
             return reference(parent);

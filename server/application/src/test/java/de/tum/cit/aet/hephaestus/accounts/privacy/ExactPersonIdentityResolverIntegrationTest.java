@@ -336,7 +336,8 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
                         other.getId(),
                         "committer_id",
                         target.getId()));
-        jdbc.update("INSERT INTO github.pull_request_commit(commit_id,pull_request_id) VALUES (?,?)", 995206L, committer);
+        jdbc.update(
+                "INSERT INTO github.pull_request_commit(commit_id,pull_request_id) VALUES (?,?)", 995206L, committer);
         for (var contributor : Map.of("COMMITTER", target, "AUTHOR", other).entrySet())
             jdbc.update(
                     "INSERT INTO commit_contributor(commit_id,user_id,role,name,email,ordinal) VALUES (?,?,?,?,?,0)",
@@ -420,10 +421,13 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         long retainedId = Objects.requireNonNull(retained.getId());
         var retainedItem = WorkFixtures.supply(
                 retainedId, WorkFixtures.active(retainedId, pull), pull, Long.toString(1_000_000L + committer), null);
-        assertThat(retainedItem.itemId()).isNotEqualTo(Objects.requireNonNull(items.get(committer)).itemId());
-        inWorkspace(retainedId, () -> assertThat(owner.identitiesForSources(retainedId, pull.value(), requested))
-                .containsOnlyKeys(committer, unrelated)
-                .allSatisfy((id, people) -> assertThat(people).isEmpty()));
+        assertThat(retainedItem.itemId())
+                .isNotEqualTo(Objects.requireNonNull(items.get(committer)).itemId());
+        inWorkspace(
+                retainedId,
+                () -> assertThat(owner.identitiesForSources(retainedId, pull.value(), requested))
+                        .containsOnlyKeys(committer, unrelated)
+                        .allSatisfy((id, people) -> assertThat(people).isEmpty()));
 
         Account administrator = new Account("Administrator");
         administrator.setOrganizationAdmin(true);
@@ -433,9 +437,11 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         personData.requestErasure(request.request().getId(), administratorId, true, false);
         inWorkspace(workspaceId, () -> {
             for (long rowId : scope.scmArtifactIds()) {
-                assertThat(sources.isSuppressed(workspaceId, pull.value(), rowId)).isTrue();
+                assertThat(sources.isSuppressed(workspaceId, pull.value(), rowId))
+                        .isTrue();
             }
-            assertThat(sources.isSuppressed(workspaceId, pull.value(), unrelated)).isFalse();
+            assertThat(sources.isSuppressed(workspaceId, pull.value(), unrelated))
+                    .isFalse();
             assertThat(sources.suppressedItems(workspaceId, pull, items.values()))
                     .containsExactlyInAnyOrderElementsOf(scope.scmArtifactIds().stream()
                             .map(id -> Objects.requireNonNull(items.get(id)).itemId())
@@ -443,7 +449,8 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         });
         inWorkspace(retainedId, () -> {
             for (long rowId : scope.scmArtifactIds()) {
-                assertThat(sources.isSuppressed(retainedId, pull.value(), rowId)).isFalse();
+                assertThat(sources.isSuppressed(retainedId, pull.value(), rowId))
+                        .isFalse();
             }
         });
         personData.run(request.request().getId());

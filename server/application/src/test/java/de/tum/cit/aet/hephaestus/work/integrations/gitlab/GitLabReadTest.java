@@ -4,13 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
-import de.tum.cit.aet.hephaestus.work.ItemMembers;
-import de.tum.cit.aet.hephaestus.platform.security.StoredSystemSecrets;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests;
@@ -20,7 +18,9 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabNotes.Dis
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabNotes.Note;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabWorkRequests;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabWorkRequests.Revision;
+import de.tum.cit.aet.hephaestus.platform.security.StoredSystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.ItemMembers;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
 import java.net.URI;
@@ -58,7 +58,8 @@ class GitLabReadTest extends BaseUnitTest {
             "base");
     private final Requests.Transport transport = mock();
     private final GitLabSelection selection = mock();
-    private final GitLabRead read = new GitLabRead(mock(), mock(), selection, mock(), mock(), mock(), mock(), mock(), mock(), mock(), mock());
+    private final GitLabRead read =
+            new GitLabRead(mock(), mock(), selection, mock(), mock(), mock(), mock(), mock(), mock(), mock(), mock());
 
     @BeforeEach
     void select() {
@@ -85,20 +86,25 @@ class GitLabReadTest extends BaseUnitTest {
         var restored = reviewReader(original.clone());
         var replaced = reviewReader(replacement);
         var citation = new ItemParts.Address(
-                WORK.kind(), WORK.id(), "reviews", Optional.of(firstHost.reviewKeys(WORK).apply("17")), Optional.empty());
+                WORK.kind(),
+                WORK.id(),
+                "reviews",
+                Optional.of(firstHost.reviewKeys(WORK).apply("17")),
+                Optional.empty());
         var approval = new ItemContent.Part("state", ItemContent.Kind.TEXT, "APPROVED", List.of());
         var writer = new PersonIdentity(3, "17", null);
         var keys = restored.reviewKeys(WORK);
         var current = new ItemMembers(
-                List.of(new ItemMembers.Member(keys.apply("17"), List.of(approval), Set.of(writer))),
-                Optional.empty());
+                List.of(new ItemMembers.Member(keys.apply("17"), List.of(approval), Set.of(writer))), Optional.empty());
         var opened = (ItemParts.Content) current.open(citation);
         var pinned = citation.at(opened.value().version());
         assertThat(current.open(pinned)).isEqualTo(opened);
         var changed = replaced.reviewKeys(WORK);
         var rotated = new ItemMembers(
-                List.of(new ItemMembers.Member(changed.apply("17"), List.of(approval), Set.of(writer)),
-                        new ItemMembers.Member(changed.apply("18"), List.of(approval), Set.of(new PersonIdentity(3, "18", null)))),
+                List.of(
+                        new ItemMembers.Member(changed.apply("17"), List.of(approval), Set.of(writer)),
+                        new ItemMembers.Member(
+                                changed.apply("18"), List.of(approval), Set.of(new PersonIdentity(3, "18", null)))),
                 Optional.empty());
         assertThat(rotated.open(citation)).isEqualTo(ItemParts.Gap.UNAVAILABLE);
         assertThat(rotated.open(pinned)).isEqualTo(ItemParts.Gap.UNAVAILABLE);
@@ -165,7 +171,8 @@ class GitLabReadTest extends BaseUnitTest {
         var clients = mock(ConnectionClients.class);
         var removals = mock(Removals.class);
         var discussions = new GitLabDiscussionReads(clients, removals, selection);
-        var provider = new GitLabRead(mock(), mock(), selection, mock(), mock(), discussions, mock(), mock(), mock(), mock(), mock());
+        var provider = new GitLabRead(
+                mock(), mock(), selection, mock(), mock(), discussions, mock(), mock(), mock(), mock(), mock());
         assertThat(provider.sharedPart(WORK.kind())).contains("change");
         ItemReads.ItemAccess<GitLabSelection.Scope> access = mock();
         var client = new Requests.ConnectionClient(OWNER, transport, new GitLabIntegration().reads());

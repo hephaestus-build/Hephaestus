@@ -3,15 +3,6 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 import static de.tum.cit.aet.hephaestus.work.spi.ItemKind.GITLAB_MERGE_REQUEST;
 import static de.tum.cit.aet.hephaestus.work.spi.ItemKind.GITLAB_WORK_ITEM;
 
-import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
-import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmToolPause;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReviewHold;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
-import de.tum.cit.aet.hephaestus.work.spi.WorkRead;
-import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Target;
@@ -27,13 +18,22 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabWorkReque
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
-import de.tum.cit.aet.hephaestus.work.integrations.scm.git.GitChanges;
-import de.tum.cit.aet.hephaestus.work.integrations.scm.git.GitCommits;
-import de.tum.cit.aet.hephaestus.work.integrations.scm.git.GitFiles;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSelection.Scope;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSelection.Work;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.status.GitLabIntegrationSyncRunner;
+import de.tum.cit.aet.hephaestus.work.integrations.scm.git.GitChanges;
+import de.tum.cit.aet.hephaestus.work.integrations.scm.git.GitCommits;
+import de.tum.cit.aet.hephaestus.work.integrations.scm.git.GitFiles;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReviewHold;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmToolPause;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
+import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
+import de.tum.cit.aet.hephaestus.work.spi.WorkRead;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -41,12 +41,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -415,7 +415,11 @@ class GitLabRead implements WorkRead<Void, Void, Scope>, ItemParts<Scope> {
     public Optional<Target> parse(ItemAccess<Scope> access, URI origin, URI link) {
         return ReviewedWorkUrls.page(origin, link)
                 .flatMap(GitLabManifest::workAddress)
-                .flatMap(work -> selection.byNumber(access, work.repositoryName(), work.number(), work.kind().value()))
+                .flatMap(work -> selection.byNumber(
+                        access,
+                        work.repositoryName(),
+                        work.number(),
+                        work.kind().value()))
                 .map(row -> new Target(row.address(), Optional.empty()));
     }
 

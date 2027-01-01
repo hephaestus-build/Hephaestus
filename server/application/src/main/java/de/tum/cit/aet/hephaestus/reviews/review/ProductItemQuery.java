@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.work.spi.WorkRead;
-import de.tum.cit.aet.hephaestus.work.registry.StoredWorkReads;
 import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
@@ -9,17 +7,19 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.StoredWorkReads;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemChecksSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
-import de.tum.cit.aet.hephaestus.work.spi.WorkPins;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ItemWriterSource;
 import de.tum.cit.aet.hephaestus.work.spi.RetainedOccasions;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
+import de.tum.cit.aet.hephaestus.work.spi.WorkPins;
+import de.tum.cit.aet.hephaestus.work.spi.WorkRead;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Collection;
@@ -95,7 +95,9 @@ public class ProductItemQuery {
 
     /** The item kind's checks source and what it says for this review, or empty when the kind has no checks. */
     public Optional<ItemChecksSource> checks(ItemKind kind) {
-        return stored.reader(kind).flatMap(WorkRead::checks).filter(source -> source.kind().equals(kind));
+        return stored.reader(kind)
+                .flatMap(WorkRead::checks)
+                .filter(source -> source.kind().equals(kind));
     }
 
     public ItemSnapshot pin(ItemRef item, @Nullable ItemVersion version) {

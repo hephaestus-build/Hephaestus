@@ -204,10 +204,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
     /** A sender whose target resolver does not find the work any more. */
     protected Sender newSenderWithoutTarget() {
         var targets = new FeedbackTargetResolver(
-                mock(WorkItems.class),
-                mock(FeedbackReviews.class),
-                mock(StoredWorkReads.class),
-                mock(Evidence.class));
+                mock(WorkItems.class), mock(FeedbackReviews.class), mock(StoredWorkReads.class), mock(Evidence.class));
         return newSender(provider, mock(SilentModeQuery.class), targets);
     }
 

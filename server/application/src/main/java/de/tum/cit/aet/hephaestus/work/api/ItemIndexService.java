@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.api;
 
-import de.tum.cit.aet.hephaestus.work.spi.RetainedOccasions;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
@@ -12,9 +11,10 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition.Signal;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.WorkPins;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ProviderOccasion;
+import de.tum.cit.aet.hephaestus.work.spi.RetainedOccasions;
+import de.tum.cit.aet.hephaestus.work.spi.WorkPins;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;

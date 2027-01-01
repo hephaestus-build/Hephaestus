@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
@@ -28,9 +28,22 @@ public final class ScmItemRowFixtures {
             implements ScmItemQueryRepository.Node {}
 
     static ScmItemQueryRepository.Node connected(ItemRef ref, long sourceId, @Nullable Long parent) {
-        return new Node(ref.itemId(), ref.workspaceId(), ref.kind().value(), sourceId,
-                Objects.requireNonNull(ref.sourceTool()), false, Objects.requireNonNull(ref.connectionId()),
-                7L, null, null, true, parent, parent == null ? ref.itemId() : parent, 3L, false);
+        return new Node(
+                ref.itemId(),
+                ref.workspaceId(),
+                ref.kind().value(),
+                sourceId,
+                Objects.requireNonNull(ref.sourceTool()),
+                false,
+                Objects.requireNonNull(ref.connectionId()),
+                7L,
+                null,
+                null,
+                true,
+                parent,
+                parent == null ? ref.itemId() : parent,
+                3L,
+                false);
     }
 
     public static ScmItemQueryRepository.Node repository(

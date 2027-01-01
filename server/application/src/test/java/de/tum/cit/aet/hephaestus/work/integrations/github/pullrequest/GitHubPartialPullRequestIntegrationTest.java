@@ -235,8 +235,8 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest implem
         WorkspaceTestFixtures.linkOrganization(workspace, organization.getId());
         long connectionId = WorkspaceTestFixtures.sourceId(workspace.getId());
         WorkFixtures.registerServer(workspace.getId(), connectionId);
-        monitors.save(connectedRepository(
-                workspace, connectionId, repository.getNameWithOwner(), repository.getNativeId()));
+        monitors.save(
+                connectedRepository(workspace, connectionId, repository.getNameWithOwner(), repository.getNativeId()));
     }
 
     @Autowired

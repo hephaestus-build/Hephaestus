@@ -45,8 +45,9 @@ public class StoredWorkReads {
     }
 
     public WorkPins require(ItemRef item) {
-        return pins(item).orElseThrow(() ->
-                new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "No reader for this work"));
+        return pins(item)
+                .orElseThrow(
+                        () -> new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "No reader for this work"));
     }
 
     public Optional<ItemSourceAccess> permissions(ItemRef item) {

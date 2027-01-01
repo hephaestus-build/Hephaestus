@@ -24,9 +24,9 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.RetainedOccasions;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ProviderOccasion;
+import de.tum.cit.aet.hephaestus.work.spi.RetainedOccasions;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -40,13 +40,12 @@ class ObservedChangeTest {
     private final ItemEventService events = mock(ItemEventService.class);
     private final RetainedOccasions reader = mock(RetainedOccasions.class);
     private final StoredWorkReads stored = mock();
-    private final ItemIndexService index =
-            new ItemIndexService(items, events, new ObjectProvider<StoredWorkReads>() {
-                @Override
-                public StoredWorkReads getObject() {
-                    return stored;
-                }
-            });
+    private final ItemIndexService index = new ItemIndexService(items, events, new ObjectProvider<StoredWorkReads>() {
+        @Override
+        public StoredWorkReads getObject() {
+            return stored;
+        }
+    });
 
     private ItemRef selected(ItemKind kind) {
         var item = mock(Item.class);

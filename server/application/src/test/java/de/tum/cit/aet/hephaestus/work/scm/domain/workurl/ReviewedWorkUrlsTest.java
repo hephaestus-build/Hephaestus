@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.workurl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabManifest;
-import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubManifest;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubManifest;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabManifest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLabelFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmManifest;
@@ -287,10 +287,12 @@ class ReviewedWorkUrlsTest extends BaseUnitTest {
     @Test
     void onlyTheBoundOriginMayInterpretAProviderPage() {
         var origin = URI.create("https://gitlab.example.test");
-        assertThat(ReviewedWorkUrls.page(origin, origin.resolve("/group/project/-/issues/7"))).isPresent();
+        assertThat(ReviewedWorkUrls.page(origin, origin.resolve("/group/project/-/issues/7")))
+                .isPresent();
         assertThat(ReviewedWorkUrls.page(origin, URI.create("https://other.example.test/group/project/-/issues/7")))
                 .isEmpty();
-        assertThat(ReviewedWorkUrls.page(origin, URI.create("https://gitlab.example.test:8443/group/project/-/issues/7")))
+        assertThat(ReviewedWorkUrls.page(
+                        origin, URI.create("https://gitlab.example.test:8443/group/project/-/issues/7")))
                 .isEmpty();
     }
 }

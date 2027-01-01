@@ -96,10 +96,7 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 5L, IntegrationKind.GITLAB.name(), "https://gitlab.example.test", "group/project!42", 42L, base, head);
         doReturn(Optional.of(place)).when(workEvidence).place(workspace.getId(), itemId, reviewed.value(), base);
         var resolution = new FeedbackTargetResolver(
-                context.getBean(WorkItems.class),
-                context.getBean(FeedbackReviews.class),
-                stored,
-                workEvidence);
+                context.getBean(WorkItems.class), context.getBean(FeedbackReviews.class), stored, workEvidence);
         prepare(true);
         target = resolution.resolve(current());
         var guard = mock(OutboundEgressGuard.class);

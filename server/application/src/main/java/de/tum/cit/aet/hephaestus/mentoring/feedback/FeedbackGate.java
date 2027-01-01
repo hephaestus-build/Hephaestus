@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
-import de.tum.cit.aet.hephaestus.work.registry.StoredWorkReads;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCheckFacts;
@@ -32,6 +31,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.UnverifiableReason;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkDeclarations;
+import de.tum.cit.aet.hephaestus.work.registry.StoredWorkReads;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -386,7 +386,9 @@ public class FeedbackGate {
     private boolean refusedForNow(long workspaceId, long itemId) {
         return work.items(workspaceId, Set.of(itemId)).stream()
                 .map(row -> ref(workspaceId, row))
-                .anyMatch(ref -> sources.pins(ref).filter(read -> read.refusedForNow(ref)).isPresent());
+                .anyMatch(ref -> sources.pins(ref)
+                        .filter(read -> read.refusedForNow(ref))
+                        .isPresent());
     }
 
     private static ItemRef ref(long workspaceId, WorkItems.Stored row) {

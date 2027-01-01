@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.integrations.outline.item;
 
-import de.tum.cit.aet.hephaestus.work.spi.WorkRead;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Document;
@@ -24,6 +23,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollect
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineConversation;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.item.OutlineIntegration.Scope;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.sync.OutlineDocumentSyncService;
+import de.tum.cit.aet.hephaestus.work.spi.WorkRead;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import java.net.URI;
 import java.util.List;

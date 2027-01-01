@@ -91,13 +91,18 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
         OrganizationJobs.workspace(target.workspaceId()).run(() -> {
             var before = reads.measure(() -> items.atUrl(target.workspaceId(), url));
             assertThat(before.value()).contains(target);
-            assertThat(items.atUrl(target.workspaceId(), url + "/files?diff=split#discussion_r1")).contains(target);
-            assertThat(items.atUrl(target.workspaceId(), url, Long.toString(Objects.requireNonNull(target.connectionId()))))
+            assertThat(items.atUrl(target.workspaceId(), url + "/files?diff=split#discussion_r1"))
+                    .contains(target);
+            assertThat(items.atUrl(
+                            target.workspaceId(), url, Long.toString(Objects.requireNonNull(target.connectionId()))))
                     .contains(target);
             assertThat(items.atUrl(target.workspaceId(), url, "0")).isEmpty();
             for (var kind : List.of(ScmItemEvents.PULL_REQUEST, ThreadEvents.THREAD, DocumentEvents.DOCUMENT)) {
                 for (int n = 0; n < 12; n++) {
-                    data.onOtherWork(scenario, kind, ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
+                    data.onOtherWork(
+                            scenario,
+                            kind,
+                            ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
                             kind.isChange() ? target.connectionId() : null);
                 }
             }
@@ -109,7 +114,8 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
                     .isEmpty();
         });
         long other = data.scenario().workspace().getId();
-        assertThat(OrganizationJobs.workspace(other).call(() -> items.atUrl(other, url))).isEmpty();
+        assertThat(OrganizationJobs.workspace(other).call(() -> items.atUrl(other, url)))
+                .isEmpty();
     }
 
     @Test
@@ -120,7 +126,8 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
         String url = lookup.url(target);
         OrganizationJobs.workspace(target.workspaceId()).run(() -> {
             assertThat(items.atUrl(target.workspaceId(), url)).contains(target);
-            assertThat(items.atUrl(target.workspaceId(), url.replace("/-/issues/", "/-/work_items/"))).contains(target);
+            assertThat(items.atUrl(target.workspaceId(), url.replace("/-/issues/", "/-/work_items/")))
+                    .contains(target);
             WorkFixtures.withdraw(target.workspaceId(), Objects.requireNonNull(target.connectionId()), target.itemId());
             assertThat(items.atUrl(target.workspaceId(), url)).isEmpty();
             mirrored.work().select(target.workspaceId(), target.connectionId());
@@ -151,8 +158,7 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
 
         clear(source, outsideTheRevision(provider));
         assertThat(currentVersion(target)).isEqualTo(new ProductItemQuery.CurrentWorkVersion.Known(recorded));
-        assertThat(permits(target))
-                .isTrue();
+        assertThat(permits(target)).isTrue();
 
         fixtureRows.update(
                 "UPDATE " + StoredWorkFixtures.workTable(jdbc, source) + " SET "
@@ -196,7 +202,8 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
         var target = lookup.register(workspace, mirrored);
         long source = StoredWorkFixtures.mirrorId(target);
         var repository = OrganizationJobs.workspace(target.workspaceId())
-                .call(() -> items.find(target.workspaceId(), index.parentId(target).orElseThrow()))
+                .call(() ->
+                        items.find(target.workspaceId(), index.parentId(target).orElseThrow()))
                 .orElseThrow();
         clear(source, outsideTheRevision(IdentityProviderType.GITLAB));
         assertThat(permits(target)).isTrue();

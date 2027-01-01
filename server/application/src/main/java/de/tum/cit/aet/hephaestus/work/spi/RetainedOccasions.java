@@ -10,7 +10,8 @@ public interface RetainedOccasions extends WorkPins {
     Optional<String> pendingFence(ItemRef item);
 
     /** Evidence captured under the item lock, including the unversioned record for a pending fence. */
-    @Nullable String retain(ItemRef item, @Nullable ItemVersion version, FoundBy foundBy);
+    @Nullable
+    String retain(ItemRef item, @Nullable ItemVersion version, FoundBy foundBy);
 
     ItemSnapshot pinOccasion(ItemRef item, ItemVersion requested, UUID eventId);
 }

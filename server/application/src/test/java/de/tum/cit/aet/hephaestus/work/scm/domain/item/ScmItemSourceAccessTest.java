@@ -260,11 +260,12 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
                 .thenReturn(Optional.of(
                         new People.AccountView(9, Account.Status.ACTIVE, "Co-author", AiChoice.NO_AI, null, true)));
         var items = List.of(ROOT, theirs, alsoTheirs, ofOthers);
-        when(fixture.selections().nodes(1L, List.of(2L, 5L, 7L, 9L))).thenReturn(List.of(
-                ScmItemRowFixtures.connected(ROOT, 3L, null),
-                ScmItemRowFixtures.connected(theirs, 6L, 2L),
-                ScmItemRowFixtures.connected(alsoTheirs, 8L, 2L),
-                ScmItemRowFixtures.connected(ofOthers, 10L, 2L)));
+        when(fixture.selections().nodes(1L, List.of(2L, 5L, 7L, 9L)))
+                .thenReturn(List.of(
+                        ScmItemRowFixtures.connected(ROOT, 3L, null),
+                        ScmItemRowFixtures.connected(theirs, 6L, 2L),
+                        ScmItemRowFixtures.connected(alsoTheirs, 8L, 2L),
+                        ScmItemRowFixtures.connected(ofOthers, 10L, 2L)));
 
         assertThat(fixture.service().partlyWithheld(items, SourceReadAudience.PROCESSING))
                 .containsExactlyInAnyOrder(theirs, alsoTheirs);

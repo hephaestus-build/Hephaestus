@@ -14,7 +14,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.work.registry.StoredWorkReads;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
@@ -37,6 +36,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.StoredWorkReads;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
@@ -111,8 +111,10 @@ class CheckSourceAuthorizationTest extends BaseUnitTest {
 
     @BeforeEach
     void custodyFromDetail() {
-        Mockito.lenient().when(stored.permissions(any())).thenAnswer(call ->
-                Optional.of(source).filter(owner -> ItemSourceAccess.owns(owner, call.getArgument(0))));
+        Mockito.lenient()
+                .when(stored.permissions(any()))
+                .thenAnswer(
+                        call -> Optional.of(source).filter(owner -> ItemSourceAccess.owns(owner, call.getArgument(0))));
         // These fixtures keep each member's whole custody in its detail; the database keeps the identities as rows.
         Mockito.lenient()
                 .doAnswer(call -> {
