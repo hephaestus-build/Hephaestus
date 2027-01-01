@@ -165,7 +165,7 @@ public class ScmItemEventRecorder {
                 .map(ToolStoredSources.Closing::changeId)
                 .toList();
         return stored.sources(changes).stream()
-                .filter(change -> change.kind().equals(ScmItemEvents.PULL_REQUEST) && !change.deleted())
+                .filter(change -> change.kind().isChange() && !change.deleted())
                 .sorted(Comparator.comparingLong(StoredSource::repositoryId).thenComparingLong(StoredSource::id))
                 .toList();
     }
@@ -264,7 +264,7 @@ public class ScmItemEventRecorder {
                 if(change.isEmpty()) continue;
                 parent=change.get().itemId();
             }
-            var kinds=kind.equals(ScmItemEvents.ISSUE) ? ISSUES : parentSourceId==null ? CHANGES : REVIEWS;
+            var kinds=kind.isIssue() ? ISSUES : parentSourceId==null ? CHANGES : REVIEWS;
             var selected=work.select(selection,sourceId,kinds,parent);
             if(selected.isEmpty()) continue;
             var item=selected.get();

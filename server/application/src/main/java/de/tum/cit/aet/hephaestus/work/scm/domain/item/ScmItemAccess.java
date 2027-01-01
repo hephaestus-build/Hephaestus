@@ -60,8 +60,8 @@ public class ScmItemAccess {
      * or a row of another type.
      */
     public Optional<StoredRevision> work(ItemKind kind, long sourceId) {
-        if (!kind.equals(ScmItemEvents.PULL_REQUEST) && !kind.equals(ScmItemEvents.ISSUE)) return Optional.empty();
-        return stored.revision(sourceId).filter(work -> work.change() == kind.equals(ScmItemEvents.PULL_REQUEST));
+        if (!kind.isChange() && !kind.isIssue()) return Optional.empty();
+        return stored.revision(sourceId).filter(work -> work.change() == kind.isChange());
     }
 
     /**

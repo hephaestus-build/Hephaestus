@@ -57,7 +57,7 @@ public record ScmCaptureContext(
     }
 
     public boolean pullRequest() {
-        return pinned.item().kind().equals(ScmItemEvents.PULL_REQUEST)
+        return pinned.item().kind().isChange()
                 || pinned.item().kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW);
     }
 }

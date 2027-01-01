@@ -118,11 +118,11 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
     @Transactional(readOnly = true, noRollbackFor = ItemCaptureException.class)
     @Override
     public Optional<ItemVersion> currentVersion(ItemRef item) {
-        if (!item.kind().equals(ScmItemEvents.ISSUE) && !item.kind().equals(ScmItemEvents.PULL_REQUEST))
+        if (!item.kind().isIssue() && !item.kind().isChange())
             return Optional.empty();
         items.require(item);
         long sourceId = items.rowId(item);
-        if (item.kind().equals(ScmItemEvents.ISSUE)) {
+        if (item.kind().isIssue()) {
             var current = workLookup.current(item);
             authorize(item, current.work());
             title(current.work().title());
@@ -145,7 +145,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
     }
 
     private ItemSnapshot pinItem(ItemRef item, @Nullable ItemVersion requested) {
-        if (item.kind().equals(ScmItemEvents.REPOSITORY)) throw ScmItemAccess.invisible();
+        if (item.kind().isRepository()) throw ScmItemAccess.invisible();
         // The work as stored now does not depend on the requested version, which is compared below on every call.
         var snapshot = observed.get(item, () -> {
             items.require(item);
@@ -161,7 +161,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
         if (requested != null) {
             var actual = snapshot.version();
             boolean omitsRedundantBase = requested.baseVersion() == null
-                    && (item.kind().equals(ScmItemEvents.PULL_REQUEST)
+                    && (item.kind().isChange()
                             || item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW));
             if (!requested.value().equals(actual.value())
                     || (!omitsRedundantBase && !Objects.equals(requested.baseVersion(), actual.baseVersion())))
@@ -400,8 +400,8 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
      * @return whether it asked the provider
      */
     public boolean fetchMissing(ItemSnapshot pinned) {
-        if (pinned.item().kind().equals(ScmItemEvents.ISSUE)) return readMissingDiscussion(pinned);
-        if (!pinned.item().kind().equals(ScmItemEvents.PULL_REQUEST)) return false;
+        if (pinned.item().kind().isIssue()) return readMissingDiscussion(pinned);
+        if (!pinned.item().kind().isChange()) return false;
         boolean asked = readMissingDiscussion(pinned);
         if (!workCapture.readsCommits(pinned.item().kind())) return asked;
         var reviewed = transactions.read(() -> workCapture.reviewedRepository(pinned, null));
@@ -533,8 +533,8 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
     @Override
     public JsonNode record(ItemSnapshot pinned, Map<String, byte[]> capturedFiles) {
         ItemKind kind = pinned.item().kind();
-        if (!kind.equals(ScmItemEvents.ISSUE)
-                && !kind.equals(ScmItemEvents.PULL_REQUEST)
+        if (!kind.isIssue()
+                && !kind.isChange()
                 && !kind.equals(ScmItemEvents.PULL_REQUEST_REVIEW)) throw ScmItemAccess.invisible();
         byte[] bytes = capturedFiles.get("context/metadata.json");
         if (bytes == null)
@@ -547,7 +547,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
             if (!record.isObject())
                 throw new ItemCaptureException(
                         ItemCaptureCode.STORED_RECORD_INVALID, "Captured SCM item record is not an object");
-            if ((kind.equals(ScmItemEvents.PULL_REQUEST) || kind.equals(ScmItemEvents.PULL_REQUEST_REVIEW))
+            if ((kind.isChange() || kind.equals(ScmItemEvents.PULL_REQUEST_REVIEW))
                     && !ScmVersion.reviewedHead(pinned.version())
                             .equals(record.path("commit_sha").asString())) throw versionUnavailable();
             return record;
@@ -572,7 +572,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
      */
     @Transactional(readOnly = true, noRollbackFor = ItemCaptureException.class)
     public Optional<String> pendingFence(ItemRef item) {
-        if (!item.kind().equals(ScmItemEvents.PULL_REQUEST)) return Optional.empty();
+        if (!item.kind().isChange()) return Optional.empty();
         items.require(item);
         var change = workLookup.current(item).requireChange();
         var work = change.work();
@@ -592,7 +592,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
     }
 
     private WorkspaceConnectionRef authorize(ItemRef workItem, StoredRepository repository) {
-        ItemRef holder = items.parent(workItem, ScmItemEvents.REPOSITORY);
+        ItemRef holder = items.parent(workItem, "GITLAB".equals(workItem.sourceTool()) ? ScmItemEvents.PROJECT : ScmItemEvents.REPOSITORY);
         if (items.rowId(holder)!=repository.id()) throw ScmItemAccess.invisible();
         return repositories.authorize(workItem.workspaceId(), ScmItemAccess.connectionId(workItem), repository);
     }

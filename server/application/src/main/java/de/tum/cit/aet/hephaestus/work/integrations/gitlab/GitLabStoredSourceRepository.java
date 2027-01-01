@@ -17,27 +17,15 @@ import org.springframework.transaction.annotation.Transactional;
 interface GitLabStoredSourceRepository extends StoredSourceRows {
     @WorkspaceAgnostic("Reads the stored rows of an indexed item; its project is authorized before use")
     @NativeQuery("""
-        SELECT w.id, 'scm.issue' AS kind, w.project_id AS repository_id, CAST(NULL AS bigint) AS change_id,
+        SELECT w.id, 'gitlab.work_item' AS kind, w.project_id AS repository_id, CAST(NULL AS bigint) AS change_id,
             w.iid AS number, w.title, w.web_url AS url, false AS draft, w.deleted_at IS NOT NULL AS deleted,
             w.confidential AS hidden, w.authored_text_erased AS erased, w.created_at, w.updated_at,
             CAST(NULL AS timestamptz) AS merged_at, CAST(NULL AS text) AS revision
         FROM gitlab.issue w WHERE w.id IN (:ids)
         UNION ALL
-        SELECT w.id, 'scm.pull_request', w.project_id, NULL, w.iid, w.title, w.web_url, w.draft,
+        SELECT w.id, 'gitlab.merge_request', w.project_id, NULL, w.iid, w.title, w.web_url, w.draft,
             w.deleted_at IS NOT NULL, false, w.authored_text_erased, w.created_at, w.updated_at, w.merged_at, w.head_sha
         FROM gitlab.merge_request w WHERE w.id IN (:ids)
-        UNION ALL
-        SELECT given.id, 'scm.pull_request_review', w.project_id, w.id, w.iid, w.title, w.web_url, false,
-            w.deleted_at IS NOT NULL, false, w.authored_text_erased, given.approved_at, NULL, w.merged_at, NULL
-        FROM gitlab.approval given JOIN gitlab.merge_request w ON w.id = given.merge_request_id WHERE given.id IN (:ids)
-        UNION ALL
-        SELECT d.id, 'scm.pull_request_review', w.project_id, w.id, w.iid, w.title, first.web_url, false,
-            w.deleted_at IS NOT NULL, false, w.authored_text_erased OR first.authored_text_erased, first.created_at,
-            NULL, w.merged_at, first.commit_sha
-        FROM gitlab.discussion d JOIN gitlab.merge_request w ON w.id = d.merge_request_id
-        JOIN LATERAL (SELECT n.* FROM gitlab.note n WHERE n.discussion_id = d.id
-            ORDER BY n.created_at, n.native_id LIMIT 1) first ON first.new_path IS NOT NULL OR first.old_path IS NOT NULL
-        WHERE d.id IN (:ids)
         """)
     @Override
     List<Row> findSources(Collection<Long> ids);

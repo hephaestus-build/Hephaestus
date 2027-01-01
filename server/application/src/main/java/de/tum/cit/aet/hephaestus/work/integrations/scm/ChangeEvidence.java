@@ -66,7 +66,7 @@ class ChangeEvidence implements EvidenceReader.Local {
 
     @Override
     public boolean supports(ItemKind kind) {
-        return ScmItemEvents.CHANGES.contains(kind) || ScmItemEvents.ISSUE.equals(kind);
+        return ScmItemEvents.CHANGES.contains(kind) || kind.isIssue();
     }
 
     @Override
@@ -83,7 +83,7 @@ class ChangeEvidence implements EvidenceReader.Local {
                         || PullRequestContentSource.CHECKS.equals(
                                 request.citation().source()));
         if (work == null) return UNAVAILABLE;
-        boolean issue = item.kind().equals(ScmItemEvents.ISSUE);
+        boolean issue = item.kind().isIssue();
         boolean code = !issue
                 && access.proof(
                                 ws,
@@ -106,7 +106,7 @@ class ChangeEvidence implements EvidenceReader.Local {
                 page.repository(work.providerId(), work.repositoryId(), plain(work.repositoryPath()), work.repoUrl());
         if (!(place instanceof Visible repo)
                 || !item.sourceTool().equals(repo.origin().provider())) return UNAVAILABLE;
-        var kind = ScmItemEvents.ISSUE.equals(item.kind()) ? item.kind() : ScmItemEvents.PULL_REQUEST;
+        var kind = item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW) ? ScmItemEvents.PULL_REQUEST : item.kind();
         var citation = request.citation();
         if (citation == null) {
             if (!kind.equals(item.kind())
@@ -122,7 +122,7 @@ class ChangeEvidence implements EvidenceReader.Local {
                             instanceof Visible source)) return UNAVAILABLE;
             return header(source, work, code);
         }
-        if (kind.equals(ScmItemEvents.ISSUE)) return UNAVAILABLE;
+        if (kind.isIssue()) return UNAVAILABLE;
         if (!(page.work(work.providerId(), work.id(), kind, work.number(), null, work.url(), false, place)
                 instanceof Visible source)) return UNAVAILABLE;
         if (PullRequestContentSource.CHECKS.equals(citation.source()))
@@ -250,7 +250,7 @@ class ChangeEvidence implements EvidenceReader.Local {
         var checks = new ArrayList<ProviderReference>();
         String sha = work.sha();
         if (sha != null && !sha.matches("[0-9a-f]{40}|[0-9a-f]{64}")) sha = null;
-        if (ScmItemEvents.PULL_REQUEST.value().equals(source.kind())) {
+        if (ScmItemEvents.PULL_REQUEST.value().equals(source.kind()) || ScmItemEvents.MERGE_REQUEST.value().equals(source.kind())) {
             var runs = checks(work.checks());
             if (sha == null || runs == null || !runs.sha().equals(sha))
                 omissions.add("Checks for this commit aren’t available.");
