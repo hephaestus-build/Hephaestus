@@ -5,13 +5,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
-import de.tum.cit.aet.hephaestus.work.item.ItemRelations;
-import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemImports;
-import de.tum.cit.aet.hephaestus.work.api.ItemMentions;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.api.ItemMentions;
+import de.tum.cit.aet.hephaestus.work.item.ItemRelations;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
@@ -27,6 +26,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ProviderOccasion;
+import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.HashSet;
@@ -78,8 +78,8 @@ public class ScmWorkItemIndex {
     }
 
     /** The first read can bring the links before the opening event supplies the item. */
-    public boolean closes(long workspace, long repositoryId, long changeId, Instant updatedAt,
-            String place, List<Long> issueIds) {
+    public boolean closes(
+            long workspace, long repositoryId, long changeId, Instant updatedAt, String place, List<Long> issueIds) {
         var repository = access.claim(repositoryId);
         Long bound = WorkReadTarget.connectionId(workspace);
         var readers = stored.claimReaders(repository, workspace).stream()
@@ -90,22 +90,37 @@ public class ScmWorkItemIndex {
         var selection = select(workspace, connection, repository, access.provider(repository));
         long root = selection.root().itemId();
         var change = select(selection, changeId, CHANGES, root).orElseThrow();
-        var targets = issueIds.stream().sorted()
+        var targets = issueIds.stream()
+                .sorted()
                 .map(id -> select(selection, id, ISSUES, root).orElseThrow())
                 .map(issue -> new ItemRelations.Target(description(issue), Optional.empty(), place))
                 .toList();
-        return relations.replace(workspace, connection, description(change).at(updatedAt.toString()), "closes", targets);
+        return relations.replace(
+                workspace, connection, description(change).at(updatedAt.toString()), "closes", targets);
     }
 
     private static Address description(ItemRef item) {
-        return new Address(item.kind().value(), Long.toString(item.itemId()), "description", Optional.empty(), Optional.empty());
+        return new Address(
+                item.kind().value(), Long.toString(item.itemId()), "description", Optional.empty(), Optional.empty());
     }
 
     void reconcile(Selection selection) {
         var source = selection.source();
-        for (var row : queries.live(
-                source.workspaceId(), source.connectionId(), selection.root().itemId())) {
-            supply(selection, row, selection.root().itemId());
+        int batch = 200;
+        String kind = "";
+        long id = 0;
+        while (true) {
+            var rows = queries.live(
+                    source.workspaceId(),
+                    source.connectionId(),
+                    selection.root().itemId(),
+                    kind,
+                    id,
+                    batch);
+            for (var row : rows) supply(selection, row, selection.root().itemId());
+            if (rows.size() < batch) return;
+            kind = rows.getLast().kind();
+            id = rows.getLast().id();
         }
     }
 
@@ -157,15 +172,7 @@ public class ScmWorkItemIndex {
                         : ScmItemEvents.PULL_REQUEST_EDITED;
             default -> null;
         };
-        if (name != null)
-            publish(
-                    audience,
-                    event.pullRequest().id(),
-                    CHANGES,
-                    null,
-                    name,
-                    event,
-                    actedAt(event));
+        if (name != null) publish(audience, event.pullRequest().id(), CHANGES, null, name, event, actedAt(event));
     }
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
@@ -191,8 +198,15 @@ public class ScmWorkItemIndex {
                 || event instanceof ScmDomainEvent.IssueReopened
                 || (event instanceof ScmDomainEvent.IssueUpdated updated
                         && updated.changedFields().contains("state"))) {
-            queries.parentIssue(issue.id()).ifPresent(parent -> publish(
-                    audience(parent.repositoryId()), parent.id(), ISSUES, null, ScmItemEvents.ISSUE_UPDATED, event, actedAt(event)));
+            queries.parentIssue(issue.id())
+                    .ifPresent(parent -> publish(
+                            audience(parent.repositoryId()),
+                            parent.id(),
+                            ISSUES,
+                            null,
+                            ScmItemEvents.ISSUE_UPDATED,
+                            event,
+                            actedAt(event)));
         }
         if (!linkedChange) return;
         for (var source : audience.imports()) {
@@ -202,7 +216,14 @@ public class ScmWorkItemIndex {
                 if (!stored.claimReaders(holder, workspace).contains(source)) continue;
                 var target = new Audience(holder, List.of(source));
                 pending.complete(target.imports(), parent.id());
-                publish(target, parent.id(), CHANGES, null, ScmItemEvents.PULL_REQUEST_LINKED_ISSUE_UPDATED, event, actedAt(event));
+                publish(
+                        target,
+                        parent.id(),
+                        CHANGES,
+                        null,
+                        ScmItemEvents.PULL_REQUEST_LINKED_ISSUE_UPDATED,
+                        event,
+                        actedAt(event));
             }
         }
     }
@@ -263,7 +284,8 @@ public class ScmWorkItemIndex {
             if (!index.lock(workspace, item.itemId()).equals(item) || !recorded.add(workspace)) continue;
             var occurrence = new ItemEventName(
                     item.kind().value() + name.value().substring(name.value().lastIndexOf('.')));
-            if ((event instanceof ScmDomainEvent.PullRequestSynchronized || event instanceof ScmDomainEvent.PullRequestReady)
+            if ((event instanceof ScmDomainEvent.PullRequestSynchronized
+                            || event instanceof ScmDomainEvent.PullRequestReady)
                     && ScmEventIdentity.covers(
                             ledger.findNewestSourceKey(workspace, item.itemId(), occurrence.value()), event)) continue;
             publisher.publishEvent(new ProviderOccasion(

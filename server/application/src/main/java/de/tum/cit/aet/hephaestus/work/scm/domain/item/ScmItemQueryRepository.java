@@ -47,7 +47,8 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
     boolean holdsRepository(long workspaceId, long repositoryId);
 
     @WorkspaceAgnostic("Removals in different workspaces must lock the same provider repository")
-    @NativeQuery("SELECT count(pg_advisory_xact_lock(hashtextextended('repository-removal:' || CAST(:repositoryId AS text), 0)))")
+    @NativeQuery(
+            "SELECT count(pg_advisory_xact_lock(hashtextextended('repository-removal:' || CAST(:repositoryId AS text), 0)))")
     long lockForRemoval(long repositoryId);
 
     @WorkspaceAgnostic("An orphan can only be deleted after all workspace selections end")
@@ -211,6 +212,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
                 UNION ALL SELECT id,project_id,provider_id,native_id,'gitlab.work_item',web_url,updated_at,title,description FROM gitlab.issue WHERE deleted_at IS NULL AND NOT confidential
                 UNION ALL SELECT id,project_id,provider_id,native_id,'gitlab.merge_request',web_url,updated_at,title,description FROM gitlab.merge_request WHERE deleted_at IS NULL
             """;
+
     record ClosingLink(long itemId, long sourceId, @Nullable Long peerId) {}
 
     @NativeQuery("SELECT DISTINCT i.id,w.id,linked.peer " + WORK_ITEMS + """
@@ -252,7 +254,6 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
             """)
     List<Related> closingChanges(long workspaceId, long connectionId, long issueId);
 
-
     String SELECTED_WORK = """
             SELECT w.id,w.kind,CAST(w.native_id AS text),w.url,w.updated_at,w.title,w.body
             """ + ROOTS + """
@@ -269,8 +270,11 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
             """ + UNDER_ROOT + " AND w.id=:id AND w.kind IN (:kinds)")
     Optional<NativeWork> nativeWork(long workspaceId, long connectionId, long rootId, long id, List<String> kinds);
 
-    @NativeQuery(SELECTED_WORK + DESCRIPTIONS + ")" + UNDER_ROOT + " ORDER BY w.kind,w.native_id")
-    List<NativeWork> live(long workspaceId, long connectionId, long rootId);
+    @NativeQuery(SELECTED_WORK + DESCRIPTIONS + ")" + UNDER_ROOT + """
+            AND (w.kind,w.id) > (:afterKind,:afterId)
+            ORDER BY w.kind,w.id LIMIT :batch
+            """)
+    List<NativeWork> live(long workspaceId, long connectionId, long rootId, String afterKind, long afterId, int batch);
 
     record Child(long itemId, long rowId) {}
 

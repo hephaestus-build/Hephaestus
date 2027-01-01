@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.api;
 import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Authorized;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.item.ItemRelations;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -41,8 +42,15 @@ public class ItemMentions {
                         .map(place -> new ItemContent.Part(
                                 place.getKey(), ItemContent.Kind.TEXT, place.getValue(), List.of()))
                         .toList());
-        var reader = readers.getObject()
-                .bind(item.workspaceId(), Objects.requireNonNull(item.connectionId()), 0, ItemReaders.Purpose.WORK);
+        Authorized reader;
+        try {
+            reader = readers.getObject()
+                    .bind(item.workspaceId(), Objects.requireNonNull(item.connectionId()), 0, ItemReaders.Purpose.WORK);
+        } catch (SecurityException unavailable) {
+            // A disabled connection cannot supply the origin for the replacement text.
+            relations.clear(item.workspaceId(), Objects.requireNonNull(item.connectionId()), item.itemId(), part);
+            return;
+        }
         relations.mentions(reader, address, text, own, true);
     }
 }

@@ -36,14 +36,17 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemImports;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.api.ItemMentions;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.net.URI;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -206,6 +209,51 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         assertThat(withdrawn.stopReason()).isEqualTo(ActionStopReason.WITHDRAWN);
         assertThat(Objects.requireNonNull(outcomes.get(started)).receipt()).isEqualTo("comment-17");
         assertThat(ActionTestSupport.claim(context, executor, pending)).isEmpty();
+    }
+
+    @Test
+    void savesAReferenceBeforeItsIssueArrivesAndRemovesItOnEdit(
+            @Autowired ItemMentions mentions, @Autowired RelationRows rows) {
+        long ws = workspace();
+        var github = connected(ws, IdentityProviderType.GITHUB, 52);
+        long connection = github.getId();
+        var repository = open(github, new ItemKind(ItemKind.GITHUB_REPOSITORY), "repo", null);
+        var change = open(github, new ItemKind(ItemKind.GITHUB_PULL_REQUEST), "21", repository);
+        var issue = open(github, new ItemKind(ItemKind.GITHUB_ISSUE), "22", repository);
+        var own = List.of(URI.create("https://github.com/Test/repo/pull/21"));
+        var source = new Address(
+                change.kind().value(),
+                Long.toString(change.itemId()),
+                "description",
+                Optional.empty(),
+                Optional.empty());
+        var query = new Follow(source, "mentions", false, new Page(0, 10));
+        OrganizationJobs.workspace(ws).run(() -> {
+            transactions.executeWithoutResult(
+                    status -> mentions.stored(
+                            change,
+                            "description",
+                            "v1",
+                            own,
+                            Map.of(
+                                    "body",
+                                    "See #22. See https://github.com/test/repo/issues/22 and https://foreign.example/test/repo/issues/1.")));
+            assertThat(rows.unresolved(ws, connection, source)).isTrue();
+            transactions.executeWithoutResult(status -> mentions.stored(
+                    issue,
+                    "description",
+                    "v2",
+                    List.of(URI.create("https://github.com/test/repo/issues/22")),
+                    Map.of("title", "The bug")));
+            assertThat(rows.unresolved(ws, connection, source)).isFalse();
+            assertThat(rows.links(ws, connection, query)).singleElement().satisfies(edge -> {
+                assertThat(edge.target().item()).isEqualTo(Long.toString(issue.itemId()));
+                assertThat(edge.sourcePlace()).isEqualTo("body");
+            });
+            transactions.executeWithoutResult(
+                    status -> mentions.stored(change, "description", "v3", own, Map.of("body", "Fixed.")));
+            assertThat(rows.links(ws, connection, query)).isEmpty();
+        });
     }
 
     @Test
