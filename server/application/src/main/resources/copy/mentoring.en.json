@@ -194,7 +194,6 @@
   "work.reason.consent-withheld": "Permission to use the source is missing.",
   "work.reason.consulted-source-unread": "The review did not read a source it listed.",
   "work.reason.contract-changed": "The review requirements changed.",
-  "work.reason.conversation-expired": "The conversation expired.",
   "work.reason.copy-authority-unavailable": "Hephaestus could not verify access to the copy.",
   "work.reason.coverage-inconsistent": "The reported coverage differs from the recorded reads.",
   "work.reason.deadline": "Time ran out before the work finished.",

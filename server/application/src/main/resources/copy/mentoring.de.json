@@ -194,7 +194,6 @@
   "work.reason.consent-withheld": "Die Erlaubnis zur Nutzung der Quelle fehlt.",
   "work.reason.consulted-source-unread": "Die Prüfung hat eine aufgeführte Quelle nicht gelesen.",
   "work.reason.contract-changed": "Die Anforderungen für die Prüfung haben sich geändert.",
-  "work.reason.conversation-expired": "Die Unterhaltung ist abgelaufen.",
   "work.reason.copy-authority-unavailable": "Hephaestus konnte den Zugriff auf die Kopie nicht überprüfen.",
   "work.reason.coverage-inconsistent": "Der angegebene Prüfumfang weicht von den erfassten Lesevorgängen ab.",
   "work.reason.deadline": "Die Zeit ist vor Abschluss der Arbeit abgelaufen.",
