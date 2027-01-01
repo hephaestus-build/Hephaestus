@@ -36,7 +36,7 @@ void test("identity seeding uses the migrated PostgreSQL ownership and erasure c
 					scmId: 986_619,
 					scmLogin: "available-actor",
 				}),
-				/different databases/,
+				/different databases/u,
 			);
 			const identities = await database.query("SELECT id FROM identity WHERE account_id=986601");
 			assert.deepEqual(identities.rows, []);

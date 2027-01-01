@@ -325,7 +325,7 @@ export const FirstAdministrator = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByText("Organization created");
 		await userEvent.click(
-			canvas.getByRole("button", { name: /View details for First administrator assigned/ }),
+			canvas.getByRole("button", { name: /View details for First administrator assigned/u }),
 		);
 		const detail = within(
 			await screen.findByRole("dialog", { name: "First administrator assigned" }),
@@ -355,7 +355,7 @@ export const ReviewsSettingRefused = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await userEvent.click(
-			canvas.getByRole("button", { name: /View details for Reviews setting change refused/ }),
+			canvas.getByRole("button", { name: /View details for Reviews setting change refused/u }),
 		);
 		const detail = within(
 			await screen.findByRole("dialog", { name: "Reviews setting change refused" }),

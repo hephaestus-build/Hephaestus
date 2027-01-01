@@ -106,8 +106,12 @@ export const EVENT_TYPE_LABELS: Record<AuthEventType, string> = labels;
 
 export function eventLabel(eventType: string, result?: string): string {
 	if (result === "FAILURE") {
-		if (eventType === "ORGANIZATION_CREATED") return "Organization creation refused";
-		if (eventType === "FIRST_ADMIN_ASSIGNED") return "First administrator assignment refused";
+		if (eventType === "ORGANIZATION_CREATED") {
+			return "Organization creation refused";
+		}
+		if (eventType === "FIRST_ADMIN_ASSIGNED") {
+			return "First administrator assignment refused";
+		}
 	}
 	const known = (EVENT_TYPE_LABELS as Record<string, string | undefined>)[eventType];
 	if (hasText(known)) {
