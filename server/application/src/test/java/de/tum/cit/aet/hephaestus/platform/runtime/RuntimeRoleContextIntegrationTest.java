@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionStrate
 import de.tum.cit.aet.hephaestus.context.connections.connection.InstalledAccounts;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventAdmission;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.quillroom.QuillroomConnection;
-import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.quillroom.QuillroomWork;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmRepositoryItemLifecycle;
@@ -153,7 +152,7 @@ class RuntimeRoleContextIntegrationTest {
                             .getBean(IntegrationManifestRegistry.class)
                             .manifestFor(key)
                             .orElseThrow();
-                    assertThat(manifest.reviewContribution().observes()).containsExactly(DocumentEvents.DOCUMENT);
+                    assertThat(manifest.reviewContribution().observes()).containsExactly(QuillroomWork.DOCUMENT);
                     assertThat(application
                                     .getBean(ProviderEventHandlerResolver.class)
                                     .dispatch(document))

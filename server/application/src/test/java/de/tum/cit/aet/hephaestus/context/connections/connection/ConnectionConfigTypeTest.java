@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.connections.TestTool;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionSettingsType;
+import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.connection.FigmaConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
@@ -18,7 +20,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
 import java.util.stream.Stream;
 import org.hibernate.metamodel.spi.ValueAccess;
 import org.jspecify.annotations.Nullable;
@@ -39,28 +40,16 @@ class ConnectionConfigTypeTest extends BaseUnitTest {
             "provider_team_id");
 
     private final ConnectionConfigType type = new ConnectionConfigType(List.of(
-            new ConnectionSettingsType(IntegrationKind.FIGMA, "REGISTERED", Registered.class),
+            new ConnectionSettingsType(IntegrationKind.FIGMA, "FIGMA", FigmaConfig.class),
             new ConnectionSettingsType(IntegrationKind.GITHUB, "GITHUB_APP", GitHubAppConfig.class),
             new ConnectionSettingsType(IntegrationKind.GITHUB, "GITHUB_PAT", GitHubPatConfig.class),
             new ConnectionSettingsType(IntegrationKind.GITLAB, "GITLAB", GitLabConfig.class),
             new ConnectionSettingsType(IntegrationKind.SLACK, "SLACK", SlackConfig.class),
             new ConnectionSettingsType(IntegrationKind.OUTLINE, "OUTLINE", OutlineConfig.class)));
 
-    private record Registered(UUID oauthAppId) implements ConnectionConfig {
-        @Override
-        public CredentialUse credentialUse() {
-            return CredentialUse.ISSUED;
-        }
-
-        @Override
-        public IntegrationKind kind() {
-            return IntegrationKind.FIGMA;
-        }
-    }
-
     @Test
     void shouldBindTheAppInItsColumnOnly() {
-        var registered = new Registered(UUID.randomUUID());
+        var registered = TestTool.figma("writer");
         var stored = store(registered);
         assertThat(stored).containsEntry("app_id", registered.oauthAppId());
         assertThat(json(stored)).doesNotContainKey("oauthAppId");
