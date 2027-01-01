@@ -118,12 +118,11 @@ class NotebookDatabaseTest {
             assertEquals("42501", refused.getSQLState());
             var dataSource = new SingleConnectionDataSource(app, true);
             var named = new NamedParameterJdbcTemplate(dataSource);
-            var tables = new NotebookTables(
-                    new IntegrationRows(
-                            named,
-                            new ConnectionPersonStores(named, new ObjectMapper()),
-                            new OwnerScope(new JdbcTemplate(dataSource)),
-                            new TransactionTemplate(new DataSourceTransactionManager(dataSource))));
+            var tables = new NotebookTables(new IntegrationRows(
+                    named,
+                    new ConnectionPersonStores(named, new ObjectMapper()),
+                    new OwnerScope(new JdbcTemplate(dataSource)),
+                    new TransactionTemplate(new DataSourceTransactionManager(dataSource))));
             assertEquals(
                     Set.of("notebook.note.author_subject", "notebook.note.body", "notebook.note.events"),
                     tables.tables().getFirst().erasedColumns());
@@ -191,7 +190,8 @@ class NotebookDatabaseTest {
                             .toList());
             sql.execute("RESET hephaestus.owner_workspace");
             sql.execute("RESET hephaestus.owner_account");
-            assertThrows(PersonDataSelectionIncomplete.class,
+            assertThrows(
+                    PersonDataSelectionIncomplete.class,
                     () -> store.prepareErasure(new PersonDataSelection(List.of()), scope));
             store.prepareErasure(selection, scope);
             assertEquals(0, number(app, "SELECT count(*) FROM notebook.note"));

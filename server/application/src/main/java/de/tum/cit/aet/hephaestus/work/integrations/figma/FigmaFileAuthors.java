@@ -59,8 +59,7 @@ class FigmaFileAuthors implements SourcePeople {
         return authors(workspaceId, itemKind, sourceIds);
     }
 
-    private Map<Long, List<PersonIdentity>> authors(
-            long workspaceId, String itemKind, Collection<Long> sourceIds) {
+    private Map<Long, List<PersonIdentity>> authors(long workspaceId, String itemKind, Collection<Long> sourceIds) {
         if (!FigmaSync.KIND.equals(itemKind)) throw new IllegalArgumentException("Expected a Figma file");
         Map<Long, List<PersonIdentity>> people = new HashMap<>();
         for (long id : sourceIds) people.put(id, new ArrayList<>());
