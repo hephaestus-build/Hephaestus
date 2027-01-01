@@ -63,6 +63,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.sync.OutlineMirrorRet
 import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -150,6 +151,13 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     private StoredEvents inbox;
 
     private OutlineCollection collection;
+    private OutlineContent content;
+
+    @Mock
+    private OutlineMembershipSync memberships;
+
+    @Mock
+    private OutlineDocumentEventRecorder recorder;
 
     private OutlineDocumentSyncService service(int exportBudget) {
         var properties = new OutlineProperties(new OutlineProperties.Sync(exportBudget), Duration.ofDays(30));
@@ -160,13 +168,12 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         var access = access();
         OutlineMirrorWriter mirrorWriter = mirrorWriter(access);
         OutlineMirrorRetentionService retention = new OutlineMirrorRetentionService(mirrorWriter);
-        var content = Mockito.spy(OutlineClientFixture.content(access, outlineApiClient));
+        content = Mockito.spy(OutlineClientFixture.content(access, outlineApiClient));
         lenient()
                 .doReturn(Optional.of(new OutlineContent.CollectionAccess(List.of(), List.of())))
                 .when(content)
                 .collectionAccess(any(), anyString(), any());
         lenient().doReturn(List.of()).when(content).listDocumentUsers(any(), anyString(), any(), any());
-        var memberships = mock(OutlineMembershipSync.class);
         lenient().when(memberships.store(any(), any(), any(), any(), any())).thenReturn(Optional.of(Set.of()));
         return new OutlineDocumentSyncService(
                 OutlineClientFixture.sources(access),
@@ -177,7 +184,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 properties,
                 mirrorWriter,
                 retention,
-                mock(OutlineDocumentEventRecorder.class),
+                recorder,
                 mock(OutlineDocumentAccessSync.class),
                 memberships);
     }
@@ -1240,6 +1247,65 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
 
         assertThat(row.getArchivedAt()).isNull();
         assertThat(row.getBodyMarkdown()).isEqualTo("# fresh");
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {2, 3})
+    void shouldOnlyRefreshReadersForTheExactRevisionBeforeRecordingAnUpdate(long upstreamRevision) {
+        var row = mirrored("doc-1");
+        row.setOutlineUpdatedAt(T2);
+        row.setBodyMarkdown("content");
+        row.setContentHash("hash");
+        row.setOutlineRevision(2L);
+        row.setVersion(5L);
+        row.setPublishedAt(T1);
+        inMirror(row);
+        collection.recordAccess(collection.selection(), T1, "read");
+        var sync = service(10);
+        var document = new OutlineContent.Document(
+                "doc-1",
+                COLLECTION_ID,
+                null,
+                "title",
+                null,
+                null,
+                T1,
+                T2,
+                T1,
+                null,
+                null,
+                null,
+                null,
+                List.of(),
+                BigDecimal.valueOf(upstreamRevision),
+                "content");
+        Mockito.doReturn(document)
+                .when(content)
+                .text(REF, OutlineContent.Part.DOCUMENT, "doc-1", OutlineContent.Mode.DELIVERY);
+        var steps = TestEventAttempt.receivedAt(T2);
+        sync.refreshDocument(REF, "documents.update", "doc-1", noticed(T2), steps);
+
+        var order = inOrder(content, memberships, recorder);
+        if (upstreamRevision == 2) {
+            order.verify(content).listDocumentUsers(REF, "doc-1", null, OutlineContent.Mode.DELIVERY);
+            order.verify(memberships)
+                    .store(
+                            eq(REF),
+                            eq(collection.selection()),
+                            eq(T2),
+                            any(),
+                            argThat(users -> users.keySet().equals(Set.of(OutlineDocumentSnapshot.of(row)))));
+        } else {
+            verifyNoInteractions(memberships);
+        }
+        order.verify(recorder)
+                .record(
+                        eq(REF),
+                        eq(OutlineDocumentSnapshot.of(row)),
+                        eq("documents.update"),
+                        eq(T2),
+                        any(),
+                        same(steps));
     }
 
     @Test

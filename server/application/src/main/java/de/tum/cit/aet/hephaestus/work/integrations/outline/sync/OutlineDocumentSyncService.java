@@ -329,6 +329,7 @@ public class OutlineDocumentSyncService {
                 Instant occurredAt = ARCHIVE_EVENT.equals(eventName) && archivedAt != null
                         ? archivedAt
                         : Objects.requireNonNullElseGet(attempt.eventReceipt(), Instant::now);
+                if (!archives) refreshReaders(ctx, document, null, attempt);
                 eventRecorder.record(ctx.grant(), document, eventName, occurredAt, FoundBy.WEBHOOK, attempt);
             });
             return;
@@ -345,6 +346,7 @@ public class OutlineDocumentSyncService {
             if (recordReconciledUpdate
                     && document.collectionId().equals(notice.collectionId())
                     && mirroredCollection(ctx, document.collectionId()).isPresent()) {
+                refreshReaders(ctx, document, null, attempt);
                 eventRecorder.record(
                         ctx.grant(),
                         document,
@@ -416,13 +418,82 @@ public class OutlineDocumentSyncService {
         // the document's hash, and this event records a content change.
         documentRepository
                 .findSnapshotByDocumentId(workspaceId, ctx.connectionId(), documentId)
-                .ifPresent(refreshed -> eventRecorder.record(
-                        ctx.grant(),
-                        refreshed,
-                        eventName,
-                        Objects.requireNonNullElseGet(attempt.eventReceipt(), () -> now),
-                        FoundBy.WEBHOOK,
-                        attempt));
+                .ifPresent(refreshed -> {
+                    refreshReaders(ctx, refreshed, meta, attempt);
+                    eventRecorder.record(
+                            ctx.grant(),
+                            refreshed,
+                            eventName,
+                            Objects.requireNonNullElseGet(attempt.eventReceipt(), () -> now),
+                            FoundBy.WEBHOOK,
+                            attempt);
+                });
+    }
+
+    /** A delivery withdraws the previous listing. Prove the new revision before its event can start a Review. */
+    private void refreshReaders(
+            SyncContext ctx, OutlineDocumentSnapshot doc, @Nullable Document observed, EventSteps steps) {
+        if (doc.isDeleted() || !doc.hasBody() || doc.version() == null || doc.outlineRevision() == null) return;
+        var collection = mirroredCollection(ctx, doc.collectionId()).orElse(null);
+        if (collection == null || collection.getReadersSyncedAt() == null) return;
+        Instant now = collectionRepository.databaseNow();
+        // On redelivery the write may already have committed. A notice alone cannot prove current access.
+        var meta = observed != null
+                ? observed
+                : MirrorRead.document(ctx.read(Part.DOCUMENT, doc.documentId())).orElse(null);
+        if (meta == null
+                || !isPublished(meta)
+                || !doc.documentId().equals(meta.id())
+                || !doc.collectionId().equals(meta.collectionId())
+                || !doc.outlineRevision().equals(observedRevision(meta))
+                || !Objects.equals(doc.outlineUpdatedAt(), meta.updatedAt())) return;
+        var pass = new SyncPass(0, List.of());
+        if (confirmReaders(ctx, collection, List.of(doc), pass, now, () -> false, steps))
+            syncActivity(ctx, pass, () -> false, steps);
+    }
+
+    private boolean confirmReaders(
+            SyncContext ctx,
+            OutlineCollection collection,
+            List<OutlineDocumentSnapshot> listed,
+            SyncPass pass,
+            Instant now,
+            BooleanSupplier cancelled,
+            EventSteps attempt) {
+        var collectionId = collection.getCollectionId();
+        var access = OutlineMembershipSync.list(content, ctx.grant(), collectionId, ctx.mode(), pass.groupMembers);
+        if (access.isEmpty()) {
+            recordCollectionError(ctx, collection, "Outline could not list the collection memberships.", attempt);
+            return false;
+        }
+        var members = access.get().subjects();
+        var selection = collection.selection();
+        var users = new LinkedHashMap<OutlineDocumentSnapshot, List<OutlineContent.DocumentUser>>();
+        for (var doc : listed) {
+            if (cancelled.getAsBoolean()) return false;
+            var verified = OutlineDocumentUsers.list(
+                    content,
+                    ctx.grant(),
+                    ctx.mode(),
+                    doc.documentId(),
+                    null,
+                    collection.getPermission(),
+                    members,
+                    pass.groupMembers);
+            if (verified.isEmpty()) {
+                recordCollectionError(ctx, collection, "Outline returned inconsistent document permissions.", attempt);
+                return false;
+            }
+            users.put(doc, verified.get());
+        }
+        var stamped = memberships
+                .store(ctx.grant(), selection, now, access.get(), users)
+                .orElse(null);
+        if (stamped == null) return false;
+        for (var doc : listed) {
+            if (doc.hasBody() && stamped.contains(doc.id())) pass.activity.put(doc.id(), new Listed(selection, doc));
+        }
+        return true;
     }
 
     private static boolean isPublished(Document document) {
@@ -653,12 +724,6 @@ public class OutlineDocumentSyncService {
             return true;
         }
         if (collection.getReadersSyncedAt() != null) {
-            var access = OutlineMembershipSync.list(content, ctx.grant(), collectionId, ctx.mode(), pass.groupMembers);
-            if (access.isEmpty()) {
-                recordCollectionError(ctx, collection, "Outline could not list the collection memberships.", attempt);
-                return false;
-            }
-            var members = access.get().subjects();
             var listed = Stream.concat(metas.stream(), archivedRows.stream())
                     .filter(meta -> meta.id() != null
                             && isPublished(meta)
@@ -674,34 +739,7 @@ public class OutlineDocumentSyncService {
                     })
                     .filter(Objects::nonNull)
                     .toList();
-            var selection = collection.selection();
-            var users = new LinkedHashMap<OutlineDocumentSnapshot, List<OutlineContent.DocumentUser>>();
-            for (var doc : listed) {
-                if (cancelled.getAsBoolean()) return false;
-                var verified = OutlineDocumentUsers.list(
-                        content,
-                        ctx.grant(),
-                        ctx.mode(),
-                        doc.documentId(),
-                        null,
-                        collection.getPermission(),
-                        members,
-                        pass.groupMembers);
-                if (verified.isEmpty()) {
-                    recordCollectionError(
-                            ctx, collection, "Outline returned inconsistent document permissions.", attempt);
-                    return false;
-                }
-                users.put(doc, verified.get());
-            }
-            var stamped = memberships
-                    .store(ctx.grant(), selection, now, access.get(), users)
-                    .orElse(null);
-            if (stamped == null) return false;
-            for (var doc : listed) {
-                if (doc.hasBody() && stamped.contains(doc.id()))
-                    pass.activity.put(doc.id(), new Listed(selection, doc));
-            }
+            if (!confirmReaders(ctx, collection, listed, pass, now, cancelled, attempt)) return false;
         }
         if (type == SyncJobType.RECONCILIATION
                 && existing.values().stream()
