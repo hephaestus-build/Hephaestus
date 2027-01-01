@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookRegistrar;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
-import de.tum.cit.aet.hephaestus.connections.integrations.figma.client.FigmaWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.OAuthToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderResource;
@@ -16,6 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSetup;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaApi;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaApi.Failure;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaScopes;
+import de.tum.cit.aet.hephaestus.connections.integrations.figma.client.FigmaWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.connection.FigmaConfig;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
@@ -98,8 +98,10 @@ class FigmaWebhookSetup implements WebhookSetup {
         var expected = new ConnectionFencingToken(
                 ref.connectionId(), ref.kind(), binding.lifecycleGeneration(), binding.credentialsGeneration());
         try {
-            var stored = credentials.require(ref.workspaceId(), expected, IntegrationKind.FIGMA, ConnectionPurpose.WORK);
-            return stored.token() instanceof OAuthToken grant && config.oauthAppId().equals(grant.appId())
+            var stored =
+                    credentials.require(ref.workspaceId(), expected, IntegrationKind.FIGMA, ConnectionPurpose.WORK);
+            return stored.token() instanceof OAuthToken grant
+                            && config.oauthAppId().equals(grant.appId())
                     ? Optional.of(grant)
                     : Optional.empty();
         } catch (ConnectionEndedException ended) {

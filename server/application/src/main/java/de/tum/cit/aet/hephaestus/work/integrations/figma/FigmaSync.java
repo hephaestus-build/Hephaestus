@@ -50,7 +50,8 @@ class FigmaSync implements FigmaScopes, IntegrationSync<File, List<File>> {
         if (!KIND.equals(kind)) throw new IllegalArgumentException();
         var lists =
                 new LinkedHashMap<SyncRun.ListKey, Requests.Read<SyncRun.FullPageRequest, SyncRun.Page<List<File>>>>();
-        rows.selected(receiver).forEach((id, scope) -> lists.put(new SyncRun.ListKey(id.toString(), scope), FigmaApi.LIST));
+        rows.selected(receiver)
+                .forEach((id, scope) -> lists.put(new SyncRun.ListKey(id.toString(), scope), FigmaApi.LIST));
         var before = new LinkedHashMap<String, SyncRun.Stored>();
         rows.stored(receiver)
                 .forEach(row -> before.put(row.file().id(), new SyncRun.Stored(row.selection(), row.revision())));
@@ -131,7 +132,8 @@ class FigmaSync implements FigmaScopes, IntegrationSync<File, List<File>> {
         if (!rows.selected(workspace, connection, selection, file)) return Saved.STALE;
         var item = imports.supply(source, version, new ItemKind(KIND), file.key(), null);
         return rows.store(workspace, connection, item.itemId(), selection, file)
-                .orElseThrow(() -> new InvalidInputException("This file is already included. Remove the other selection first."));
+                .orElseThrow(() ->
+                        new InvalidInputException("This file is already included. Remove the other selection first."));
     }
 
     private void withdraw(WorkspaceConnectionRef source, UUID selection, SyncRun.ConfirmedRemoval removal) {

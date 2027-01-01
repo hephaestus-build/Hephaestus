@@ -5,12 +5,12 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceApps;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.EncryptionContext;
-import de.tum.cit.aet.hephaestus.connections.integrations.figma.client.FigmaOAuth;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.OAuthToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaApi;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaMembers;
+import de.tum.cit.aet.hephaestus.connections.integrations.figma.client.FigmaOAuth;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
@@ -49,8 +49,8 @@ record FigmaMemberAccess(
     }
 
     private Member member(Receiver receiver, long account) {
-        var connection = Objects.requireNonNull(transactions.execute(
-                        status -> rows.binding(receiver.workspaceId(), receiver.connectionId())))
+        var connection = Objects.requireNonNull(
+                        transactions.execute(status -> rows.binding(receiver.workspaceId(), receiver.connectionId())))
                 .orElseThrow(SecurityException::new);
         long server = connection.server();
         var link = links.activeLinksForAccount(account).stream()
@@ -105,7 +105,7 @@ record FigmaMemberAccess(
     void finish(Receiver receiver, long account, String state, String code) {
         var member = member(receiver, account);
         var revision = Objects.requireNonNull(
-                transactions.execute(status -> rows.consume(member, CanonicalDigest.sha256Hex(state))))
+                        transactions.execute(status -> rows.consume(member, CanonicalDigest.sha256Hex(state))))
                 .orElseThrow(() -> new InvalidInputException("Start the Figma access check again."));
         var grant = oauth.exchange(registration(member), redirect(), code);
         save(member, revision, grant);

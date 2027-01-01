@@ -37,12 +37,21 @@ class FigmaMemberAccessTest {
         FigmaOAuth oauth = mock();
         FigmaGrantRepository rows = mock();
         var access = new FigmaMemberAccess(
-                identities, locks, mock(), oauth, rows, new TransactionTemplate(mock(PlatformTransactionManager.class)),
-                Clock.systemUTC(), mock(), mock());
+                identities,
+                locks,
+                mock(),
+                oauth,
+                rows,
+                new TransactionTemplate(mock(PlatformTransactionManager.class)),
+                Clock.systemUTC(),
+                mock(),
+                mock());
         var app = UUID.randomUUID();
         var member = new Member(1, 2, 3, 4, "reader", 5, app);
         var grant = new Grant(new Revision(UUID.randomUUID(), 1), new OAuthToken(app, "read", "renew", Instant.MAX));
-        when(rows.binding(1, 2)).thenReturn(Optional.of(new Binding(3, 5, app))).thenReturn(Optional.of(new Binding(3, 6, app)));
+        when(rows.binding(1, 2))
+                .thenReturn(Optional.of(new Binding(3, 5, app)))
+                .thenReturn(Optional.of(new Binding(3, 6, app)));
         when(identities.activeLinksForAccount(7L)).thenReturn(List.of(new IdentityView(4L, 3L, "reader", "")));
         when(rows.grant(member)).thenReturn(Optional.of(grant));
         when(oauth.canRead(grant.token(), "abc")).thenReturn(true);
