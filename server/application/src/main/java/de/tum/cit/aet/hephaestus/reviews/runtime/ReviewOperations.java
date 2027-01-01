@@ -297,7 +297,14 @@ class ReviewOperations {
         if (step == null) return object().put("state", "unavailable");
         StepDetails.Detail detail;
         try {
-            detail = details.detail(step.access(), step.review(), step.run(), step.pin(), id, step.digest());
+            detail = details.detail(
+                    step.access(),
+                    step.review(),
+                    step.run(),
+                    step.pin(),
+                    id,
+                    step.digest(),
+                    step.access().accountId());
         } catch (IllegalStateException | SecurityException unreadable) {
             return object().put("state", "unavailable");
         }

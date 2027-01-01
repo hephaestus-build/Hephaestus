@@ -12,6 +12,7 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -61,8 +62,11 @@ class StepDetailService implements StepDetails {
             } else {
                 var accounts = new HashSet<>(origin.accounts());
                 var dependencies = new TreeSet<>(origin.dependencies());
+                var inputs = new TreeSet<>(index.opened(
+                        workspace, access.savedCase() == null ? "TRACE" : "CASE", access.evidenceOwner(reviewId)));
                 for (var text : continued(workspace, continued)) {
                     var earlier = Objects.requireNonNull(text.metadata());
+                    inputs.addAll(inputs(earlier));
                     accounts.addAll(earlier.accounts());
                     dependencies.addAll(earlier.dependencies());
                 }
@@ -72,6 +76,7 @@ class StepDetailService implements StepDetails {
                         .put("id", part.id())
                         .put("digest", part.digest())
                         .put("parts", part.parts());
+                reference.set("inputs", EvidenceService.JSON.valueToTree(inputs));
                 metadata = new ArtifactIndex.Metadata(
                         input,
                         ArtifactIndex.DETAIL,
@@ -84,6 +89,7 @@ class StepDetailService implements StepDetails {
             }
             var origins = new ArrayList<>(List.of(source.id()));
             for (var text : continued(workspace, continued)) origins.add(text.id());
+            origins.addAll(inputs(metadata));
             index.addPeopleOf(workspace, id, origins);
             // The reply of an earlier PUT can be lost after the bucket stored the object.
             var recovered = store.recover(workspace, id);
@@ -117,6 +123,12 @@ class StepDetailService implements StepDetails {
                 null);
     }
 
+    private static Set<UUID> inputs(ArtifactIndex.Metadata metadata) {
+        var result = new HashSet<UUID>();
+        for (var input : metadata.pin().path("inputs")) result.add(UUID.fromString(input.asString()));
+        return result;
+    }
+
     private boolean published(long workspace, String key, String input) {
         return index.find(workspace, key)
                 .filter(row -> row.state().equals("ready"))
@@ -137,10 +149,17 @@ class StepDetailService implements StepDetails {
 
     @Override
     public Detail detail(
-            PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode pin, String id, String digest) {
+            PinnedSources.Access access,
+            UUID reviewId,
+            UUID runId,
+            JsonNode pin,
+            String id,
+            String digest,
+            long viewer) {
         long workspace = access.workspaceId();
         try (var _ = fence.capture()) {
             evidence.pinned(access, reviewId, runId, pin);
+            var checked = new HashSet<UUID>();
             var text = new StringBuilder();
             int parts = 1;
             for (int part = 1; part <= parts; part++) {
@@ -156,6 +175,10 @@ class StepDetailService implements StepDetails {
                         || !row.state().equals("ready")
                         || !digest.equals(metadata.pin().path("digest").asString("")))
                     return new Detail("unavailable", null);
+                var added = inputs(metadata);
+                added.removeAll(checked);
+                evidence.checkInputs(access, reviewId, pin, viewer, added);
+                checked.addAll(added);
                 parts = metadata.pin().path("parts").asInt();
                 text.append(new String(
                         metadata.key().get(evidence.storage(), workspace, row.id(), version, metadata.bytes()),
@@ -164,6 +187,7 @@ class StepDetailService implements StepDetails {
             String value = text.toString();
             if (!CanonicalDigest.sha256Hex(value).equals(digest)) return new Detail("unavailable", null);
             evidence.pinned(access, reviewId, runId, pin);
+            evidence.checkInputs(access, reviewId, pin, viewer, checked);
             return new Detail("available", value);
         } catch (SecurityException denied) {
             return new Detail("unavailable", null);

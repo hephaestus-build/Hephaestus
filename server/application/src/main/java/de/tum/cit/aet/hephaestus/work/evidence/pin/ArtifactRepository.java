@@ -225,6 +225,22 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
             """)
     List<String> referring(@Param("workspaceId") long workspaceId, @Param("target") String target);
 
+    @NativeQuery("""
+            SELECT artifact_id FROM artifact_reference
+            WHERE workspace_id=:workspaceId AND owner_kind=:kind AND owner_id=:owner
+              AND jsonb_typeof(address->'address')='object'
+            """)
+    List<UUID> opened(@Param("workspaceId") long workspaceId, @Param("kind") String kind, @Param("owner") UUID owner);
+
+    @NativeQuery("""
+            SELECT DISTINCT CAST(jsonb_build_object('object',a.id,'connectionId',r.address->'connectionId',
+                       'address',r.address->'address','identity',a.metadata->'pin'->>'identity') AS text)
+            FROM artifact a JOIN artifact_reference r ON r.workspace_id=a.workspace_id AND r.artifact_id=a.id
+            WHERE a.workspace_id=:workspaceId AND a.id=ANY(CAST(:ids AS uuid[]))
+              AND a.state='ready' AND a.metadata->>'authority'='part'
+            """)
+    List<String> projections(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
+
     /** Adds people to the copy whom it does not name yet. */
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
@@ -251,9 +267,10 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
             @Param("accounts") Long[] accounts);
 
     @NativeQuery("""
-            SELECT source_key AS sourceKey,account_id AS accountId FROM artifact_dependency
-            WHERE workspace_id=:workspaceId AND artifact_id=ANY(CAST(:ids AS uuid[]))
-              AND ordinal>=""" + ArtifactDependency.FIRST_ADDED)
+            SELECT DISTINCT d.source_key AS sourceKey,d.account_id AS accountId FROM artifact_dependency d
+            JOIN artifact a ON a.workspace_id=d.workspace_id AND a.id=d.artifact_id
+            WHERE d.workspace_id=:workspaceId AND d.artifact_id=ANY(CAST(:ids AS uuid[]))
+              AND (a.metadata->>'authority'='part' OR d.ordinal>=""" + ArtifactDependency.FIRST_ADDED + ")")
     List<AddedRow> added(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
 
     @Transactional(propagation = Propagation.MANDATORY)
