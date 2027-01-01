@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests.
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -38,7 +39,7 @@ public class GitHubActions {
         var react = new ActionHandler.ReversibleAction<>(
                 "react", Target.class, Absence.PROVES_NO_EFFECT, new Send(GitHubRequests.REACT));
         var edit = new ActionHandler.Edit<>(
-                "edit", Target.class, Absence.INCONCLUSIVE, new Send(GitHubRequests.EDIT), comment);
+                "edit", Target.class, Absence.INCONCLUSIVE, new Send(GitHubRequests.EDIT), Set.of(comment, reply));
         return List.of(
                 new Act<>(
                         Operation.COMMENT,
@@ -234,6 +235,24 @@ public class GitHubActions {
                 return new Performed(List.of(location));
             }
             return FindResult.Missing.ABSENT;
+        }
+
+        @Override
+        public Optional<String> preview(ConnectionClient client, ActionInput.Address address, Location location) {
+            var owner = client.principal();
+            var subject = subjects.find(owner.workspace(), owner.connection(), Long.parseLong(address.item()))
+                    .orElse(null);
+            if (subject == null) return Optional.empty();
+            var conversation = new Conversation(
+                    subject.nameWithOwner(),
+                    subject.number(),
+                    location.object().startsWith("review:"),
+                    Optional.empty());
+            return client.send(GitHubRequests.MESSAGES, conversation).stream()
+                    .filter(m -> m.by(owner.account()) && location.equals(GitHubRequests.location(conversation, m)))
+                    .map(Message::body)
+                    .filter(Objects::nonNull)
+                    .findFirst();
         }
 
         @Override

@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.connections.integrations;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ActionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.modulith.NamedInterface;
 
 /** One handler per action. The executor supplies a read-only client for the search. */
@@ -25,6 +25,11 @@ public interface ActionHandler<T extends ActionHandler.Target> {
     @NamedInterface(name = "spi", propagate = false)
     interface Reversible<T extends Target> extends ActionHandler<T> {
         UndoResult undo(PerformedAction<T, ActionClient> action);
+
+        /** Read the current text under this connection. The receipt never keeps a copy of it. */
+        default Optional<String> preview(ConnectionClient client, ActionInput.Address address, Location location) {
+            return Optional.empty();
+        }
     }
 
     @NamedInterface(name = "integrations", propagate = false)
@@ -61,10 +66,11 @@ public interface ActionHandler<T extends ActionHandler.Target> {
 
     @NamedInterface(name = "integrations", propagate = false)
     record Edit<T extends EditTarget>(
-            String name, Class<T> input, Absence absence, ActionHandler<T> handler, ReversibleAction<?> coveredBy)
+            String name, Class<T> input, Absence absence, ActionHandler<T> handler, Set<ReversibleAction<?>> coveredBy)
             implements Binding<T> {
         public Edit {
-            Objects.requireNonNull(coveredBy);
+            coveredBy = Set.copyOf(coveredBy);
+            if (coveredBy.isEmpty()) throw new IllegalArgumentException("An edit needs a reversible original action");
         }
     }
 
