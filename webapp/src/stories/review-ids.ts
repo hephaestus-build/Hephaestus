@@ -120,6 +120,7 @@ export const reviewIds: Readonly<Record<string, string>> = {
 	StatTile: "PT-53",
 	MessageAttribution: "PT-54",
 	AiChoiceField: "PT-55",
+	ConversationSwitch: "PT-95",
 	DataHandlingBadge: "PT-56",
 	FeedbackModeSourceNote: "PT-57",
 	FeedbackResponseForm: "PT-59",
