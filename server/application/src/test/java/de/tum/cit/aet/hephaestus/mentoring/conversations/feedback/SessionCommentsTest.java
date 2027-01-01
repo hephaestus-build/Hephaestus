@@ -93,6 +93,16 @@ class SessionCommentsTest {
             List.of(),
             Map.of());
 
+    /** A disconnected connection or a stopped workspace refuses the client. The page of a check still opens. */
+    @Test
+    void shouldShowNoCommentWhenTheConnectionOfTheWorkCannotBeRead() {
+        when(items.selected(1, 4)).thenReturn(Optional.of(new ObservedItems.Selected("notebook", Optional.of(2L))));
+        when(actions.installed("notebook")).thenReturn(true);
+        when(clients.open(new Receiver(1, 2))).thenThrow(new SecurityException("The connection is not active"));
+
+        assertThat(comments.delivered(1, 4)).isEmpty();
+    }
+
     @Test
     void shouldTellInAToolOnlyThatTheAppHasFeedback() {
         var receipt = UUID.randomUUID();

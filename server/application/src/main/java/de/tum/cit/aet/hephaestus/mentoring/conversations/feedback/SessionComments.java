@@ -166,6 +166,15 @@ class SessionComments implements PersonalFeedback.Delivery {
     /** A live read of the shared session's own comments. A saved action does not prove that its text still stands. */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public List<Comment> delivered(long workspace, long item) {
+        try {
+            return read(workspace, item);
+        } catch (SecurityException unavailable) {
+            // Nothing proves the text while the connection does not read, such as after a disconnect.
+            return List.of();
+        }
+    }
+
+    private List<Comment> read(long workspace, long item) {
         var current = current(workspace, item, Optional.empty(), "", "").orElse(null);
         if (current == null) return List.of();
         var client = clients.open(new Receiver(workspace, current.owner().connection()));
