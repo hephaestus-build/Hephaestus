@@ -2857,7 +2857,7 @@ CREATE FUNCTION public.keep_feedback_copy_locations(p_workspace bigint, copy_ids
             provider_type, server_id, subject, team_id)
         SELECT p.workspace_id, p.id, p.locator, recorded, p.person_account_id, NULL, NULL, NULL, NULL FROM place p
         UNION ALL
-        SELECT DISTINCT p.workspace_id, p.id, p.locator, recorded, NULL, i.provider_type, i.server_id, i.subject, i.team_id
+        SELECT DISTINCT p.workspace_id, p.id, p.locator, recorded, NULL::bigint, i.provider_type, i.server_id, i.subject, i.team_id
         FROM place p JOIN public.review_item_copied_identity i
             ON i.review_id = p.review_id AND i.item_id = p.reviewed_item_id AND i.workspace_id = p.workspace_id
         RETURNING copy_id
