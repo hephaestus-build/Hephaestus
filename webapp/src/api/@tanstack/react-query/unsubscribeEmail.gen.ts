@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { unsubscribeEmail } from "../../sdk/unsubscribeEmail.gen.js";
+import type { Options } from "../../sdk.gen";
+import { unsubscribeEmail } from "../../sdk/unsubscribeEmail.gen";
 import type {
 	UnsubscribeEmailData,
 	UnsubscribeEmailError,
 	UnsubscribeEmailResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Unsubscribe from one optional email subscription

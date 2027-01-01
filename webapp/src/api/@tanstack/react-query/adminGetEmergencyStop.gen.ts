@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { adminGetEmergencyStop } from "../../sdk/adminGetEmergencyStop.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { adminGetEmergencyStop } from "../../sdk/adminGetEmergencyStop.gen";
 import type {
 	AdminGetEmergencyStopData,
 	AdminGetEmergencyStopError,
 	AdminGetEmergencyStopResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const adminGetEmergencyStopQueryKey = (options?: Options<AdminGetEmergencyStopData>) =>
 	createQueryKey("adminGetEmergencyStop", options, false, ["Instance Settings"]);

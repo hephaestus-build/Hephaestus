@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { planPracticeComparison } from "../../sdk/planPracticeComparison.gen.js";
+import type { Options } from "../../sdk.gen";
+import { planPracticeComparison } from "../../sdk/planPracticeComparison.gen";
 import type {
 	PlanPracticeComparisonData,
 	PlanPracticeComparisonError,
 	PlanPracticeComparisonResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Estimate the cost of testing versions on a saved case

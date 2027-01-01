@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { endConnectionRepository } from "../../sdk/endConnectionRepository.gen.js";
+import type { Options } from "../../sdk.gen";
+import { endConnectionRepository } from "../../sdk/endConnectionRepository.gen";
 import type {
 	EndConnectionRepositoryData,
 	EndConnectionRepositoryError,
 	EndConnectionRepositoryResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * End a repository and remove its work from Hephaestus

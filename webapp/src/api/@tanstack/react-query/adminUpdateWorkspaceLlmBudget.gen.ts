@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { adminUpdateWorkspaceLlmBudget } from "../../sdk/adminUpdateWorkspaceLlmBudget.gen.js";
+import type { Options } from "../../sdk.gen";
+import { adminUpdateWorkspaceLlmBudget } from "../../sdk/adminUpdateWorkspaceLlmBudget.gen";
 import type {
 	AdminUpdateWorkspaceLlmBudgetData,
 	AdminUpdateWorkspaceLlmBudgetError,
 	AdminUpdateWorkspaceLlmBudgetResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Choose a workspace's monthly budget on host-funded LLM spend: an amount, or no limit

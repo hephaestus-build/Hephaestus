@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { resetCatalogOrder } from "../../sdk/resetCatalogOrder.gen.js";
+import type { Options } from "../../sdk.gen";
+import { resetCatalogOrder } from "../../sdk/resetCatalogOrder.gen";
 import type {
 	ResetCatalogOrderData,
 	ResetCatalogOrderError,
 	ResetCatalogOrderResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const resetCatalogOrderMutation = (
 	options?: Partial<Options<ResetCatalogOrderData>>,

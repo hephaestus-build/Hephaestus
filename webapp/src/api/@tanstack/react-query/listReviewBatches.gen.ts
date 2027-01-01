@@ -2,14 +2,14 @@
 
 import { type InfiniteData, infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
-import { createInfiniteParams, createQueryKey, type QueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listReviewBatches } from "../../sdk/listReviewBatches.gen.js";
+import { createInfiniteParams, createQueryKey, type QueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listReviewBatches } from "../../sdk/listReviewBatches.gen";
 import type {
 	ListReviewBatchesData,
 	ListReviewBatchesError,
 	ListReviewBatchesResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const listReviewBatchesQueryKey = (options: Options<ListReviewBatchesData>) =>
 	createQueryKey("listReviewBatches", options, false, ["review-batch"]);

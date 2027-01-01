@@ -2,9 +2,9 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { stopMyReview } from "../../sdk/stopMyReview.gen.js";
-import type { StopMyReviewData, StopMyReviewError } from "../../types.gen.js";
+import type { Options } from "../../sdk.gen";
+import { stopMyReview } from "../../sdk/stopMyReview.gen";
+import type { StopMyReviewData, StopMyReviewError } from "../../types.gen";
 
 /**
  * Stop a review of your work

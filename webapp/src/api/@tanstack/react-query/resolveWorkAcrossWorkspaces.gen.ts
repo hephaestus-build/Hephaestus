@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { resolveWorkAcrossWorkspaces } from "../../sdk/resolveWorkAcrossWorkspaces.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { resolveWorkAcrossWorkspaces } from "../../sdk/resolveWorkAcrossWorkspaces.gen";
 import type {
 	ResolveWorkAcrossWorkspacesData,
 	ResolveWorkAcrossWorkspacesError,
 	ResolveWorkAcrossWorkspacesResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const resolveWorkAcrossWorkspacesQueryKey = (
 	options: Options<ResolveWorkAcrossWorkspacesData>,

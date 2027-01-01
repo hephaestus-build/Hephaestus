@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { createHostPairing } from "../../sdk/createHostPairing.gen.js";
+import type { Options } from "../../sdk.gen";
+import { createHostPairing } from "../../sdk/createHostPairing.gen";
 import type {
 	CreateHostPairingData,
 	CreateHostPairingError,
 	CreateHostPairingResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Ask a member to pair this host

@@ -2,14 +2,10 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getReviewCall } from "../../sdk/getReviewCall.gen.js";
-import type {
-	GetReviewCallData,
-	GetReviewCallError,
-	GetReviewCallResponse,
-} from "../../types.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getReviewCall } from "../../sdk/getReviewCall.gen";
+import type { GetReviewCallData, GetReviewCallError, GetReviewCallResponse } from "../../types.gen";
 
 export const getReviewCallQueryKey = (options: Options<GetReviewCallData>) =>
 	createQueryKey("getReviewCall", options, false, ["Practice review trace"]);

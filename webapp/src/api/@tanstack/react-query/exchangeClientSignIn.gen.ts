@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { exchangeClientSignIn } from "../../sdk/exchangeClientSignIn.gen.js";
+import type { Options } from "../../sdk.gen";
+import { exchangeClientSignIn } from "../../sdk/exchangeClientSignIn.gen";
 import type {
 	ExchangeClientSignInData,
 	ExchangeClientSignInError,
 	ExchangeClientSignInResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Redeem a sign-in handoff code with its PKCE verifier

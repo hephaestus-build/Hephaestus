@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { keepMyProductFeedbackPrivate } from "../../sdk/keepMyProductFeedbackPrivate.gen.js";
+import type { Options } from "../../sdk.gen";
+import { keepMyProductFeedbackPrivate } from "../../sdk/keepMyProductFeedbackPrivate.gen";
 import type {
 	KeepMyProductFeedbackPrivateData,
 	KeepMyProductFeedbackPrivateError,
 	KeepMyProductFeedbackPrivateResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Keep a report private before it is filed

@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { updateCatalogPractice } from "../../sdk/updateCatalogPractice.gen.js";
+import type { Options } from "../../sdk.gen";
+import { updateCatalogPractice } from "../../sdk/updateCatalogPractice.gen";
 import type {
 	UpdateCatalogPracticeData,
 	UpdateCatalogPracticeError,
 	UpdateCatalogPracticeResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const updateCatalogPracticeMutation = (
 	options?: Partial<Options<UpdateCatalogPracticeData>>,

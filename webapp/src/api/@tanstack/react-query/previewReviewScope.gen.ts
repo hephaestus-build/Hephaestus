@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { previewReviewScope } from "../../sdk/previewReviewScope.gen.js";
+import type { Options } from "../../sdk.gen";
+import { previewReviewScope } from "../../sdk/previewReviewScope.gen";
 import type {
 	PreviewReviewScopeData,
 	PreviewReviewScopeError,
 	PreviewReviewScopeResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const previewReviewScopeMutation = (
 	options?: Partial<Options<PreviewReviewScopeData>>,

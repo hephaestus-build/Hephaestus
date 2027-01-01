@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listResearchReservedDays } from "../../sdk/listResearchReservedDays.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listResearchReservedDays } from "../../sdk/listResearchReservedDays.gen";
 import type {
 	ListResearchReservedDaysData,
 	ListResearchReservedDaysError,
 	ListResearchReservedDaysResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const listResearchReservedDaysQueryKey = (options?: Options<ListResearchReservedDaysData>) =>
 	createQueryKey("listResearchReservedDays", options, false, ["Research"]);

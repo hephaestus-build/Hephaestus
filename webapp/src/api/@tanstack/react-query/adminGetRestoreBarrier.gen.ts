@@ -2,14 +2,14 @@
 
 import { type InfiniteData, infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
-import { createInfiniteParams, createQueryKey, type QueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { adminGetRestoreBarrier } from "../../sdk/adminGetRestoreBarrier.gen.js";
+import { createInfiniteParams, createQueryKey, type QueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { adminGetRestoreBarrier } from "../../sdk/adminGetRestoreBarrier.gen";
 import type {
 	AdminGetRestoreBarrierData,
 	AdminGetRestoreBarrierError,
 	AdminGetRestoreBarrierResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const adminGetRestoreBarrierQueryKey = (options?: Options<AdminGetRestoreBarrierData>) =>
 	createQueryKey("adminGetRestoreBarrier", options, false, ["Restore Barrier"]);

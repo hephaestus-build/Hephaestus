@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { updateResearchConsent } from "../../sdk/updateResearchConsent.gen.js";
+import type { Options } from "../../sdk.gen";
+import { updateResearchConsent } from "../../sdk/updateResearchConsent.gen";
 import type {
 	UpdateResearchConsentData,
 	UpdateResearchConsentError,
 	UpdateResearchConsentResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Grant or withdraw research consent

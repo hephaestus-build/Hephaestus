@@ -2,9 +2,9 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { closeResearchDisclosure } from "../../sdk/closeResearchDisclosure.gen.js";
-import type { CloseResearchDisclosureData, CloseResearchDisclosureError } from "../../types.gen.js";
+import type { Options } from "../../sdk.gen";
+import { closeResearchDisclosure } from "../../sdk/closeResearchDisclosure.gen";
+import type { CloseResearchDisclosureData, CloseResearchDisclosureError } from "../../types.gen";
 
 /**
  * Attest destruction or anonymization of every retained research copy

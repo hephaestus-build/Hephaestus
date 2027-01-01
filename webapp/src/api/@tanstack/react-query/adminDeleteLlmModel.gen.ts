@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { adminDeleteLlmModel } from "../../sdk/adminDeleteLlmModel.gen.js";
+import type { Options } from "../../sdk.gen";
+import { adminDeleteLlmModel } from "../../sdk/adminDeleteLlmModel.gen";
 import type {
 	AdminDeleteLlmModelData,
 	AdminDeleteLlmModelError,
 	AdminDeleteLlmModelResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Delete an LLM catalog model

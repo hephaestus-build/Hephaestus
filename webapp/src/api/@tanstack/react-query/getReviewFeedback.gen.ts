@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getReviewFeedback } from "../../sdk/getReviewFeedback.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getReviewFeedback } from "../../sdk/getReviewFeedback.gen";
 import type {
 	GetReviewFeedbackData,
 	GetReviewFeedbackError,
 	GetReviewFeedbackResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getReviewFeedbackQueryKey = (options: Options<GetReviewFeedbackData>) =>
 	createQueryKey("getReviewFeedback", options, false, ["feedback-review"]);

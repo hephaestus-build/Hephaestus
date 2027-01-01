@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listReadableSlackChannels } from "../../sdk/listReadableSlackChannels.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listReadableSlackChannels } from "../../sdk/listReadableSlackChannels.gen";
 import type {
 	ListReadableSlackChannelsData,
 	ListReadableSlackChannelsError,
 	ListReadableSlackChannelsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const listReadableSlackChannelsQueryKey = (
 	options: Options<ListReadableSlackChannelsData>,

@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { replayFailedEvent } from "../../sdk/replayFailedEvent.gen.js";
+import type { Options } from "../../sdk.gen";
+import { replayFailedEvent } from "../../sdk/replayFailedEvent.gen";
 import type {
 	ReplayFailedEventData,
 	ReplayFailedEventError,
 	ReplayFailedEventResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Replay a failed event in this workspace

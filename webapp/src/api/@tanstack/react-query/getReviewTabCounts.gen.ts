@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getReviewTabCounts } from "../../sdk/getReviewTabCounts.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getReviewTabCounts } from "../../sdk/getReviewTabCounts.gen";
 import type {
 	GetReviewTabCountsData,
 	GetReviewTabCountsError,
 	GetReviewTabCountsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getReviewTabCountsQueryKey = (options: Options<GetReviewTabCountsData>) =>
 	createQueryKey("getReviewTabCounts", options, false, ["Practice reviews"]);

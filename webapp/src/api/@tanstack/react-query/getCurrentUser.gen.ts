@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getCurrentUser } from "../../sdk/getCurrentUser.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getCurrentUser } from "../../sdk/getCurrentUser.gen";
 import type {
 	GetCurrentUserData,
 	GetCurrentUserError,
 	GetCurrentUserResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getCurrentUserQueryKey = (options?: Options<GetCurrentUserData>) =>
 	createQueryKey("getCurrentUser", options, false, ["Account"]);

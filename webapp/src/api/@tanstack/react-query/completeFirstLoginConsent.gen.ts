@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { completeFirstLoginConsent } from "../../sdk/completeFirstLoginConsent.gen.js";
+import type { Options } from "../../sdk.gen";
+import { completeFirstLoginConsent } from "../../sdk/completeFirstLoginConsent.gen";
 import type {
 	CompleteFirstLoginConsentData,
 	CompleteFirstLoginConsentError,
 	CompleteFirstLoginConsentResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Complete the first-login transparency step

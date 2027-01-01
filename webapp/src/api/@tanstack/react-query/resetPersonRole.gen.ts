@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { resetPersonRole } from "../../sdk/resetPersonRole.gen.js";
+import type { Options } from "../../sdk.gen";
+import { resetPersonRole } from "../../sdk/resetPersonRole.gen";
 import type {
 	ResetPersonRoleData,
 	ResetPersonRoleError,
 	ResetPersonRoleResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Let the connected tool decide a member's role again

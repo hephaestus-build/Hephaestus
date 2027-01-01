@@ -2,9 +2,9 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { setOrganizationAdmin } from "../../sdk/setOrganizationAdmin.gen.js";
-import type { SetOrganizationAdminData, SetOrganizationAdminError } from "../../types.gen.js";
+import type { Options } from "../../sdk.gen";
+import { setOrganizationAdmin } from "../../sdk/setOrganizationAdmin.gen";
+import type { SetOrganizationAdminData, SetOrganizationAdminError } from "../../types.gen";
 
 /**
  * Appoint or remove an organization admin

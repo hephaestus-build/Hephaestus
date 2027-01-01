@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { refuseHostPairing } from "../../sdk/refuseHostPairing.gen.js";
+import type { Options } from "../../sdk.gen";
+import { refuseHostPairing } from "../../sdk/refuseHostPairing.gen";
 import type {
 	RefuseHostPairingData,
 	RefuseHostPairingError,
 	RefuseHostPairingResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Refuse an editor's pairing request

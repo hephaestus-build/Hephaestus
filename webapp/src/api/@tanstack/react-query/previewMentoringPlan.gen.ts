@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { previewMentoringPlan } from "../../sdk/previewMentoringPlan.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { previewMentoringPlan } from "../../sdk/previewMentoringPlan.gen";
 import type {
 	PreviewMentoringPlanData,
 	PreviewMentoringPlanError,
 	PreviewMentoringPlanResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const previewMentoringPlanQueryKey = (options: Options<PreviewMentoringPlanData>) =>
 	createQueryKey("previewMentoringPlan", options, false, ["Mentoring plans"]);

@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listHostPractices } from "../../sdk/listHostPractices.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listHostPractices } from "../../sdk/listHostPractices.gen";
 import type {
 	ListHostPracticesData,
 	ListHostPracticesError,
 	ListHostPracticesResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const listHostPracticesQueryKey = (options: Options<ListHostPracticesData>) =>
 	createQueryKey("listHostPractices", options, false, ["Host"]);
