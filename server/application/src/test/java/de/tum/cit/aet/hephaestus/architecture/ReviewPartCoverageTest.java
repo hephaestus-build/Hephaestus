@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.equivalentTo;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.INTEGRATION_CODE;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -30,7 +31,8 @@ class ReviewPartCoverageTest {
         // The tier's shared import, tests included. A separate import of these packages would sit in the one
         // architecture JVM next to the shared ones.
         return HephaestusArchitectureTest.classesWithTests
-                .that(resideInAnyPackage(INTEGRATION_CODE)
+                .that(equivalentTo(SourceKind.class)
+                        .or(resideInAnyPackage(INTEGRATION_CODE))
                         .or(resideInAnyPackage("de.tum.cit.aet.hephaestus.*.context..")))
                 .stream()
                 .map(JavaClass::reflect)
