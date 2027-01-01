@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
@@ -65,8 +66,10 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             """)
     void detachDeleted(long workspaceId, long connectionId, Long[] ids);
 
+    @EntityGraph(attributePaths = "collaboratorSubjects")
     Optional<OutlineDocument> findByWorkspaceIdAndId(Long workspaceId, Long id);
 
+    @EntityGraph(attributePaths = "collaboratorSubjects")
     List<OutlineDocument> findByWorkspaceId(Long workspaceId);
 
     /**
@@ -381,6 +384,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
     int deleteByIds(@Param("workspaceId") long workspaceId, @Param("ids") Long[] ids);
 
     /** One mirrored document by its Outline id — the row a write transaction re-reads before mutating it. */
+    @EntityGraph(attributePaths = "collaboratorSubjects")
     Optional<OutlineDocument> findByWorkspaceIdAndConnectionIdAndDocumentId(
             Long workspaceId, Long connectionId, String documentId);
 
