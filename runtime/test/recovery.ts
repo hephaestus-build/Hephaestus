@@ -210,6 +210,7 @@ for (const version of [
 	"stopping",
 	"stop-send",
 	"empty",
+	"repeated",
 	"silent",
 	"withdrawn",
 	"v2",
@@ -255,6 +256,13 @@ for (const version of [
 	}
 	if (version === "budget") {
 		assert.equal(after.reserve.at(-1)?.details, next);
+	}
+	if (version === "repeated") {
+		assert.equal(after.provider.length, previous.provider.length + 4);
+		assert.equal(after.settle.filter((call) => call.details === next).length, 4);
+		assert.equal(after.open.length, previous.open.length + 3);
+		assert.deepEqual(after.reply, previous.reply);
+		continue;
 	}
 	if (version === "image") {
 		assert.equal(after.provider.length, previous.provider.length + 2);

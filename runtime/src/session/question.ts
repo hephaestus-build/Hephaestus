@@ -5,6 +5,8 @@ import {
 	defineTool,
 	LiveDoc,
 	GenerationTask,
+	ToolTask,
+	AssistantEntry,
 	hook,
 	UserEntry,
 	SubmissionSettled,
@@ -26,6 +28,7 @@ import { results, readWork, workTools } from "./reads.ts";
 import { RefusedError } from "./refused.ts";
 import { character, practiceTool, report } from "./tools.ts";
 
+const rounds = 4;
 const instructions = `${character}
 Answer the person in the current thread with your final text. Use the supplied item reference directly. Check earlier feedback before you answer. Never report success without a receipt. To leave the question unanswered, call end and give the reason.`;
 
@@ -235,6 +238,24 @@ export function questions(java: Java) {
 		name: "questions",
 		tasks: [confirm],
 		hooks: [
+			hook(ToolTask, {
+				async afterTool(_call, result, api, ctx) {
+					const live = await api.snapshot(LiveDoc, api.conversationId, ctx);
+					const first = live?.run?.first;
+					if (first === undefined || live?.run?.turns === rounds) {
+						return;
+					}
+					// A continuation resets Pi's turn counter. Count the committed answers
+					// from the original input, including the empty one, before asking again.
+					const page = await api.entries({ minEntryId: first }, 32, undefined, ctx);
+					if (
+						page.next !== undefined ||
+						page.items.filter((entry) => entry.kind === AssistantEntry.kind).length >= rounds
+					) {
+						return { ...result, control: { ...result.control, terminate: true } };
+					}
+				},
+			}),
 			hook(GenerationTask, {
 				async beforeRequest({ messages }, api, ctx) {
 					const live = await api.snapshot(LiveDoc, api.conversationId, ctx);
@@ -274,7 +295,7 @@ export function questions(java: Java) {
 					}
 					const live = await api.snapshot(LiveDoc, api.conversationId, ctx);
 					const run = live?.run;
-					if (run?.first === undefined || run.turns >= 3) {
+					if (run?.first === undefined || run.turns >= rounds - 1) {
 						return;
 					}
 					// Pi resets the tool limit on continuation. Its user entry survives a restart.
@@ -333,7 +354,7 @@ export function questions(java: Java) {
 					model: { provider: "gw", modelId: "question" },
 					instructions,
 					extensions: [extension],
-					maxTurns: 4,
+					maxTurns: rounds,
 				},
 			});
 			return room.commit(async (tx) => {

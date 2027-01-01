@@ -150,6 +150,12 @@ function answer(raw: string, image: typeof png) {
 	const latest = messages.findLast((m) => m.role === "user");
 	const content = JSON.stringify(latest);
 	checkFeedback(raw, content);
+	if (content.includes("Try until done.")) {
+		return { words: " " };
+	}
+	if (content.includes("Your answer was empty.") && raw.includes("Try until done.")) {
+		return { name: "open", arguments: { item: "item:42", part: "checks" } };
+	}
 	if (content.includes("Why is this empty?") || content.includes("Your answer was empty.")) {
 		return { words: " " };
 	}
@@ -165,6 +171,9 @@ function answer(raw: string, image: typeof png) {
 	if (messages.at(-1)?.role !== "tool") {
 		return { name: "open", arguments: { item: "item:42", part: "checks" } };
 	}
+	return answerFromChecks(content, messages);
+}
+function answerFromChecks(content: string, messages: { role: string }[]) {
 	if (content.includes("Did CI pass?")) {
 		return { words: "CI passed." };
 	}
@@ -234,6 +243,7 @@ async function open(env: Env, key: string, body: z.infer<typeof call>["body"]) {
 		"stop-send": "Stop before sending.",
 		image: "Check the image.",
 		empty: "Why is this empty?",
+		repeated: "Try until done.",
 		silent: "No answer needed.",
 	};
 	return ok({
