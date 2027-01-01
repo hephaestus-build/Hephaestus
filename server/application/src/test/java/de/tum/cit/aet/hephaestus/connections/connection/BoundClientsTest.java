@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderTransport;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
@@ -156,6 +157,34 @@ class BoundClientsTest {
         });
         var client = clients.open(receiver);
         assertThat(client.send(NotebookProvider.FIND, "first")).isEmpty();
+        when(rows.shareGrant(1, 2, "NOTEBOOK", 0, 0)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> client.send(NotebookProvider.FIND, "second")).isInstanceOf(SecurityException.class);
+        verify(transport, never()).read(NotebookProvider.FIND, "second");
+    }
+
+    @Test
+    void readCanBindDuringTokenInspectionAndStillChecksTheGrantBeforeSending() {
+        var group = new GitLabConfig("https://gitlab.example.test", 42L, null);
+        var checked = group.withTokenMetadata(new ConnectionConfig.TokenMetadata(null, Instant.EPOCH, true));
+        when(row.getConfig()).thenReturn(group);
+        when(rows.shareGrant(1, 2, "NOTEBOOK", 0, 0)).thenAnswer(call -> {
+            when(row.getConfig()).thenReturn(checked);
+            return Optional.of(8L);
+        });
+        var client = clients.open(receiver);
+        when(transport.read(NotebookProvider.FIND, "first")).thenReturn(Optional.empty());
+        assertThat(client.send(NotebookProvider.FIND, "first")).isEmpty();
+
+        when(rows.shareGrant(1, 2, "NOTEBOOK", 0, 0)).thenReturn(Optional.of(9L));
+        when(row.getConfig()).thenReturn(checked.withGitlabGroupId(43L));
+        assertThatThrownBy(() -> client.send(NotebookProvider.FIND, "second")).isInstanceOf(SecurityException.class);
+        when(row.getConfig()).thenReturn(checked);
+        when(row.getServerId()).thenReturn(4L);
+        assertThatThrownBy(() -> client.send(NotebookProvider.FIND, "second")).isInstanceOf(SecurityException.class);
+        when(row.getServerId()).thenReturn(3L);
+        when(row.getAllowedActions()).thenReturn(Set.of(Operation.COMMENT));
+        assertThatThrownBy(() -> client.send(NotebookProvider.FIND, "second")).isInstanceOf(SecurityException.class);
+        when(row.getAllowedActions()).thenReturn(Set.of());
         when(rows.shareGrant(1, 2, "NOTEBOOK", 0, 0)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> client.send(NotebookProvider.FIND, "second")).isInstanceOf(SecurityException.class);
         verify(transport, never()).read(NotebookProvider.FIND, "second");

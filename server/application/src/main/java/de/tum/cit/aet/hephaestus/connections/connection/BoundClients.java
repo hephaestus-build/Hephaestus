@@ -106,7 +106,13 @@ class BoundClients implements ConnectionClients {
             throw new IllegalStateException("A provider request must run outside the transaction");
     }
 
-    private boolean holds(Grant grant, boolean syncing) {
+    private enum Use {
+        READ,
+        SYNC,
+        WRITE
+    }
+
+    private boolean holds(Grant grant, Use use) {
         var receiver = grant.receiver();
         var revision = locks.shareRevision(
                 receiver.workspaceId(),
@@ -117,32 +123,34 @@ class BoundClients implements ConnectionClients {
                         grant.version().credential()));
         if (revision.isEmpty() || !appAvailable(receiver, grant.config())) return false;
         if (revision.orElseThrow() == grant.revision()) return true;
-        // A sync checks each selection at the point where it saves that read. A name or permission change
-        // does not change the provider grant. A write must use exactly the permission that it checked.
-        return syncing
-                && connections
-                        .findByIdAndWorkspaceId(receiver.connectionId(), receiver.workspaceId())
-                        .filter(row -> Objects.equals(row.getServerId(), grant.server())
-                                && sameSettings(grant.config(), row.getConfig())
-                                && grant.team().equals(Objects.requireNonNullElse(row.getProviderAccountId(), ""))
-                                && grant.origin().toString().equals(row.getOrigin()))
-                        .isPresent();
+        if (use == Use.WRITE) return false;
+        // A sync rechecks each selection at save. Ordinary reads can outlive a token inspection
+        // only if the grant is intact and the token metadata actually changed.
+        return connections
+                .findByIdAndWorkspaceId(receiver.connectionId(), receiver.workspaceId())
+                .filter(row -> Objects.equals(row.getServerId(), grant.server())
+                        && sameSettings(grant.config(), row.getConfig())
+                        && grant.team().equals(Objects.requireNonNullElse(row.getProviderAccountId(), ""))
+                        && grant.origin().toString().equals(row.getOrigin())
+                        && (use == Use.SYNC
+                                || (grant.operations().equals(row.getAllowedActions())
+                                        && !Objects.equals(grant.config().tokenMetadata(), row.getConfig().tokenMetadata()))))
+                .isPresent();
     }
 
-    // The first token check can finish during sync. Its result changes the row version, not the credential.
     private static boolean sameSettings(ConnectionConfig original, ConnectionConfig current) {
         return original.equals(current)
                 || (original.renewsToken() && original.withTokenMetadata(null).equals(current.withTokenMetadata(null)));
     }
 
-    private void check(Grant grant, boolean syncing) {
+    private void check(Grant grant, Use use) {
         outside();
         transactions.executeWithoutResult(status -> {
-            if (!holds(grant, syncing)) throw new SecurityException("The connection grant changed");
+            if (!holds(grant, use)) throw new SecurityException("The connection grant changed");
         });
     }
 
-    private Bound bind(Receiver receiver, boolean syncing) {
+    private Bound bind(Receiver receiver, Use use) {
         outside();
         var grant = snapshot(receiver);
         if (grant.credential().orElse(null) instanceof CredentialBundle.OAuthToken token
@@ -157,19 +165,19 @@ class BoundClients implements ConnectionClients {
                                         grant.version().credential()),
                                 token.expiresAt())) {
             var next = replacement(grant);
-            var renewed = prepare(next, syncing);
-            check(next, syncing);
+            var renewed = prepare(next, use);
+            check(next, use);
             return renewed;
         }
-        var bound = prepare(grant, syncing);
-        if (Boolean.TRUE.equals(transactions.execute(status -> holds(grant, syncing)))) return bound;
+        var bound = prepare(grant, use);
+        if (Boolean.TRUE.equals(transactions.execute(status -> holds(grant, use)))) return bound;
 
         // A token can rotate during the provider identity check. The caller has not used the client yet.
         var next = replacement(grant);
-        var renewed = prepare(next, syncing);
+        var renewed = prepare(next, use);
         if (!bound.client().principal().equals(renewed.client().principal()))
             throw new SecurityException("The connection principal changed");
-        check(next, syncing);
+        check(next, use);
         return renewed;
     }
 
@@ -187,7 +195,7 @@ class BoundClients implements ConnectionClients {
         return next;
     }
 
-    private Bound prepare(Grant grant, boolean syncing) {
+    private Bound prepare(Grant grant, Use use) {
         var receiver = grant.receiver();
         var integration = one(providers.stream()
                 .filter(p -> grant.provider().equals(p.provider()))
@@ -215,7 +223,7 @@ class BoundClients implements ConnectionClients {
             }
 
             private void authorize(boolean read) {
-                check(grant, syncing && read);
+                check(grant, read ? use : Use.WRITE);
                 if (!identity.equals(transport.principal()))
                     throw new SecurityException("The connection principal changed");
             }
@@ -244,7 +252,7 @@ class BoundClients implements ConnectionClients {
 
     @Override
     public ConnectionClient open(Receiver receiver) {
-        return bind(receiver, false).client();
+        return bind(receiver, Use.READ).client();
     }
 
     @Override
@@ -253,7 +261,7 @@ class BoundClients implements ConnectionClients {
             SyncRun.Pass pass,
             SyncExecutionHandle handle,
             Function<String, SyncRun.Coverage<T, P>> selections) {
-        var bound = bind(receiver, true);
+        var bound = bind(receiver, Use.SYNC);
         return new SyncRun<>(
                 bound.client(),
                 bound.grant().version(),
@@ -261,7 +269,7 @@ class BoundClients implements ConnectionClients {
                     @Override
                     public <R> R commit(ConnectionVersion version, Supplier<R> change) {
                         return Objects.requireNonNull(transactions.execute(status -> {
-                            if (!version.equals(bound.grant().version()) || !holds(bound.grant(), true))
+                            if (!version.equals(bound.grant().version()) || !holds(bound.grant(), Use.SYNC))
                                 throw new SecurityException("The sync grant changed");
                             return change.get();
                         }));
