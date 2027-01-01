@@ -1324,10 +1324,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
 
     private void addWords(Workspace target, long item) {
         eventJdbc.update("""
-                INSERT INTO item_event(id,workspace_id,item_id,name,occurred_at,found_by,item_version,evidence,
-                    evidence_expires_at)
-                VALUES(gen_random_uuid(),?,?,'scm.issue.opened',now(),'WEBHOOK','v1','{"body":"The words"}'::jsonb,
-                    now()+interval '1 day')
+                INSERT INTO item_event(id,workspace_id,item_id,name,occurred_at,found_by,item_version,evidence)
+                VALUES(gen_random_uuid(),?,?,'scm.issue.opened',now(),'WEBHOOK','v1','{"body":"The words"}'::jsonb)
                 """, target.getId(), item);
         assertThat(retained(item)).isOne();
     }

@@ -299,8 +299,8 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 """, issueId, holder.getId(), parent);
         jdbc.update(
                 "INSERT INTO item_event(id, workspace_id, item_id, name, occurred_at, found_by, item_version,"
-                        + " evidence, evidence_expires_at) VALUES (?, ?, ?, 'scm.issue.opened', now(), 'WEBHOOK',"
-                        + " 'v1', '{\"body\":\"The words\"}'::jsonb, now() + interval '1 day')",
+                        + " evidence) VALUES (?, ?, ?, 'scm.issue.opened', now(), 'WEBHOOK',"
+                        + " 'v1', '{\"body\":\"The words\"}'::jsonb)",
                 UUID.randomUUID(),
                 holder.getId(),
                 item);
@@ -652,8 +652,8 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 """, workspace.getId(), item);
         jdbc.update(
                 "INSERT INTO item_event(id, workspace_id, item_id, name, occurred_at, found_by, item_version,"
-                        + " evidence, evidence_expires_at) VALUES (?, ?, ?, 'scm.pull_request_review.submitted', now(), 'WEBHOOK',"
-                        + " 'v1', '{\"body\":\"The words\"}'::jsonb, now() + interval '1 day')",
+                        + " evidence) VALUES (?, ?, ?, 'scm.pull_request_review.submitted', now(), 'WEBHOOK',"
+                        + " 'v1', '{\"body\":\"The words\"}'::jsonb)",
                 UUID.randomUUID(),
                 workspace.getId(),
                 below);
