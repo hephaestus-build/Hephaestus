@@ -53,7 +53,7 @@ class ActiveErasureRequestReadPlanIntegrationTest extends BaseIntegrationTest {
      * (#5223), a result whose text it clears, feedback (#5622) and a trial.
      */
     @ParameterizedTest
-    @CsvSource({"result, id, RESULT", "migrated_check_text, id, RESULT", "feedback, id, FEEDBACK", "trial, id, TRIAL"})
+    @CsvSource({"review_check, id, CHECK", "feedback, id, FEEDBACK", "trial, id, TRIAL"})
     void shouldHoldASelectedRowAsItsKindOnlyWhileItsErasureIsActive(String store, String column, Removals.Held kind) {
         for (var state : PersonDataRequest.State.values()) {
             UUID row = UUID.randomUUID();

@@ -508,7 +508,6 @@ class CascadeTableTest extends BaseUnitTest {
             "provider_event_replay",
             "research_disclosure",
             "research_disclosure_subject",
-            "migrated_check_text",
             "check_mark",
             "check_mark_created_actor",
             "check_mark_removed_actor",

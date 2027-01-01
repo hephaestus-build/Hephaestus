@@ -78,7 +78,6 @@ final class ErasureOrder {
             new Step(MENTORING, "problem"),
             // After result: a result must not stand without its mark.
             new Step(MENTORING, "check_mark"),
-            new Step(MENTORING, "migrated_check_text"),
             // After every step that deletes the person's feedback.
             new Step(MENTORING, "feedback_copy_location"),
             new Step(WORKSPACES, "host_pairing"),

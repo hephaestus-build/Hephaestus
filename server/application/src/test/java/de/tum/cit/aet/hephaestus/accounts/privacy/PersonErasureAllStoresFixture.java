@@ -578,7 +578,6 @@ final class PersonErasureAllStoresFixture {
                     "SELECT id FROM evidence WHERE check_id=? AND workspace_id=?", UUID.class, result, workspace))
                 seeded.add(new SeededRow("evidence", Map.of("id", quote)));
         }
-        seedMigratedResult(person);
         seedWorkflowDecision(person);
         row(
                 "text_source",
@@ -1822,49 +1821,6 @@ final class PersonErasureAllStoresFixture {
         seeded.add(new SeededRow("calibration_capture", Map.of("id", saved)));
         seeded.add(new SeededRow("calibration_file", Map.of("capture_id", saved)));
         seeded.add(new SeededRow("calibration_session", Map.of("id", session)));
-    }
-
-    /**
-     * A result of migrated history, about nobody, in the person's workspace, with a quote of the person and a mark. It has no copy
-     * record, so the erasure clears the text of all three and keeps the rows.
-     */
-    private void seedMigratedResult(Subject person) {
-        UUID migrated = UUID.randomUUID();
-        UUID mark = UUID.randomUUID();
-        UUID quote = UUID.randomUUID();
-        new TransactionTemplate(new DataSourceTransactionManager(Objects.requireNonNull(jdbc.getDataSource())))
-                .executeWithoutResult(status -> {
-                    // Only the 1.0 upgrade wrote migrated results, past the guard that refuses a new one.
-                    jdbc.execute("SET LOCAL session_replication_role=replica");
-                    jdbc.update("""
-                            INSERT INTO review_check SELECT (jsonb_populate_record(NULL::review_check, to_jsonb(r)
-                              || jsonb_build_object('id', ?::text, 'review_id', gen_random_uuid(), 'target_id', NULL,
-                                'about_account_id', NULL, 'about_role', NULL, 'outcome', 'MET',
-                                'summary', ?::text, 'explanation', ?::text, 'example_note', NULL, 'warrants', NULL,
-                                'evidence_version', 0))).*
-                            FROM review_check r WHERE r.id=? AND r.workspace_id=?
-                            """, migrated.toString(), CANARY, CANARY, person.result(), person.workspace());
-                    jdbc.update(
-                            "INSERT INTO evidence(id,workspace_id,check_id,ordinal,use,source,path,quote,digest,"
-                                    + "writer_account_ids) VALUES (?,?,?,0,'CLAIM','scm',?,?,?,ARRAY[?])",
-                            quote,
-                            person.workspace(),
-                            migrated,
-                            CANARY,
-                            CANARY,
-                            "a".repeat(64),
-                            person.account());
-                    jdbc.update(
-                            "INSERT INTO check_mark(id,workspace_id,check_id,kind,reason,created_at)"
-                                    + " VALUES (?,?,?,'INCORRECT',?,now())",
-                            mark,
-                            person.workspace(),
-                            migrated,
-                            CANARY);
-                });
-        seeded.add(new SeededRow("review_check", Map.of("id", migrated)));
-        seeded.add(new SeededRow("evidence", Map.of("id", quote)));
-        seeded.add(new SeededRow("check_mark", Map.of("id", mark)));
     }
 
     private List<String> strings(String sql, Object... arguments) {
