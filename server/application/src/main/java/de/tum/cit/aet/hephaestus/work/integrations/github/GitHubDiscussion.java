@@ -55,15 +55,27 @@ class GitHubDiscussion {
             for (var message : client.send(GitHubRequests.MESSAGES, at)) {
                 String member = at.prefix() + message.id();
                 if (address.member().filter(m -> !member.equals(m)).isPresent()) continue;
-                if (message.id() <= 0 || message.body() == null || message.user() == null || message.user().id() <= 0)
-                    continue;
+                if (message.id() <= 0
+                        || message.body() == null
+                        || message.user() == null
+                        || message.user().id() <= 0) continue;
                 String author = Long.toString(message.user().id());
                 if (removals.isRemoved(server, author, null)) continue;
-                var version = new CanonicalDigest().add(work.node()).add(member).add(author)
-                        .addNullable(message.parent() == null ? null : message.parent().toString())
-                        .add(message.body()).hex();
-                result.add(new Entry(member, version, new ItemContent.Part(member, ItemContent.Kind.TEXT,
-                        message.body(), List.of()), new PersonIdentity(server, author, null)));
+                var version = new CanonicalDigest()
+                        .add(work.node())
+                        .add(member)
+                        .add(author)
+                        .addNullable(
+                                message.parent() == null
+                                        ? null
+                                        : message.parent().toString())
+                        .add(message.body())
+                        .hex();
+                result.add(new Entry(
+                        member,
+                        version,
+                        new ItemContent.Part(member, ItemContent.Kind.TEXT, message.body(), List.of()),
+                        new PersonIdentity(server, author, null)));
             }
         }
         if (!before.equals(client.send(GitHubWorkRequests.REVISION, subject))) return List.of();
@@ -77,16 +89,21 @@ class GitHubDiscussion {
             if (matches.size() != 1) return Gap.UNAVAILABLE;
             var entry = matches.getFirst();
             if (address.version().filter(v -> !entry.version().equals(v)).isPresent()) return Gap.UNAVAILABLE;
-            return new Content(new ItemContent(work.id(), entry.version(), List.of(entry.part())),
-                    Set.of(entry.writer()), Optional.empty());
+            return new Content(
+                    new ItemContent(work.id(), entry.version(), List.of(entry.part())),
+                    Set.of(entry.writer()),
+                    Optional.empty());
         } catch (RuntimeException failure) {
             return gap(failure);
         }
     }
 
     private static Gap gap(RuntimeException failure) {
-        return failure instanceof SecurityException || failure instanceof WebClientResponseException.Forbidden
-                || failure instanceof WebClientResponseException.Unauthorized ? Gap.REFUSED : Gap.UNAVAILABLE;
+        return failure instanceof SecurityException
+                        || failure instanceof WebClientResponseException.Forbidden
+                        || failure instanceof WebClientResponseException.Unauthorized
+                ? Gap.REFUSED
+                : Gap.UNAVAILABLE;
     }
 
     Candidates search(Work work, Search search) {
@@ -96,14 +113,22 @@ class GitHubDiscussion {
             String text = search.text().toLowerCase(Locale.ROOT);
             var results = read(work, root).stream()
                     .filter(entry -> root.version().map(entry.version()::equals).orElse(true))
-                    .filter(entry -> entry.part().content().toLowerCase(Locale.ROOT).contains(text))
-                    .skip(page.offset()).limit(page.limit() + 1L)
-                    .map(entry -> new Address(work.kind(), work.id(), "discussion", Optional.of(entry.member()),
-                            Optional.of(entry.version()))).toList();
-            var next = results.size() <= page.limit() ? Optional.<Page>empty()
+                    .filter(entry ->
+                            entry.part().content().toLowerCase(Locale.ROOT).contains(text))
+                    .skip(page.offset())
+                    .limit(page.limit() + 1L)
+                    .map(entry -> new Address(
+                            work.kind(),
+                            work.id(),
+                            "discussion",
+                            Optional.of(entry.member()),
+                            Optional.of(entry.version())))
+                    .toList();
+            var next = results.size() <= page.limit()
+                    ? Optional.<Page>empty()
                     : Optional.of(new Page(page.offset() + page.limit(), page.limit()));
-            return new Candidates(results.stream().limit(page.limit()).toList(), Optional.of(Gap.INCOMPLETE),
-                    next, Optional.empty());
+            return new Candidates(
+                    results.stream().limit(page.limit()).toList(), Optional.of(Gap.INCOMPLETE), next, Optional.empty());
         } catch (RuntimeException failure) {
             return new Candidates(List.of(), Optional.of(gap(failure)), Optional.empty(), Optional.empty());
         }

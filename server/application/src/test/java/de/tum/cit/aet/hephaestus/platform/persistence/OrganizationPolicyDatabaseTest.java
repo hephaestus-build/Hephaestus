@@ -2,20 +2,21 @@ package de.tum.cit.aet.hephaestus.platform.persistence;
 
 import static java.util.Map.entry;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import java.util.UUID;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
 @Tag("database")
 @ExtendWith(TestDatabaseCleanup.class)
@@ -93,18 +94,21 @@ class OrganizationPolicyDatabaseTest {
         try (var source = new SingleConnectionDataSource(app.jdbcUrl(), app.username(), app.password(), true)) {
             var jdbc = new JdbcTemplate(source);
             jdbc.execute("SET hephaestus.organization_id = '1'");
-            assertThat(jdbc.queryForList("SELECT organization_id FROM silent_mode", Long.class)).containsExactly(1L);
-            assertThat(jdbc.update("UPDATE public_usage_policy SET public_usage_allowed = true")).isOne();
+            assertThat(jdbc.queryForList("SELECT organization_id FROM silent_mode", Long.class))
+                    .containsExactly(1L);
+            assertThat(jdbc.update("UPDATE public_usage_policy SET public_usage_allowed = true"))
+                    .isOne();
             var stop = "SELECT public.silence_organizations('Stopped', now(), 41, true)";
             assertThatThrownBy(() -> jdbc.queryForObject(stop, Integer.class))
-                    .hasRootCauseInstanceOf(java.sql.SQLException.class)
+                    .hasRootCauseInstanceOf(SQLException.class)
                     .hasMessageContaining("A restore or an emergency stop must be active.");
             owner.execute("UPDATE emergency_stop SET engaged = true, stopped_at = now()");
             assertThat(jdbc.queryForObject(stop, Integer.class)).isEqualTo(2);
             assertThat(owner.queryForList("""
                     SELECT concat_ws(':', organization_id, reason, changed_by_account_id)
                     FROM silent_mode WHERE engaged ORDER BY organization_id
-                    """, String.class)).containsExactly("1:Stopped:41", "2:Stopped", "3:Maintenance");
+                    """, String.class))
+                    .containsExactly("1:Stopped:41", "2:Stopped", "3:Maintenance");
             var revisions = owner.queryForList("SELECT revision FROM silent_mode", UUID.class);
             assertThat(jdbc.queryForObject(stop, Integer.class)).isZero();
             assertThat(owner.queryForList("SELECT revision FROM silent_mode", UUID.class))
@@ -137,15 +141,20 @@ class OrganizationPolicyDatabaseTest {
             jdbc.execute("RESET hephaestus.runtime_callback");
             var route = "SELECT public.github_installation_organization(91)";
             assertThat(jdbc.queryForObject(route, Long.class)).isNull();
-            assertThat(jdbc.queryForList("SELECT id FROM provider_event", Long.class)).isEmpty();
+            assertThat(jdbc.queryForList("SELECT id FROM provider_event", Long.class))
+                    .isEmpty();
             jdbc.execute("SET hephaestus.installation_worker = 'on'");
             assertThat(jdbc.queryForObject(route, Long.class)).isEqualTo(9L);
-            assertThat(jdbc.queryForList("SELECT id FROM provider_event", Long.class)).containsExactly(1L);
-            jdbc.update("INSERT INTO provider_event_step (event_id, step_name, processed_at) VALUES (1, 'record', now())");
+            assertThat(jdbc.queryForList("SELECT id FROM provider_event", Long.class))
+                    .containsExactly(1L);
+            jdbc.update(
+                    "INSERT INTO provider_event_step (event_id, step_name, processed_at) VALUES (1, 'record', now())");
             jdbc.execute("SET hephaestus.organization_id = '9'");
             assertThat(jdbc.queryForObject(route, Long.class)).isNull();
-            assertThat(jdbc.queryForList("SELECT id FROM provider_event", Long.class)).containsExactly(2L);
-            assertThat(jdbc.queryForList("SELECT event_id FROM provider_event_step", Long.class)).isEmpty();
+            assertThat(jdbc.queryForList("SELECT id FROM provider_event", Long.class))
+                    .containsExactly(2L);
+            assertThat(jdbc.queryForList("SELECT event_id FROM provider_event_step", Long.class))
+                    .isEmpty();
         }
     }
 
