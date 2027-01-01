@@ -114,6 +114,7 @@ class WorkCallbacks implements SessionCallbacks {
             var id = UUID.fromString(body.required("id").asString());
             boolean recorded = Boolean.TRUE.equals(transactions.execute(status -> {
                 hold(workspace, session);
+                calls.endTrace(workspace, session, body);
                 return deliveries.decided(workspace, item(session), id, clock.instant());
             }));
             return JsonNodeFactory.instance.objectNode().put("recorded", recorded);

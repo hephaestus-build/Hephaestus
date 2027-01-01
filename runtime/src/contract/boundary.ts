@@ -24,7 +24,6 @@ import type {
 	SessionPage,
 	Subject,
 	SubjectNow,
-	Surface,
 } from "./session.ts";
 import type { ReadName, ReadInput, ReadResult } from "./work.ts";
 
@@ -94,7 +93,7 @@ interface Attempt {
 	cause?: Cause;
 }
 /** `limited`: the turn used all its steps or its time and did not end itself. */
-export type TurnEnd = "decided" | "failed" | "limited";
+export type TurnEnd = "decided" | "failed" | "limited" | "stopped";
 /** Why nothing was decided about this news. No turn reads it again by itself. */
 export interface Unfinished {
 	reason: string;
@@ -171,7 +170,7 @@ export interface Java extends WorkCalls {
 		{ owner: Durable; key: string },
 		{ state: "missing" | "pending" | "confirmed" | "unconfirmed" | "stopped"; nativeId?: string }
 	>;
-	decided: Pair<{ owner: Durable; id: string }, { recorded: true }>;
+	decided: Pair<{ owner: Durable; id: string; turn: string }, { recorded: boolean }>;
 	watch: Pair<
 		{ owner: Run; step: string; cause: string; until: string; selector: Selector },
 		{
@@ -259,8 +258,11 @@ export interface Java extends WorkCalls {
 	opens: Pair<{ owner: Durable; circle: Readers; of: readonly Readers[] }, { open: boolean[] }>;
 	// The session holds a note about these people or tool accounts. Erasure finds it by this.
 	appears: Pair<{ owner: Durable; subjects: readonly string[] }, { recorded: true }>;
-	// How a turn ended, for the operator. A turn that somebody stopped is not reported.
-	ended: Pair<{ owner: Durable; end: TurnEnd; unfinished?: Unfinished }, { recorded: true }>;
+	// Every turn ends its read trace. Stopped turns do not count as failures.
+	ended: Pair<
+		{ owner: Durable; turn: string; end: TurnEnd; unfinished?: Unfinished },
+		{ recorded: true }
+	>;
 	// The model that the session's role is bound to now, with the model's own sizes in tokens.
 	// `operations`: the operations of working together that Java has. A session offers no tool for another one.
 	model: Pair<
@@ -272,12 +274,9 @@ export interface Java extends WorkCalls {
 		{
 			owner: Durable;
 			key: string;
-			to: Extract<Surface, { kind: "tool" }>;
+			to: { kind: "tool"; place: string };
 			// The name of this answer in the session. `removed` names it when it is gone.
 			message: string;
-			// The message that it answers, and the thread of the tool that this message is in.
-			answers: string;
-			replyTo?: string;
 			// Omit the text to remove this delivery.
 			text?: string;
 		},

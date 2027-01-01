@@ -17,7 +17,7 @@ for (const imageTokens of [undefined, 4096]) {
 	world.script = ({ results }) =>
 		results.length === 0
 			? { name: "open", arguments: { item: "pr1", part: "discussion" } }
-			: { name: "reply", arguments: { text: "Checked." } };
+			: { words: "Checked." };
 	await world.open();
 	const to = world.personal("5");
 	const at = "2026-01-01T00:00:00Z";

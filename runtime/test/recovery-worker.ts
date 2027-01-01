@@ -1,16 +1,7 @@
-import {
-	createRegistry,
-	defineExtension,
-	defineTool,
-	type Harness,
-} from "@earendil-works/pi-durable";
-import { obj } from "@earendil-works/pi-schema";
-import { DurableObject } from "cloudflare:workers";
+import { ROOT_CONVERSATION_ID } from "@earendil-works/pi-durable";
 import { z } from "zod";
-import { metered } from "#src/session-model.ts";
-import { cx, openSession, sessionModels } from "#src/session/index.ts";
-import { Java } from "#src/session/java.ts";
-import { activeQuestion, questions } from "#src/session/question.ts";
+import { cx } from "#src/session/index.ts";
+import { Session } from "#src/session/session.ts";
 import { envelope } from "#src/session/wire.ts";
 import { sha, type Env as Runtime } from "#src/transport.ts";
 import { modelStream } from "./model-stream.ts";
@@ -27,62 +18,22 @@ async function record(env: Env, kind: string, key: string, details: unknown) {
 		await scheduler.wait(30_000);
 	}
 }
-export class Room extends DurableObject<Env> {
-	private session!: Harness;
-	private readonly java = new Java(this.env, "17", "shared:42");
-	private readonly question = questions(this.java);
-	constructor(state: DurableObjectState, env: Env) {
-		super(state, env);
-		void state.blockConcurrencyWhile(async () => {
-			await this.arm();
-			const models = sessionModels("question", async (request, key) => {
-				const root = await this.session.root(cx);
-				const { cause, turn } = await root.commit(async (tx) => activeQuestion(tx, root.id), cx);
-				return metered(env, state.storage, this.java.binding, key, cause, turn)(request);
-			});
-			const registry = createRegistry();
-			registry.install(this.question.extension);
-			registry.install(
-				defineExtension({
-					name: "other",
-					tools: [
-						defineTool({
-							name: "reply",
-							description: "Reply in a separate conversation.",
-							parameters: obj({}),
-							replay: "safe",
-							execute: async () => {
-								throw new Error("Unexpected reply tool");
-							},
-						}),
-					],
-				}),
-			);
-			this.session = await openSession(state.storage, {
-				registry,
-				models,
-				settings: this.question.settings,
-				onWake: (wake) => {
-					if (wake.active || wake.at !== undefined) {
-						void this.arm();
-					}
-				},
-			});
-		});
-	}
-	private async arm() {
-		return this.ctx.storage.setAlarm(Date.now() + 500);
-	}
-	async alarm() {
-		const wake = this.session.wake();
-		if (wake.active || wake.at !== undefined) {
-			await this.arm();
-		}
-		this.session.resume();
+const at = { workspace: "17", address: "shared:42" } as const;
+export class Room extends Session {
+	async remembers() {
+		await this.control(at, "status");
+		const current = await this.session;
+		const room = await current?.harness.conversation(ROOT_CONVERSATION_ID, cx);
+		const entries = await room?.entries({}, 100, undefined, cx);
+		return entries !== undefined && JSON.stringify(entries.items).includes("CI passed.");
 	}
 	async waitForQueue() {
 		for (let i = 0; i < 250; i += 1) {
-			const { submissions } = await this.session.inspect(cx);
+			const current = await this.session;
+			if (!current) {
+				return false;
+			}
+			const { submissions } = await current.harness.inspect(cx);
 			if (submissions.some((entry) => entry.status === "queued")) {
 				return true;
 			}
@@ -90,20 +41,13 @@ export class Room extends DurableObject<Env> {
 		}
 		return false;
 	}
-	async stop() {
-		const room = await this.session.root(cx);
-		await room.abort(cx, { background: true });
-		return true;
-	}
 	async admit(content: string) {
-		await this.arm();
 		const parsed = envelope.safeParse(JSON.parse(content));
 		if (!parsed.success) {
 			return "invalid";
 		}
-		const result = await this.question.admit(this.session, parsed.data);
-		this.session.resume();
-		return result;
+		const result = await this.accept(at, parsed.data.cause.id, parsed.data);
+		return "value" in result ? result.value.position : result.reason;
 	}
 }
 const call = z.object({
@@ -117,7 +61,7 @@ const call = z.object({
 		cause: z.unknown().optional(),
 		turn: z.uuid().optional(),
 		input: z.unknown().optional(),
-		op: z.literal("say").optional(),
+		op: z.enum(["say", "look"]).optional(),
 	}),
 });
 const ok = (value: object) => Response.json({ ok: true, value });
@@ -131,7 +75,9 @@ function checkFeedback(raw: string, content: string) {
 	if (
 		!raw.includes(`Earlier on thread ${thread}.`) ||
 		raw.match(/Earlier on thread/gu)?.length !== 1 ||
-		raw.includes("internal-key")
+		raw.includes("internal-key") ||
+		raw.match(/The check needs steps/gu)?.length !== 1 ||
+		raw.includes("hidden-finding")
 	) {
 		throw new Error("Missing or unrelated feedback in the question");
 	}
@@ -237,13 +183,18 @@ async function open(env: Env, key: string, body: z.infer<typeof call>["body"]) {
 		await receiver.record("stopping", z.object({ id: z.uuid() }).parse(body.cause).id, "");
 		await scheduler.wait(1000);
 	}
-	if (input.version === "stop-send") {
-		await receiver.record("cancelReply", z.object({ id: z.uuid() }).parse(body.cause).id, "");
+	if (input.version === "stop-send" || input.version === "remove-copy") {
+		await receiver.record("permission", key, "allowed");
+		await receiver.record(
+			"cancelReply",
+			z.object({ id: z.uuid() }).parse(body.cause).id,
+			input.version,
+		);
 	}
 	if (input.version === "budget") {
 		await receiver.record("denied", z.object({ id: z.uuid() }).parse(body.cause).id, "");
 	}
-	if (["ambiguous", "blocked", "misnamed"].includes(input.version)) {
+	if (["ambiguous", "blocked", "misnamed", "revoked", "unavailable"].includes(input.version)) {
 		await receiver.record("permission", key, input.version);
 	}
 	if (input.version === "withdrawn") {
@@ -251,6 +202,7 @@ async function open(env: Env, key: string, body: z.infer<typeof call>["body"]) {
 	}
 	const versions: Record<string, string> = {
 		"stop-send": "Stop before sending.",
+		"remove-copy": "Stop before sending.",
 		image: "Check the image.",
 		empty: "Why is this empty?",
 		repeated: "Try until done.",
@@ -316,6 +268,84 @@ async function receipt(env: Env, key: string, reply: string | undefined) {
 	const sent = records.reply?.some((row) => row.key === reply);
 	return ok({ state: sent === true ? "pending" : "missing" });
 }
+async function available(env: Env) {
+	const receiver = env.RECEIVER.getByName("test");
+	const state = await receiver.inspect();
+	const own = ["9", "10", "11"].map((thread) => ({
+		thread,
+		key: `internal-key-${thread}`,
+		name: "comment",
+		at: "2026-03-01T10:00:00Z",
+		text: `Earlier on thread ${thread}.`,
+	}));
+	const answerThread = {
+		name: "slack.reply",
+		operation: "REPLY",
+		words: "Answer the thread.",
+		inputs: [],
+		own,
+	};
+	const edit = { name: "edit", operation: "EDIT", words: "Edit a comment.", inputs: [], own };
+	const phase = state.permission?.at(-1)?.details ?? "";
+	switch (phase) {
+		case "revoked":
+		case "unavailable": {
+			if (await receiver.record(`offered-${phase}`, "first", "")) {
+				return ok({ offers: [answerThread, edit] });
+			}
+			return phase === "revoked"
+				? ok({ offers: [edit] })
+				: Response.json({ ok: false, reason: "gone" });
+		}
+		case "ambiguous": {
+			return ok({ offers: [answerThread, { ...answerThread, name: "other" }] });
+		}
+		case "misnamed": {
+			return ok({ offers: [{ ...edit, name: "reply" }] });
+		}
+		case "blocked": {
+			return ok({ offers: [] });
+		}
+		default: {
+			return ok({ offers: [answerThread, edit] });
+		}
+	}
+}
+function picture(input: unknown) {
+	z.object({
+		session: z.literal(at.address),
+		matter: z.strictObject({ kind: z.literal("item"), id: z.literal("42") }),
+	}).parse(input);
+	const hidden = {
+		state: "open",
+		revision: "head",
+		finding: { statement: "hidden-finding" },
+	};
+	return ok({
+		matter: { kind: "item", id: "42" },
+		item: {
+			n: 3,
+			revision: "head",
+			entries: [],
+			problems: [
+				{ ...hidden, personal: true },
+				{ ...hidden, revision: "earlier" },
+				{ ...hidden, state: "withdrawn" },
+				{
+					...hidden,
+					id: "internal-key",
+					people: ["internal-key"],
+					finding: {
+						practice: "Retry",
+						severity: "MAJOR",
+						statement: "The check needs steps.",
+						quotes: [],
+					},
+				},
+			],
+		},
+	});
+}
 const worker = {
 	async fetch(request: Request, env: Env) {
 		const receiver = env.RECEIVER.getByName("test");
@@ -334,39 +364,13 @@ const worker = {
 				return payment(env, { op, key, body });
 			}
 			if (op === "offers") {
-				const state = await receiver.inspect();
-				const own = ["9", "10", "11"].map((thread) => ({
-					thread,
-					key: `internal-key-${thread}`,
-					name: "comment",
-					at: "2026-03-01T10:00:00Z",
-					text: `Earlier on thread ${thread}.`,
-				}));
-				const answerThread = {
-					name: "slack.reply",
-					operation: "REPLY",
-					words: "Answer the thread.",
-					inputs: [],
-					own,
-				};
-				const edit = { name: "edit", operation: "EDIT", words: "Edit a comment.", inputs: [], own };
-				switch (state.permission?.at(-1)?.details ?? "") {
-					case "ambiguous": {
-						return ok({ offers: [answerThread, { ...answerThread, name: "other" }] });
-					}
-					case "misnamed": {
-						return ok({ offers: [{ ...edit, name: "reply" }] });
-					}
-					case "blocked": {
-						return ok({ offers: [] });
-					}
-					default: {
-						return ok({ offers: [answerThread, edit] });
-					}
-				}
+				return available(env);
 			}
 			if (op === "open") {
 				return open(env, key, body);
+			}
+			if (body.op === "look") {
+				return picture(body.request);
 			}
 			if (op === "receipt") {
 				return receipt(env, key, body.key);
@@ -376,14 +380,29 @@ const worker = {
 				if (state.stopping?.some((row) => row.key === key) === true) {
 					await record(env, "stopConfirm", key, body.id);
 				}
-				await record(env, "done", key, body.id);
+				if (
+					state.cancelReply?.some((row) => row.key === key && row.details === "remove-copy") ===
+					true
+				) {
+					await record(env, "removalConfirm", key, body.id);
+				}
+				await record(env, "done", key, { id: body.id, turn: z.uuid().parse(body.turn) });
 				return ok({ recorded: true });
 			}
 			await record(env, "reply", key, body.request);
 			return ok({ ok: true });
 		}
 		if (request.method === "DELETE") {
-			return Response.json(await env.ROOM.getByName("test").stop());
+			return Response.json(await env.ROOM.getByName("test").control(at, "stop"));
+		}
+		if (new URL(request.url).pathname === "/remembers") {
+			return Response.json(await env.ROOM.getByName("test").remembers());
+		}
+		if (new URL(request.url).pathname === "/status") {
+			return Response.json(await env.ROOM.getByName("test").control(at, "status"));
+		}
+		if (new URL(request.url).pathname === "/erase") {
+			return Response.json(await env.ROOM.getByName("test").control(at, "erase"));
 		}
 		return Response.json(
 			request.method === "POST"
