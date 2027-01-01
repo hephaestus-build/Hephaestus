@@ -16,11 +16,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataErasureAudit;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.mentoring.memory.MentorProfileChanges.AddLearningGoalDTO;
-import de.tum.cit.aet.hephaestus.mentoring.memory.MentorProfileChanges.AddOwnNoteDTO;
-import de.tum.cit.aet.hephaestus.mentoring.memory.MentorProfileChanges.SaveFeedbackPreferenceDTO;
-import de.tum.cit.aet.hephaestus.mentoring.memory.MentorProfileChanges.SaveLearningGoalDTO;
-import de.tum.cit.aet.hephaestus.mentoring.memory.MentorProfileChanges.SaveOwnNoteDTO;
+import de.tum.cit.aet.hephaestus.mentoring.memory.ProfileChanges.AddLearningGoalDTO;
+import de.tum.cit.aet.hephaestus.mentoring.memory.ProfileChanges.AddOwnNoteDTO;
+import de.tum.cit.aet.hephaestus.mentoring.memory.ProfileChanges.SaveFeedbackPreferenceDTO;
+import de.tum.cit.aet.hephaestus.mentoring.memory.ProfileChanges.SaveLearningGoalDTO;
+import de.tum.cit.aet.hephaestus.mentoring.memory.ProfileChanges.SaveOwnNoteDTO;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -40,16 +40,16 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
 @Tag("unit")
-class MentorProfilesTest {
+class ProfilesTest {
     private final LearningGoalRepository goals = mock(LearningGoalRepository.class);
     private final FeedbackPreferenceRepository preferences = mock(FeedbackPreferenceRepository.class);
     private final OwnNoteRepository notes = mock(OwnNoteRepository.class);
     private final OwnerScope owners = mock(OwnerScope.class);
     private final Removals removals = mock(Removals.class);
     private final PrivacyJournal journal = mock(PrivacyJournal.class);
-    private final MentorProfileRemovalAdapter removed =
-            new MentorProfileRemovalAdapter(goals, preferences, notes, mock(ExportSources.class), owners, journal);
-    private final MentorProfiles profiles = new MentorProfiles(
+    private final ProfileRemovalAdapter removed =
+            new ProfileRemovalAdapter(goals, preferences, notes, mock(ExportSources.class), owners, journal);
+    private final Profiles profiles = new Profiles(
             goals,
             preferences,
             notes,
@@ -230,19 +230,19 @@ class MentorProfilesTest {
             return saved;
         });
         when(goals.findByAccountIdOrderByCreatedAtAscIdAsc(7)).thenReturn(made);
-        profiles.mentorSetsGoal(7, null, "call", "Write smaller tests", "active");
-        profiles.mentorSetsGoal(7, null, "call", "Write smaller tests", "active");
+        profiles.saveGoalFromSession(7, null, "call", "Write smaller tests", "active");
+        profiles.saveGoalFromSession(7, null, "call", "Write smaller tests", "active");
         assertThat(made).singleElement().satisfies(goal -> {
-            assertThat(goal.getStartedBy()).isEqualTo(LearningGoal.StartedBy.MENTOR);
+            assertThat(goal.getStartedBy()).isEqualTo(LearningGoal.StartedBy.HEPHAESTUS);
             assertThat(goal.getRevision()).isEqualTo(1);
         });
         var id = made.getFirst().getId();
-        profiles.mentorSetsGoal(7, id, "later call", "Write smaller tests", "reached");
+        profiles.saveGoalFromSession(7, id, "later call", "Write smaller tests", "reached");
         assertThat(profiles.forSession(7).goals()).singleElement().satisfies(goal -> {
             assertThat(goal.state()).isEqualTo(LearningGoal.State.REACHED);
             assertThat(goal.revision()).isEqualTo(2);
         });
-        profiles.mentorSetsGoal(7, id, "last call", "Write smaller tests", "ended");
+        profiles.saveGoalFromSession(7, id, "last call", "Write smaller tests", "ended");
         assertThat(profiles.forSession(7).goals()).isEmpty();
         assertThat(profiles.read().goals()).hasSize(1);
 
@@ -250,8 +250,8 @@ class MentorProfilesTest {
         when(goals.findByIdAndAccountId(id, 7)).thenReturn(Optional.empty());
         when(journal.confirmIfRecorded(id, PrivacyJournalKind.RECORD_DELETED, Map.<String, Object>of("recordId", id)))
                 .thenReturn(true);
-        profiles.mentorSetsGoal(7, null, "call", "Write smaller tests", "active");
-        profiles.mentorSetsGoal(7, id, "later call", "Write smaller tests", "active");
+        profiles.saveGoalFromSession(7, null, "call", "Write smaller tests", "active");
+        profiles.saveGoalFromSession(7, id, "later call", "Write smaller tests", "active");
         assertThat(made).isEmpty();
     }
 
@@ -263,7 +263,7 @@ class MentorProfilesTest {
         assertThatThrownBy(() -> profiles.savePreference(new SaveFeedbackPreferenceDTO("practice", null, "Long")))
                 .isInstanceOf(ResponseStatusException.class);
         profiles.savePreference(new SaveFeedbackPreferenceDTO("practice", "3", "With an example"));
-        profiles.mentorSetsPreference(7, "practice", "3", "call", "Long");
+        profiles.savePreferenceFromSession(7, "practice", "3", "call", "Long");
         assertThat(profiles.forSession(7).preferences()).singleElement().satisfies(one -> {
             assertThat(one.id()).isEqualTo(id);
             assertThat(one.words()).isEqualTo("Long");
@@ -274,7 +274,7 @@ class MentorProfilesTest {
     void shouldChangeNothingWhileTheAccountIsBeingErased() {
         when(removals.holdForAccount(anyLong(), eq(Removals.AccountWrite.RECORD)))
                 .thenReturn(false);
-        assertThatThrownBy(() -> profiles.mentorSetsPreference(7, null, null, "call", "Short"))
+        assertThatThrownBy(() -> profiles.savePreferenceFromSession(7, null, null, "call", "Short"))
                 .isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> profiles.savePreference(new SaveFeedbackPreferenceDTO(null, null, "Short")))
                 .isInstanceOf(ResponseStatusException.class);

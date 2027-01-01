@@ -13,7 +13,7 @@ const opened = z.strictObject({ open: z.array(z.boolean()) });
 const goal = z.strictObject({
 	id,
 	words: z.string(),
-	startedBy: z.enum(["person", "mentor"]),
+	startedBy: z.enum(["person", "hephaestus"]),
 	practices: z.array(id).optional(),
 	state: z.enum(["active", "reached", "ended"]),
 });

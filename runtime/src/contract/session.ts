@@ -170,7 +170,7 @@ export type SessionPage = Detail<
 export interface LearningGoal {
 	id: Id;
 	words: string;
-	startedBy: "person" | "mentor";
+	startedBy: "person" | "hephaestus";
 	practices?: readonly Id[];
 	state: "active" | "reached" | "ended";
 }

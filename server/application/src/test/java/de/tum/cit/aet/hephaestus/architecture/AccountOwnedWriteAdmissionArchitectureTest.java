@@ -148,7 +148,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
 
     @Test
     void shouldAdmitProfileWritesUnderTheAccountLifecycleFence() {
-        var profiles = classes.get("de.tum.cit.aet.hephaestus.mentoring.memory.MentorProfiles");
+        var profiles = classes.get("de.tum.cit.aet.hephaestus.mentoring.memory.Profiles");
         holdsAccountFor(Removals.AccountWrite.RECORD, Stream.of(profiles.getMethod("lock", long.class)));
         assertThat(profiles.getMethod("lockOwn").getMethodCallsFromSelf())
                 .anyMatch(call -> call.getTargetOwner().isEquivalentTo(OwnerScope.class)
@@ -156,11 +156,11 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                 .anyMatch(call -> call.getName().equals("lock"));
         var writers = profiles.getMethods().stream()
                 .filter(method -> method.getModifiers().contains(JavaModifier.PUBLIC))
-                .filter(method -> method.getName().matches("(save|remove|mentorSets|mentorRemoves).*"))
+                .filter(method -> method.getName().matches("(save|remove).*"))
                 .toList();
         assertThat(writers).hasSize(11);
         for (var writer : writers) {
-            String fence = writer.getName().startsWith("mentor") ? "lock" : "lockOwn";
+            String fence = writer.getName().endsWith("FromSession") ? "lock" : "lockOwn";
             assertThat(writer.getMethodCallsFromSelf())
                     .as(writer.getFullName())
                     .anyMatch(call -> call.getName().equals(fence));

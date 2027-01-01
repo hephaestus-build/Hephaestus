@@ -23,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ErasesColumns({"learning_goal.account_id", "feedback_preference.account_id", "own_note.account_id"})
 @RequiredArgsConstructor
 @Transactional
-public class MentorProfileRemovalAdapter implements MentorAccountErasure, RestoredRecordDeletions {
+public class ProfileRemovalAdapter implements MentorAccountErasure, RestoredRecordDeletions {
     private static final String RECORD = "recordId";
     private static final String JOINED = "joinedIds";
 
@@ -50,7 +50,7 @@ public class MentorProfileRemovalAdapter implements MentorAccountErasure, Restor
      * has it, also while a newer record exists.
      */
     public void confirm(UUID id) {
-        if (!contains(id)) throw MentorProfiles.changed();
+        if (!contains(id)) throw Profiles.changed();
     }
 
     public boolean contains(UUID id) {

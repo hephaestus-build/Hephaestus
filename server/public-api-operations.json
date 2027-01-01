@@ -44,15 +44,15 @@
 		"access": "internal"
 	},
 	{
-		"operation": "DELETE /user/mentor-profile/goals/{id}",
+		"operation": "DELETE /user/profile/goals/{id}",
 		"access": "internal"
 	},
 	{
-		"operation": "DELETE /user/mentor-profile/notes/{id}",
+		"operation": "DELETE /user/profile/notes/{id}",
 		"access": "internal"
 	},
 	{
-		"operation": "DELETE /user/mentor-profile/preferences/{id}",
+		"operation": "DELETE /user/profile/preferences/{id}",
 		"access": "internal"
 	},
 	{
@@ -507,7 +507,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /user/mentor-profile",
+		"operation": "GET /user/profile",
 		"access": "internal"
 	},
 	{
@@ -1667,11 +1667,11 @@
 		"access": "internal"
 	},
 	{
-		"operation": "POST /user/mentor-profile/goals",
+		"operation": "POST /user/profile/goals",
 		"access": "internal"
 	},
 	{
-		"operation": "POST /user/mentor-profile/notes",
+		"operation": "POST /user/profile/notes",
 		"access": "internal"
 	},
 	{
@@ -2046,15 +2046,15 @@
 		]
 	},
 	{
-		"operation": "PUT /user/mentor-profile/goals/{id}",
+		"operation": "PUT /user/profile/goals/{id}",
 		"access": "internal"
 	},
 	{
-		"operation": "PUT /user/mentor-profile/notes/{id}",
+		"operation": "PUT /user/profile/notes/{id}",
 		"access": "internal"
 	},
 	{
-		"operation": "PUT /user/mentor-profile/preferences",
+		"operation": "PUT /user/profile/preferences",
 		"access": "internal"
 	},
 	{

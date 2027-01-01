@@ -258,7 +258,7 @@ export class World extends AsyncDisposableStack {
 					if (goal) {
 						Object.assign(goal, { words: asked.words, state: asked.state });
 					} else if (asked.id === undefined) {
-						this.goals.push({ id, words: asked.words, startedBy: "mentor", state: asked.state });
+						this.goals.push({ id, words: asked.words, startedBy: "hephaestus", state: asked.state });
 					}
 				}
 				return {

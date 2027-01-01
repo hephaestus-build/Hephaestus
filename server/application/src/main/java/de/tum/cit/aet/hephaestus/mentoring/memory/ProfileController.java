@@ -3,11 +3,11 @@ package de.tum.cit.aet.hephaestus.mentoring.memory;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
-import de.tum.cit.aet.hephaestus.mentoring.memory.MentorProfileChanges.AddLearningGoalDTO;
-import de.tum.cit.aet.hephaestus.mentoring.memory.MentorProfileChanges.AddOwnNoteDTO;
-import de.tum.cit.aet.hephaestus.mentoring.memory.MentorProfileChanges.SaveFeedbackPreferenceDTO;
-import de.tum.cit.aet.hephaestus.mentoring.memory.MentorProfileChanges.SaveLearningGoalDTO;
-import de.tum.cit.aet.hephaestus.mentoring.memory.MentorProfileChanges.SaveOwnNoteDTO;
+import de.tum.cit.aet.hephaestus.mentoring.memory.ProfileChanges.AddLearningGoalDTO;
+import de.tum.cit.aet.hephaestus.mentoring.memory.ProfileChanges.AddOwnNoteDTO;
+import de.tum.cit.aet.hephaestus.mentoring.memory.ProfileChanges.SaveFeedbackPreferenceDTO;
+import de.tum.cit.aet.hephaestus.mentoring.memory.ProfileChanges.SaveLearningGoalDTO;
+import de.tum.cit.aet.hephaestus.mentoring.memory.ProfileChanges.SaveOwnNoteDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import io.swagger.v3.oas.annotations.Operation;
@@ -29,16 +29,16 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@RequestMapping("/user/mentor-profile")
+@RequestMapping("/user/profile")
 @Tag(name = "Account")
 @PreAuthorize("isAuthenticated()")
 @WorkspaceAgnostic("The authenticated account owns the profile")
-public class MentorProfileController {
-    private final MentorProfiles profiles;
+public class ProfileController {
+    private final Profiles profiles;
 
     @GetMapping
-    @Operation(summary = "Read your profile", operationId = "getMentorProfile")
-    public MentorProfileDTO read() {
+    @Operation(summary = "Read your profile", operationId = "getProfile")
+    public ProfileDTO read() {
         return profiles.read();
     }
 
@@ -47,13 +47,13 @@ public class MentorProfileController {
             summary = "Add a learning goal",
             description = "The same words again add no second active goal.",
             operationId = "addLearningGoal")
-    public MentorProfileDTO addGoal(@Valid @RequestBody AddLearningGoalDTO goal) {
+    public ProfileDTO addGoal(@Valid @RequestBody AddLearningGoalDTO goal) {
         return profiles.saveNewGoal(goal);
     }
 
     @PutMapping("/goals/{id}")
     @Operation(summary = "Save a learning goal", operationId = "saveLearningGoal")
-    public MentorProfileDTO saveGoal(@PathVariable UUID id, @Valid @RequestBody SaveLearningGoalDTO goal) {
+    public ProfileDTO saveGoal(@PathVariable UUID id, @Valid @RequestBody SaveLearningGoalDTO goal) {
         return profiles.saveGoal(id, goal);
     }
 
@@ -61,7 +61,7 @@ public class MentorProfileController {
     @Operation(summary = "Remove a learning goal", operationId = "removeLearningGoal")
     @Audited(ledger = AuditLedger.AUTH_EVENT, type = "PERSON_DATA_ERASURE_REQUESTED")
     @RequiresRecentSignIn
-    public MentorProfileDTO removeGoal(@PathVariable UUID id, @RequestParam long revision) {
+    public ProfileDTO removeGoal(@PathVariable UUID id, @RequestParam long revision) {
         return profiles.removeGoal(id, revision);
     }
 
@@ -70,7 +70,7 @@ public class MentorProfileController {
             summary = "Save how you want feedback",
             description = "There is one preference for each practice or place, and one that always applies.",
             operationId = "saveFeedbackPreference")
-    public MentorProfileDTO savePreference(@Valid @RequestBody SaveFeedbackPreferenceDTO preference) {
+    public ProfileDTO savePreference(@Valid @RequestBody SaveFeedbackPreferenceDTO preference) {
         return profiles.savePreference(preference);
     }
 
@@ -78,7 +78,7 @@ public class MentorProfileController {
     @Operation(summary = "Remove a feedback preference", operationId = "removeFeedbackPreference")
     @Audited(ledger = AuditLedger.AUTH_EVENT, type = "PERSON_DATA_ERASURE_REQUESTED")
     @RequiresRecentSignIn
-    public MentorProfileDTO removePreference(@PathVariable UUID id) {
+    public ProfileDTO removePreference(@PathVariable UUID id) {
         return profiles.removePreference(id);
     }
 
@@ -87,13 +87,13 @@ public class MentorProfileController {
             summary = "Write about yourself",
             description = "You have one note. The same text again changes nothing.",
             operationId = "addOwnNote")
-    public MentorProfileDTO addNote(@Valid @RequestBody AddOwnNoteDTO note) {
+    public ProfileDTO addNote(@Valid @RequestBody AddOwnNoteDTO note) {
         return profiles.saveNewNote(note);
     }
 
     @PutMapping("/notes/{id}")
     @Operation(summary = "Save what you wrote about yourself", operationId = "saveOwnNote")
-    public MentorProfileDTO saveNote(@PathVariable UUID id, @Valid @RequestBody SaveOwnNoteDTO note) {
+    public ProfileDTO saveNote(@PathVariable UUID id, @Valid @RequestBody SaveOwnNoteDTO note) {
         return profiles.saveNote(id, note);
     }
 
@@ -101,7 +101,7 @@ public class MentorProfileController {
     @Operation(summary = "Remove what you wrote about yourself", operationId = "removeOwnNote")
     @Audited(ledger = AuditLedger.AUTH_EVENT, type = "PERSON_DATA_ERASURE_REQUESTED")
     @RequiresRecentSignIn
-    public MentorProfileDTO removeNote(@PathVariable UUID id, @RequestParam long revision) {
+    public ProfileDTO removeNote(@PathVariable UUID id, @RequestParam long revision) {
         return profiles.removeNote(id, revision);
     }
 }

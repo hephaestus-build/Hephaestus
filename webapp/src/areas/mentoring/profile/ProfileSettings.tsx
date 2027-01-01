@@ -1,7 +1,7 @@
 import { InfoIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import type { FeedbackPreference, LearningGoal, MentorProfile } from "@/api/types.gen";
+import type { FeedbackPreference, LearningGoal, Profile } from "@/api/types.gen";
 import { EditDeleteActions } from "@/components/patterns/forms/EditDeleteActions";
 import {
 	SettingGroup,
@@ -23,20 +23,20 @@ const GOAL_STATES = [
 	{ value: "ENDED", label: "Not in use" },
 ] as const satisfies readonly { value: LearningGoal["state"]; label: string }[];
 
-export type MentorProfileState =
+export type ProfileState =
 	| { status: "loading" }
 	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| {
 			status: "ready";
-			profile: MentorProfile;
+			profile: Profile;
 			/** The ID of the part with a change in flight. */
 			pendingId?: string;
 			/** Why the last change of a state, or the last deletion, failed. After a conflict, `profile` is the saved one. */
 			failed: unknown;
 	  };
 
-export interface MentorProfileSettingsProps {
-	state: MentorProfileState;
+export interface ProfileSettingsProps {
+	state: ProfileState;
 	/** Opens the dialog for a new text or a saved one. */
 	onWrite: (text: ProfileText) => void;
 	/** Opens the confirmation. */
@@ -45,12 +45,12 @@ export interface MentorProfileSettingsProps {
 }
 
 /** What a person tells Hephaestus about themselves: learning goals, how they want feedback, and one note. */
-export function MentorProfileSettings({
+export function ProfileSettings({
 	state,
 	onWrite,
 	onRemove,
 	onGoalState,
-}: MentorProfileSettingsProps) {
+}: ProfileSettingsProps) {
 	if (state.status === "error") {
 		return (
 			<QueryErrorAlert
@@ -78,7 +78,7 @@ export function MentorProfileSettings({
 						key={goal.id}
 						text={{ kind: "goal", saved: goal }}
 						description={
-							goal.startedBy === "MENTOR" ? "Hephaestus wrote this after you agreed." : undefined
+							goal.startedBy === "HEPHAESTUS" ? "Hephaestus wrote this after you agreed." : undefined
 						}
 						{...actions}
 					>
@@ -205,7 +205,7 @@ function TextGroup({ empty, add, rows, ...props }: TextGroupProps) {
 	);
 }
 
-interface TextRowProps extends Pick<MentorProfileSettingsProps, "onWrite" | "onRemove"> {
+interface TextRowProps extends Pick<ProfileSettingsProps, "onWrite" | "onRemove"> {
 	text: SavedText;
 	description?: string;
 	pendingId?: string;

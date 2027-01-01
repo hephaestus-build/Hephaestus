@@ -9,8 +9,8 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 /** What a person sends to change one part of their profile. The server chooses the ID of a new part. */
-public final class MentorProfileChanges {
-    private MentorProfileChanges() {}
+public final class ProfileChanges {
+    private ProfileChanges() {}
 
     public record AddLearningGoalDTO(
             @NonNull @NotBlank @Storable String words) {}

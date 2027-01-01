@@ -1,8 +1,8 @@
 import { expect, fn, screen } from "storybook/test";
 import preview from "#.storybook/preview";
-import type { MentorProfile } from "@/api/types.gen";
+import type { Profile } from "@/api/types.gen";
 
-import { MentorProfileSettings, type MentorProfileState } from "./MentorProfileSettings";
+import { ProfileSettings, type ProfileState } from "./ProfileSettings";
 
 const goal = {
 	id: "goal",
@@ -11,10 +11,10 @@ const goal = {
 	startedBy: "PERSON",
 	state: "ACTIVE",
 } as const;
-const profile: MentorProfile = {
+const profile: Profile = {
 	goals: [
 		goal,
-		{ ...goal, id: "agreed", words: "Keep one topic in each change.", startedBy: "MENTOR" },
+		{ ...goal, id: "agreed", words: "Keep one topic in each change.", startedBy: "HEPHAESTUS" },
 		{ ...goal, id: "reached", words: "Explain each test I add.", state: "REACHED" },
 	],
 	preferences: [
@@ -23,11 +23,11 @@ const profile: MentorProfile = {
 	],
 	note: { id: "note", revision: 1, text: "I am new to this language, but I know databases well." },
 };
-const ready = (part: Partial<Extract<MentorProfileState, { status: "ready" }>>) =>
-	({ status: "ready", profile, failed: null, ...part }) satisfies MentorProfileState;
+const ready = (part: Partial<Extract<ProfileState, { status: "ready" }>>) =>
+	({ status: "ready", profile, failed: null, ...part }) satisfies ProfileState;
 
 const meta = preview.meta({
-	component: MentorProfileSettings,
+	component: ProfileSettings,
 	parameters: { layout: "padded" },
 	args: { state: ready({}), onWrite: fn(), onRemove: fn(), onGoalState: fn() },
 });

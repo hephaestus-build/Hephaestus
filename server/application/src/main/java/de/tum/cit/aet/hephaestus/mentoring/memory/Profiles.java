@@ -8,14 +8,14 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataErasureAudit;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentoring.export.MentorContent;
-import de.tum.cit.aet.hephaestus.mentoring.memory.MentorProfileChanges.AddLearningGoalDTO;
-import de.tum.cit.aet.hephaestus.mentoring.memory.MentorProfileChanges.AddOwnNoteDTO;
-import de.tum.cit.aet.hephaestus.mentoring.memory.MentorProfileChanges.SaveFeedbackPreferenceDTO;
-import de.tum.cit.aet.hephaestus.mentoring.memory.MentorProfileChanges.SaveLearningGoalDTO;
-import de.tum.cit.aet.hephaestus.mentoring.memory.MentorProfileChanges.SaveOwnNoteDTO;
-import de.tum.cit.aet.hephaestus.mentoring.memory.MentorProfileDTO.FeedbackPreferenceDTO;
-import de.tum.cit.aet.hephaestus.mentoring.memory.MentorProfileDTO.LearningGoalDTO;
-import de.tum.cit.aet.hephaestus.mentoring.memory.MentorProfileDTO.OwnNoteDTO;
+import de.tum.cit.aet.hephaestus.mentoring.memory.ProfileChanges.AddLearningGoalDTO;
+import de.tum.cit.aet.hephaestus.mentoring.memory.ProfileChanges.AddOwnNoteDTO;
+import de.tum.cit.aet.hephaestus.mentoring.memory.ProfileChanges.SaveFeedbackPreferenceDTO;
+import de.tum.cit.aet.hephaestus.mentoring.memory.ProfileChanges.SaveLearningGoalDTO;
+import de.tum.cit.aet.hephaestus.mentoring.memory.ProfileChanges.SaveOwnNoteDTO;
+import de.tum.cit.aet.hephaestus.mentoring.memory.ProfileDTO.FeedbackPreferenceDTO;
+import de.tum.cit.aet.hephaestus.mentoring.memory.ProfileDTO.LearningGoalDTO;
+import de.tum.cit.aet.hephaestus.mentoring.memory.ProfileDTO.OwnNoteDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -39,19 +39,19 @@ import tools.jackson.databind.ObjectMapper;
 @OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
 @Transactional
-public class MentorProfiles implements MentorContent {
+public class Profiles implements MentorContent {
     private final LearningGoalRepository goals;
     private final FeedbackPreferenceRepository preferences;
     private final OwnNoteRepository notes;
     private final ExportSources exports;
     private final OwnerScope owners;
     private final Removals removals;
-    private final MentorProfileRemovalAdapter removed;
+    private final ProfileRemovalAdapter removed;
     private final PersonDataErasureAudit audit;
     private final Clock clock;
 
     @Transactional(readOnly = true)
-    public MentorProfileDTO read() {
+    public ProfileDTO read() {
         return view(owners.fromPrincipal(PersonAct.fromPrincipal()));
     }
 
@@ -60,10 +60,10 @@ public class MentorProfiles implements MentorContent {
      * person's page, and no model gets it.
      */
     @Transactional(readOnly = true)
-    public MentorProfileDTO forSession(long account) {
+    public ProfileDTO forSession(long account) {
         owners.ofJob(account);
         var all = view(account);
-        return new MentorProfileDTO(
+        return new ProfileDTO(
                 all.goals().stream()
                         .filter(goal -> goal.state() != LearningGoal.State.ENDED)
                         .toList(),
@@ -71,8 +71,8 @@ public class MentorProfiles implements MentorContent {
                 all.note());
     }
 
-    private MentorProfileDTO view(long account) {
-        return new MentorProfileDTO(
+    private ProfileDTO view(long account) {
+        return new ProfileDTO(
                 goals.findByAccountIdOrderByCreatedAtAscIdAsc(account).stream()
                         .map(goal -> new LearningGoalDTO(
                                 goal.getId(),
@@ -109,7 +109,7 @@ public class MentorProfiles implements MentorContent {
     }
 
     /** The ID is the server's, so a new record never has the ID of a deleted one. */
-    public MentorProfileDTO saveNewGoal(AddLearningGoalDTO value) {
+    public ProfileDTO saveNewGoal(AddLearningGoalDTO value) {
         long account = lockOwn();
         boolean there = goals.findByAccountIdOrderByCreatedAtAscIdAsc(account).stream()
                 .anyMatch(goal -> goal.getState() == LearningGoal.State.ACTIVE
@@ -125,9 +125,9 @@ public class MentorProfiles implements MentorContent {
         return view(account);
     }
 
-    public MentorProfileDTO saveGoal(UUID id, SaveLearningGoalDTO value) {
+    public ProfileDTO saveGoal(UUID id, SaveLearningGoalDTO value) {
         long account = lockOwn();
-        var goal = goals.findByIdAndAccountId(id, account).orElseThrow(MentorProfiles::changed);
+        var goal = goals.findByIdAndAccountId(id, account).orElseThrow(Profiles::changed);
         if (goal.getRevision() != value.revision()) throw changed();
         goal.change(value.words(), value.state());
         goals.saveAndFlush(goal);
@@ -140,7 +140,7 @@ public class MentorProfiles implements MentorContent {
                 id, account, startedBy, words, state, clock.instant().truncatedTo(ChronoUnit.MICROS));
     }
 
-    public MentorProfileDTO removeGoal(UUID id, long revision) {
+    public ProfileDTO removeGoal(UUID id, long revision) {
         long account = lockOwn();
         goals.findByIdAndAccountId(id, account)
                 .ifPresentOrElse(
@@ -155,7 +155,7 @@ public class MentorProfiles implements MentorContent {
         return view(account);
     }
 
-    public MentorProfileDTO savePreference(SaveFeedbackPreferenceDTO value) {
+    public ProfileDTO savePreference(SaveFeedbackPreferenceDTO value) {
         long account = lockOwn();
         put(UUID.randomUUID(), account, value.onKind(), value.onId(), value.words());
         return view(account);
@@ -182,7 +182,7 @@ public class MentorProfiles implements MentorContent {
                 || (target != null && target.isBlank())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
     }
 
-    public MentorProfileDTO removePreference(UUID id) {
+    public ProfileDTO removePreference(UUID id) {
         long account = lockOwn();
         preferences.findByAccountIdOrderById(account).stream()
                 .filter(one -> one.getId().equals(id))
@@ -198,7 +198,7 @@ public class MentorProfiles implements MentorContent {
         removed.record(one.getId(), one.getJoinedIds());
     }
 
-    public MentorProfileDTO saveNewNote(AddOwnNoteDTO value) {
+    public ProfileDTO saveNewNote(AddOwnNoteDTO value) {
         long account = lockOwn();
         var note = notes.findByAccountId(account).orElse(null);
         if (note == null) notes.saveAndFlush(new OwnNote(UUID.randomUUID(), account, value.text()));
@@ -206,9 +206,9 @@ public class MentorProfiles implements MentorContent {
         return view(account);
     }
 
-    public MentorProfileDTO saveNote(UUID id, SaveOwnNoteDTO value) {
+    public ProfileDTO saveNote(UUID id, SaveOwnNoteDTO value) {
         long account = lockOwn();
-        var note = note(account, id).orElseThrow(MentorProfiles::changed);
+        var note = note(account, id).orElseThrow(Profiles::changed);
         if (note.getRevision() != value.revision()) throw changed();
         note.change(value.text());
         notes.saveAndFlush(note);
@@ -219,7 +219,7 @@ public class MentorProfiles implements MentorContent {
         return notes.findByAccountId(account).filter(note -> note.getId().equals(id));
     }
 
-    public MentorProfileDTO removeNote(UUID id, long revision) {
+    public ProfileDTO removeNote(UUID id, long revision) {
         long account = lockOwn();
         note(account, id)
                 .ifPresentOrElse(
@@ -243,14 +243,14 @@ public class MentorProfiles implements MentorContent {
      * A goal that the Mentor writes after the person asked for it or agreed. Without an ID it starts a new goal. A goal
      * that the person removed stays removed, so the call can change nothing.
      */
-    public void mentorSetsGoal(long account, @Nullable UUID id, String key, String words, String stateName) {
+    public void saveGoalFromSession(long account, @Nullable UUID id, String key, String words, String stateName) {
         var state = LearningGoal.State.valueOf(stateName.toUpperCase(Locale.ROOT));
         owners.ofJob(account);
         lock(account);
         if (id == null) {
             var made = madeBy(account, key);
             if (goals.findByIdAndAccountId(made, account).isPresent() || removed.contains(made)) return;
-            goals.saveAndFlush(newGoal(made, account, LearningGoal.StartedBy.MENTOR, words, state));
+            goals.saveAndFlush(newGoal(made, account, LearningGoal.StartedBy.HEPHAESTUS, words, state));
             return;
         }
         goals.findByIdAndAccountId(id, account).ifPresent(goal -> {
@@ -259,7 +259,7 @@ public class MentorProfiles implements MentorContent {
         });
     }
 
-    public void mentorSetsPreference(
+    public void savePreferenceFromSession(
             long account, @Nullable String kind, @Nullable String target, String key, String words) {
         owners.ofJob(account);
         lock(account);
@@ -267,7 +267,7 @@ public class MentorProfiles implements MentorContent {
         if (!removed.contains(made)) put(made, account, kind, target, words);
     }
 
-    public void mentorRemovesPreference(long account, @Nullable String kind, @Nullable String target) {
+    public void removePreferenceFromSession(long account, @Nullable String kind, @Nullable String target) {
         owners.ofJob(account);
         lock(account);
         preference(account, kind, target).ifPresent(this::delete);
@@ -278,6 +278,6 @@ public class MentorProfiles implements MentorContent {
         owners.ofJob(accountId);
         var current = view(accountId);
         return List.of(new Section(
-                PortableField.MENTOR_PROFILE, current.isEmpty() ? mapper.nullNode() : mapper.valueToTree(current)));
+                PortableField.PROFILE, current.isEmpty() ? mapper.nullNode() : mapper.valueToTree(current)));
     }
 }

@@ -8,7 +8,7 @@ import org.jspecify.annotations.Nullable;
 
 /** What a person's Mentor knows about them from themselves. It goes with the person to every workspace. */
 @Schema(description = "Your profile: your learning goals, how you want feedback, and what you wrote about yourself")
-public record MentorProfileDTO(
+public record ProfileDTO(
         @NonNull List<LearningGoalDTO> goals,
         @NonNull List<FeedbackPreferenceDTO> preferences,
         @Nullable OwnNoteDTO note) {
