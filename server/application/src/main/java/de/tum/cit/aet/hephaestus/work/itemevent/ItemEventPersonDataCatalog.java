@@ -37,8 +37,7 @@ public class ItemEventPersonDataCatalog implements PersonDataCatalog.WorkStores 
                 // Retained occasion evidence copies words and people beyond the actor. It is selected by every person
                 // it copied, by mirror user or by the native identity it keeps, so a person whose mirror row is gone
                 // is still found. The personal export lists the occasion, not the other people's words. Erasure
-                // leaves only the statement that the record was erased and its fixed expiry, which names no person
-                // and still bounds the copies made from it.
+                // leaves only the reason why the record is unavailable.
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,

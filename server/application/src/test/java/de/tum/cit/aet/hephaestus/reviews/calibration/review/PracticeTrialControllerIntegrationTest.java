@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.OpenWork;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
@@ -223,32 +224,30 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
 
     @UnboundEntryPoint
     @Test
-    void shouldClearTheReportOfATrialThatEndedBeforeItsRetention() {
-        var expired = endedTrial(Instant.now().minus(Duration.ofDays(31)));
-        var recent = endedTrial(Instant.now().minus(Duration.ofDays(1)));
+    void shouldClearTheReportOfATrialThatEndedBeforeItsRetention(@Autowired Retention periods) {
+        var cutoff = periods.historyCutoff(Instant.now());
+        var expired = endedTrial(cutoff.minus(Duration.ofDays(1)));
+        var recent = endedTrial(cutoff.plus(Duration.ofDays(1)));
 
         ScheduledLocks.free(jdbc, CheckRetentionService.class, "purge");
         retention.purge();
 
         assertThat(getTrial(expired).outcomeRemoved()).isTrue();
-        assertThat(fixtureRows.queryForObject("SELECT report IS NULL FROM review WHERE id=?", Boolean.class, expired))
-                .isTrue();
+        assertThat(reportCleared(expired)).isTrue();
         assertThat(getTrial(recent).outcomeRemoved()).isFalse();
-        assertThat(fixtureRows.queryForObject("SELECT report IS NULL FROM review WHERE id=?", Boolean.class, recent))
-                .isFalse();
+        assertThat(reportCleared(recent)).isFalse();
     }
 
     @UnboundEntryPoint
     @Test
-    void shouldKeepTheAnswerAfterTheReportExpired() {
+    void shouldKeepTheAnswerAfterTheReportExpired(@Autowired Retention periods) {
         long version = currentVersion();
-        var trial = trialEnded("COMPLETE", "DONE", Instant.now().minus(Duration.ofDays(40)));
+        var trial = trialEnded("COMPLETE", "DONE", periods.historyCutoff(Instant.now()).minusSeconds(1));
 
         ScheduledLocks.free(jdbc, CheckRetentionService.class, "purge");
         retention.purge();
 
-        assertThat(fixtureRows.queryForObject("SELECT report IS NULL FROM review WHERE id=?", Boolean.class, trial))
-                .isTrue();
+        assertThat(reportCleared(trial)).isTrue();
         assertThat(tried(version)).isEqualTo(new Tried(PracticeTrialState.ANSWERED, trial));
         long other = data.inAnotherWorkspace(scenario).workspace().getId();
         assertThat(history.tried(other, Set.of(version))).isEmpty();
@@ -332,6 +331,12 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
                     jsonb_set(definition,CAST(? AS text[]),CAST(? AS jsonb)),true
                 FROM practice_version v WHERE workspace_id=? AND id=? RETURNING id
                 """, Long.class, path, value, scenario.workspace().getId(), currentVersion()));
+    }
+
+    private boolean reportCleared(UUID id) {
+        return Objects.requireNonNull(fixtureRows.queryForObject(
+                "SELECT report IS NULL FROM review WHERE workspace_id=? AND id=?",
+                Boolean.class, scenario.workspace().getId(), id));
     }
 
     private UUID trialEnded(String status, String practiceStatus, Instant at) {

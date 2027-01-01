@@ -237,7 +237,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepTheDeliveryKeyWhenEvidenceExpiresBeforeTheReviewDeadline() {
+    void shouldKeepTheDeliveryKeyThroughThePendingReviewDeadline() {
         var input = input();
         var id = writer.record(input);
         var shortRetention = new ItemEventLedgerProperties(
@@ -249,8 +249,8 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
                 Duration.ofMinutes(10),
                 Duration.ZERO,
                 Duration.ofHours(1));
-        var afterEvidence = input.occurredAt().plus(Duration.ofDays(2));
-        retention.deleteExpired(afterEvidence.minus(shortRetention.historyFor()), 100);
+        var beforeDeadline = input.occurredAt().plus(Duration.ofDays(2));
+        retention.deleteExpired(beforeDeadline.minus(shortRetention.historyFor()), 100);
         assertThat(writer.record(input)).isEqualTo(id);
     }
 
