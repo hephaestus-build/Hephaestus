@@ -108,7 +108,7 @@ class GitLabWorkPeople implements ToolWorkPeople {
                 SELECT w.id,w.change,w.authored_text_erased,p.id,p.provider_id,p.native_id,s.type,s.server_url
                 FROM (SELECT id,false AS change,authored_text_erased,project_id FROM gitlab.issue
                     UNION ALL SELECT id,true,authored_text_erased,project_id FROM gitlab.merge_request) w
-                JOIN gitlab.project p ON p.id=w.project_id JOIN identity_provider_view s ON s.id=p.provider_id
+                JOIN gitlab.project p ON p.id=w.project_id JOIN integration_server_view s ON s.id=p.provider_id
                 WHERE w.id=ANY(?)
                 """,
                 (rs, row) -> new StoredWork(

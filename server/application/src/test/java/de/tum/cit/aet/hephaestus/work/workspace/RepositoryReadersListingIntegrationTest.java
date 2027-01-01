@@ -695,7 +695,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
                             """, Long.class, monitor.getConnectionId(), other.getConnectionId()))
                             .containsExactly(other.getConnectionId());
                     assertThat(jdbc.queryForList(
-                                    "SELECT id FROM identity_provider WHERE id = ? FOR NO KEY UPDATE NOWAIT",
+                                    "SELECT id FROM integration_server WHERE id = ? FOR NO KEY UPDATE NOWAIT",
                                     Long.class,
                                     gitHub))
                             .containsExactly(gitHub);

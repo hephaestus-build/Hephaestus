@@ -617,6 +617,11 @@
 			"rules": { "import/no-relative-parent-imports": "off" }
 		},
 		{
+			// The course starts the runtime with the bucket and provider from the browser suite.
+			"files": ["scripts/github-course.ts", "runtime/test/github-course.ts"],
+			"rules": { "import/no-relative-parent-imports": "off" }
+		},
+		{
 			// The promise tests are a folder of their own, because `test:tooling` runs `scripts/*.test.ts` and
 			// they need a running server. They share the helpers of `scripts/lib`; no alias names that folder.
 			"files": ["scripts/promises/**"],

@@ -113,6 +113,7 @@ public class AccountService implements AccountDeletion {
                 .collect(Collectors.toMap(LoginProvider::getServerId, LoginProvider::getDisplayName));
     }
 
+    @Transactional(readOnly = true)
     public List<Identity> activeIdentities(Long accountId) {
         return identityRepository.findActiveByAccountId(accountId);
     }

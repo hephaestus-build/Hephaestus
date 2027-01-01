@@ -31,11 +31,7 @@ public class TestUserConfig {
             JdbcTemplate jdbc,
             PlatformTransactionManager transactions) {
         return args -> {
-            var organization = Objects.requireNonNull(jdbc.queryForObject(
-                    "SELECT id, host FROM organization WHERE first_organization",
-                    (row, index) -> new OrganizationContext(
-                            row.getLong("id"), Objects.requireNonNull(row.getString("host")), true)));
-            organization
+            firstOrganization(jdbc)
                     .bind()
                     .run(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
                         IdentityProvider provider = gitProviderRepository
@@ -47,6 +43,13 @@ public class TestUserConfig {
                         seed(userRepository, accounts, identities, "admin", 3, provider);
                     }));
         };
+    }
+
+    static OrganizationContext firstOrganization(JdbcTemplate jdbc) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id, host FROM organization WHERE first_organization",
+                (row, index) -> new OrganizationContext(
+                        row.getLong("id"), Objects.requireNonNull(row.getString("host")), true)));
     }
 
     private void seed(

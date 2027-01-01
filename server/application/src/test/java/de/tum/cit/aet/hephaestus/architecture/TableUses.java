@@ -192,6 +192,7 @@ final class TableUses {
             "slack_channel_consent_event", "slack.channel_consent_event",
             "slack_participant_consent", "slack.participant_consent",
             "slack_channel_member", "slack.channel_member",
+            "slack_team_member", "slack.team_member",
             "slack_personal_context_grant", "slack.personal_context_grant",
             "outline_collection", "outline.collection",
             "outline_document", "outline.document");

@@ -111,7 +111,7 @@ erDiagram
     }
 
     SilentMode {
-        BIGINT id PK
+        BIGINT organization_id PK,FK
         BOOLEAN engaged "NOT NULL"
         VARCHAR(500) reason
         TIMESTAMPTZ changed_at
@@ -157,9 +157,14 @@ erDiagram
     Account["Account · Accounts"]
     Connection["Connection · Connections"]
     ItemConnection["ItemConnection · Work"]
+    Organization["Organization · Accounts"]
     Workspace["Workspace · Workspaces"]
 
     %% Relationships
+    %% One-to-One relationships
+    Organization ||--|| SilentMode : has
+    Account ||--|| SilentMode : references
+
     %% One-to-Many relationships
     ItemConnection ||--o{ AgentAction : references
     Account ||--o{ AgentAction : has
@@ -167,7 +172,6 @@ erDiagram
     Workspace ||--o{ CommentPlacement : commented_on
     Connection ||--o{ Notice : has
     Account ||--o{ NotificationSubscription : has
-    Account ||--o{ SilentMode : has
     Workspace ||--o{ ThreadMessage : has
     Workspace ||--o{ ToolAction : has
     Workspace ||--o{ WorkspaceActionSetting : has
@@ -181,4 +185,5 @@ erDiagram
     class Account referenceEntity
     class Connection referenceEntity
     class ItemConnection referenceEntity
+    class Organization referenceEntity
     class Workspace referenceEntity

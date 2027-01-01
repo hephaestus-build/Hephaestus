@@ -13,6 +13,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
@@ -47,11 +49,21 @@ class ConnectionReviewsTest {
     private final AuditLog audit = mock();
     private final WorkspaceFeatures features = new WorkspaceFeatures();
     private final WorkspaceRepository work = mock();
-    private final ConnectionReviews reviews =
-            new ConnectionReviews(workspaces, members, rows, audit, new WorkspaceSettingsService(work, mock()));
+    private final Integration<?, ?, ?, ?> provider = mock();
+    private final ConnectionReviews reviews = new ConnectionReviews(
+            workspaces, members, rows, audit, new WorkspaceSettingsService(work, mock()), List.of(provider));
     private final Connection connection = spy(new Connection());
 
     ConnectionReviewsTest() {
+        doReturn(IntegrationKind.GITHUB).when(connection).getKind();
+        when(provider.provider()).thenReturn("github");
+        var actions = List.<Integration.Act<?>>of(
+                action(Operation.COMMENT),
+                action(Operation.REPLY),
+                action(Operation.REACT),
+                action(Operation.EDIT),
+                action(Operation.DIRECT_MESSAGE));
+        when(provider.actions()).thenReturn(actions);
         doReturn(ConnectionState.ACTIVE).when(connection).getState();
         when(workspaces.lockActive(1)).thenReturn(Optional.of(mock()));
         var workspace = mock(Workspace.class);
@@ -59,6 +71,43 @@ class ConnectionReviewsTest {
         when(work.findByIdForUpdate(1L)).thenReturn(Optional.of(workspace));
         when(rows.lockForSettings(1, 2)).thenReturn(Optional.of(connection));
         when(rows.findByIdAndWorkspaceId(2L, 1)).thenReturn(Optional.of(connection));
+    }
+
+    private static Integration.Act<?> action(Operation operation) {
+        Integration.Act<?> action = mock();
+        when(action.operation()).thenReturn(operation);
+        return action;
+    }
+
+    @Test
+    void commentsUseOnlySupportedOperationsAndTurningOffClearsOldGrants() {
+        when(members.holdAdmin(1, 3)).thenReturn(true);
+        var actions = List.<Integration.Act<?>>of(
+                action(Operation.COMMENT),
+                action(Operation.REPLY),
+                action(Operation.REACT),
+                action(Operation.DIRECT_MESSAGE));
+        when(provider.actions()).thenReturn(actions);
+        reviews.choose(1, 2, 3, true);
+        assertThat(connection.getAllowedActions())
+                .containsExactlyInAnyOrder(Operation.COMMENT, Operation.REPLY, Operation.REACT);
+        assertThat(reviews.enabled(1, 2)).isTrue();
+        connection.allowActions(Set.of(Operation.COMMENT, Operation.EDIT, Operation.DIRECT_MESSAGE));
+        assertThat(reviews.enabled(1, 2)).isFalse();
+        reviews.choose(1, 2, 3, false);
+        assertThat(connection.getAllowedActions()).containsExactly(Operation.DIRECT_MESSAGE);
+    }
+
+    @Test
+    void anIntegrationWithoutCommentActionsCannotGrantThem() {
+        when(members.holdAdmin(1, 3)).thenReturn(true);
+        when(provider.actions()).thenReturn(List.of());
+        connection.allowActions(Set.of(Operation.COMMENT, Operation.DIRECT_MESSAGE));
+        assertThat(reviews.enabled(1, 2)).isFalse();
+        assertThatThrownBy(() -> reviews.choose(1, 2, 3, true)).isInstanceOf(AccessForbiddenException.class);
+        verifyNoInteractions(audit);
+        reviews.choose(1, 2, 3, false);
+        assertThat(connection.getAllowedActions()).containsExactly(Operation.DIRECT_MESSAGE);
     }
 
     @ParameterizedTest

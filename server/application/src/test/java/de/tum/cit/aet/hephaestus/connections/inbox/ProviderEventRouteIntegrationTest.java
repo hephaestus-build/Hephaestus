@@ -124,7 +124,7 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
             assertThat(jdbc.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, other))
                     .isEqualTo("DONE");
             var gauges = new StoredGauges(older.meters, Clock.systemUTC());
-            new ProviderEventBacklogSampler(events, gauges, TestTool.tools());
+            new ProviderEventBacklogSampler(events, gauges, TestTool.tools(), StoredEventHandling.organizations());
             gauges.sample();
             assertThat(older.meters
                             .get("integration.inbox.oldest.due.seconds")

@@ -1,5 +1,6 @@
 -- TEST ONLY. Execute only in the isolated capacity-bench release's database, after dev-login.
 BEGIN;
+SELECT set_config('hephaestus.organization_id', (SELECT id::text FROM organization WHERE first_organization), true);
 DO $$ BEGIN
     IF EXISTS (SELECT FROM workspace WHERE id <> 986600)
         OR EXISTS (SELECT FROM account WHERE display_name !~ '^capacity-bench-[0-9]{3}$') THEN
@@ -18,9 +19,9 @@ DO $$ BEGIN
         RAISE EXCEPTION 'Synthetic workspace missing';
     END IF;
 END $$;
-INSERT INTO identity_provider (type, server_url)
+INSERT INTO integration_server (type, server_url)
 VALUES ('GITLAB', 'http://127.0.0.1:18080')
-ON CONFLICT (type, server_url) DO NOTHING;
+ON CONFLICT (organization_id, workspace_id, type, server_url) DO NOTHING;
 INSERT INTO membership (workspace_id, account_id, role, role_source, hidden, review_selected, onboarding_seen_revision, joined_at)
 SELECT 986600, id, CASE WHEN app_role = 'APP_ADMIN' THEN 'OWNER' ELSE 'MEMBER' END, 'PERSON', false, true, 0, now()
 FROM account WHERE display_name ~ '^capacity-bench-[0-9]{3}$'
@@ -29,12 +30,12 @@ UPDATE account SET ai_choice = 'CLOUD', ai_choice_at = now()
 WHERE display_name ~ '^capacity-bench-[0-9]{3}$';
 INSERT INTO "user" (created_at, updated_at, native_id, provider_id, login, name, type, avatar_url, html_url)
 SELECT now(), now(), a.id, p.id, a.display_name, a.display_name, 'USER', '', 'http://127.0.0.1:18080/synthetic'
-FROM account a CROSS JOIN identity_provider p
+FROM account a JOIN integration_server p ON p.organization_id = a.organization_id AND p.workspace_id IS NULL
 WHERE a.display_name ~ '^capacity-bench-[0-9]{3}$' AND p.type = 'GITLAB' AND p.server_url = 'http://127.0.0.1:18080'
 ON CONFLICT DO NOTHING;
 INSERT INTO identity (account_id, provider_id, provider_user_key, provider_team_id, linked_via, linked_at, last_login_at)
 SELECT a.id, p.id, a.id::text, '', 'SIGN_IN', now(), now()
-FROM account a CROSS JOIN identity_provider p
+FROM account a JOIN integration_server p ON p.organization_id = a.organization_id AND p.workspace_id IS NULL
 WHERE a.display_name ~ '^capacity-bench-[0-9]{3}$' AND p.type = 'GITLAB' AND p.server_url = 'http://127.0.0.1:18080'
 ON CONFLICT DO NOTHING;
 SELECT json_build_object('synthetic_members', count(*)) FROM membership WHERE workspace_id=986600;

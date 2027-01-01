@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubInstallat
 import de.tum.cit.aet.hephaestus.connections.integrations.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationWork;
 import java.io.UncheckedIOException;
 import java.time.Instant;
 import java.util.Collections;
@@ -134,6 +135,11 @@ public class GitHubInstallationEventHandler extends ProviderEventHandling<GitHub
         GitHubAccountType accountType = account != null && "Organization".equalsIgnoreCase(account.type())
                 ? GitHubAccountType.ORGANIZATION
                 : GitHubAccountType.USER;
+
+        if (InstallationWork.active()) {
+            if (status != ProviderStatus.GONE) binding.pending(installationId, accountId, accountLogin, accountType);
+            return;
+        }
 
         // Extract repository snapshots from the installation event payload
         // These are provided for "created" events with "selected" repository selection

@@ -12,10 +12,10 @@ import type {
 } from "../../types.gen.js";
 
 export const adminGetSilentModeQueryKey = (options?: Options<AdminGetSilentModeData>) =>
-	createQueryKey("adminGetSilentMode", options, false, ["Instance Settings"]);
+	createQueryKey("adminGetSilentMode", options, false, ["Organization Settings"]);
 
 /**
- * Get the instance-wide silent mode
+ * Get the silent mode of this organization
  */
 export const adminGetSilentModeOptions = (options?: Options<AdminGetSilentModeData>) =>
 	queryOptions<

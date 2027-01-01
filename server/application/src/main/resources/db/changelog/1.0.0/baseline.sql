@@ -4058,6 +4058,10 @@ END
 $$;
 
 CREATE TABLE public.connection (
+    app_id uuid,
+    slack_team_members_complete boolean NOT NULL DEFAULT false,
+    CONSTRAINT ck_slack_app CHECK (kind <> 'SLACK' OR state <> 'ACTIVE' OR app_id IS NOT NULL),
+    CONSTRAINT uk_connection_team UNIQUE (workspace_id, id, provider_team_id),
     server_id bigint,
     CONSTRAINT uk_connection_server UNIQUE (workspace_id, id, kind, server_id),
     allowed_actions jsonb DEFAULT '[]'::jsonb NOT NULL CHECK (jsonb_typeof(allowed_actions) = 'array'),
@@ -5672,7 +5676,7 @@ CREATE TABLE public.auth_event (
     user_agent character varying(512),
     details text,
     elevated_via_instance_admin boolean DEFAULT false NOT NULL,
-    CONSTRAINT ck_auth_event_event_type CHECK (((event_type)::text = ANY ((ARRAY['ORGANIZATION_ROLE_CHANGED'::character varying, 'EMERGENCY_ACCESS'::character varying, 'USER_VIEW'::character varying, 'LOGIN'::character varying, 'PASSKEY_CHANGED'::character varying, 'PASSKEY_VERIFIED'::character varying, 'LOGIN_FAILED'::character varying, 'LOGOUT'::character varying, 'TOKEN_REFRESH'::character varying, 'JWT_REVOKED'::character varying, 'IDENTITY_LINKED'::character varying, 'IDENTITY_UNLINKED'::character varying, 'IMPERSONATION_BEGIN'::character varying, 'IMPERSONATION_END'::character varying, 'ACCOUNT_DELETED'::character varying, 'EXPORT_REQUESTED'::character varying, 'PERSON_DATA_PREVIEWED'::character varying, 'PERSON_DATA_EXPORTED'::character varying, 'PERSON_DATA_ERASURE_REQUESTED'::character varying, 'APP_ROLE_CHANGED'::character varying, 'ACCOUNT_STATUS_CHANGED'::character varying, 'RESEARCH_CONSENT_REVOKED'::character varying, 'WORKSPACE_ELEVATION'::character varying, 'INSTALLATION_EVENT_REPLAYED'::character varying, 'GITHUB_INSTALLATION_ADOPTED'::character varying, 'GITHUB_INSTALLATION_DECLINED'::character varying, 'WORKSPACE_OWNER_CHANGE'::character varying, 'WORKSPACE_DELETION'::character varying, 'PROVIDER_RESOURCE_RELEASE'::character varying, 'PRACTICE_REPOSITORY_CHANGE'::character varying, 'WORKSPACE_LLM_CONNECTION_CHANGE'::character varying, 'LLM_CONNECTION_CREATED'::character varying, 'LLM_CONNECTION_UPDATED'::character varying, 'LLM_CONNECTION_DELETED'::character varying, 'LLM_MODEL_CREATED'::character varying, 'LLM_MODEL_UPDATED'::character varying, 'LLM_MODEL_DELETED'::character varying, 'LLM_MODEL_PRICE_CHANGED'::character varying, 'LLM_MODEL_SHARING_CHANGED'::character varying, 'LLM_SETTINGS_CHANGED'::character varying, 'LOGIN_PROVIDER_CREATED'::character varying, 'LOGIN_PROVIDER_UPDATED'::character varying, 'LOGIN_PROVIDER_DELETED'::character varying, 'SILENT_MODE_CHANGED'::character varying, 'PUBLIC_ACTIVITY_CHANGED'::character varying, 'PUBLIC_USAGE_CHANGED'::character varying, 'PUBLIC_USAGE_WITHDRAWN'::character varying, 'PRODUCT_FEEDBACK_DESTINATIONS_CHANGED'::character varying, 'PRODUCT_FEEDBACK_CLEANUP_CONFIRMED'::character varying, 'PRODUCT_FEEDBACK_FILED_BY_ADMIN'::character varying, 'RESEARCH_DATASET_RELEASED'::character varying, 'RESEARCH_REMOVAL_RECORDED'::character varying, 'MCP_CLIENT_APPROVED'::character varying, 'MCP_CLIENT_REFUSED'::character varying, 'MCP_CLIENT_REVOKED'::character varying, 'OPERATOR_STATEMENT_CHANGED'::character varying, 'PERSON_DATA_NAMESPACE_REMEDIED'::character varying, 'RESTORE_CHECKS_STOPPED'::character varying, 'RESTORE_HOLD_RAISED'::character varying, 'PUBLIC_ADDRESS_CONFIRMED'::character varying, 'PROVIDER_CHANGES_HELD'::character varying, 'INSTANCE_EVENT_REPLAYED'::character varying, 'RESEARCH_RESERVED_DAYS_CHANGED'::character varying, 'WORKSPACE_TOKEN_REPLACEMENT'::character varying, 'WORKSPACE_TOKEN_CONNECTION'::character varying, 'WORKSPACE_CREATION_WITH_TOKEN'::character varying, 'EMERGENCY_STOP_CHANGED'::character varying])::text[]))),
+    CONSTRAINT ck_auth_event_event_type CHECK (((event_type)::text = ANY ((ARRAY['ORGANIZATION_CREATED'::character varying, 'ORGANIZATION_ROLE_CHANGED'::character varying, 'EMERGENCY_ACCESS'::character varying, 'USER_VIEW'::character varying, 'LOGIN'::character varying, 'PASSKEY_CHANGED'::character varying, 'PASSKEY_VERIFIED'::character varying, 'LOGIN_FAILED'::character varying, 'LOGOUT'::character varying, 'TOKEN_REFRESH'::character varying, 'JWT_REVOKED'::character varying, 'IDENTITY_LINKED'::character varying, 'IDENTITY_UNLINKED'::character varying, 'IMPERSONATION_BEGIN'::character varying, 'IMPERSONATION_END'::character varying, 'ACCOUNT_DELETED'::character varying, 'EXPORT_REQUESTED'::character varying, 'PERSON_DATA_PREVIEWED'::character varying, 'PERSON_DATA_EXPORTED'::character varying, 'PERSON_DATA_ERASURE_REQUESTED'::character varying, 'APP_ROLE_CHANGED'::character varying, 'ACCOUNT_STATUS_CHANGED'::character varying, 'RESEARCH_CONSENT_REVOKED'::character varying, 'WORKSPACE_ELEVATION'::character varying, 'INSTALLATION_EVENT_REPLAYED'::character varying, 'GITHUB_INSTALLATION_ADOPTED'::character varying, 'GITHUB_INSTALLATION_DECLINED'::character varying, 'WORKSPACE_OWNER_CHANGE'::character varying, 'WORKSPACE_DELETION'::character varying, 'PROVIDER_RESOURCE_RELEASE'::character varying, 'PRACTICE_REPOSITORY_CHANGE'::character varying, 'WORKSPACE_LLM_CONNECTION_CHANGE'::character varying, 'LLM_CONNECTION_CREATED'::character varying, 'LLM_CONNECTION_UPDATED'::character varying, 'LLM_CONNECTION_DELETED'::character varying, 'LLM_MODEL_CREATED'::character varying, 'LLM_MODEL_UPDATED'::character varying, 'LLM_MODEL_DELETED'::character varying, 'LLM_MODEL_PRICE_CHANGED'::character varying, 'LLM_MODEL_SHARING_CHANGED'::character varying, 'LLM_SETTINGS_CHANGED'::character varying, 'LOGIN_PROVIDER_CREATED'::character varying, 'LOGIN_PROVIDER_UPDATED'::character varying, 'LOGIN_PROVIDER_DELETED'::character varying, 'SILENT_MODE_CHANGED'::character varying, 'PUBLIC_ACTIVITY_CHANGED'::character varying, 'PUBLIC_USAGE_CHANGED'::character varying, 'PUBLIC_USAGE_WITHDRAWN'::character varying, 'PRODUCT_FEEDBACK_DESTINATIONS_CHANGED'::character varying, 'PRODUCT_FEEDBACK_CLEANUP_CONFIRMED'::character varying, 'PRODUCT_FEEDBACK_FILED_BY_ADMIN'::character varying, 'RESEARCH_DATASET_RELEASED'::character varying, 'RESEARCH_REMOVAL_RECORDED'::character varying, 'MCP_CLIENT_APPROVED'::character varying, 'MCP_CLIENT_REFUSED'::character varying, 'MCP_CLIENT_REVOKED'::character varying, 'OPERATOR_STATEMENT_CHANGED'::character varying, 'PERSON_DATA_NAMESPACE_REMEDIED'::character varying, 'RESTORE_CHECKS_STOPPED'::character varying, 'RESTORE_HOLD_RAISED'::character varying, 'PUBLIC_ADDRESS_CONFIRMED'::character varying, 'PROVIDER_CHANGES_HELD'::character varying, 'INSTANCE_EVENT_REPLAYED'::character varying, 'RESEARCH_RESERVED_DAYS_CHANGED'::character varying, 'WORKSPACE_TOKEN_REPLACEMENT'::character varying, 'WORKSPACE_TOKEN_CONNECTION'::character varying, 'WORKSPACE_CREATION_WITH_TOKEN'::character varying, 'EMERGENCY_STOP_CHANGED'::character varying])::text[]))),
     CONSTRAINT ck_auth_event_result CHECK (((result)::text = ANY (ARRAY[('SUCCESS'::character varying)::text, ('FAILURE'::character varying)::text])))
 )
 PARTITION BY RANGE (occurred_at);
@@ -6118,6 +6122,7 @@ CREATE TABLE public.emergency_stop (
 );
 
 CREATE TABLE public.event_publication (
+    organization_id bigint DEFAULT nullif(current_setting('hephaestus.organization_id', true), '')::bigint,
     id uuid NOT NULL,
     listener_id text NOT NULL,
     event_type text NOT NULL,
@@ -7139,6 +7144,7 @@ COMMENT ON COLUMN public.person_view.refuses_records IS 'Nothing new about the i
 COMMENT ON COLUMN public.person_view.link_stands IS 'The person did not remove the link, so the identity belongs to the account now. False if the answer has no account. A statement that must also find ended links, such as one about public activity or AI, does not filter by it.';
 
 CREATE TABLE public.personal_model_assignment (
+    organization_id bigint DEFAULT nullif(current_setting('hephaestus.organization_id', true), '')::bigint NOT NULL,
     tier character varying(16) NOT NULL,
     changed_at timestamp with time zone NOT NULL,
     llm_model_id bigint NOT NULL,
@@ -7419,6 +7425,7 @@ CREATE TABLE public.provider_credential_pause (
 );
 
 CREATE TABLE public.provider_event (
+    organization_id bigint DEFAULT nullif(current_setting('hephaestus.organization_id', true), '')::bigint,
     id bigint NOT NULL,
     workspace_id bigint,
     provider character varying(16) NOT NULL,
@@ -7446,6 +7453,8 @@ CREATE TABLE public.provider_event (
     about text[] DEFAULT '{}'::text[] NOT NULL,
     trace_context jsonb,
     connection_id bigint,
+    CONSTRAINT ck_provider_event_organization CHECK (organization_id IS NOT NULL
+        OR (workspace_id IS NULL AND connection_id IS NULL AND starts_with(scope_key, 'installation:'))),
     CONSTRAINT ck_provider_event_counts CHECK (((attempt >= 0) AND (failures >= 0) AND (lease_epoch >= 0))),
     CONSTRAINT ck_provider_event_dead CHECK ((((state)::text = 'DEAD'::text) = (error_class IS NOT NULL))),
     CONSTRAINT ck_provider_event_ended CHECK ((((state)::text = ANY (ARRAY[('DONE'::character varying)::text, ('DEAD'::character varying)::text])) = (ended_at IS NOT NULL))),
@@ -7502,10 +7511,9 @@ CREATE TABLE public.provider_resource_operation_owner (
 );
 
 CREATE TABLE public.public_usage_policy (
-    id bigint CONSTRAINT instance_settings_id_not_null NOT NULL,
+    organization_id bigint DEFAULT nullif(current_setting('hephaestus.organization_id', true), '')::bigint NOT NULL,
     version bigint DEFAULT 0 CONSTRAINT instance_settings_version_not_null NOT NULL,
-    public_usage_allowed boolean,
-    CONSTRAINT ck_public_usage_policy_singleton CHECK ((id = 1))
+    public_usage_allowed boolean
 );
 
 CREATE TABLE public.release_activation (
@@ -8026,13 +8034,12 @@ CREATE TABLE public.finding (
 );
 
 CREATE TABLE public.silent_mode (
-    id bigint NOT NULL,
+    organization_id bigint DEFAULT nullif(current_setting('hephaestus.organization_id', true), '')::bigint NOT NULL,
     engaged boolean DEFAULT true NOT NULL,
     reason character varying(500),
     changed_at timestamp(6) with time zone,
     changed_by_account_id bigint,
-    revision uuid DEFAULT gen_random_uuid() NOT NULL,
-    CONSTRAINT ck_silent_mode_singleton CHECK ((id = 1))
+    revision uuid DEFAULT gen_random_uuid() NOT NULL
 );
 
 CREATE VIEW public.standing_link_view WITH (security_invoker='true') AS
@@ -8456,6 +8463,8 @@ ALTER TABLE public.workspace_sync_state ALTER COLUMN id ADD GENERATED BY DEFAULT
 );
 
 CREATE TABLE slack.channel (
+    members_complete boolean NOT NULL DEFAULT false,
+    is_public boolean NOT NULL DEFAULT false,
     id bigint CONSTRAINT slack_monitored_channel_id_not_null NOT NULL,
     workspace_id bigint CONSTRAINT slack_monitored_channel_workspace_id_not_null NOT NULL,
     slack_team_id character varying(32) CONSTRAINT slack_monitored_channel_slack_team_id_not_null NOT NULL,
@@ -8524,6 +8533,19 @@ ALTER TABLE slack.channel ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
     NO MAXVALUE
     CACHE 1
 );
+
+CREATE TABLE slack.team_member (
+    workspace_id bigint NOT NULL,
+    connection_id bigint NOT NULL,
+    slack_team_id varchar(32) NOT NULL,
+    slack_user_id varchar(32) NOT NULL CHECK (slack_user_id ~ '^[A-Z0-9]+$'),
+    guest boolean NOT NULL,
+    PRIMARY KEY (workspace_id, connection_id, slack_team_id, slack_user_id),
+    FOREIGN KEY (workspace_id, connection_id, slack_team_id)
+        REFERENCES public.connection(workspace_id, id, provider_team_id) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_slack_team_member_person ON slack.team_member (slack_team_id, slack_user_id);
 
 CREATE TABLE slack.channel_member (
     workspace_id bigint CONSTRAINT slack_channel_member_workspace_id_not_null NOT NULL,
@@ -9146,7 +9168,7 @@ ALTER TABLE ONLY public.person_quiet
     ADD CONSTRAINT person_quiet_pkey PRIMARY KEY (workspace_id, account_id);
 
 ALTER TABLE ONLY public.personal_model_assignment
-    ADD CONSTRAINT "personal_model_assignmentPK" PRIMARY KEY (tier);
+    ADD CONSTRAINT "personal_model_assignmentPK" PRIMARY KEY (organization_id, tier);
 
 ALTER TABLE ONLY public.account_feature
     ADD CONSTRAINT pk_account_feature PRIMARY KEY (account_id, flag);
@@ -9290,7 +9312,7 @@ ALTER TABLE ONLY public.provider_resource_operation
     ADD CONSTRAINT provider_resource_operation_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY public.public_usage_policy
-    ADD CONSTRAINT "public_usage_policyPK" PRIMARY KEY (id);
+    ADD CONSTRAINT "public_usage_policyPK" PRIMARY KEY (organization_id);
 
 ALTER TABLE ONLY public.release_activation
     ADD CONSTRAINT "release_activationPK" PRIMARY KEY (id);
@@ -9377,7 +9399,7 @@ ALTER TABLE ONLY public.finding
     ADD CONSTRAINT finding_pk PRIMARY KEY (id);
 
 ALTER TABLE ONLY public.silent_mode
-    ADD CONSTRAINT "silent_modePK" PRIMARY KEY (id);
+    ADD CONSTRAINT "silent_modePK" PRIMARY KEY (organization_id);
 
 ALTER TABLE ONLY public.system_secret
     ADD CONSTRAINT system_secret_pkey PRIMARY KEY (name);
@@ -10573,7 +10595,7 @@ CREATE UNIQUE INDEX uq_account_verified_email_active ON public.account USING btr
 
 CREATE UNIQUE INDEX uq_connection_one_active_holder_per_token ON public.connection USING btree (origin, token_digest) WHERE (((state)::text = 'ACTIVE'::text) AND ((problems -> 'CREDENTIAL_SHARED'::text) IS NULL));
 
-CREATE UNIQUE INDEX uq_connection_one_active_slack_per_team ON public.connection USING btree (provider_team_id) WHERE (((state)::text = 'ACTIVE'::text) AND ((kind)::text = 'SLACK'::text));
+CREATE UNIQUE INDEX uq_connection_one_active_slack_per_team ON public.connection USING btree (app_id, provider_team_id) WHERE (((state)::text = 'ACTIVE'::text) AND ((kind)::text = 'SLACK'::text));
 
 CREATE UNIQUE INDEX uq_connection_one_active_slack_per_workspace ON public.connection USING btree (workspace_id) WHERE (((state)::text = 'ACTIVE'::text) AND ((kind)::text = 'SLACK'::text));
 
@@ -10587,9 +10609,9 @@ CREATE UNIQUE INDEX uq_issued_jwt_live_successor ON public.issued_jwt USING btre
 
 CREATE UNIQUE INDEX uq_llm_usage_event_instance_runtime_call ON public.llm_usage_event USING btree (source_id, runtime_call, source_attempt) WHERE ((workspace_id IS NULL) AND (runtime_call IS NOT NULL));
 
-CREATE UNIQUE INDEX uq_provider_event_delivery ON public.provider_event USING btree (workspace_id, connection_id, provider, delivery_key) NULLS NOT DISTINCT;
+CREATE UNIQUE INDEX uq_provider_event_delivery ON public.provider_event USING btree (organization_id, workspace_id, connection_id, provider, delivery_key) NULLS NOT DISTINCT;
 
-CREATE UNIQUE INDEX uq_provider_event_leased_scope ON public.provider_event USING btree (scope_key) WHERE ((state)::text = 'LEASED'::text);
+CREATE UNIQUE INDEX uq_provider_event_leased_scope ON public.provider_event USING btree (organization_id, scope_key) NULLS NOT DISTINCT WHERE ((state)::text = 'LEASED'::text);
 
 CREATE UNIQUE INDEX ux_agent_action_lane_executing ON public.agent_action USING btree (lane_key) WHERE ((state)::text = 'EXECUTING'::text);
 
@@ -10960,7 +10982,7 @@ CREATE TRIGGER finding_facts AFTER UPDATE ON public.finding FOR EACH ROW EXECUTE
 
 CREATE CONSTRAINT TRIGGER finding_whole AFTER INSERT OR DELETE ON public.finding DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.require_complete_check();
 
-CREATE TRIGGER slack_connection_advances_authorization AFTER UPDATE ON public.connection FOR EACH ROW WHEN ((((new.kind)::text = 'SLACK'::text) AND (((((new.state)::text IS DISTINCT FROM (old.state)::text) OR (new.lifecycle_generation IS DISTINCT FROM old.lifecycle_generation)) OR (new.credentials_generation IS DISTINCT FROM old.credentials_generation)) OR ((new.provider_team_id)::text IS DISTINCT FROM (old.provider_team_id)::text)))) EXECUTE FUNCTION public.slack_connection_advances_authorization();
+CREATE TRIGGER slack_connection_advances_authorization AFTER UPDATE ON public.connection FOR EACH ROW WHEN ((((new.kind)::text = 'SLACK'::text) AND (((((new.state)::text IS DISTINCT FROM (old.state)::text) OR (new.lifecycle_generation IS DISTINCT FROM old.lifecycle_generation)) OR (new.credentials_generation IS DISTINCT FROM old.credentials_generation)) OR (new.app_id IS DISTINCT FROM old.app_id) OR ((new.provider_team_id)::text IS DISTINCT FROM (old.provider_team_id)::text)))) EXECUTE FUNCTION public.slack_connection_advances_authorization();
 
 CREATE TRIGGER sync_job_maintenance_barrier AFTER UPDATE OF status ON public.sync_job FOR EACH ROW WHEN (((((new.status)::text = 'RUNNING'::text) AND ((old.status)::text <> 'RUNNING'::text)) OR (((new.status)::text = 'PENDING'::text) AND ((old.status)::text <> ALL (ARRAY[('PENDING'::character varying)::text, ('RUNNING'::character varying)::text]))))) EXECUTE FUNCTION public.refuse_lease_during_migration();
 
@@ -12058,7 +12080,7 @@ ALTER TABLE ONLY public.provider_event_step
     ADD CONSTRAINT sfk_provider_event_step_event FOREIGN KEY (event_id) REFERENCES public.provider_event(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.provider_event
-    ADD CONSTRAINT sfk_provider_event_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE CASCADE;
+    ADD CONSTRAINT sfk_provider_event_workspace FOREIGN KEY (organization_id, workspace_id) REFERENCES public.workspace(organization_id, id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.provider_resource_operation_owner
     ADD CONSTRAINT sfk_provider_resource_operation_owner_connection FOREIGN KEY (connection_id, workspace_id) REFERENCES public.connection(id, workspace_id) ON DELETE CASCADE;
@@ -12247,7 +12269,8 @@ ALTER TABLE ONLY public.finding
     ADD CONSTRAINT sfk_finding_result FOREIGN KEY (check_id, workspace_id) REFERENCES public.review_check(id, workspace_id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.silent_mode
-    ADD CONSTRAINT sfk_silent_mode_changed_by_account FOREIGN KEY (changed_by_account_id) REFERENCES public.account(id) ON DELETE SET NULL;
+    ADD CONSTRAINT sfk_silent_mode_changed_by_account FOREIGN KEY (organization_id, changed_by_account_id)
+        REFERENCES public.account(organization_id, id) ON DELETE SET NULL (changed_by_account_id);
 
 ALTER TABLE ONLY public.workspace_sync_state
     ADD CONSTRAINT sfk_sync_connection FOREIGN KEY (connection_id, workspace_id) REFERENCES public.connection(id, workspace_id);
@@ -12686,6 +12709,40 @@ CREATE POLICY slack_channel_member_person_erasure ON slack.channel_member FOR DE
    FROM public.current_owner_slack_users() u(slack_team_id, slack_user_id))));
 
 CREATE POLICY slack_channel_member_person_read ON slack.channel_member FOR SELECT TO hephaestus_app USING ((((slack_team_id)::text, (slack_user_id)::text) IN ( SELECT u.slack_team_id,
+    u.slack_user_id
+   FROM public.current_owner_slack_users() u(slack_team_id, slack_user_id))));
+
+-- Erasure can delete one membership without permission to edit the channel or connection.
+CREATE FUNCTION slack.invalidate_members() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+    IF TG_TABLE_NAME='channel_member' THEN
+        UPDATE slack.channel SET members_complete=false
+        WHERE workspace_id=OLD.workspace_id AND connection_id=OLD.connection_id AND slack_team_id=OLD.slack_team_id
+            AND slack_channel_id=OLD.slack_channel_id AND members_complete;
+    ELSE
+        UPDATE public.connection SET slack_team_members_complete=false
+        WHERE workspace_id=OLD.workspace_id AND id=OLD.connection_id AND provider_team_id=OLD.slack_team_id
+            AND slack_team_members_complete;
+    END IF;
+    RETURN NULL;
+END $$;
+
+REVOKE ALL ON FUNCTION slack.invalidate_members() FROM PUBLIC, hephaestus_app;
+CREATE TRIGGER invalidate_members AFTER DELETE ON slack.channel_member
+    FOR EACH ROW EXECUTE FUNCTION slack.invalidate_members();
+CREATE TRIGGER invalidate_members AFTER DELETE ON slack.team_member
+    FOR EACH ROW EXECUTE FUNCTION slack.invalidate_members();
+
+ALTER TABLE slack.team_member ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY slack_team_member_owner ON slack.team_member TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+
+CREATE POLICY slack_team_member_person_erasure ON slack.team_member FOR DELETE TO hephaestus_app USING ((((slack_team_id)::text, (slack_user_id)::text) IN ( SELECT u.slack_team_id,
+    u.slack_user_id
+   FROM public.current_owner_slack_users() u(slack_team_id, slack_user_id))));
+
+CREATE POLICY slack_team_member_person_read ON slack.team_member FOR SELECT TO hephaestus_app USING ((((slack_team_id)::text, (slack_user_id)::text) IN ( SELECT u.slack_team_id,
     u.slack_user_id
    FROM public.current_owner_slack_users() u(slack_team_id, slack_user_id))));
 
@@ -13143,6 +13200,7 @@ GRANT ALL ON SEQUENCE slack.channel_consent_event_id_seq TO hephaestus_app;
 GRANT ALL ON SEQUENCE slack.channel_id_seq TO hephaestus_app;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE slack.channel_member TO hephaestus_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE slack.team_member TO hephaestus_app;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE slack.message TO hephaestus_app;
 
@@ -13212,6 +13270,13 @@ ALTER TABLE public.integration_server ADD CONSTRAINT fk_server_workspace
     FOREIGN KEY (organization_id,workspace_id) REFERENCES public.workspace(organization_id,id);
 
 CREATE TABLE public.integration_app (
+    native_app_id varchar(128) CHECK (btrim(native_app_id) <> ''),
+    native_app_type varchar(10),
+    signing_secret text CHECK (btrim(signing_secret) <> ''),
+    CONSTRAINT uk_native_app UNIQUE (native_app_type, native_app_id),
+    CONSTRAINT ck_app_registration CHECK ((native_app_id IS NULL) = (native_app_type IS NULL)
+        AND (signing_secret IS NULL OR native_app_id IS NOT NULL)
+        AND (native_app_type <> 'SLACK' OR signing_secret IS NOT NULL)),
     id uuid PRIMARY KEY,
     organization_id bigint,
     workspace_id bigint,
@@ -13239,11 +13304,45 @@ BEGIN
         SELECT FROM public.integration_server s WHERE s.id=NEW.server_id AND s.organization_id=NEW.organization_id
             AND (s.workspace_id IS NULL OR s.workspace_id=NEW.workspace_id)
     ) THEN RAISE EXCEPTION 'The app and server must have the same owner.' USING ERRCODE='23503'; END IF;
+    -- Shared and organization registrations compete for the same provider identifier.
+    NEW.native_app_type := CASE WHEN NEW.native_app_id IS NOT NULL THEN
+        coalesce(NEW.type, (SELECT s.type FROM public.integration_server s WHERE s.id=NEW.server_id)) END;
     RETURN NEW;
 END $$;
 
-CREATE TRIGGER app_server AFTER INSERT OR UPDATE OF organization_id,workspace_id,server_id ON public.integration_app
+CREATE TRIGGER app_server BEFORE INSERT OR UPDATE ON public.integration_app
     FOR EACH ROW EXECUTE FUNCTION public.check_app_server();
+
+ALTER TABLE public.connection ADD CONSTRAINT fk_connection_app FOREIGN KEY (app_id) REFERENCES public.integration_app(id);
+CREATE INDEX idx_connection_app ON public.connection(app_id) WHERE app_id IS NOT NULL;
+
+CREATE FUNCTION public.check_connection_app() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.app_id IS NOT NULL AND NOT EXISTS (
+        SELECT FROM public.integration_app a JOIN public.workspace w ON w.id=NEW.workspace_id
+        LEFT JOIN public.integration_server s ON s.id=a.server_id
+        WHERE a.id=NEW.app_id AND (a.workspace_id IS NULL OR a.workspace_id=w.id)
+          AND ((a.organization_id=w.organization_id AND s.id=NEW.server_id AND s.type=NEW.kind)
+               OR (a.type=NEW.kind AND a.server_url=coalesce(NEW.origin, NEW.server_url)))
+          AND (NEW.kind <> 'SLACK' OR NEW.state <> 'ACTIVE' OR a.native_app_id IS NOT NULL)
+    ) THEN RAISE EXCEPTION 'This app is not available for the connection.' USING ERRCODE='23503'; END IF;
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER connection_app AFTER INSERT OR UPDATE OF workspace_id,app_id,server_id,kind,origin,server_url,state
+    ON public.connection FOR EACH ROW EXECUTE FUNCTION public.check_connection_app();
+
+-- Verify the signature before reading a team or choosing an organization from the payload.
+CREATE FUNCTION public.webhook_registration(p_app uuid) RETURNS TABLE(native_app_id varchar, signing_secret text)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT a.native_app_id, a.signing_secret FROM public.integration_app a
+    LEFT JOIN public.organization o ON o.id=a.organization_id
+    WHERE a.id=p_app AND a.native_app_type='SLACK' AND (a.organization_id IS NULL OR o.state='ACTIVE')
+      AND public.current_organization() IS NULL AND current_setting('hephaestus.webhook_registration',true)='on'
+$$;
+
+REVOKE ALL ON FUNCTION public.webhook_registration(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.webhook_registration(uuid) TO hephaestus_app;
 
 CREATE FUNCTION public.check_login_app() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -13311,6 +13410,12 @@ ALTER TABLE public.account ADD CONSTRAINT fk_account_organization FOREIGN KEY (o
 ALTER TABLE public.membership ADD CONSTRAINT fk_membership_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id);
 
 ALTER TABLE public.identity ADD CONSTRAINT fk_identity_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id);
+
+ALTER TABLE public.provider_event ADD CONSTRAINT fk_provider_event_organization
+    FOREIGN KEY (organization_id) REFERENCES public.organization(id) ON DELETE CASCADE;
+
+ALTER TABLE public.event_publication ADD CONSTRAINT fk_event_publication_organization
+    FOREIGN KEY (organization_id) REFERENCES public.organization(id) ON DELETE CASCADE;
 
 ALTER TABLE public.workspace ADD CONSTRAINT fk_workspace_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id);
 
@@ -13607,8 +13712,8 @@ CREATE TRIGGER keep_server_owner AFTER UPDATE ON public.integration_server
     EXECUTE FUNCTION public.keep_integration_owner();
 
 CREATE TRIGGER keep_app_owner AFTER UPDATE ON public.integration_app
-    FOR EACH ROW WHEN ((OLD.organization_id, OLD.workspace_id, OLD.server_id, OLD.type, OLD.server_url)
-        IS DISTINCT FROM (NEW.organization_id, NEW.workspace_id, NEW.server_id, NEW.type, NEW.server_url))
+    FOR EACH ROW WHEN ((OLD.organization_id, OLD.workspace_id, OLD.server_id, OLD.type, OLD.server_url, OLD.native_app_id)
+        IS DISTINCT FROM (NEW.organization_id, NEW.workspace_id, NEW.server_id, NEW.type, NEW.server_url, NEW.native_app_id))
     EXECUTE FUNCTION public.keep_integration_owner();
 
 ALTER TABLE public.connection ADD CONSTRAINT fk_connection_server
@@ -13732,7 +13837,44 @@ ALTER TABLE public.agent_action
     ADD COLUMN connection_id bigint GENERATED ALWAYS AS (CASE WHEN kind='INTEGRATION' AND ended_at IS NULL
         AND action_source #>> '{source,undo}'='false' THEN (action_source #>> '{source,owner,connection}')::bigint END) STORED,
     ADD COLUMN item_id bigint GENERATED ALWAYS AS (CASE WHEN kind='INTEGRATION' AND ended_at IS NULL
-        AND action_source #>> '{source,undo}'='false' THEN (action_source #>> '{source,item}')::bigint END) STORED;
+        AND action_source #>> '{source,undo}'='false' THEN (action_source #>> '{source,item}')::bigint END) STORED,
+    ADD COLUMN target_account_id bigint GENERATED ALWAYS AS (CASE WHEN kind='INTEGRATION' AND ended_at IS NULL
+        AND action_source #>> '{source,undo}'='false' THEN (action_source #>> '{source,targetAccount}')::bigint END) STORED,
+    ADD COLUMN organization_id bigint DEFAULT public.current_organization() REFERENCES public.organization(id),
+    ADD CONSTRAINT ck_action_organization CHECK (organization_id IS NOT NULL OR (workspace_id IS NULL AND subject_account_id IS NULL)),
+    ADD CONSTRAINT ck_action_target CHECK (kind <> 'INTEGRATION' OR ended_at IS NOT NULL
+        OR (action_source #>> '{source,undo}') IS NOT DISTINCT FROM 'true'
+        OR (workspace_id IS NOT NULL AND organization_id IS NOT NULL AND connection_id IS NOT NULL
+            AND num_nonnulls(item_id,target_account_id)=1)),
+    ADD FOREIGN KEY (organization_id,workspace_id) REFERENCES public.workspace(organization_id,id) ON DELETE CASCADE,
+    ADD FOREIGN KEY (organization_id,subject_account_id) REFERENCES public.account(organization_id,id) ON DELETE CASCADE,
+    ADD FOREIGN KEY (organization_id,target_account_id) REFERENCES public.account(organization_id,id) ON DELETE CASCADE,
+    ADD FOREIGN KEY (connection_id,workspace_id) REFERENCES public.connection(id,workspace_id) ON DELETE CASCADE;
+
+CREATE INDEX idx_agent_action_target ON public.agent_action (organization_id, target_account_id) WHERE target_account_id IS NOT NULL;
+
+CREATE TABLE public.personal_message_delivery (
+    organization_id bigint DEFAULT public.current_organization() NOT NULL,
+    account_id bigint NOT NULL,
+    message_id uuid NOT NULL,
+    connection_id bigint NOT NULL,
+    channel text NOT NULL,
+    workspace_id bigint NOT NULL,
+    delivery_key text NOT NULL,
+    state text NOT NULL,
+    native_id text,
+    updated_at timestamptz NOT NULL,
+    PRIMARY KEY (organization_id, account_id, message_id, connection_id, channel),
+    FOREIGN KEY (organization_id,workspace_id) REFERENCES public.workspace(organization_id,id) ON DELETE CASCADE,
+    FOREIGN KEY (organization_id,account_id) REFERENCES public.account(organization_id,id) ON DELETE CASCADE,
+    FOREIGN KEY (connection_id,workspace_id) REFERENCES public.connection(id,workspace_id) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_personal_delivery_connection ON public.personal_message_delivery (workspace_id,connection_id);
+ALTER TABLE public.personal_message_delivery ENABLE ROW LEVEL SECURITY;
+CREATE POLICY delivery_owner ON public.personal_message_delivery TO hephaestus_app
+    USING (workspace_id=public.current_owner_workspace()) WITH CHECK (workspace_id=public.current_owner_workspace());
+GRANT SELECT,INSERT,UPDATE,DELETE ON public.personal_message_delivery TO hephaestus_app;
 
 DO $$
 DECLARE t regclass;
@@ -13781,9 +13923,15 @@ BEGIN
     LOOP
         -- A deployment app can serve several organizations. Its own policy also limits writes.
         -- llm_model.connection_id names an instance model connection.
-        IF t.relation IN ('public.integration_app'::regclass, 'public.llm_model'::regclass) THEN CONTINUE; END IF;
+        -- The publication handler binds the stored organization before it reads.
+        IF t.relation IN ('public.integration_app'::regclass, 'public.llm_model'::regclass,
+                          'public.event_publication'::regclass) THEN CONTINUE; END IF;
         -- In GitHub, organization_id and installation.account_id are native identifiers.
         rule := CASE
+            WHEN t.relation='public.provider_event'::regclass THEN
+                'organization_id = public.current_organization() OR (organization_id IS NULL
+                    AND public.current_organization() IS NULL
+                    AND current_setting(''hephaestus.installation_worker'', true) = ''on'')'
             WHEN t.schema_name='public' AND 'organization_id'=ANY(t.columns)
                 THEN CASE WHEN 'organization_id'=ANY(t.required)
                     THEN 'organization_id = public.current_organization()'
@@ -13858,3 +14006,104 @@ BEGIN
 END $$;
 
 REVOKE ALL ON FUNCTION public.protect_auth_event_partitions() FROM PUBLIC, hephaestus_app;
+
+ALTER TABLE public.personal_model_assignment ADD CONSTRAINT fk_personal_model_assignment_organization
+    FOREIGN KEY (organization_id) REFERENCES public.organization(id) ON DELETE CASCADE;
+
+ALTER TABLE public.public_usage_policy ADD CONSTRAINT fk_public_usage_policy_organization
+    FOREIGN KEY (organization_id) REFERENCES public.organization(id) ON DELETE CASCADE;
+
+ALTER TABLE public.silent_mode ADD CONSTRAINT fk_silent_mode_organization
+    FOREIGN KEY (organization_id) REFERENCES public.organization(id) ON DELETE CASCADE;
+
+-- A restore or an emergency stop holds delivery for all organizations in the same transaction.
+-- An organization without a row is already silent.
+CREATE FUNCTION public.silence_organizations(stop_reason text, stopped_at timestamptz, actor bigint, renew boolean)
+    RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE changed integer;
+BEGIN
+    IF NOT EXISTS (SELECT FROM public.emergency_stop WHERE engaged)
+        AND NOT EXISTS (SELECT FROM public.restore_barrier WHERE held_since IS NOT NULL AND lifted_at IS NULL)
+    THEN
+        RAISE EXCEPTION 'A restore or an emergency stop must be active.' USING ERRCODE='42501';
+    END IF;
+    IF renew THEN
+        -- A form loaded before the stop can also carry the tag of an absent row.
+        INSERT INTO public.silent_mode (organization_id)
+        SELECT id FROM public.organization ORDER BY id ON CONFLICT DO NOTHING;
+    END IF;
+    WITH stopped AS (
+        UPDATE public.silent_mode
+        SET engaged = true,
+            reason = CASE WHEN engaged THEN reason ELSE stop_reason END,
+            changed_at = CASE WHEN engaged THEN changed_at ELSE stopped_at END,
+            changed_by_account_id = CASE WHEN engaged THEN changed_by_account_id
+                WHEN organization_id = public.current_organization() THEN actor END,
+            revision = gen_random_uuid()
+        WHERE NOT engaged OR renew
+        RETURNING OLD.engaged AS already_silent, organization_id, changed_by_account_id
+    )
+    INSERT INTO public.auth_event (organization_id, occurred_at, acting_account_id, event_type, result, details)
+    SELECT organization_id, stopped_at, changed_by_account_id, 'SILENT_MODE_CHANGED', 'SUCCESS',
+           json_build_object('engaged', true, 'reason', stop_reason)::text
+    FROM stopped WHERE NOT already_silent;
+    GET DIAGNOSTICS changed = ROW_COUNT;
+    RETURN changed;
+END $$;
+
+REVOKE ALL ON FUNCTION public.silence_organizations(text,timestamptz,bigint,boolean) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.silence_organizations(text,timestamptz,bigint,boolean) TO hephaestus_app;
+
+-- Route a known installation without exposing the workspace directory to the delivery worker.
+CREATE FUNCTION public.github_installation_organization(p_installation bigint) RETURNS bigint
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT w.organization_id
+    FROM github.installation i JOIN public.workspace w ON w.id = i.workspace_id
+    WHERE i.installation_id = p_installation AND i.status = 'ADOPTED'
+        AND public.current_organization() IS NULL AND current_setting('hephaestus.installation_worker', true) = 'on'
+$$;
+
+REVOKE ALL ON FUNCTION public.github_installation_organization(bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.github_installation_organization(bigint) TO hephaestus_app;
+
+-- The authenticated runtime addresses a workspace or a draft before it can open an organization transaction.
+CREATE FUNCTION public.runtime_workspace_organization(p_workspace bigint) RETURNS bigint
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT organization_id FROM public.workspace
+    WHERE id = p_workspace AND public.current_organization() IS NULL
+        AND current_setting('hephaestus.runtime_callback', true) = 'on'
+$$;
+
+CREATE FUNCTION public.runtime_report_organization(p_feedback uuid) RETURNS bigint
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT a.organization_id FROM public.product_feedback f JOIN public.account a ON a.id = f.account_id
+    WHERE f.id = p_feedback AND public.current_organization() IS NULL
+        AND current_setting('hephaestus.runtime_callback', true) = 'on'
+$$;
+
+REVOKE ALL ON FUNCTION public.runtime_workspace_organization(bigint), public.runtime_report_organization(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.runtime_workspace_organization(bigint), public.runtime_report_organization(uuid) TO hephaestus_app;
+
+-- A verified setup can claim its pending installation without listing other requests.
+CREATE FUNCTION public.bind_github_installation(installation bigint, native_account bigint, account_type text, workspace bigint)
+    RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+    PERFORM FROM public.connection c JOIN public.workspace w ON w.id=c.workspace_id
+    WHERE w.organization_id=public.current_organization() AND c.workspace_id=workspace
+        AND c.kind='GITHUB' AND c.state='ACTIVE' AND c.github_installation_id=installation
+        AND native_account > 0
+    FOR UPDATE OF c;
+    IF NOT FOUND THEN RETURN false; END IF;
+    INSERT INTO github.installation AS i
+        (installation_id, account_id, account_type, workspace_id, status, received_at, decided_at)
+    VALUES (installation, native_account, account_type, workspace, 'ADOPTED', now(), now())
+    ON CONFLICT (installation_id) DO UPDATE
+    SET workspace_id=EXCLUDED.workspace_id, status='ADOPTED', account_id=EXCLUDED.account_id,
+        decided_at=CASE WHEN i.status='ADOPTED' THEN i.decided_at ELSE now() END
+    WHERE i.account_type=EXCLUDED.account_type AND (i.account_id IS NULL OR i.account_id=EXCLUDED.account_id)
+        AND ((i.status='PENDING' AND i.workspace_id IS NULL) OR (i.status='ADOPTED' AND i.workspace_id=EXCLUDED.workspace_id));
+    RETURN FOUND;
+END $$;
+
+REVOKE ALL ON FUNCTION public.bind_github_installation(bigint,bigint,text,bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.bind_github_installation(bigint,bigint,text,bigint) TO hephaestus_app;
