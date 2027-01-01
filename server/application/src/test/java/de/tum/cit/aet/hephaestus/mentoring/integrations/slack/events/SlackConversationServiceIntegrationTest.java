@@ -504,9 +504,11 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     private long storedMessageEvent(String subject, String event) {
         String delivery = "slack-" + UUID.randomUUID();
         var verified = new SlackSubjectKeyDeriver()
-                .read(mapper.readTree(
-                        "{\"team_id\":\"T1\",\"event\":{\"type\":\"message\",\"channel_type\":\"im\",\"channel\":\"D9\","
-                                + event + "}}"));
+                .read(
+                        UUID.randomUUID(),
+                        mapper.readTree(
+                                "{\"team_id\":\"T1\",\"event\":{\"type\":\"message\",\"channel_type\":\"im\",\"channel\":\"D9\","
+                                        + event + "}}"));
         assertThat(verified.subject()).isEqualTo(subject);
         byte[] payload =
                 ("{\"team_id\":\"T1\",\"event\":{\"type\":\"message\",\"channel_type\":\"im\",\"channel\":\"D9\","

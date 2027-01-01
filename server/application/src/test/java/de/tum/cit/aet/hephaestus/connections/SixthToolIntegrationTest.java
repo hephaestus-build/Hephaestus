@@ -678,7 +678,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     return new VerificationResult.Verified(() -> "sixth-1", payload -> {
                         String team = payload.path("team").asString();
                         return new VerifiedEvent(
-                                "figma." + team + ".changed", new Team(TestTool.SERVER, team), false, List.of());
+                                "figma." + team + ".changed", new Team(TestTool.SERVER, team, null), false, List.of());
                     });
                 }
             };

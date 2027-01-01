@@ -53,9 +53,11 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMes
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.SessionReplies;
 import de.tum.cit.aet.hephaestus.mentoring.spi.ConversationReadinessQuery;
+import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -85,7 +87,6 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -187,8 +188,11 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
     @Autowired
     private ObjectMapper mapper;
 
-    @Value("${hephaestus.integration.slack.signing-secret}")
-    private String signingSecret;
+    @Autowired
+    private SystemSecrets signingKeys;
+
+    private static final String signingSecret = "test-signing-key";
+    private WorkFixtures.SlackApp app;
 
     private final Session session = new Session();
     private final List<SlackMessageService.Outgoing> posts = new ArrayList<>();
@@ -212,6 +216,8 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
         owner = accountId(admin);
         account = accountId(person);
         var connection = ConnectionFixtures.slack(workspace, new SlackConfig(TEAM, "UBOT", null, "Slack", null));
+        app = WorkFixtures.slackApp(workspace);
+        app.signWith(signingKeys, signingSecret);
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
         ConnectionFixtures.storeToken(tokens, connections, workspace, IntegrationKind.SLACK, "xoxb-not-real");
@@ -952,6 +958,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .put("type", "event_callback")
                 .put("team_id", TEAM)
                 .put("event_id", eventId);
+        envelope.put("api_app_id", app.nativeId());
         envelope.set("event", event);
         byte[] body = mapper.writeValueAsBytes(envelope);
         String time = Long.toString(Instant.now().getEpochSecond());
@@ -959,7 +966,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
         mac.init(new SecretKeySpec(signingSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
         mac.update(("v0:" + time + ":").getBytes(StandardCharsets.UTF_8));
         http.post()
-                .uri(ApiWebTestClient.root(context, "/webhooks/slack"))
+                .uri(ApiWebTestClient.root(context, app.path()))
                 .contentType(MediaType.APPLICATION_JSON)
                 .header("X-Slack-Request-Timestamp", time)
                 .header("X-Slack-Signature", "v0=" + HexFormat.of().formatHex(mac.doFinal(body)))

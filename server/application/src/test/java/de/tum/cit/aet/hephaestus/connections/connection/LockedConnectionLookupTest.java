@@ -282,7 +282,7 @@ class LockedConnectionLookupTest extends BaseUnitTest {
     void shouldReachNobodyWhenNoConnectionHasTheAccountOfTheTeam() {
         connected(IntegrationKind.SLACK, config(IntegrationKind.SLACK), ConnectionState.ACTIVE);
 
-        assertRefused(IntegrationKind.SLACK, new Team("https://slack.com", "other"), "no-subscription");
+        assertRefused(IntegrationKind.SLACK, new Team("https://slack.com", "other", REGISTRATION), "no-subscription");
     }
 
     @ParameterizedTest
@@ -434,7 +434,7 @@ class LockedConnectionLookupTest extends BaseUnitTest {
             case "FIGMA" -> new TestTool.Settings("17");
             case "GITHUB" -> new GitHubAppConfig(17L, null);
             case "GITLAB" -> new GitLabConfig("https://gitlab.example.test", 31L, null);
-            case "SLACK" -> new SlackConfig("17", null, null);
+            case "SLACK" -> new SlackConfig("17", null, null, null, null, null, REGISTRATION);
             case "OUTLINE" -> new OutlineConfig("https://outline.example.test", null);
             default -> throw new IllegalArgumentException("No fixture for " + kind);
         };
@@ -454,11 +454,11 @@ class LockedConnectionLookupTest extends BaseUnitTest {
     /** What the adapter of each tool names. Figma has none today: it stands for a tool that no shared code names. */
     private static Sender sender(IntegrationKind kind) {
         return switch (kind.name()) {
-            case "FIGMA" -> new Team("https://files.example.test", "17");
+            case "FIGMA" -> new Team("https://files.example.test", "17", null);
             case "GITHUB" -> installation(REPOSITORY);
             case "GITLAB" ->
                 new Webhook("https://gitlab.example.test", WORKSPACE, CONNECTION, 31, REGISTRATION, HOOK, null);
-            case "SLACK" -> new Team("https://slack.com", "17");
+            case "SLACK" -> new Team("https://slack.com", "17", REGISTRATION);
             case "OUTLINE" -> new Subscription("sub", "key/route");
             default -> throw new IllegalArgumentException("No fixture for " + kind);
         };

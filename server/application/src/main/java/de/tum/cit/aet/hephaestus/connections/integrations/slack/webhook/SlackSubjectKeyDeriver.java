@@ -10,6 +10,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -41,11 +42,11 @@ public class SlackSubjectKeyDeriver {
     }
 
     /** Reads the event in a verified Slack Events API envelope. */
-    public VerifiedEvent read(JsonNode root) {
+    public VerifiedEvent read(UUID app, JsonNode root) {
         String team = teamId(root);
         return new VerifiedEvent(
                 subjectFor(root),
-                team.isEmpty() ? null : new Team(PersonSourceNamespace.SLACK_URL, team),
+                team.isEmpty() ? null : new Team(PersonSourceNamespace.SLACK_URL, team, app),
                 onlyRemoves(root.path("event")),
                 source(root.path("event")));
     }
@@ -82,13 +83,13 @@ public class SlackSubjectKeyDeriver {
     }
 
     /** Reads a click. Its subject names the team and no person, and a person can withdraw while the workspace is paused. */
-    public VerifiedEvent readClick(JsonNode click) {
+    public VerifiedEvent readClick(UUID app, JsonNode click) {
         String type = click.path("type").asString("");
         if (type.isBlank()) throw new IllegalArgumentException("A click has a type");
         String team = click.path("team").path("id").asString("");
         return new VerifiedEvent(
                 SUBJECT_PREFIX + sanitize(team) + ".workspace." + sanitize(type),
-                team.isEmpty() ? null : new Team(PersonSourceNamespace.SLACK_URL, team),
+                team.isEmpty() ? null : new Team(PersonSourceNamespace.SLACK_URL, team, app),
                 false,
                 true,
                 List.of());

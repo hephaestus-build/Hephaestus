@@ -56,6 +56,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSup
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport.BoundConversation;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
+import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
@@ -69,6 +70,7 @@ import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
@@ -95,7 +97,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationContext;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.http.HttpStatus;
@@ -229,8 +230,11 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ApplicationContext context;
 
-    @Value("${hephaestus.integration.slack.signing-secret}")
-    private String signingSecret;
+    @Autowired
+    private SystemSecrets signingKeys;
+
+    private static final String signingSecret = "test-signing-key";
+    private WorkFixtures.SlackApp app;
 
     private long workspaceId;
     private long memberId;
@@ -251,6 +255,8 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         memberships.createMembership(workspace, memberId, Membership.WorkspaceRole.ADMIN);
         practice = SlackThreadTestSupport.newPractice(practiceVersions, workspace, "disconnect-erase");
         Connection slack = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(TEAM, null, null));
+        app = WorkFixtures.slackApp(workspace.getId());
+        app.signWith(signingKeys, signingSecret);
         ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         slack.setCredentials(new BearerToken("xoxb-erase", null), credentialConverter);
         connection = connectionRepository.saveAndFlush(slack);
@@ -862,8 +868,8 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(facts()).isEmpty();
     }
 
-    private static VerifiedEvent fromSlack(String subject, boolean onlyRemoves) {
-        return new VerifiedEvent(subject, new Team("https://slack.com", TEAM), onlyRemoves, List.of());
+    private VerifiedEvent fromSlack(String subject, boolean onlyRemoves) {
+        return new VerifiedEvent(subject, new Team("https://slack.com", TEAM, app.id()), onlyRemoves, List.of());
     }
 
     /** @return how many events the receiver stored */
@@ -881,14 +887,14 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     /** Sends the removal notice as Slack does. */
     private void postSignedRemoval(String eventId) throws GeneralSecurityException {
         String body = """
-                {"type":"event_callback","team_id":"TERASE","event_id":"%s","event":{"type":"app_uninstalled"}}
-                """.formatted(eventId);
+                {"api_app_id":"%s","type":"event_callback","team_id":"TERASE","event_id":"%s","event":{"type":"app_uninstalled"}}
+                """.formatted(app.nativeId(), eventId);
         String time = Long.toString(Instant.now().getEpochSecond());
         Mac mac = Mac.getInstance("HmacSHA256");
         mac.init(new SecretKeySpec(signingSecret.getBytes(UTF_8), "HmacSHA256"));
         String signature = HexFormat.of().formatHex(mac.doFinal(("v0:" + time + ":" + body).getBytes(UTF_8)));
         http.post()
-                .uri(ApiWebTestClient.root(context, "/webhooks/slack"))
+                .uri(ApiWebTestClient.root(context, app.path()))
                 .header("X-Slack-Request-Timestamp", time)
                 .header("X-Slack-Signature", "v0=" + signature)
                 .contentType(MediaType.APPLICATION_JSON)

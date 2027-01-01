@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.testconfig;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.platform.security.SecretBinding;
+import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.work.api.ItemImports;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -47,7 +49,19 @@ public final class WorkFixtures {
                 }));
     }
 
-    public record SlackApp(UUID id, long serverId) {}
+    public record SlackApp(UUID id, long serverId, String nativeId) {
+        public String path() {
+            return "/webhooks/slack/" + id;
+        }
+
+        public void signWith(SystemSecrets secrets, String key) {
+            var sealed = secrets.sealText(key, SecretBinding.of("integration_app.signing_secret", id.toString()));
+            int changed = write(jdbc -> jdbc.sql("UPDATE integration_app SET signing_secret=? WHERE id=?")
+                    .params(sealed, id)
+                    .update());
+            if (changed != 1) throw new IllegalStateException("Missing Slack app");
+        }
+    }
 
     public static SlackApp slackApp(long workspaceId) {
         return write(jdbc -> slackApp(jdbc, workspaceId));
@@ -67,10 +81,10 @@ public final class WorkFixtures {
                     FROM workspace w JOIN integration_server s ON s.organization_id=w.organization_id
                     WHERE w.id=? AND s.workspace_id IS NULL AND s.type='SLACK' AND s.server_url='https://slack.com'
                     ON CONFLICT ON CONSTRAINT uk_native_app DO UPDATE SET scopes=EXCLUDED.scopes
-                    RETURNING id, server_id
+                    RETURNING id, server_id, native_app_id
                 """)
                 .param(workspaceId)
-                .query((row, index) -> new SlackApp(row.getObject(1, UUID.class), row.getLong(2)))
+                .query((row, index) -> new SlackApp(row.getObject(1, UUID.class), row.getLong(2), row.getString(3)))
                 .single();
     }
 

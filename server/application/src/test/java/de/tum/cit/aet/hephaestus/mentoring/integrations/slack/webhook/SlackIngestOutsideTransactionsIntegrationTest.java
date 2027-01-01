@@ -328,8 +328,8 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
 
     private long stored(String event) {
         byte[] payload = envelope(event);
-        var verified =
-                new SlackSubjectKeyDeriver().read(JsonMapper.builder().build().readTree(payload));
+        var verified = new SlackSubjectKeyDeriver()
+                .read(UUID.randomUUID(), JsonMapper.builder().build().readTree(payload));
         String delivery = "slack-" + UUID.randomUUID();
         eventStore.store(List.of(new InboxArrivals.Arrival(
                 workspaceId,

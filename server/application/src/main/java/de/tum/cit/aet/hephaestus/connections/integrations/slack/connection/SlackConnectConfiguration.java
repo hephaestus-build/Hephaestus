@@ -19,7 +19,7 @@ class SlackConnectConfiguration {
         return new ConnectableTool(
                 IntegrationKind.SLACK,
                 turnedOn,
-                Set.of("/webhooks/slack", "/webhooks/slack/interactivity"),
+                Set.of("/webhooks/slack/{app}", "/webhooks/slack/{app}/interactivity"),
                 new ConnectableTool.ScopeWordsDTO("channel", "channels"));
     }
 

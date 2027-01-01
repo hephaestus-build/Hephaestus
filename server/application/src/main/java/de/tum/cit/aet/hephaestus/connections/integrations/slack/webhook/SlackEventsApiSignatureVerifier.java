@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.integrations.slack.webhook;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.WebhookRegistrations;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.WebhookRegistrations.Registration;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -7,6 +9,7 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Map;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -15,8 +18,8 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * Checks what Slack sends: the events of a team at {@code /webhooks/slack}, and a click on a button of Hephaestus at
- * {@code /webhooks/slack/interactivity}. Slack configures the two addresses apart.
+ * Checks what Slack sends: the events of a team at {@code /webhooks/slack/{app}}, and a click on a button of Hephaestus at
+ * {@code /webhooks/slack/{app}/interactivity}. Slack configures the two addresses apart.
  */
 @Component
 @ConditionalOnServerRole
@@ -28,13 +31,13 @@ public class SlackEventsApiSignatureVerifier implements WebhookSignatureVerifier
     private static final String HEADER_TIMESTAMP = "X-Slack-Request-Timestamp";
     private static final String HEADER_SIGNATURE = "X-Slack-Signature";
 
-    private final SlackSignatureVerifier signatureVerifier;
+    private final WebhookRegistrations registrations;
     private final ObjectMapper objectMapper;
     private final SlackSubjectKeyDeriver deriver;
 
     public SlackEventsApiSignatureVerifier(
-            SlackSignatureVerifier signatureVerifier, ObjectMapper objectMapper, SlackSubjectKeyDeriver deriver) {
-        this.signatureVerifier = signatureVerifier;
+            WebhookRegistrations registrations, ObjectMapper objectMapper, SlackSubjectKeyDeriver deriver) {
+        this.registrations = registrations;
         this.objectMapper = objectMapper;
         this.deriver = deriver;
     }
@@ -46,28 +49,43 @@ public class SlackEventsApiSignatureVerifier implements WebhookSignatureVerifier
 
     @Override
     public VerificationResult verify(WebhookRequest request) {
-        boolean click = CLICKS.equals(request.path());
-        if (!click && !request.path().isEmpty()) return new VerificationResult.Invalid("unknown-address");
-        SlackSignatureVerifier.Verification verification = signatureVerifier.check(
-                header(request.headers(), HEADER_TIMESTAMP),
-                header(request.headers(), HEADER_SIGNATURE),
-                request.body(),
-                Instant.now().getEpochSecond());
+        String path = request.path();
+        boolean click = path.endsWith(CLICKS);
+        String address = click ? path.substring(0, path.length() - CLICKS.length()) : path;
+        if (address.length() != 37 || !address.startsWith("/"))
+            return new VerificationResult.Invalid("unknown-address");
+        UUID app;
+        try {
+            app = UUID.fromString(address.substring(1));
+        } catch (IllegalArgumentException malformed) {
+            return new VerificationResult.Invalid("unknown-address");
+        }
+        if (!address.equals("/" + app)) return new VerificationResult.Invalid("unknown-address");
+        var registration = registrations.find(app).orElse(null);
+        if (registration == null || !app.equals(registration.appId()))
+            return new VerificationResult.Invalid("unknown-address");
+        var verification = new SlackSignatureVerifier(registration.signingSecret())
+                .check(
+                        header(request.headers(), HEADER_TIMESTAMP),
+                        header(request.headers(), HEADER_SIGNATURE),
+                        request.body(),
+                        Instant.now().getEpochSecond());
         return switch (verification.status()) {
-            case VALID -> click ? verifiedClick(request.body()) : verifiedEnvelope(request.body());
+            case VALID ->
+                click ? verifiedClick(registration, request.body()) : verifiedEnvelope(registration, request.body());
             case MISSING_SIGNATURE -> new VerificationResult.MissingSignature();
             case STALE_TIMESTAMP -> new VerificationResult.StaleTimestamp(verification.driftSeconds());
             case INVALID -> new VerificationResult.Invalid("slack-signature-mismatch");
         };
     }
 
-    private VerificationResult verifiedEnvelope(byte[] body) {
+    private VerificationResult verifiedEnvelope(Registration app, byte[] body) {
         JsonNode root;
         try {
             root = objectMapper.readTree(body);
         } catch (Exception e) {
             // The signature is good. The pipeline refuses the body, so it does not count as a refused signature.
-            return verified(body);
+            return verified(app.appId(), body);
         }
         if ("url_verification".equals(root.path("type").asString(""))) {
             return new VerificationResult.RespondImmediately(
@@ -75,14 +93,16 @@ public class SlackEventsApiSignatureVerifier implements WebhookSignatureVerifier
                     "text/plain; charset=utf-8",
                     root.path("challenge").asString("").getBytes(StandardCharsets.UTF_8));
         }
+        if (!app.nativeAppId().equals(root.path("api_app_id").asString("")))
+            return new VerificationResult.Invalid("wrong-app");
         // The inbox derives its subject and any failure record from this envelope, even when ingest is disabled.
         var event = root.path("event");
         String type = event.path("type").asString("");
         if ("message".equals(type)) {
             var reduced = messageEnvelope(root, event);
             return new VerificationResult.Verified(
-                    () -> deriver.deriveDedupKey(body),
-                    deriver::read,
+                    () -> app.appId() + ":" + deriver.deriveDedupKey(body),
+                    value -> deriver.read(app.appId(), value),
                     () -> objectMapper.writeValueAsBytes(reduced),
                     false);
         }
@@ -102,12 +122,12 @@ public class SlackEventsApiSignatureVerifier implements WebhookSignatureVerifier
                                 .asString(event.path("file").path("id").asString("")));
             }
             return new VerificationResult.Verified(
-                    () -> deriver.deriveDedupKey(body),
-                    deriver::read,
+                    () -> app.appId() + ":" + deriver.deriveDedupKey(body),
+                    value -> deriver.read(app.appId(), value),
                     () -> objectMapper.writeValueAsBytes(reduced),
                     false);
         }
-        return verified(body);
+        return verified(app.appId(), body);
     }
 
     /** Keep routing and the current message. Slack can include another person's words and files in each nested copy. */
@@ -176,10 +196,17 @@ public class SlackEventsApiSignatureVerifier implements WebhookSignatureVerifier
     }
 
     /** Slack sends a click as a form with the JSON in the field {@code payload}, and wants 200. */
-    private VerificationResult.Verified verifiedClick(byte[] form) {
+    private VerificationResult.Verified verifiedClick(Registration app, byte[] form) {
         byte[] click = payload(new String(form, StandardCharsets.UTF_8)).getBytes(StandardCharsets.UTF_8);
         return new VerificationResult.Verified(
-                () -> deriver.deriveClickKey(click), deriver::readClick, () -> click, true);
+                () -> app.appId() + ":" + deriver.deriveClickKey(click),
+                value -> {
+                    if (!app.nativeAppId().equals(value.path("api_app_id").asString("")))
+                        throw new IllegalArgumentException("Unexpected Slack app");
+                    return deriver.readClick(app.appId(), value);
+                },
+                () -> click,
+                true);
     }
 
     private static String payload(String form) {
@@ -196,8 +223,9 @@ public class SlackEventsApiSignatureVerifier implements WebhookSignatureVerifier
         return "";
     }
 
-    private VerificationResult.Verified verified(byte[] body) {
-        return new VerificationResult.Verified(() -> deriver.deriveDedupKey(body), deriver::read);
+    private VerificationResult.Verified verified(UUID app, byte[] body) {
+        return new VerificationResult.Verified(
+                () -> app + ":" + deriver.deriveDedupKey(body), value -> deriver.read(app, value));
     }
 
     private static @Nullable String header(@Nullable Map<String, String> headers, String name) {

@@ -36,6 +36,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Objects;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -120,7 +121,7 @@ class SlackClientTest extends BaseUnitTest {
                 new SlackReplies.Correction("14", Optional.of(root), "answer", location, "Corrected"));
         api.enqueue(answer("{\"ok\":true}"));
         assertThat(dispatcher.perform(edit, client, guard::add)).isEqualTo(posted);
-        assertThat(java.util.Objects.requireNonNull(api.takeRequest().getBody()).utf8())
+        assertThat(Objects.requireNonNull(api.takeRequest().getBody()).utf8())
                 .contains("ts=" + stamp, "channel=C1", "Corrected");
         var other = new UnconfirmedAction<>(
                 client.principal(),
@@ -132,7 +133,7 @@ class SlackClientTest extends BaseUnitTest {
         assertThatThrownBy(() -> dispatcher.perform(other, client, guard::add)).isInstanceOf(SecurityException.class);
         api.enqueue(answer("{\"ok\":true}"));
         assertThat(dispatcher.undo(reply, client, guard::add)).isEqualTo(ActionHandler.UndoResult.UNDONE);
-        assertThat(java.util.Objects.requireNonNull(api.takeRequest().getBody()).utf8())
+        assertThat(Objects.requireNonNull(api.takeRequest().getBody()).utf8())
                 .contains("ts=" + stamp, "channel=C1");
         assertThat(guard).containsExactly("chat.postMessage", "chat.update", "chat.delete");
     }
