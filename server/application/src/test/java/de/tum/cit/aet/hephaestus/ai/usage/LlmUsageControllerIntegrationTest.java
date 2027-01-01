@@ -48,9 +48,11 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 @Tag("integration")
 class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
+    private long instanceAdmin;
+
     @BeforeEach
     void setUpAdminIdentity() {
-        persistUser("admin");
+        instanceAdmin = accountId(persistUser("admin"));
     }
 
     @Autowired
@@ -528,7 +530,7 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Test
     @WithAdminUser
-    void instanceAdminCanReadAWorkspaceReportWithoutMembership() {
+    void instanceAdminWithEmergencyAccessCanReadAWorkspaceReportWithoutMembership() {
         Workspace workspace = createWorkspace(
                 "usage-instance-admin",
                 "Usage instance admin",
@@ -536,6 +538,10 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 AccountType.ORG,
                 persistUser("usage-instance-admin-owner"));
         seedEvent(workspace, "CONVERSATION_TURN", "1.25", CURRENT, 1);
+        jdbc.update("""
+                INSERT INTO emergency_access(workspace_id,instance_admin_id,reason,started_at,expires_at)
+                VALUES (?,?,'Check the spend',now(),now()+interval '1 hour')
+                """, workspace.getId(), instanceAdmin);
 
         webTestClient
                 .get()
