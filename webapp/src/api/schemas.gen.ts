@@ -2159,6 +2159,7 @@ export const ChangeReviewSchema = {
 			type: "string",
 		},
 	},
+	required: ["event", "itemId", "seenAt", "title"],
 } as const;
 
 export const ChangeReviewReasonSchema = {
@@ -12804,7 +12805,7 @@ export const MemberReviewReadinessSchema = {
 		events: {
 			type: "array",
 			description:
-				"The sorted, distinct item events (such as scm.pull_request.opened) that can start a review of the member's work, from the practices that Hephaestus reviews about the person who did the work. A review also needs the work's repository and the practice's own conditions to match, and a null blocker.",
+				"The distinct practice events (such as change.opened) that can start a review of the member's work, from the practices that Hephaestus reviews about the person who did the work. A review also needs the work's repository and the practice's own conditions to match, and a null blocker.",
 			items: {
 				type: "string",
 			},
@@ -28497,6 +28498,10 @@ export const WorkEventSchema = {
 		label: {
 			type: "string",
 		},
+		practiceEvent: {
+			type: "string",
+			description: "The event a practice selects across tools",
+		},
 		versionScheme: {
 			$ref: "#/components/schemas/ItemVersionScheme",
 		},
@@ -29359,7 +29364,7 @@ export const WorkTypeSchema = {
 		},
 		kind: {
 			type: "string",
-			description: "The stored kind of the item, which tools can share",
+			description: "The native kind of the item",
 		},
 		name: {
 			$ref: "#/components/schemas/WorkNoun",
@@ -29378,6 +29383,10 @@ export const WorkTypeSchema = {
 			items: {
 				type: "string",
 			},
+		},
+		practiceKind: {
+			type: "string",
+			description: "The kind of work a practice selects across tools",
 		},
 		roles: {
 			type: "array",
