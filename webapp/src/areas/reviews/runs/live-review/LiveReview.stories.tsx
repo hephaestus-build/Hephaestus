@@ -16,6 +16,31 @@ const ready = (review: ReturnType<typeof exampleReview>): LiveReviewState => ({
 
 const action = () => ({ pending: false, run: fn() });
 
+/** The second run waits 95 seconds for a pipeline before its own steps. */
+function withWait(review: ReturnType<typeof exampleReview>): typeof review {
+	return {
+		...review,
+		runs: review.runs.map((run) => {
+			const start = run.span?.start;
+			return run.id === "tests" && start !== undefined
+				? {
+						...run,
+						steps: [
+							{
+								id: "pipeline",
+								name: "Wait for the pipeline",
+								kind: "wait" as const,
+								state: "finished" as const,
+								span: { start, end: start + 95_000 },
+							},
+							...run.steps,
+						],
+					}
+				: run;
+		}),
+	};
+}
+
 const meta = preview.meta({
 	component: LiveReview,
 	parameters: {
@@ -264,6 +289,8 @@ export const AllMet = meta.story({
 		const checks = within(canvas.getByRole("table", { name: "Review checks" }));
 		await expect(checks.queryByRole("button", { name: /Not met/u })).toBeNull();
 		await expect(checks.getAllByRole("button", { name: /· Met$/u })).toHaveLength(10);
+		// No step failed and none waited, so no sentence stands above the steps.
+		await expect(canvas.queryByText(/First failure|Longest wait/u)).toBeNull();
 	},
 });
 
@@ -295,6 +322,10 @@ export const StepFailed = meta.story({
 		await expect(
 			steps.getByRole("rowheader", { name: /Protect personal data.*Failed/u }),
 		).toBeVisible();
+		// One sentence names the step that failed first, and its name opens the check that holds it.
+		await expect(canvas.getByText(/^First failure:/u)).toHaveTextContent(
+			/^First failure: Check the practice \(Protect personal data\) in Default, after \d.* s\.$/u,
+		);
 		// The step after the checks ran.
 		await expect(
 			steps.getByRole("rowheader", { name: /Write the feedback/u }),
@@ -305,6 +336,26 @@ export const StepFailed = meta.story({
 		);
 		const details = within(canvas.getByRole("region", { name: "Details" }));
 		await expect(details.getByText("The time limit was reached.")).toBeVisible();
+	},
+});
+
+/**
+ * A run waited for something outside Hephaestus. One sentence names the longest wait from its
+ * recorded times, and the name opens the step.
+ */
+export const LongestWait = meta.story({
+	args: { state: ready(withWait(exampleReview())) },
+	play: async ({ canvas, userEvent, args }) => {
+		await expect(canvas.getByText(/^Longest wait:/u)).toHaveTextContent(
+			/^Longest wait: Wait for the pipeline in Tests and failure paths, 1 min 35 s\.$/u,
+		);
+		await expect(canvas.queryByText(/First failure/u)).toBeNull();
+		await userEvent.click(canvas.getByRole("button", { name: "Wait for the pipeline" }));
+		await expect(args.onSelect).toHaveBeenCalledWith({
+			kind: "step",
+			run: "tests",
+			id: "pipeline",
+		});
 	},
 });
 

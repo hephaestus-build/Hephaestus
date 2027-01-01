@@ -1,5 +1,6 @@
 import type { ReviewCall, ReviewContentState } from "@/api/types.gen";
 import { definitionFor } from "@/components/patterns/status/status-def";
+import { asDate } from "@/lib/dates";
 
 export interface CallNames {
 	people: Readonly<Record<string, string>>;
@@ -40,6 +41,50 @@ export function callTree(calls: readonly ReviewCall[]): CallNode[] {
 	}
 	return roots;
 }
+
+/**
+ * The failed call with the earliest recorded end. When a call and the workflow that holds it
+ * ended at the same time, the call is first: it is the cause.
+ */
+export function firstFailedCall(calls: readonly ReviewCall[]) {
+	let first: { call: ReviewCall; at: Date } | undefined;
+	for (const call of calls) {
+		const at = asDate(call.endedAt);
+		if (call.state !== "FAILED" || at === undefined) {
+			continue;
+		}
+		const together = first !== undefined && at.getTime() === first.at.getTime();
+		if (
+			first === undefined ||
+			at < first.at ||
+			(together && first.call.kind === "WORKFLOW" && call.kind !== "WORKFLOW")
+		) {
+			first = { call, at };
+		}
+	}
+	return first;
+}
+
+/**
+ * The call that waited longest, from the time it was asked to its start, or to its end when it never started.
+ * A call that still waits has no recorded end of its wait, and less than a second is no wait.
+ */
+export function longestWait(calls: readonly ReviewCall[]) {
+	let longest: { call: ReviewCall; seconds: number } | undefined;
+	for (const call of calls) {
+		const asked = asDate(call.askedAt);
+		const until = asDate(call.startedAt) ?? asDate(call.endedAt);
+		if (asked === undefined || until === undefined) {
+			continue;
+		}
+		const seconds = (until.getTime() - asked.getTime()) / 1000;
+		if (seconds >= 1 && seconds > (longest?.seconds ?? 0)) {
+			longest = { call, seconds };
+		}
+	}
+	return longest;
+}
+
 export function callsContentMessage(state: ReviewContentState): string | undefined {
 	switch (state) {
 		case "SHOWN": {
