@@ -196,7 +196,7 @@ class ConnectionReaders implements ItemReaders {
                 checkAudience(workspace, account, purpose);
                 var row = current(workspace, connection);
                 if (!row.kind().path().equals(provider)) throw new SecurityException();
-                var origin = row.config().sourceOrigin(row.kind()).orElseThrow(SecurityException::new);
+                var origin = row.config().linkOrigin(row.kind()).orElseThrow(SecurityException::new);
                 return new Reader(
                         workspace,
                         connection,

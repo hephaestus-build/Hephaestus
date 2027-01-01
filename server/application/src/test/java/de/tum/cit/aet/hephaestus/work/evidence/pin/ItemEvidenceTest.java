@@ -508,6 +508,15 @@ class ItemEvidenceTest {
         var readers = List.of(left.reader(), right.reader());
         when(bindings.linked(any())).thenReturn(readers);
         when(index.referring(1, "7/9")).thenReturn(occurrences);
+        var items = mock(WorkItems.class);
+        when(items.items(1, Set.of(3L))).thenReturn(List.of(new WorkItems.Stored(3, "note", null, 2L, null, null)));
+        when(bindings.shared(1, 2, "note", "3"))
+                .thenReturn(new ItemReaders.Destination(left.reader(), ADDRESS.at("v1")));
+        var tools = new WorkTools(evidence, items, bindings, mock(), mock(), mock());
+        var url = "https://notes7.example/9?v1#paragraph";
+        var links = Set.of(url, "https://notes7.example/9?v1#missing", "https://notes7.example.invalid/9", "https://[");
+        assertThat(tools.readableLinks(1, 3, 2, links)).containsExactly(url);
+        assertThat(tools.readableLinks(1, 3, 7, links)).isEmpty();
         var page = new Page(0, 10);
         var destination = new Address("note", "9", "body", Optional.empty(), Optional.of("v1"));
         var out = new Follow(ADDRESS, "links", false, page);
@@ -518,6 +527,7 @@ class ItemEvidenceTest {
                 .containsExactly(new Located(2, ADDRESS.at("v1"), Optional.of("paragraph")));
         for (long connection : List.of(2L, 7L)) {
             unavailable.add(connection);
+            assertThat(tools.readableLinks(1, 3, 2, links)).isEmpty();
             assertThat(evidence.followLinks(left, out).items()).isEmpty();
             assertThat(evidence.followLinks(right, back).items()).isEmpty();
             unavailable.remove(connection);

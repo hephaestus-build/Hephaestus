@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Unread;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import java.io.IOException;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
@@ -162,6 +163,37 @@ public class WorkTools {
             return invoke(new Read(reader, cause, WorkReads.Owner.TRACE), List.of(), operation, input);
         } catch (SecurityException denied) {
             return gap(Gap.REFUSED);
+        }
+    }
+
+    /** Use the same destination and place checks as a shared read that follows a link. */
+    public Set<String> readableLinks(long workspace, long item, long connection, Set<String> links) {
+        if (links.isEmpty()) return Set.of();
+        try {
+            var root = selected(workspace, item).filter(row -> Objects.equals(row.connectionId(), connection));
+            if (root.isEmpty()) return Set.of();
+            var destination =
+                    readers.shared(workspace, connection, root.orElseThrow().kind(), Long.toString(item));
+            var reader = destination.reader();
+            if (!reader.covers(destination.address())) return Set.of();
+            var linked = readers.linked(reader);
+            var readable = new TreeSet<String>();
+            for (var link : links.stream().sorted().limit(20).toList()) {
+                if (link.length() > 2048) continue;
+                try {
+                    var uri = URI.create(link);
+                    if (uri.isAbsolute()
+                            && linked.stream()
+                                    .anyMatch(source -> source.resolve(uri).isPresent())) readable.add(link);
+                } catch (IllegalArgumentException | SecurityException unavailable) {
+                    // A malformed or hidden place leaves other citations usable.
+                }
+            }
+            return reader.covers(destination.address()) && root.equals(selected(workspace, item))
+                    ? Set.copyOf(readable)
+                    : Set.of();
+        } catch (SecurityException unavailable) {
+            return Set.of();
         }
     }
 

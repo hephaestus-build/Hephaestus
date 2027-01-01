@@ -57,8 +57,8 @@ class SessionCommentsTest {
     private final ProvenanceSigner signer = mock();
     private final ConnectionClients clients = mock();
     private final SessionDeliveries deliveries = mock();
-    private final SessionComments comments =
-            new SessionComments(actions, clients, items, sends, points, reviews, deliveries, signer, Clock.systemUTC());
+    private final SessionComments comments = new SessionComments(
+            actions, clients, items, sends, points, reviews, deliveries, signer, Clock.systemUTC(), mock());
     private final Principal owner = new Principal(1, 2, 3, "notebook", "team", "bot");
     private final Integration.State seen = new Integration.State("head", "readers", "last", "open");
     private final Optional<String> thread = Optional.of("t");
@@ -124,7 +124,7 @@ class SessionCommentsTest {
 
     private Answer<Intent> attempt() {
         var offer = new IntegrationActions.Offered("edit", Integration.Operation.EDIT, "Correct an answer.", false);
-        var current = new OnWork.Current(owner, 4, thread, seen, List.of(offer));
+        var current = new OnWork.Current(owner, 4, thread, seen, List.of(offer), Set.of(), false);
         return ScopedValue.where(OnWork.CURRENT, current)
                 .call(() -> comments.send(1, 4, send, "edit", Map.of("thread", "t", "originalKey", "answer"), null));
     }
@@ -146,7 +146,7 @@ class SessionCommentsTest {
                 Map.of());
         var reply = new IntegrationActions.Offered("reply", Integration.Operation.REPLY, "Answer.", false);
         var edit = new IntegrationActions.Offered("edit", Integration.Operation.EDIT, "Correct.", false);
-        var current = new OnWork.Current(owner, 4, thread, seen, List.of(reply, edit));
+        var current = new OnWork.Current(owner, 4, thread, seen, List.of(reply, edit), Set.of(), false);
         when(deliveries.question(1, 4, 2, event, "m", "t", "head"))
                 .thenReturn(Optional.of(new SessionDeliveries.Question("edited", Optional.of(first))));
         when(sends.notAllowed(eq(1L), eq(4L), eq(answer), anyString()))
@@ -211,7 +211,7 @@ class SessionCommentsTest {
                 List.of(),
                 Map.of());
         var offer = new IntegrationActions.Offered("comment", Integration.Operation.COMMENT, "Comment.", false);
-        var current = new OnWork.Current(owner, 4, Optional.empty(), seen, List.of(offer));
+        var current = new OnWork.Current(owner, 4, Optional.empty(), seen, List.of(offer), Set.of(), false);
         var target = mock(DeliveryTarget.class);
         when(target.itemId()).thenReturn(4L);
         when(target.itemVersion()).thenReturn("reviewed");
@@ -267,7 +267,7 @@ class SessionCommentsTest {
                 List.of(covered));
         var root = new Location("t", "6:7");
         var offer = new IntegrationActions.Offered("reply", Integration.Operation.REPLY, "Reply.", true);
-        var current = new OnWork.Current(owner, 4, thread, seen, List.of(offer));
+        var current = new OnWork.Current(owner, 4, thread, seen, List.of(offer), Set.of(), false);
         var inputs = Map.of("thread", "t", "originalKey", "first", "text", send.text());
         var scope = ScopedValue.where(OnWork.CURRENT, current);
         var saved = new Intent(
@@ -344,5 +344,51 @@ class SessionCommentsTest {
         receipt(new Integration.State("head", "others", "last", "open"), thread, send.by(), Intent.State.CONFIRMED);
         assertThat(attempt()).isInstanceOf(Answer.Refused.class);
         verify(actions, never()).enqueue(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void asksForOneRepairThenSignsAndStoresOnlyTheTextWithReadableLinks() {
+        var event = UUID.randomUUID();
+        var visible = "https://work.example.test/decisions/4";
+        var hidden = "https://work.example.test/decisions/5";
+        var answer = new ItemSends.Send(
+                "reply:" + event,
+                Sessions.shared(4),
+                Intent.Kind.TELL,
+                List.of(),
+                List.of(),
+                3,
+                "[Decision](" + visible + ") and [details](" + hidden + ").",
+                List.of(),
+                Map.of());
+        var reply = new IntegrationActions.Offered("reply", Integration.Operation.REPLY, "Answer.", false);
+        var inputs = Map.of("message", "m", "thread", "t", "text", answer.text());
+        when(deliveries.question(1, 4, 2, event, "m", "t", "head"))
+                .thenReturn(Optional.of(new SessionDeliveries.Question("asked", Optional.empty())));
+        when(sends.notAllowed(eq(1L), eq(4L), eq(answer), anyString()))
+                .thenAnswer(call -> new Answer.Refused<>(
+                        Answer.Reason.NOT_ALLOWED, 4, List.of(), call.getArgument(3, String.class)));
+        var initial = new OnWork.Current(owner, 4, thread, seen, List.of(reply), Set.of(visible), false);
+        var refused = ScopedValue.where(OnWork.CURRENT, initial)
+                .call(() -> comments.send(1, 4, answer, "reply", inputs, null));
+        assertThat(((Answer.Refused<?>) refused).why()).contains(hidden).doesNotContain(visible);
+        verify(actions, never()).enqueue(any(), any(), isNull(), isNull(), any());
+        var retry = new OnWork.Current(owner, 4, thread, seen, List.of(reply), Set.of(visible), true);
+        when(sends.send(eq(1L), eq(4L), any(), eq(Map.of()))).thenReturn(new Answer.Done<>(4, mock(Intent.class)));
+        var result =
+                ScopedValue.where(OnWork.CURRENT, retry).call(() -> comments.send(1, 4, answer, "reply", inputs, null));
+        assertThat(result).isInstanceOf(Answer.Done.class);
+        var stored = ArgumentCaptor.forClass(ItemSends.Send.class);
+        verify(sends).send(eq(1L), eq(4L), stored.capture(), eq(Map.of()));
+        var text = stored.getValue().text();
+        assertThat(text).contains(visible, "details").doesNotContain(hidden);
+        verify(signer).sign(any(), eq(text), isNull(), any());
+        verify(actions)
+                .enqueue(
+                        any(),
+                        eq(new ActionInput.Reply(new ActionInput.Address("4", thread), text, Optional.of("signature"))),
+                        isNull(),
+                        isNull(),
+                        any());
     }
 }
