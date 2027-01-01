@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -102,6 +103,110 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.erase_person_workflow_decisions()",
             "public.person_practice_publications()",
             "public.person_row_sweep(rule text, subject_id bigint, other_id bigint, cutoff timestamp with time zone)");
+
+    // PostgreSQL supplies the affected rows. These functions cannot be called directly.
+    private static final Set<String> ROW_TRIGGERS = Set.of(
+            "public.clear_work_description", // Clear copies under the server ID on the changed issue or request.
+            "public.delete_board_feedback_of_source",
+            "public.end_mentoring_plan_names",
+            "slack.invalidate_members",
+            "public.llm_adjust_charges",
+            "public.llm_record_charges");
+
+    private static final Set<String> INSTALLATION = Set.of(
+            "public.maintain_auth_event_partitions", // Schema maintenance across the partition tree.
+            "public.connection_webhook_recorded", // One bit prevents changing the installation's registered address.
+            "public.silence_organizations"); // An installation stop or a restore silences every organization.
+
+    @Test
+    void shouldRequireAnOrganizationGuardEvenOnDefinersWithoutApplicationGrants() throws SQLException {
+        assertOrganizationGuards(INSTALLED);
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "comment|true /* organization_id=public.current_organization() */",
+                "nullable|public.current_organization() IS NULL OR w.organization_id=public.current_organization()"
+            })
+    void shouldRejectAnUnscopedReadEvenInAListedFunction(String probeName, String condition) throws SQLException {
+        var probe = TestDatabaseCleanup.copyDatabase("hephaestus_unguarded_" + probeName, INSTALLED);
+        try (var connection = connect(PostgreSQLTestContainer.asOwner(probe))) {
+            jdbc(connection).execute("""
+                    CREATE OR REPLACE FUNCTION public.calibration_owners()
+                    RETURNS TABLE(workspace_id bigint, account_id bigint)
+                    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+                        SELECT c.workspace_id,c.account_id FROM public.calibration_capture c
+                        JOIN public.workspace w ON w.id=c.workspace_id WHERE %s
+                    $$
+                    """.formatted(condition));
+        }
+        assertThatThrownBy(() -> assertOrganizationGuards(probe))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("public.calibration_owners");
+    }
+
+    private static void assertOrganizationGuards(TestDatabase database) throws SQLException {
+        try (var connection = connect(database)) {
+            var functions = jdbc(connection).queryForList("""
+                    SELECT n.nspname || '.' || p.proname AS name, p.prosrc AS body,
+                           p.prorettype = 'trigger'::regtype AS is_trigger
+                    FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                    WHERE p.prosecdef AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+                      AND NOT EXISTS (SELECT FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass
+                                      AND d.objid = p.oid AND d.deptype = 'e')
+                    """);
+            assertThat(functions).isNotEmpty().allSatisfy(row -> {
+                String name = Objects.toString(row.get("name"));
+                if (ROW_TRIGGERS.contains(name)) {
+                    assertThat(row.get("is_trigger")).as(name).isEqualTo(true);
+                    return;
+                }
+                if (INSTALLATION.contains(name)) return;
+                String body = Objects.toString(row.get("body"))
+                        .toLowerCase(Locale.ROOT)
+                        .replaceAll("(?s)/\\*.*?\\*/|--[^\\n]*", "")
+                        .replaceAll("\\s+", " ");
+                var guard = assertThat(body).as("organization guard in %s", name);
+                switch (name) {
+                    // These routes identify the owner before the worker or callback can bind it.
+                    case "public.runtime_report_organization", "public.runtime_workspace_organization" ->
+                        guard.contains(
+                                "public.current_organization() is null",
+                                "current_setting('hephaestus.runtime_callback'");
+                    case "public.github_installation_organization" ->
+                        guard.contains(
+                                "public.current_organization() is null",
+                                "current_setting('hephaestus.installation_worker'");
+                    case "public.connection_webhook_holders" ->
+                        guard.contains(
+                                "public.current_organization() is null or w.organization_id = public.current_organization()");
+                    // Installation totals are available only on the first host.
+                    case "public.app_connection_count", "public.llm_organization_totals" ->
+                        guard.contains("public.first_host()");
+                    // A first admin appointment or an emergency grant names both the home and target organizations.
+                    case "public.audit_first_admin" ->
+                        guard.contains(
+                                "target bigint := public.current_organization()",
+                                "o.first_organization",
+                                "t.id=target");
+                    case "public.emergency_route" ->
+                        guard.contains(
+                                "home.id=public.current_organization()",
+                                "o.id=public.current_organization()",
+                                "g.instance_admin_id=p_actor");
+                    // The owner helpers check the organization before returning a key.
+                    default ->
+                        guard.doesNotContain("public.current_organization() is null or")
+                                .containsPattern("organization_id *= *public\\.current_organization\\(\\)"
+                                        + "|target bigint := public\\.current_organization\\(\\).*organization_id *= *target\\b"
+                                        + "|(?:account_id|admin_id) *= *public\\.current_owner_account\\(\\)"
+                                        + "|ws is distinct from public\\.current_owner_workspace\\(\\)");
+                }
+            });
+        }
+    }
 
     /** A fresh install: the roles first, then the owner migrates the empty database. */
     private static final TestDatabase INSTALLED = install();

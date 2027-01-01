@@ -53,25 +53,6 @@ class OrganizationIsolationDatabaseTest {
                 """;
         refuse(owner, insertCopy, a.workspace(), b.server());
         refuse(owner, insertCopy.replace("'GITHUB'", "'GITLAB'"), a.workspace(), a.server());
-        owner.update(insertCopy, a.workspace(), a.server());
-        owner.update(insertCopy, b.workspace(), b.server());
-        var app = PostgreSQLTestContainer.asApplication(database);
-        try (var source = new SingleConnectionDataSource(app.jdbcUrl(), app.username(), app.password(), true)) {
-            var jdbc = new JdbcTemplate(source);
-            var tx = new TransactionTemplate(new JdbcTransactionManager(source));
-            for (var customer : List.of(a, b)) {
-                tx.executeWithoutResult(status -> {
-                    bind(jdbc, "hephaestus.organization_id", customer.id());
-                    assertThat(jdbc.queryForList("""
-                        SELECT workspace_id FROM person_feedback_copy_locations(CAST(? AS jsonb))
-                        """, Long.class, """
-                        [{"providerType":"GITHUB","serverId":%d,"subject":"42"},
-                         {"providerType":"GITHUB","serverId":%d,"subject":"42"}]
-                        """.formatted(a.server(), b.server())))
-                            .containsExactly(customer.workspace());
-                });
-            }
-        }
         assertThatThrownBy(() -> owner.update("""
                 INSERT INTO integration_server(organization_id,workspace_id,type,server_url)
                 SELECT organization_id,id,'GITHUB','https://github.com' FROM workspace WHERE id=?
@@ -100,6 +81,101 @@ class OrganizationIsolationDatabaseTest {
                 INSERT INTO connection(workspace_id,server_id,kind,credentials_associated_data,state,config,origin,server_url)
                 VALUES (?,?,'GITHUB',gen_random_uuid()::text,'ACTIVE','{"mode":"GITHUB_PAT"}','https://github.com','https://github.com')
                 """, another, workspaceServer);
+    }
+
+    @Test
+    void shouldPreviewAndEraseOnlyThisOrganizationsCopiesAndCasesEvenWhenTheOtherCaseHasATrial() {
+        var database = TestDatabaseCleanup.createMigratedDatabase("organization_cases");
+        var owner = PostgreSQLTestContainer.ownerJdbc(database);
+        var a = organization(owner, "one.example.test");
+        var b = organization(owner, "two.example.test");
+        var first = UUID.randomUUID();
+        var second = UUID.randomUUID();
+        long copyA = trial(owner, a, first);
+        long copyB = trial(owner, b, second);
+        String identities = """
+                [{"providerType":"GITHUB","serverId":%d,"subject":"321"},
+                 {"providerType":"GITHUB","serverId":%d,"subject":"321"}]
+                """.formatted(a.server(), b.server());
+        var app = PostgreSQLTestContainer.asApplication(database);
+        try (var source = new SingleConnectionDataSource(app.jdbcUrl(), app.username(), app.password(), true)) {
+            var jdbc = new JdbcTemplate(source);
+            var tx = new TransactionTemplate(new JdbcTransactionManager(source));
+            tx.executeWithoutResult(status -> {
+                bind(jdbc, "hephaestus.organization_id", a.id());
+                assertThat(jdbc.queryForList(
+                                "SELECT id FROM person_feedback_copy_locations(CAST(? AS jsonb))",
+                                Long.class,
+                                identities))
+                        .containsExactly(copyA);
+                assertThat(jdbc.queryForList(
+                                "SELECT id FROM person_calibration_captures(NULL, CAST(? AS jsonb), '{}', '[]')",
+                                UUID.class,
+                                identities))
+                        .containsExactly(first);
+                assertThat(jdbc.queryForList("SELECT workspace_id FROM calibration_owners()", Long.class))
+                        .containsExactly(a.workspace());
+                // Erasure retries if any trial is absent from the rows it can lock through row security.
+                var locked = jdbc.queryForList("""
+                        SELECT r.id FROM review r
+                        JOIN calibration_reviews(ARRAY[?,?]) c ON r.workspace_id=c.workspace_id AND r.id=c.review_id
+                        ORDER BY r.id FOR UPDATE OF r
+                        """, UUID.class, first, second);
+                assertThat(locked).hasSize(1);
+                assertThat(jdbc.queryForList(
+                                "SELECT review_id FROM calibration_reviews(ARRAY[?,?])", UUID.class, first, second))
+                        .containsExactlyElementsOf(locked);
+                assertThat(jdbc.queryForObject(
+                                "SELECT erase_calibration_sources(?, NULL, NULL)", Long.class, b.workspace()))
+                        .isZero();
+                assertThat(jdbc.queryForObject(
+                                "SELECT erase_calibration_captures(?, ARRAY[?])", Long.class, b.workspace(), second))
+                        .isZero();
+                assertThat(jdbc.queryForObject(
+                                "SELECT erase_person_feedback_copy_locations(CAST(? AS jsonb), ARRAY[?,?])",
+                                Long.class,
+                                identities,
+                                copyA,
+                                copyB))
+                        .isOne();
+                assertThat(jdbc.queryForObject(
+                                "SELECT erase_calibration_captures(?, ARRAY[?])", Long.class, a.workspace(), first))
+                        .isOne();
+                assertThat(jdbc.queryForList(
+                                "SELECT workspace_id FROM calibration_reviews(ARRAY[?,?])", Long.class, first, second))
+                        .isEmpty();
+            });
+        }
+        assertThat(owner.queryForList("SELECT id FROM feedback_copy_location", Long.class))
+                .containsExactly(copyB);
+        assertThat(owner.queryForList("SELECT id FROM calibration_capture", UUID.class))
+                .containsExactly(second);
+        assertThat(owner.queryForList("SELECT saved_case_id FROM review WHERE saved_case_id IS NOT NULL", UUID.class))
+                .containsExactly(second);
+    }
+
+    private static long trial(JdbcTemplate owner, Customer customer, UUID capture) {
+        long item = insert(owner, """
+                INSERT INTO item(workspace_id,kind,server_id,source_tool,native_id)
+                VALUES (?, 'github.pull_request', ?, 'GITHUB', '123') RETURNING id
+                """, customer.workspace(), customer.server());
+        owner.update("""
+                INSERT INTO calibration_capture(id,workspace_id,account_id,item_id,item_version,captured_at,dependencies)
+                VALUES(?,?,?,?,'1',now(),CAST(? AS jsonb))
+                """, capture, customer.workspace(), customer.account(), item, """
+                {"kind":"github.pull_request","identities":[{"providerType":"GITHUB","serverId":%d,"subject":"321"}],
+                 "repositories":[],"roles":[],"writers":[]}
+                """.formatted(customer.server()));
+        owner.update("""
+                INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,requested_by_id,status,
+                                   ordered_at,version_kind,audience,saved_case_id)
+                VALUES(gen_random_uuid(),?,?,'github.pull_request','TRIAL','1','TRIAL',?,'RUNNING',now(),
+                       'ITEM_REVISION','OPERATIONAL',?)
+                """, customer.workspace(), item, customer.account(), capture);
+        return insert(owner, """
+                INSERT INTO feedback_copy_location(workspace_id,copy_id,locator,recorded_at,provider_type,server_id,subject)
+                VALUES (?,gen_random_uuid(),'copy',now(),'GITHUB',?,'321') RETURNING id
+                """, customer.workspace(), customer.server());
     }
 
     @Test
