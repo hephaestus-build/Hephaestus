@@ -974,7 +974,8 @@ public class ReviewIntegrationData {
     }
 
     private @Nullable String role(Practice practice) {
-        return jdbc.sql("SELECT definition->>'about' FROM practice_version WHERE id=:id")
+        return jdbc.sql("SELECT definition->>'about' FROM practice_version WHERE workspace_id=:ws AND id=:id")
+                .param("ws", practice.getWorkspaceId())
                 .param("id", practice.getCurrentVersion().getId())
                 .query(String.class)
                 .optional()
@@ -982,6 +983,6 @@ public class ReviewIntegrationData {
     }
 
     public void freeze(long workspaceId, UUID reviewId, long person, AboutRole role) {
-        ReviewPeopleFixtures.name(jdbcTemplate, reviewId, person, role);
+        ReviewPeopleFixtures.name(jdbcTemplate, workspaceId, reviewId, person, role);
     }
 }
