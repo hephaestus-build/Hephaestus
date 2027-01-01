@@ -71,6 +71,9 @@ class GitLabReviewReadIntegrationTest extends GitLabTablesIntegrationTest {
     private GitLabMergeRequestProcessor processor;
 
     @Autowired
+    private GitLabStoredWork storedWork;
+
+    @Autowired
     private GitLabProjectAdmission admission;
 
     @Autowired
@@ -101,7 +104,7 @@ class GitLabReviewReadIntegrationTest extends GitLabTablesIntegrationTest {
         doReturn(false).when(stored).fetchMissing(any());
         when(gitlab.ofWorkspace(workspaceId, connectionId)).thenReturn(answers);
         var closing =
-                new GitLabClosingIssues(mergeRequests, processor, new GitLabClosingIssueClient(gitlab), admission);
+                new GitLabClosingIssues(mergeRequests, storedWork, processor, new GitLabClosingIssueClient(gitlab), admission);
         reader =
                 new GitLabSourceReader(activity, stored, sections, closing, new GitLabClosingInventory(gitlab), mapper);
     }

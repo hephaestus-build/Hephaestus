@@ -5336,7 +5336,8 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             issue.setCreatedAt(Instant.now());
             issue.setUpdatedAt(Instant.now());
             issue = context.getBean(GitLabIssueRepository.class).saveAndFlush(issue);
-            change.replaceClosingIssues(Set.of(issue), 1);
+            change.observeClosingIssues(1);
+            StoredWorkFixtures.closes(prepared.item().workspaceId(), pullId, issue.getId());
             context.getBean(MergeRequestRepository.class).saveAndFlush(change);
             return issue.getId();
         }));

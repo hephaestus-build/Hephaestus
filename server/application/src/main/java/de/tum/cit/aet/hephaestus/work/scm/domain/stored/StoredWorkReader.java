@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.stored;
 
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.Collection;
@@ -42,8 +44,8 @@ public class StoredWorkReader {
     }
 
     @Transactional(readOnly = true)
-    public List<StoredIssue> closedBy(long changeId) {
-        return all(tools, tool -> tool.closedBy(changeId));
+    public List<StoredIssue> closedBy(ItemRef change) {
+        return all(tools, tool -> tool.closedBy(change));
     }
 
     @Transactional(readOnly = true)
@@ -110,10 +112,6 @@ public class StoredWorkReader {
 
     public List<Long> live(long repositoryId, ItemKind kind) {
         return all(sources, tool -> tool.live(repositoryId, kind));
-    }
-
-    public List<ToolStoredSources.Closing> closings(Collection<Long> workIds) {
-        return workIds.isEmpty() ? List.of() : all(sources, tool -> tool.closings(workIds));
     }
 
     public Optional<StoredDiscussion> discussion(long workId) {

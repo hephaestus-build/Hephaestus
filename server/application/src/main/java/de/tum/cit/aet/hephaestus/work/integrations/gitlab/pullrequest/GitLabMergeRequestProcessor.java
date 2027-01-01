@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.dto.GitLabMergeRequestEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.dto.GitLabMergeRequestReviewerDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.user.GitLabUserService;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.ListedItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -70,6 +71,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
     private final GitLabMilestoneProcessor milestones;
     private final GitLabLabelProcessor labels;
     private final GitLabIssueRepository issues;
+    private final ScmWorkItemIndex index;
     private final ApplicationEventPublisher eventPublisher;
     private final GitLabItemIdentity identity;
     private final GitLabDeletedItems deletedItems;
@@ -83,6 +85,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
             GitLabMilestoneProcessor milestones,
             GitLabLabelProcessor labels,
             GitLabIssueRepository issues,
+            ScmWorkItemIndex index,
             ApplicationEventPublisher eventPublisher,
             GitLabItemIdentity identity,
             GitLabDeletedItems deletedItems) {
@@ -93,6 +96,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
         this.milestones = milestones;
         this.labels = labels;
         this.issues = issues;
+        this.index = index;
         this.eventPublisher = eventPublisher;
         this.identity = identity;
         this.deletedItems = deletedItems;
@@ -145,7 +149,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
      */
     @Transactional
     public void replaceClosingIssues(
-            Project project,
+            long workspaceId, Project project,
             int iid,
             List<GitLabClosingIssueClient.IssueRef> closingIssues,
             StoredVersion readFor,
@@ -156,8 +160,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
                         && Objects.equals(stored.getHeadSha(), readFor.head())
                         && Objects.equals(stored.getUpdatedAt(), readFor.updatedAt()))
                 .ifPresent(stored -> {
-                    boolean changed = stored.replaceClosingIssues(
-                            resolveLocalIssues(project, closingIssues), closingIssues.size());
+                    boolean changed = closes(workspaceId, project, stored, closingIssues);
                     MergeRequest saved = store(stored);
                     if (changed && context != null) {
                         eventPublisher.publishEvent(new ScmDomainEvent.PullRequestUpdated(
@@ -166,6 +169,14 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
                                 context.event()));
                     }
                 });
+    }
+
+    private boolean closes(long workspace, Project project, MergeRequest request,
+            List<GitLabClosingIssueClient.IssueRef> closing) {
+        request.observeClosingIssues(closing.size());
+        return request.getUpdatedAt() != null && index.closes(workspace, project.getId(), request.getId(),
+                request.getUpdatedAt(), "closesIssues", resolveLocalIssues(project, closing).stream()
+                        .map(GitLabIssue::getId).toList());
     }
 
     private Set<GitLabIssue> resolveLocalIssues(Project project, List<GitLabClosingIssueClient.IssueRef> references) {
@@ -821,11 +832,9 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
         if (headCaptured || data.headPipeline().kind() == GitLabHeadPipeline.Kind.REPORTED) {
             data.headPipeline().observeOn(mergeRequest, context.observedAt());
         }
-        boolean closingIssuesChanged = data.closingIssues() != null
-                && mergeRequest.replaceClosingIssues(
-                        resolveLocalIssues(project, data.closingIssues()),
-                        data.closingIssues().size());
         mergeRequest = store(mergeRequest);
+        boolean closingIssuesChanged = data.closingIssues() != null
+                && closes(context.workspaceId(), project, mergeRequest, data.closingIssues());
 
         // Approvers that GitLab still computes again after a push are not a settled list.
         if (reviewsCurrent && !settling) {

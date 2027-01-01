@@ -135,7 +135,7 @@ public class ScmItemService implements RetainedOccasions, ModelItemLabels {
         String title = title(work.title());
         var version = ScmVersion.pullRequest(base, head, title, work.body());
         var linkedVersion = LinkedWorkItemContentSource.currentClosingMaterialVersion(
-                repositoryId, head, title, work.body(), workLookup.closedBy(sourceId));
+                repositoryId, head, title, work.body(), workLookup.closedBy(item));
         return Optional.of(linkedVersion
                 .map(context -> ScmVersion.withContext(version, context))
                 .orElse(version));
@@ -210,7 +210,7 @@ public class ScmItemService implements RetainedOccasions, ModelItemLabels {
                 add(roles, AboutRole.MERGER, change.mergedBy());
                 String head = objectId(change.head());
                 var linkedVersion = LinkedWorkItemContentSource.currentClosingMaterialVersion(
-                        change, workLookup.closedBy(work.id()));
+                        change, workLookup.closedBy(item));
                 linkedContext = linkedVersion.map(ItemVersion::value).orElse(null);
                 if (!includeVersion) version = null;
                 else {
@@ -565,7 +565,7 @@ public class ScmItemService implements RetainedOccasions, ModelItemLabels {
                 change.targetBranch(),
                 title(work.title()),
                 work.body(),
-                LinkedWorkItemContentSource.currentClosingMaterialVersion(change, workLookup.closedBy(work.id()))
+                LinkedWorkItemContentSource.currentClosingMaterialVersion(change, workLookup.closedBy(item))
                         .orElse(null)));
     }
 

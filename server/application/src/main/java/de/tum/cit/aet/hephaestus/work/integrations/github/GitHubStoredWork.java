@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github;
 
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
@@ -58,8 +60,8 @@ class GitHubStoredWork implements ToolStoredWork, ToolStoredRepositories {
     }
 
     @Override
-    public List<StoredIssue> closedBy(long changeId) {
-        return pullRequests.findClosingIssuesById(changeId).stream()
+    public List<StoredIssue> closedBy(ItemRef change) {
+        return pullRequests.findClosingIssuesById(change.workspaceId(), change.connectionId(), change.itemId()).stream()
                 .map(this::stored)
                 .toList();
     }

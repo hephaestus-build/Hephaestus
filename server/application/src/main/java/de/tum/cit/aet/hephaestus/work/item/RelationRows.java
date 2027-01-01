@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Follow;
 import de.tum.cit.aet.hephaestus.work.item.ItemRelations.Target;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -20,7 +21,7 @@ class RelationRows {
     private final JdbcClient jdbc;
 
     @Transactional(propagation = Propagation.MANDATORY)
-    void replace(long workspaceId, long connectionId, Address source, String relation, List<Target> targets) {
+    boolean replace(long workspaceId, long connectionId, Address source, String relation, List<Target> targets) {
         long item = Long.parseLong(source.item());
         // Lock even for the first observation, when there are no edges to lock.
         jdbc.sql("""
@@ -28,12 +29,14 @@ class RelationRows {
                 WHERE c.workspace_id=? AND c.connection_id=? AND c.item_id=? AND i.kind=? AND i.removed_at IS NULL
                 FOR NO KEY UPDATE OF c
                 """).params(workspaceId, connectionId, item, source.kind()).query(Long.class).single();
-        jdbc.sql("""
+        var previous = jdbc.sql("""
                 DELETE FROM item_relation WHERE workspace_id=? AND connection_id=? AND from_item_id=? AND kind=?
                     AND from_part=? AND from_member IS NOT DISTINCT FROM CAST(? AS text)
+                RETURNING to_item_id
                 """).params(workspaceId, connectionId, item, relation, source.part())
-                .param(source.member().orElse(null)).update();
-        if (targets.isEmpty()) return;
+                .param(source.member().orElse(null)).query(Long.class).set();
+        if (targets.isEmpty()) return !previous.isEmpty();
+        var ids = targets.stream().map(t -> Long.valueOf(t.address().item())).toList();
         int written = jdbc.sql("""
                 INSERT INTO item_relation(workspace_id,connection_id,from_item_id,kind,from_part,from_member,version,
                                           from_place,to_item_id,to_part,to_member,to_place,to_version)
@@ -43,13 +46,14 @@ class RelationRows {
                 """).params(connectionId, item, relation, source.part())
                 .param(source.member().orElse(null))
                 .params(source.version().orElseThrow(),
-                        new SqlArrayValue("bigint", targets.stream().map(t -> Long.valueOf(t.address().item())).toArray()),
+                        new SqlArrayValue("bigint", ids.toArray()),
                         text(targets, t -> t.address().kind()), text(targets, t -> t.address().part()),
                         text(targets, t -> t.address().member().orElse(null)),
                         text(targets, t -> t.place().orElse(null)),
                         text(targets, t -> t.address().version().orElse(null)),
                         text(targets, Target::sourcePlace), workspaceId).update();
         if (written != targets.size()) throw new IllegalStateException("Relation target changed");
+        return !previous.equals(Set.copyOf(ids));
     }
 
     private static SqlArrayValue text(List<Target> targets, Function<Target, @Nullable String> value) {

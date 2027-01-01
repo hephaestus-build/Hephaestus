@@ -11,7 +11,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -187,13 +186,6 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
     @Query(
             "SELECT new de.tum.cit.aet.hephaestus.work.integrations.github.issue.StoredIssue(i.id, i.nativeId, i.number, author.nativeId, kind.name, i.lastSyncAt) FROM Issue i LEFT JOIN i.author author LEFT JOIN i.issueType kind WHERE i.repository.id = :repositoryId")
     List<StoredIssue> findIssuesToProve(@Param("repositoryId") long repositoryId);
-
-    /** Removes the issue from the pull requests that close it. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    @WorkspaceAgnostic("Removes the links to one shared mirror row by its key, in the transaction that deletes the row")
-    @Modifying(flushAutomatically = true)
-    @Query(value = "DELETE FROM github.pull_request_closing_issue WHERE issue_id = :issueId", nativeQuery = true)
-    void deleteClosingLinks(@Param("issueId") long issueId);
 
     /**
      * Hides the issues of one repository that have these numbers. A row that is hidden already keeps its first time.

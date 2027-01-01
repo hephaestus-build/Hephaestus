@@ -127,7 +127,7 @@ public class LinkedWorkItemContentSource {
             Map<IssueKey, StoredIssue> closing = new LinkedHashMap<>();
             if (change != null) {
                 long own = change.work().repository().id();
-                for (var issue : stored.closedBy(change.work().id()))
+                for (var issue : stored.closedBy(capture.pinned().item()))
                     if (issue.work().repository().id() == own) closing.put(key(issue), issue);
             }
             // An event review reads references from the words its occasion retained. The linked issues themselves are

@@ -380,7 +380,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         Map<Long, ProviderReference> requested = Map.of(pullId, change, issueId, task);
         assertThat(linked.resolve(workspace, 73L, requested))
                 .containsEntry(pullId, new ScmLinkedWork.Resolved(pull.itemId(), false));
-        closes(pullId, issueId);
+        StoredWorkFixtures.closes(workspace, pullId, issueId);
         var both = linked.resolve(workspace, 73L, requested);
         assertThat(both)
                 .containsEntry(pullId, new ScmLinkedWork.Resolved(pull.itemId(), true))
@@ -593,7 +593,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         onCommits(pull, "b".repeat(40), "a".repeat(40));
         assign(pull.id(), fixture.author());
         assign(pull.id(), secondAssignee);
-        closes(pull.id(), issue.id());
+        StoredWorkFixtures.closes(fixture.workspace().getId(), pull.id(), issue.id());
         ItemRef holder = importRepository(
                 fixture.workspace().getId(), fixture.repository().id());
         ItemRef issueRef = StoredWorkFixtures.selectWork(holder.workspaceId(), holder.itemId(), issue.id());
@@ -2414,9 +2414,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             for (var repository : List.of(issueOwner.repository(), pullOwner.repository())) {
                 connect(workspace.getId(), repository);
             }
+            StoredWorkFixtures.closes(workspace.getId(), StoredWorkFixtures.mirrorId(pull), issue.id());
         }
         transactions.executeWithoutResult(ignored -> {
-            closes(StoredWorkFixtures.mirrorId(pull), issue.id());
             publisher.publishEvent(new ScmDomainEvent.IssueUpdated(
                     payloads().issue(issue.id()), Set.of("title"), progressContext(issueOwner, type)));
         });
@@ -2479,7 +2479,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var pull = recordedPullRequest(fixture);
         updated(issue, Instant.now().minus(Duration.ofHours(old ? 7 : 1)));
         updated(workOf(pull), Instant.now().minus(Duration.ofHours(old ? 1 : 7)));
-        closes(StoredWorkFixtures.mirrorId(pull), issue.id());
+        StoredWorkFixtures.closes(pull.workspaceId(), StoredWorkFixtures.mirrorId(pull), issue.id());
         transactions.executeWithoutResult(ignored -> {
             publisher.publishEvent(new ScmDomainEvent.IssueUpdated(
                     payloads().issue(issue.id()), Set.of("title"), foundBySync(fixture, type)));
@@ -2619,13 +2619,6 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 person.getId());
     }
 
-    private void closes(long changeId, long issueId) {
-        jdbc.update(
-                "INSERT INTO " + StoredWorkFixtures.workTable(jdbc, changeId) + "_closing_issue VALUES (?,?)",
-                changeId,
-                issueId);
-    }
-
     private void contains(@Nullable Long changeId, Long commitId) {
         String table = StoredWorkFixtures.workTable(jdbc, Objects.requireNonNull(changeId));
         jdbc.update(
@@ -2743,7 +2736,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 "Nothing happens on this pull request after its review starts.",
                 Instant.parse("2026-10-01T10:00:00Z"));
         onCommits(pull, "f".repeat(40), "e".repeat(40));
-        closes(pull.id(), issue.id());
+        StoredWorkFixtures.closes(fixture.workspace().getId(), pull.id(), issue.id());
         long author = fixture.author().getId();
         message(jdbc, pull, author, "A general remark", Instant.parse("2026-10-01T11:00:00Z"));
         ItemRef holder = importRepository(

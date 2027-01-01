@@ -30,11 +30,14 @@ public class ItemRelations {
         }
     }
 
-    /** The caller has read the complete part at this version under the source connection's write fence. */
+    /**
+     * The caller has read the complete part at this version under the source connection's write fence.
+     * @return whether the set of linked items changed
+     */
     @Transactional
-    public void replace(long workspaceId, long connectionId, Address source, String relation, List<Target> targets) {
+    public boolean replace(long workspaceId, long connectionId, Address source, String relation, List<Target> targets) {
         if (relation.isBlank() || source.version().isEmpty()) throw new IllegalArgumentException("Missing relation or version");
-        rows.replace(workspaceId, connectionId, source, relation, targets.stream()
+        return rows.replace(workspaceId, connectionId, source, relation, targets.stream()
                 .filter(target -> !target.address().item().equals(source.item()))
                 .distinct()
                 .toList());

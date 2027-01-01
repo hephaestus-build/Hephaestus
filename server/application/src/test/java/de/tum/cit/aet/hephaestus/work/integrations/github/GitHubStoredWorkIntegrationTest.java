@@ -241,12 +241,9 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest {
         var elsewhere = issue(10, 0);
         pullRequest(9, true);
         for (var issue : List.of(elsewhere, closed))
-            jdbc.update(
-                    "INSERT INTO github.pull_request_closing_issue (pull_request_id, issue_id) VALUES (?, ?)",
-                    id,
-                    issue.getId());
+            StoredWorkFixtures.closes(workspaceId, id, issue.getId());
 
-        assertThat(stored.closedBy(id))
+        assertThat(stored.closedBy(StoredWorkFixtures.selected(workspaceId, id)))
                 .as("also of another repository, in the order of the repositories")
                 .extracting(found -> found.work().id())
                 .containsExactly(closed.getId(), elsewhere.getId());

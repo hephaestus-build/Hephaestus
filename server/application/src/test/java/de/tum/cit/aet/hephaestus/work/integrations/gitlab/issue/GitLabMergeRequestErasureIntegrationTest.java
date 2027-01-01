@@ -60,8 +60,7 @@ class GitLabMergeRequestErasureIntegrationTest extends GitLabTablesIntegrationTe
         var issue = issue(NUMBER, 0);
         note(issue, null, reviewer, "a note on the issue");
         var mergeRequest = mergeRequest(NUMBER, true);
-        mergeRequest.getClosingIssues().add(issue);
-        mergeRequest = mergeRequests.saveAndFlush(mergeRequest);
+        StoredWorkFixtures.closes(workspaceId, mergeRequest.getId(), issue.getId());
         note(mergeRequest, null, reviewer, "a note");
         var discussion = discussion(mergeRequest);
         note(mergeRequest, discussion, reviewer, "a comment on a line");
@@ -87,7 +86,7 @@ class GitLabMergeRequestErasureIntegrationTest extends GitLabTablesIntegrationTe
         assertThat(eraseEveryMergeRequest().numbers()).containsExactly(NUMBER);
 
         assertThat(mergeRequests.existsById(mergeRequest.getId())).isFalse();
-        for (String table : List.of("note", "discussion", "approval", "merge_request_closing_issue")) {
+        for (String table : List.of("note", "discussion", "approval")) {
             assertThat(jdbc.queryForObject(
                             "SELECT count(*) FROM gitlab." + table + " WHERE merge_request_id = ?",
                             Long.class,

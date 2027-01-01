@@ -191,7 +191,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
             handle(handler, event);
 
             var context = ArgumentCaptor.forClass(ProcessingContext.class);
-            verify(mergeRequestProcessor).replaceClosingIssues(any(), eq(5), eq(references), any(), context.capture());
+            verify(mergeRequestProcessor).replaceClosingIssues(anyLong(), any(), eq(5), eq(references), any(), context.capture());
             assertThat(context.getValue().isSync()).isFalse();
         }
 
@@ -203,7 +203,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
 
             handle(handler, event);
 
-            verify(mergeRequestProcessor, never()).replaceClosingIssues(any(), anyInt(), any(), any(), any());
+            verify(mergeRequestProcessor, never()).replaceClosingIssues(anyLong(), any(), anyInt(), any(), any(), any());
         }
 
         @Test
@@ -295,7 +295,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
             handle(handler, event);
 
             verify(readiness, never()).applyReadiness(any(), anyInt(), any(), any(), any());
-            verify(mergeRequestProcessor, never()).replaceClosingIssues(any(), anyInt(), any(), any(), any());
+            verify(mergeRequestProcessor, never()).replaceClosingIssues(anyLong(), any(), anyInt(), any(), any(), any());
         }
 
         @ParameterizedTest
@@ -310,7 +310,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
 
             verifyNoInteractions(readinessReader, closingIssueClient, discussionSyncService, readiness);
             verify(mergeRequestProcessor, never()).offerMerge(any(), anyInt(), any());
-            verify(mergeRequestProcessor, never()).replaceClosingIssues(any(), anyInt(), any(), any(), any());
+            verify(mergeRequestProcessor, never()).replaceClosingIssues(anyLong(), any(), anyInt(), any(), any(), any());
         }
 
         @Test

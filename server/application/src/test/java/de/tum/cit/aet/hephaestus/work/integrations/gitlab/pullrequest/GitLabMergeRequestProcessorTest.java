@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemIdentity;
@@ -99,6 +100,9 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
     private GitLabIssueRepository issues;
 
     @Mock
+    private ScmWorkItemIndex index;
+
+    @Mock
     private ApplicationEventPublisher events;
 
     private final List<Approval> approvalRows = new ArrayList<>();
@@ -121,6 +125,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                 milestones,
                 mock(GitLabLabelProcessor.class),
                 issues,
+                index,
                 events,
                 new GitLabItemIdentity(new SimpleMeterRegistry()),
                 mock(GitLabDeletedItems.class));
@@ -545,7 +550,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
 
             assertThat(row.getHeadPipelineStatus()).isEqualTo("failed");
             assertThat(row.getHeadPipelineSha()).isEqualTo("d".repeat(40));
-            assertThat(row.getClosingIssues()).containsExactly(closed);
+            verify(index).closes(anyLong(), anyLong(), anyLong(), any(), eq("closesIssues"), eq(List.of(closed.getId())));
             // The one that is not stored counts, so the list does not look whole.
             assertThat(row.currentClosingIssuesListed()).isEqualTo(2);
             row.setDescription("Other words.");
@@ -555,12 +560,10 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
         @Test
         void shouldKeepTheClosingIssuesAndThePipelineWhenTheReadDidNotCaptureThem() {
             MergeRequest row = emptyNumber();
-            GitLabIssue earlier = issue(81L, 41);
-            row.getClosingIssues().add(earlier);
 
             read(page());
 
-            assertThat(row.getClosingIssues()).containsExactly(earlier);
+            verifyNoInteractions(index);
             assertThat(row.currentClosingIssuesListed()).isNull();
             assertThat(row.getHeadPipelineSha()).isNull();
             assertThat(row.getHeadPipelineObservedAt()).isNull();

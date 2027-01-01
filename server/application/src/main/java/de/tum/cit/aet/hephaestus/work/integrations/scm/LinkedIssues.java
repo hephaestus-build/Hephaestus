@@ -167,7 +167,7 @@ public class LinkedIssues {
         var closing = new LinkedHashSet<Integer>();
         if (issuesReadable) {
             long repository = closer.work().repository().id();
-            for (var issue : stored.closedBy(closer.work().id())) {
+            for (var issue : stored.closedBy(item)) {
                 if (issue.work().repository().id() != repository || !readable(issue.work())) continue;
                 closing.add(issue.work().number());
                 issues.put(issue.work().number(), issue);

@@ -195,6 +195,23 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
             """)
     Set<Long> held(long workspaceId, String kind, Long[] ids);
 
+    record ClosingLink(long itemId, long sourceId, @Nullable Long peerId) {}
+
+    @NativeQuery("SELECT DISTINCT i.id,w.id,linked.peer " + WORK_ITEMS + """
+            LEFT JOIN LATERAL (
+                SELECT peer.id AS peer FROM item_relation r
+                JOIN item peer ON peer.workspace_id=r.workspace_id AND peer.removed_at IS NULL
+                    AND peer.id=CASE WHEN r.from_item_id=i.id THEN r.to_item_id ELSE r.from_item_id END
+                    AND peer.acting_connection_id=r.connection_id
+                WHERE r.workspace_id=i.workspace_id AND r.connection_id=c.connection_id AND r.kind='closes'
+                    AND (r.from_item_id=i.id OR r.to_item_id=i.id)
+            ) linked ON true
+            WHERE i.workspace_id=:workspaceId AND i.acting_connection_id=c.connection_id
+                AND i.removed_at IS NULL AND w.id IN (:ids)
+            ORDER BY i.id, w.id, linked.peer DESC
+            """)
+    List<ClosingLink> closingLinks(long workspaceId, List<Long> ids);
+
     record Related(long id, long repositoryId) {}
 
     @WorkspaceAgnostic("A child changed state during import. Its parent has a separate set of readers.")
@@ -207,18 +224,15 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
             """)
     Optional<Related> parentIssue(long issueId);
 
-    @NativeQuery("SELECT w.id,place.id " + ROOTS + """
-            JOIN (
-                SELECT p.id,p.repository_id FROM github.pull_request_closing_issue l
-                JOIN github.pull_request p ON p.id=l.pull_request_id
-                WHERE l.issue_id=:issueId AND p.deleted_at IS NULL
-                UNION ALL
-                SELECT p.id,p.project_id FROM gitlab.merge_request_closing_issue l
-                JOIN gitlab.merge_request p ON p.id=l.merge_request_id
-                WHERE l.issue_id=:issueId AND p.deleted_at IS NULL
-            ) w ON w.repository_id=place.id
-            WHERE root.workspace_id=:workspaceId AND c.connection_id=:connectionId
-            ORDER BY place.id,w.id
+    @NativeQuery("SELECT source.id,source.repository_id " + WORK_ITEMS + """
+            JOIN item_relation r ON r.workspace_id=i.workspace_id AND r.connection_id=c.connection_id
+                AND r.to_item_id=i.id AND r.kind='closes'
+            JOIN item change ON change.workspace_id=r.workspace_id AND change.id=r.from_item_id
+            JOIN\s""" + WORK + """
+             source ON source.kind=change.kind AND source.provider_id=change.server_id
+                AND CAST(source.native_id AS text)=change.native_id
+            WHERE i.workspace_id=:workspaceId AND c.connection_id=:connectionId AND w.id=:issueId
+            ORDER BY source.repository_id,source.id
             """)
     List<Related> closingChanges(long workspaceId, long connectionId, long issueId);
 
