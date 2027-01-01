@@ -17,7 +17,9 @@ import {
 	levelPath,
 	levelTool,
 	OverIntegrations,
+	REFUSED_BEHIND,
 	statusProps,
+	STOPPED_AT,
 } from "./connection-level-fixtures";
 import { DISCONNECT_EFFECTS, exampleDisconnectTarget } from "./disconnect-fixtures";
 import { WorkspaceSlackConnection } from "./WorkspaceSlackConnection";
@@ -251,20 +253,40 @@ export const ThreadAccessNoticeNeeded = meta.story({
 	},
 });
 
-/** Slack did not confirm the token: the app stands before the channels, and Reconnect is the main button. */
+const refused = { type: "CREDENTIAL_REFUSED", action: "RECONNECT", since: STOPPED_AT } as const;
+const refusedSlack = levelTool(
+	"SLACK",
+	"Acme",
+	{ one: "channel", many: "channels" },
+	{ family: "CHAT", ...REFUSED_BEHIND, problem: refused },
+);
+
+/**
+ * Slack did not confirm the token: the app stands before the channels, and Reconnect is the main
+ * button. The list behind the level and the channels show the last sync from before the refusal.
+ */
 export const TokenNotConfirmed = meta.story({
+	render: (args) => (
+		<OverIntegrations tool={refusedSlack} level={args.level}>
+			{(level) => <WorkspaceSlackConnection {...args} level={level} />}
+		</OverIntegrations>
+	),
 	args: {
+		channels: channels([
+			{ ...standup, updatedAt: STOPPED_AT },
+			{ ...design, updatedAt: STOPPED_AT },
+		]),
 		notice: {
 			entry: { kind: "SLACK", displayName: "Slack" },
-			problem: { type: "CREDENTIAL_REFUSED", action: "RECONNECT", since: daysBefore(2) },
+			problem: refused,
 		},
 		status: {
 			...statusProps(slack, {
 				...SLACK_STATUS,
 				health: "FAILED",
 				freshness: "STALE",
-				lastSuccessfulSyncAt: daysBefore(2),
-				lastEventProcessedAt: daysBefore(2),
+				lastSuccessfulSyncAt: STOPPED_AT,
+				lastEventProcessedAt: STOPPED_AT,
 			}),
 			onBackfill: undefined,
 			nextAction: "NONE",
@@ -277,6 +299,7 @@ export const TokenNotConfirmed = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByText("Token not confirmed")).toBeVisible();
+		await expect(panel.queryByText(/minutes ago/u)).not.toBeInTheDocument();
 		const places = panel
 			.getAllByRole("heading", { level: 3 })
 			.map((heading) => heading.textContent);
