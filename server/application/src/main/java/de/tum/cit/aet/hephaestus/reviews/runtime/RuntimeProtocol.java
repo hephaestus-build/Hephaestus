@@ -251,11 +251,12 @@ final class RuntimeProtocol {
 
     static void closure(JsonNode body) {
         for (var coverage : some(body, "coverage")) {
-            fields(coverage, "step receipts read presented omitted checks");
+            fields(coverage, "step receipts read presented omitted observations");
             text(coverage, "step");
             for (var array : new String[] {"receipts", "read", "presented", "omitted"})
                 require(coverage.path(array).isArray(), "invalid");
-            if (coverage.has("checks")) require(coverage.path("checks").isArray(), "invalid");
+            if (coverage.has("observations"))
+                require(coverage.path("observations").isArray(), "invalid");
             for (var omission : coverage.path("omitted")) {
                 fields(omission, "reason source");
                 require(REASONS.contains(text(omission, "reason")), "invalid");

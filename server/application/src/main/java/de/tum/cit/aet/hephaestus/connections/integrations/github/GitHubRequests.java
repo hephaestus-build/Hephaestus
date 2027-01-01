@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Location
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Change;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Read;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -86,7 +87,8 @@ public class GitHubRequests {
             @Nullable Author user,
             @Nullable String body,
             @Nullable String content,
-            @JsonProperty("in_reply_to_id") @Nullable Long parent) {
+            @JsonProperty("in_reply_to_id") @Nullable Long parent,
+            @JsonProperty("created_at") @Nullable Instant createdAt) {
         public boolean by(String account) {
             return user != null && Long.toString(user.id()).equals(account);
         }

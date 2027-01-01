@@ -39,6 +39,7 @@ erDiagram
     }
 
     ArtifactReference {
+        UUID finding_id FK
         BIGINT workspace_id PK,FK
         UUID artifact_id PK,FK
         VARCHAR(16) owner_kind PK
@@ -288,7 +289,7 @@ erDiagram
         BIGINT connection_id FK,UK "NOT NULL"
         BIGINT item_id FK,UK "NOT NULL"
         BIGINT identity_id FK "NOT NULL"
-        VARCHAR(255) reader_subject UK "NOT NULL"
+        VARCHAR(255) figma_user_id UK "NOT NULL"
         TIMESTAMPTZ expires_at "NOT NULL"
     }
 
@@ -1111,6 +1112,7 @@ erDiagram
     Account["Account · Accounts"]
     Connection["Connection · Connections"]
     FigmaMemberGrant["FigmaMemberGrant · Connections"]
+    Finding["Finding · Reviews"]
     GitRepository["GitRepository · Tables without an entity"]
     Identity["Identity · Accounts"]
     IntegrationServer["IntegrationServer · Accounts"]
@@ -1130,6 +1132,7 @@ erDiagram
     Artifact ||--o{ ArtifactDependency : references
     Artifact ||--o{ ArtifactReference : references
     ItemConnection ||--o{ ArtifactReference : references
+    Finding ||--o{ ArtifactReference : references
     CapturedWork ||--o{ CapturedVersion : has
     Workspace ||--o{ CapturedWork : has
     GitCommit ||--o{ CommitContributor : has
@@ -1335,6 +1338,7 @@ erDiagram
     class Account referenceEntity
     class Connection referenceEntity
     class FigmaMemberGrant referenceEntity
+    class Finding referenceEntity
     class GitRepository referenceEntity
     class Identity referenceEntity
     class IntegrationServer referenceEntity
