@@ -1,7 +1,29 @@
 import assert from "node:assert/strict";
 import { type Person, eventually } from "../promises/server.ts";
 import { provisionLlmModel } from "./e2e-llm.ts";
-import { asArray, asRecord, asString } from "./json.ts";
+import { asArray, asRecord, asString, parseJson } from "./json.ts";
+
+/** Model setup tests automatic and forced tool choice independently of the workflow runtime. */
+export function courseModelProbe(raw: string) {
+	const input = asRecord(parseJson(raw), "model setup");
+	assert.equal(input.model, "stand-in");
+	assert.deepEqual(input.messages, [{ role: "user", content: "Call probe." }]);
+	const call = { name: "probe", arguments: "{}" };
+	return {
+		choices: [
+			{
+				index: 0,
+				finish_reason: "tool_calls",
+				message: {
+					role: "assistant",
+					content: null,
+					tool_calls: [{ id: "probe", type: "function", function: call }],
+				},
+			},
+		],
+		usage: { prompt_tokens: 4, completion_tokens: 2, total_tokens: 6 },
+	};
+}
 
 const practice = "explain-the-fallback";
 export async function configureCourse(
