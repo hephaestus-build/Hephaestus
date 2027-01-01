@@ -83,5 +83,8 @@ public interface WorkReads {
 
     Result open(Read read, Reference reference);
 
+    /** Return the version first opened for this part. Refuse if its access has changed. */
+    Optional<Reference> previous(Read read, Address address);
+
     List<Reference> references(Read read);
 }

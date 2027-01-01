@@ -192,11 +192,37 @@ class ItemEvidence implements WorkReads {
         index.release(workspaceId, kind.name(), ownerId);
     }
 
-    @Override
-    public List<Reference> references(Read read) {
+    private List<Reference> recorded(Read read) {
         return index.reads(read.reader().workspaceId(), authority(read)).stream()
                 .map(node -> JSON.treeToValue(node, Reference.class))
-                .filter(ref -> read.reader().visibility(ref.address()).isPresent())
+                .toList();
+    }
+
+    @Override
+    public Optional<Reference> previous(Read read, Address address) {
+        var matches = recorded(read).stream()
+                .filter(ref -> {
+                    var prior = ref.address();
+                    return prior.kind().equals(address.kind())
+                            && prior.item().equals(address.item())
+                            && prior.part().equals(address.part())
+                            && prior.member().equals(address.member());
+                })
+                .limit(2)
+                .toList();
+        if (matches.isEmpty()) return Optional.empty();
+        var prior = matches.getFirst();
+        if (matches.size() != 1
+                || !read.reader().covers(prior.address())
+                || (address.version().isPresent()
+                        && !address.version().equals(prior.address().version()))) throw new SecurityException();
+        return Optional.of(prior);
+    }
+
+    @Override
+    public List<Reference> references(Read read) {
+        return recorded(read).stream()
+                .filter(ref -> read.reader().covers(ref.address()))
                 .toList();
     }
 

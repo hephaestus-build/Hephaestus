@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Search;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Shared;
 import java.net.URI;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -162,7 +163,10 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
             if (visibility(root).isPresent()) parts.put(part, description);
         });
         if (parts.isEmpty() || !before.equals(visibility(address))) return Optional.empty();
-        return Optional.of(new Kind(kind.common(), kind.instructions(), kind.filterHelp(), parts, kind.relations()));
+        var independent = new HashSet<>(kind.independentVersions());
+        independent.retainAll(parts.keySet());
+        return Optional.of(
+                new Kind(kind.common(), kind.instructions(), kind.filterHelp(), parts, kind.relations(), independent));
     }
 
     private boolean declared(Address address) {

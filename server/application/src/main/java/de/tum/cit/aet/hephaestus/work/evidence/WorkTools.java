@@ -80,12 +80,13 @@ public class WorkTools {
                     Objects.requireNonNull(root.connectionId()),
                     access.accountId(),
                     saved ? ItemReaders.Purpose.CASE : ItemReaders.Purpose.REVIEW);
-            var fixed = Optional.ofNullable(reader.kinds().get(root.kind())).stream()
-                    .flatMap(kind -> kind.parts().keySet().stream())
+            var kind = reader.kinds().get(root.kind());
+            if (kind == null) return new Answer(gap(Gap.REFUSED), List.of());
+            var fixed = kind.parts().keySet().stream()
+                    .filter(part -> !kind.independentVersions().contains(part))
                     .map(part -> new Address(
                             root.kind(), Long.toString(item), part, Optional.empty(), Optional.of(revision)))
                     .toList();
-            if (fixed.isEmpty()) return new Answer(gap(Gap.REFUSED), List.of());
             boolean rootToken = Long.toString(item).equals(input.path("item").asString(""));
             var args = rootToken && input instanceof ObjectNode fields
                     ? fields.deepCopy().put("item", "item:" + item)
@@ -151,24 +152,17 @@ public class WorkTools {
                 version = bound.version();
             }
             var bound = new Read(source, read.cause(), read.owner());
-            if (version.isEmpty()) {
-                var known = work.references(bound).stream()
-                        .map(WorkReads.Reference::address)
-                        .filter(prior -> prior.kind().equals(kind)
-                                && prior.item().equals(id)
-                                && prior.part().equals(part)
-                                && prior.member().equals(member))
-                        .map(Address::version)
-                        .distinct()
-                        .limit(2)
-                        .toList();
-                if (known.size() > 1) return gap(Gap.INCOMPLETE);
-                if (!known.isEmpty()) version = known.getFirst();
-            }
-            var address = new Address(kind, id, part, member, version);
+            var requested = new Address(kind, id, part, member, version);
+            var prior = version.isEmpty() || declaration.independentVersions().contains(part)
+                    ? work.previous(bound, requested)
+                    : Optional.<WorkReads.Reference>empty();
+            var address = prior.map(WorkReads.Reference::address).orElse(requested);
             if (!source.covers(address)) return gap(Gap.REFUSED);
             return switch (operation) {
-                case "open" -> open(bound, address, page.offset(), token, onOpen);
+                case "open" -> {
+                    var opened = prior.isPresent() ? work.open(bound, prior.get()) : work.open(bound, address);
+                    yield open(source, opened, page.offset(), token, onOpen);
+                }
                 case "search" ->
                     list(
                             connections,
@@ -227,12 +221,12 @@ public class WorkTools {
                         query));
     }
 
-    private JsonNode open(Read read, Address address, int offset, String token, Consumer<Opened> onOpen) {
-        var result = work.open(read, address);
+    private JsonNode open(
+            Authorized reader, WorkReads.Result result, int offset, String token, Consumer<Opened> onOpen) {
         if (result instanceof Unread unread) return gap(unread.reason());
         var opened = (Opened) result;
         onOpen.accept(opened);
-        var answer = describe(read.reader(), opened.reference().address());
+        var answer = describe(reader, opened.reference().address());
         answer.put("item", token)
                 .put("state", "opened")
                 .put("evidence", opened.reference().object().toString());

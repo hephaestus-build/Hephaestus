@@ -429,6 +429,51 @@ class ItemEvidenceTest {
     }
 
     @Test
+    void fixesAnIndependentPartOnFirstOpenAndRefusesAChangeOnReplay() throws IOException {
+        var items = mock(WorkItems.class);
+        when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "note"));
+        when(items.items(1, Set.of(3L))).thenReturn(List.of(new WorkItems.Stored(3, "note", null, 2L, null, null)));
+        var kind = provider.kinds().get("note");
+        doReturn(Map.of(
+                        "note",
+                        new Kind(
+                                kind.common(),
+                                kind.instructions(),
+                                kind.filterHelp(),
+                                kind.parts(),
+                                kind.relations(),
+                                Set.of("book"))))
+                .when(provider)
+                .kinds();
+        var read = read(3, "REVIEW");
+        when(bindings.bind(1, 2, 3, ItemReaders.Purpose.REVIEW)).thenReturn(read.reader());
+        var access = new PinnedSources.Access(1, 3, "run", UUID.randomUUID().toString(), 1, "PERSONAL");
+        var tools = new WorkTools(evidence, items, bindings);
+        var input = EvidenceService.JSON.createObjectNode().put("item", "3").put("part", "book");
+        var first = tools.pinned(access, read.cause(), 3, "document-revision", "open", input)
+                .result();
+        assertThat(first.required("version").asString()).isEqualTo("v1");
+        provider.stored().put("3", new Note("3", "different", "author", "edited", Instant.EPOCH, "v2", true));
+        assertThat(tools.pinned(access, read.cause(), 3, "document-revision", "open", input)
+                        .result())
+                .isEqualTo(first);
+        assertThat(tools.pinned(access, read.cause(), 3, "document-revision", "open", input.put("version", "v2"))
+                        .result()
+                        .required("reason")
+                        .asString())
+                .isEqualTo("refused");
+        doReturn(Optional.empty())
+                .when(provider)
+                .visibility(any(), eq(new Address("note", "3", "book", Optional.empty(), Optional.of("v1"))));
+        input.remove("version");
+        assertThat(tools.pinned(access, read.cause(), 3, "document-revision", "open", input)
+                        .result()
+                        .required("reason")
+                        .asString())
+                .isEqualTo("refused");
+    }
+
+    @Test
     void capturesEveryChangedMemberAtArrivalAndKeepsTheGapOnAnUnprovedLastPage() {
         var revision = ADDRESS.at("v1");
         var first = new Address("note", "3", "body", Optional.of("a"), revision.version());
