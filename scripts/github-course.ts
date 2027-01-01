@@ -5,7 +5,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { text } from "node:stream/consumers";
 import { startGitHubRuntime } from "../runtime/test/github-course.ts";
-import { provisionLlmModel } from "./lib/e2e-llm.ts";
+import { configureCourse, firstReview, checkPrivateReviews } from "./lib/application-course.ts";
 import { asArray, asRecord, asString, parseJson } from "./lib/json.ts";
 import { Person, SERVER_URL, eventually } from "./promises/server.ts";
 
@@ -361,100 +361,9 @@ async function linkAuthor(owner: Person) {
 		"The workspace owner is the GitHub author",
 	);
 }
-const practice = "explain-the-fallback";
-async function configure(owner: Person, place: string) {
-	const model = await provisionLlmModel(
-		async (method, path, body) => owner.json(method, path, body),
-		"/admin/llm",
-		{
-			connection: { slug: "course", displayName: "Recorded model" },
-			modelDisplayName: "Course",
-			pricing: { pricingMode: "NO_CHARGE", note: "Recorded answers" },
-		},
-		{
-			baseUrl: `http://127.0.0.1:${port}/model/v1`,
-			key: "recorded-model-key",
-			model: "stand-in",
-			protocol: "openai-completions",
-			authMode: "BEARER",
-		},
-	);
-	await owner.json("PATCH", `/admin/llm/models/${model}`, {
-		operatedBy: "PROVIDER",
-		contextWindow: 128_000,
-		maxOutputTokens: 8192,
-	});
-	for (const purpose of ["CONVERSATION", "PRACTICE_REVIEW"]) {
-		await owner.json("PUT", `${place}/model-assignments/${purpose}?dataHandlingTier=CLOUD`, {
-			instanceModelId: model,
-			enabled: true,
-		});
-	}
-	await owner.json("PUT", "/user/ai-choice", { choice: "CLOUD" });
-	await owner.json("POST", `${place}/practices`, {
-		slug: practice,
-		kind: "change",
-		groupSlug: null,
-		position: null,
-		definition: {
-			name: "Explain the fallback",
-			reviewOn: { events: ["opened"], state: {} },
-			appliesWhen: null,
-			about: "AUTHOR",
-			reads: {
-				sources: [
-					"scm.pull-request.core",
-					"scm.pull-request.diff",
-					"scm.pull-request.comments",
-				].map((source) => ({
-					source,
-					need: "REQUIRED",
-				})),
-			},
-			reviewedBy: { by: "HEPHAESTUS", humanReason: null, limits: [] },
-			criteria: "Explain why the code uses this fallback value.",
-			script: null,
-			lineNotes: true,
-			guidance: {
-				whyItMatters: null,
-				whatGoodLooksLike: null,
-				goingWell: null,
-				visual: null,
-				guide: null,
-			},
-		},
-	});
-	await owner.change(`${place}/practice-settings`, { workCopyEnabled: true });
-	await owner.json("PATCH", `${place}/practices/${practice}/feedback-mode`, {
-		feedbackMode: "AUTOMATIC",
-	});
-}
-
 async function review(owner: Person, place: string, connectionId: string) {
 	await webhook("pull_request", { action: "opened", number: pull.number, pull_request: pull });
-	const reviewId = await eventually(
-		"the first Review",
-		async () => {
-			const last = asRecord(
-				await owner.json(
-					"GET",
-					`${place}/practices/reviews/connections/${connectionId}/last-change`,
-				),
-				"last change",
-			);
-			if (last.change == null) {
-				return;
-			}
-			const change = asRecord(last.change, "change");
-			assert.equal(change.title, pull.title);
-			assert.ok(
-				change.reason == null && change.status !== "FAILED" && change.status !== "CANCELLED",
-				JSON.stringify(change),
-			);
-			return change.status === "COMPLETE" ? asString(change.reviewId, "review ID") : undefined;
-		},
-		{ seconds: 75, pause: 750 },
-	);
+	const reviewId = await firstReview(owner, place, connectionId, pull.title);
 	const first = await eventually("a comment about the fallback", async () => comments[0], {
 		seconds: 45,
 	});
@@ -484,22 +393,7 @@ async function review(owner: Person, place: string, connectionId: string) {
 		seconds: 75,
 	});
 	assert.match(edit, /The description explains the default limit of ten\. I missed that\./u);
-	const page = `${place}/practice-profile/reviews`;
-	const list = asRecord(await owner.json("GET", page), "private Reviews");
-	const own = asArray(list.content, "Reviews").map((value) => asRecord(value, "Review"));
-	const ids = own.map((item) => asString(asRecord(item.review, "review").id, "Review ID"));
-	assert.ok(ids.includes(reviewId));
-	assert.equal(new Set(ids).size, 2, "One original Review and one recheck");
-	for (const id of ids) {
-		const detail = asRecord(await owner.json("GET", `${page}/${id}`), "private Review");
-		const check = asRecord(
-			asArray(detail.checks, "checks").find(
-				(value) => asRecord(value, "check").practiceSlug === practice,
-			),
-			"fallback check",
-		);
-		assert.equal(check.outcome, id === reviewId ? "NOT_MET" : "MET");
-	}
+	await checkPrivateReviews(owner, place, reviewId);
 	assert.equal(comments.length, 2, "One comment and one objection");
 	assert.equal(edits.length, 1, "One correction despite the repeated delivery");
 }
@@ -531,7 +425,12 @@ async function course() {
 		asArray(selection.repositories, "repositories").map((r) => asRecord(r, "repository").name),
 		[repository.full_name],
 	);
-	await configure(owner, place);
+	await configureCourse(owner, place, port, {
+		kind: "change",
+		event: "opened",
+		sources: ["scm.pull-request.core", "scm.pull-request.diff", "scm.pull-request.comments"],
+		criteria: "Explain why the code uses this fallback value.",
+	});
 	await owner.json("PUT", `${endpoint}/reviews`, { enabled: true });
 	assert.deepEqual(await owner.json("GET", `${endpoint}/reviews`), { enabled: true });
 	await review(owner, place, String(connection.id));

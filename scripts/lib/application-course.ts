@@ -1,0 +1,124 @@
+import assert from "node:assert/strict";
+import { type Person, eventually } from "../promises/server.ts";
+import { provisionLlmModel } from "./e2e-llm.ts";
+import { asArray, asRecord, asString } from "./json.ts";
+
+const practice = "explain-the-fallback";
+export async function configureCourse(
+	owner: Person,
+	place: string,
+	port: number,
+	example: { kind: "document" | "change"; event: string; sources: string[]; criteria: string },
+) {
+	const model = await provisionLlmModel(
+		async (method, path, body) => owner.json(method, path, body),
+		"/admin/llm",
+		{
+			connection: { slug: "course", displayName: "Recorded model" },
+			modelDisplayName: "Course",
+			pricing: { pricingMode: "NO_CHARGE", note: "Recorded answers" },
+		},
+		{
+			baseUrl: `http://127.0.0.1:${port}/model/v1`,
+			key: "recorded-model-key",
+			model: "stand-in",
+			protocol: "openai-completions",
+			authMode: "BEARER",
+		},
+	);
+	await owner.json("PATCH", `/admin/llm/models/${model}`, {
+		operatedBy: "PROVIDER",
+		contextWindow: 128_000,
+		maxOutputTokens: 8192,
+	});
+	for (const purpose of ["CONVERSATION", "PRACTICE_REVIEW"]) {
+		await owner.json("PUT", `${place}/model-assignments/${purpose}?dataHandlingTier=CLOUD`, {
+			instanceModelId: model,
+			enabled: true,
+		});
+	}
+	await owner.json("PUT", "/user/ai-choice", { choice: "CLOUD" });
+	await owner.json("POST", `${place}/practices`, {
+		slug: practice,
+		kind: example.kind,
+		groupSlug: null,
+		position: null,
+		definition: {
+			name: "Explain the fallback",
+			reviewOn: { events: [example.event], state: {} },
+			appliesWhen: null,
+			about: "AUTHOR",
+			reads: {
+				sources: example.sources.map((source) => ({
+					source,
+					need: "REQUIRED",
+				})),
+			},
+			reviewedBy: { by: "HEPHAESTUS", humanReason: null, limits: [] },
+			criteria: example.criteria,
+			script: null,
+			lineNotes: true,
+			guidance: {
+				whyItMatters: null,
+				whatGoodLooksLike: null,
+				goingWell: null,
+				visual: null,
+				guide: null,
+			},
+		},
+	});
+	await owner.change(`${place}/practice-settings`, { workCopyEnabled: true });
+	await owner.json("PATCH", `${place}/practices/${practice}/feedback-mode`, {
+		feedbackMode: "AUTOMATIC",
+	});
+}
+
+export async function firstReview(
+	owner: Person,
+	place: string,
+	connectionId: string,
+	title: string,
+) {
+	return eventually(
+		"the first Review",
+		async () => {
+			const last = asRecord(
+				await owner.json(
+					"GET",
+					`${place}/practices/reviews/connections/${connectionId}/last-change`,
+				),
+				"last change",
+			);
+			if (last.change == null) {
+				return;
+			}
+			const change = asRecord(last.change, "change");
+			assert.equal(change.title, title);
+			assert.ok(
+				change.reason == null && change.status !== "FAILED" && change.status !== "CANCELLED",
+				JSON.stringify(change),
+			);
+			return change.status === "COMPLETE" ? asString(change.reviewId, "review ID") : undefined;
+		},
+		{ seconds: 75, pause: 750 },
+	);
+}
+
+export async function checkPrivateReviews(owner: Person, place: string, reviewId: string) {
+	const page = `${place}/practice-profile/reviews`;
+	const list = asRecord(await owner.json("GET", page), "private Reviews");
+	const own = asArray(list.content, "Reviews").map((value) => asRecord(value, "Review"));
+	const ids = own.map((item) => asString(asRecord(item.review, "review").id, "Review ID"));
+	assert.ok(ids.includes(reviewId));
+	assert.equal(new Set(ids).size, 2, "One original Review and one recheck");
+	for (const id of ids) {
+		const detail = asRecord(await owner.json("GET", `${page}/${id}`), "private Review");
+		const check = asRecord(
+			asArray(detail.checks, "checks").find(
+				(value) => asRecord(value, "check").practiceSlug === practice,
+			),
+			"fallback check",
+		);
+		assert.equal(check.outcome, id === reviewId ? "NOT_MET" : "MET");
+	}
+}
