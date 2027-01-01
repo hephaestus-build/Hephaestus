@@ -729,6 +729,9 @@ One `Act` is one action.
 The binding also says how the action changes later:
 
 - `ReversibleAction` has an undo, such as a comment that Hephaestus can remove.
+- `IntegrationActions.takeBack` removes one message of a session for the server, also when a switch is off.
+  `AuthorRemovals` calls it when the author of the work wants a comment removed. `ErasureRemovals` calls it when the comment rests on the work of an erased person.
+  No session decides about these removals, and no news stops them. The shared session reads the result as news.
 - `Edit` names the reversible actions whose text it corrects.
 - `Irreversible` has no undo. To take back `RESOLVE`, use `REOPEN`.
 

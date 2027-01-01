@@ -121,6 +121,30 @@ class FeedbackPlanControllerIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(sends.hold(ws, item, "w1").orElseThrow().state()).isEqualTo(Intent.State.CONFIRMED);
     }
 
+    /** The comment is not confirmed, so the author gets no removal, and nobody else learns that. */
+    @Test
+    void shouldTakeTheRequestForARemovalFromTheAuthorOnly() {
+        remove(Objects.requireNonNull(data.member(ws).getId()))
+                .expectStatus()
+                .isForbidden()
+                .expectBody(Void.class);
+        remove(Objects.requireNonNull(scenario.account().getId()))
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+    }
+
+    private WebTestClient.ResponseSpec remove(long account) {
+        return client.put()
+                .uri(
+                        "/workspaces/{slug}/practices/items/{item}/feedback-plan/sends/{key}/removal",
+                        scenario.workspace().getWorkspaceSlug(),
+                        item,
+                        "w1")
+                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + account))
+                .exchange();
+    }
+
     private WebTestClient.ResponseSpec settle(long account) {
         return client.put()
                 .uri(

@@ -6,7 +6,12 @@ import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useNow } from "@/lib/hooks/use-now";
 import type { PanelState } from "@/lib/panel-state";
-import { CommentsOnWork, type CommentsFailure, type SettleAction } from "./CommentsOnWork";
+import {
+	CommentsOnWork,
+	type CommentsFailure,
+	type RemoveAction,
+	type SettleAction,
+} from "./CommentsOnWork";
 import {
 	axisOf,
 	type Check,
@@ -53,6 +58,8 @@ export interface LiveReviewProps {
 	commentsFailure?: CommentsFailure;
 	/** Present for a reader who may say whether an unconfirmed comment is on the work. */
 	settle?: SettleAction;
+	/** Present for a reader who may have a comment removed. Only a comment with a `removalKey` offers it. */
+	remove?: RemoveAction;
 	checkActions?: (check: Check) => ReactNode;
 	workflowLink?: (run: WorkflowRun, name: ReactNode) => ReactNode;
 }
@@ -73,6 +80,7 @@ export function LiveReview({
 	comments,
 	commentsFailure,
 	settle,
+	remove,
 	checkActions,
 	workflowLink,
 }: LiveReviewProps) {
@@ -118,6 +126,7 @@ export function LiveReview({
 				comments={comments}
 				failure={commentsFailure}
 				settle={settle}
+				remove={remove}
 			/>
 			{reconnecting && (
 				<p role="status" className="text-sm text-muted-foreground">

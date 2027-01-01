@@ -47,6 +47,7 @@ class FeedbackPlansTest extends BaseUnitTest {
 
     private final ItemPlans plans = mock(ItemPlans.class);
     private final ItemSends sends = mock(ItemSends.class);
+    private final AuthorRemovals removals = mock(AuthorRemovals.class);
     private final FeedbackDecisions decisions = mock(FeedbackDecisions.class);
     private final Evidence evidence = mock(Evidence.class);
     private final GitProviderRegistry actors = mock(GitProviderRegistry.class);
@@ -54,7 +55,7 @@ class FeedbackPlansTest extends BaseUnitTest {
     private final WorkspaceAccessService access = mock(WorkspaceAccessService.class);
     private final WorkspaceAdminAssurance assurance = mock(WorkspaceAdminAssurance.class);
     private final FeedbackPlans page = new FeedbackPlans(
-            plans, sends, decisions, evidence, actors, identities, mock(People.class), access, assurance);
+            plans, sends, removals, decisions, evidence, actors, identities, mock(People.class), access, assurance);
 
     private final EntryKey onWork = new EntryKey(UUID.randomUUID(), "33", Place.WORK);
 
@@ -107,6 +108,24 @@ class FeedbackPlansTest extends BaseUnitTest {
         page.settle(WS, ITEM, "w1", OTHER, true);
         verify(assurance).require(true);
         verify(sends).settle(WS, ITEM, "w1", OTHER, true);
+    }
+
+    @Test
+    void shouldLetOnlyTheAuthorHaveACommentRemoved() {
+        lenient().when(access.isAdminWithoutElevation()).thenReturn(true);
+        when(removals.shown(WS, ITEM))
+                .thenReturn(Map.of(onWork, new AuthorRemovals.Shown("w1", FeedbackPlanDTO.Removal.AVAILABLE)));
+
+        assertThatThrownBy(() -> page.remove(WS, ITEM, "w1", OTHER)).isInstanceOf(AccessForbiddenException.class);
+        verify(removals, never()).ask(anyLong(), anyLong(), any());
+        assertThat(page.read(WS, ITEM, OTHER).entries())
+                .extracting(FeedbackPlanDTO.Entry::commentKey, FeedbackPlanDTO.Entry::removal)
+                .containsExactly(tuple(null, null));
+
+        assertThat(page.remove(WS, ITEM, "w1", AUTHOR).entries())
+                .extracting(FeedbackPlanDTO.Entry::commentKey, FeedbackPlanDTO.Entry::removal)
+                .containsExactly(tuple("w1", FeedbackPlanDTO.Removal.AVAILABLE));
+        verify(removals).ask(WS, ITEM, "w1");
     }
 
     @Test

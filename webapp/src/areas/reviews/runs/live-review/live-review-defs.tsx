@@ -13,6 +13,7 @@ import {
 	RecycleIcon,
 	RouteIcon,
 	SendIcon,
+	Trash2Icon,
 	SparklesIcon,
 	SplitIcon,
 	TriangleAlertIcon,
@@ -152,6 +153,12 @@ export const COMMENT_STATE_DEFS: StatusDefs<CommentState> = {
 		icon: CircleSlashIcon,
 		badgeVariant: "outline",
 		description: "Hephaestus decided not to post it on the work.",
+	},
+	removed: {
+		label: "Removed",
+		icon: Trash2Icon,
+		badgeVariant: "outline",
+		description: "Hephaestus removed it from the work.",
 	},
 };
 

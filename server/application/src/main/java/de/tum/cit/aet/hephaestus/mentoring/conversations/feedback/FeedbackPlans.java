@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.signin.spi.WorkspaceAdminAssurance;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.Evidence;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackPlanDTO;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackPlanDTO.Removal;
 import de.tum.cit.aet.hephaestus.mentoring.together.EntryKey;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends;
@@ -36,6 +37,7 @@ import org.springframework.transaction.annotation.Transactional;
 class FeedbackPlans {
     private final ItemPlans plans;
     private final ItemSends sends;
+    private final AuthorRemovals removals;
     private final FeedbackDecisions decisions;
     private final Evidence evidence;
     private final GitProviderRegistry actors;
@@ -46,13 +48,15 @@ class FeedbackPlans {
 
     @Transactional
     public FeedbackPlanDTO read(long workspaceId, long itemId, long reader) {
-        if (!isAuthor(workspaceId, itemId, reader)) requireAdmin();
-        return plan(workspaceId, itemId);
+        boolean author = isAuthor(workspaceId, itemId, reader);
+        if (!author) requireAdmin();
+        return plan(workspaceId, itemId, author);
     }
 
     @Transactional
     public FeedbackPlanDTO settle(long workspaceId, long itemId, String key, long person, boolean posted) {
-        if (!isAuthor(workspaceId, itemId, person)) {
+        boolean author = isAuthor(workspaceId, itemId, person);
+        if (!author) {
             requireAdmin();
             // Somebody else's work: the admin proves their passkey, as for a review of it.
             assurance.require(true);
@@ -62,7 +66,16 @@ class FeedbackPlans {
                 .isEmpty()) throw new EntityNotFoundException("Comment", key);
         sends.settle(workspaceId, itemId, key, person, posted);
         decisions.work(workspaceId, itemId);
-        return plan(workspaceId, itemId);
+        return plan(workspaceId, itemId, author);
+    }
+
+    /** Only the author asks for it, also when an admin could: an admin removes a comment at the provider. */
+    @Transactional
+    public FeedbackPlanDTO remove(long workspaceId, long itemId, String key, long person) {
+        if (!isAuthor(workspaceId, itemId, person))
+            throw new AccessForbiddenException("Only the author of the work can have a comment removed.");
+        removals.ask(workspaceId, itemId, key);
+        return plan(workspaceId, itemId, true);
     }
 
     private boolean isAuthor(long workspaceId, long itemId, long person) {
@@ -83,8 +96,9 @@ class FeedbackPlans {
             throw new AccessForbiddenException("Only the author of the work or a workspace admin can read this.");
     }
 
-    private FeedbackPlanDTO plan(long workspaceId, long itemId) {
+    private FeedbackPlanDTO plan(long workspaceId, long itemId, boolean author) {
         var plan = plans.picture(workspaceId, itemId);
+        var comments = removals.shown(workspaceId, itemId);
         Map<EntryKey, Settled> settled = sends.settled(workspaceId, itemId);
         Map<Long, AccountView> people = accounts.findAll(settled.values().stream()
                 .map(Settled::by)
@@ -96,15 +110,26 @@ class FeedbackPlans {
                         .filter(entry -> entry.key().place() == Place.WORK)
                         .map(entry -> {
                             var said = settled.get(entry.key());
+                            var comment = comments.get(entry.key());
+                            var removal = comment == null || (!author && comment.state() == Removal.AVAILABLE)
+                                    ? null
+                                    : comment.state();
+                            // While its removal waits, the comment is there and nobody writes one.
+                            boolean leaves = !entry.unsure() && (removal == Removal.ASKED || removal == Removal.HELD);
                             return new FeedbackPlanDTO.Entry(
                                     entry.key().problem(),
                                     People.account(entry.key().person()),
-                                    FeedbackPlanDTO.State.valueOf(entry.state().name()),
+                                    leaves
+                                            ? FeedbackPlanDTO.State.SAID
+                                            : FeedbackPlanDTO.State.valueOf(
+                                                    entry.state().name()),
                                     entry.unsure(),
-                                    entry.held(),
+                                    leaves ? null : entry.held(),
                                     entry.reason(),
                                     said == null ? null : name(people, said.by()),
-                                    said == null ? null : said.at());
+                                    said == null ? null : said.at(),
+                                    author && comment != null ? comment.key() : null,
+                                    removal);
                         })
                         .toList(),
                 // Whoever may read the plan may also say what they saw.

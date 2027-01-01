@@ -136,6 +136,7 @@ export function LiveReviewContent({
 				comments={work.comments}
 				commentsFailure={work.failure}
 				settle={work.settle}
+				remove={work.remove}
 				repeat={
 					itemId === undefined
 						? undefined

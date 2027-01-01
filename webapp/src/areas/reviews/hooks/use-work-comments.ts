@@ -3,6 +3,7 @@ import { useState } from "react";
 import {
 	getFeedbackPlanOptions,
 	getFeedbackPlanQueryKey,
+	removeFeedbackCommentMutation,
 	settleFeedbackSendMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { FeedbackPlan } from "@/api/types.gen";
@@ -42,6 +43,7 @@ export function useWorkComments(
 		await client.cancelQueries({ queryKey: getFeedbackPlanQueryKey({ path }) });
 		client.setQueryData(getFeedbackPlanQueryKey({ path }), plan);
 	};
+	const remove = useMutation({ ...removeFeedbackCommentMutation(), onSuccess: keep });
 	const settle = useMutation({
 		...settleFeedbackSendMutation(),
 		onSuccess: keep,
@@ -74,6 +76,19 @@ export function useWorkComments(
 							settle.mutate({ path: { ...path, sendKey }, body: { posted } }),
 					}
 				: undefined,
+		remove: {
+			pending: remove.isPending ? remove.variables.path.sendKey : undefined,
+			failed: remove.isError
+				? {
+						comment: remove.variables.path.sendKey,
+						message: problemDetailOf(
+							remove.error,
+							"We could not ask for the removal of this comment. Try again.",
+						),
+					}
+				: undefined,
+			run: (sendKey: string) => remove.mutate({ path: { ...path, sendKey } }),
+		},
 		challenge,
 		dismissChallenge: () => setChallenge(undefined),
 	};
