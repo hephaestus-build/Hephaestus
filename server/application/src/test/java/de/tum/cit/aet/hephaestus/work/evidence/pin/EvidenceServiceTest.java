@@ -320,6 +320,10 @@ class EvidenceServiceTest {
         for (String section : List.of("read", "presented", "omitted")) step.putArray(section);
         step.putArray("receipts").add(response.required("receipt"));
         assertThat(evidence.verified(reader, review, run, closure)).isPresent();
+        var query = (ObjectNode) step.at("/receipts/0/query");
+        query.put("cursor", "99");
+        assertThat(evidence.verified(reader, review, run, closure)).isEmpty();
+        query.remove("cursor");
         copies.clear();
         assertThat(evidence.verified(reader, review, run, closure)).isEmpty();
     }

@@ -489,6 +489,8 @@ class ItemEvidenceTest {
             assertThat(store.keep(1, "projection", text, true, List.of("source"), List.of(), () -> true)
                             .id())
                     .isEqualTo(part.id());
+            assertThatThrownBy(() -> store.open(1, "projection", part.id())).isInstanceOf(SecurityException.class);
+            retain(part.id());
             assertThat(store.open(1, "projection", part.id())).isEqualTo(text);
             var pin = Objects.requireNonNull(part.metadata()).pin();
             assertThat(pin.has("ciphertext")).isEqualTo(length <= 1024);
