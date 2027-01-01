@@ -57,9 +57,6 @@ import de.tum.cit.aet.hephaestus.mentoring.spi.ConversationReadinessQuery;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -178,9 +175,6 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     @Autowired
     private TransactionTemplate transactions;
-
-    @Autowired
-    private ItemIndexService items;
 
     @Autowired
     private WebTestClient http;
@@ -588,11 +582,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
         slackRows.seedChannel(workspace, TEAM, "CTEAM", "ACTIVE");
         jdbc.update("UPDATE slack.channel SET consent_announced_at = now() WHERE workspace_id = ?", workspace);
         slackRows.seedMessage(workspace, TEAM, "CTEAM", root, null, "Words in the channel");
-        slackRows.seedThread(workspace, "CTEAM", root, root, 1, "{}");
-        long thread = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT id FROM slack.thread WHERE workspace_id = ?", Long.class, workspace));
-        return items.upsert(new ItemRegistration(workspace, ThreadEvents.THREAD, thread, null))
-                .itemId();
+        return slackRows.seedThread(workspace, "CTEAM", root, root, 1, "{}").itemId();
     }
 
     /** The words of the message are gone from the session. Its call that withdraws the answer has not arrived yet. */

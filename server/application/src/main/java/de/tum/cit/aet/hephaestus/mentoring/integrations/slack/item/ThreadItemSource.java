@@ -103,10 +103,10 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess, Ite
      */
     private boolean permitted(ItemRef item, SourceReadAudience audience) {
         if (!supports(item)) return false;
-        Long sourceId = threads.threadId(item);
-        if (sourceId == null) return false;
+        Long threadId = threads.threadId(item);
+        if (threadId == null) return false;
         long workspaceId = item.workspaceId();
-        var candidate = threads.findConsentedCandidateRow(workspaceId, sourceId);
+        var candidate = threads.findConsentedCandidateRow(workspaceId, threadId);
         if (candidate.isEmpty()) return false;
         var thread = candidate.get();
         var team = teamOf(item, thread, connections.findUse(workspaceId, Objects.requireNonNull(item.connectionId())));
@@ -140,8 +140,9 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess, Ite
     public Map<Long, ItemLabel> labels(long workspaceId, Collection<ItemRef> items) {
         var ids = new HashMap<Long, ItemRef>();
         for (var item : items) {
-            if (item.workspaceId() == workspaceId && supports(item))
-                ids.put(Objects.requireNonNull(threads.threadId(item)), item);
+            if (item.workspaceId() != workspaceId || !supports(item)) continue;
+            var threadId = threads.threadId(item);
+            if (threadId != null) ids.put(threadId, item);
         }
         if (ids.isEmpty()) return Map.of();
         Map<Long, ItemLabel> labels = new HashMap<>();
@@ -225,15 +226,15 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess, Ite
 
     /** The stored thread of a consented channel, with its active connection. It asks nothing about the participants. */
     private Connected connected(ItemRef item) {
-        Long sourceId = threads.threadId(item);
-        if (!supports(item) || sourceId == null) throw invisible();
-        var stored = threads.findByWorkspaceIdAndId(item.workspaceId(), sourceId)
+        Long threadId = threads.threadId(item);
+        if (!supports(item) || threadId == null) throw invisible();
+        var stored = threads.findByWorkspaceIdAndId(item.workspaceId(), threadId)
                 .orElseThrow(
                         () -> new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Thread is no longer stored"));
         // Erasing the person who wrote every message clears the thread's last message: its stored words are gone.
         if (stored.getLastTs() == null)
             throw new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Thread has no stored messages left");
-        var thread = threads.findConsentedCandidateRow(item.workspaceId(), sourceId)
+        var thread = threads.findConsentedCandidateRow(item.workspaceId(), threadId)
                 .orElseThrow(() -> new ItemCaptureException(
                         ItemCaptureCode.CONSENT_WITHHELD, "The channel's consent is not active"));
         var use = connections.findUse(item.workspaceId(), Objects.requireNonNull(item.connectionId()));
@@ -264,7 +265,9 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess, Ite
     @Transactional(readOnly = true)
     public boolean hasOtherWriters(ItemSnapshot pinned, Set<PersonIdentity> writers) {
         var item = pinned.item();
-        var thread = threads.findConsentedCandidateRow(item.workspaceId(), Objects.requireNonNull(threads.threadId(item)))
+        var threadId = threads.threadId(item);
+        if (threadId == null) throw removed();
+        var thread = threads.findConsentedCandidateRow(item.workspaceId(), threadId)
                 .orElseThrow(ThreadItemSource::participantsRefuse);
         var refusing = writers.stream().map(PersonIdentity::subject).collect(Collectors.toSet());
         if (messages
@@ -287,19 +290,20 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess, Ite
     @Override
     @Transactional(readOnly = true)
     public boolean paused(ItemRef item) {
-        return supports(item) && threads.isPaused(item.workspaceId(), Objects.requireNonNull(threads.threadId(item)));
+        var threadId = threads.threadId(item);
+        return threadId != null && supports(item) && threads.isPaused(item.workspaceId(), threadId);
     }
 
     @Override
     @Transactional(readOnly = true)
     public boolean refusedForNow(ItemRef item) {
-        Long sourceId = threads.threadId(item);
+        Long threadId = threads.threadId(item);
         return supports(item)
-                && sourceId != null
+                && threadId != null
                 && connections
                         .findUse(item.workspaceId(), Objects.requireNonNull(item.connectionId()))
                         .tokenRefused()
-                && threads.findConsentedCandidateRow(item.workspaceId(), sourceId)
+                && threads.findConsentedCandidateRow(item.workspaceId(), threadId)
                         .isPresent();
     }
 

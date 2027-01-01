@@ -908,12 +908,11 @@ public class SlackMessageService {
                     grant,
                     channel,
                     methods -> methods.conversationsReplies(
-                            req -> req.channel(channel).ts(root).limit(50)));
+                            req -> req.channel(channel).ts(root).limit(100)));
             if (!response.isOk()
                     || response.getMessages() == null
-                    || response.getMessages().size() > 50) return Optional.empty();
+                    || response.getMessages().size() > 100) return Optional.empty();
             var scopes = SlackMessageDetails.Scopes.reported(response.getHttpResponseHeaders());
-            if (!scopes.files() && !scopes.reactions()) return Optional.empty();
             return Optional.of(new HistoryPage(response.getMessages(), null, scopes));
         } catch (SlackSendException
                 | ThrottleException

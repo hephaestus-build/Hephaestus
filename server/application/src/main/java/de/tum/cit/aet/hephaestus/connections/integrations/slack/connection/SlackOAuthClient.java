@@ -112,10 +112,11 @@ public class SlackOAuthClient {
      */
     public Set<String> grantedScopes(String teamId, String botToken) {
         Answer answer = answered(() -> slack.readWith(teamId, botToken, post("auth.test", new FormBody.Builder())));
-        AuthResponse body = answer.as(AuthResponse.class);
+        BotIdentity body = answer.as(BotIdentity.class);
         if (!body.ok()) {
             throw new SlackOAuthException(body.error() == null ? "unknown" : body.error());
         }
+        if (!teamId.equals(body.teamId())) throw new SlackOAuthException("token_of_another_team");
         List<String> named = answer.headers().values("X-OAuth-Scopes");
         if (named.isEmpty()) {
             throw new SlackOAuthException("scopes_not_reported");

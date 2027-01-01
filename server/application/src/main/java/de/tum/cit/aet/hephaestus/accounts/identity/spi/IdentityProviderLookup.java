@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 
 /** Read-only identity provider metadata. */
 public interface IdentityProviderLookup {
@@ -43,7 +44,19 @@ public interface IdentityProviderLookup {
         record Source(long connectionId, IdentityProviderType type, String origin, String teamId) {}
     }
 
-    record Provider(long id, IdentityProviderType type, String serverUrl) {
+    record Provider(
+            long id,
+            IdentityProviderType type,
+            String serverUrl,
+            @Nullable Long workspaceId) {
+        public Provider(long id, IdentityProviderType type, String serverUrl) {
+            this(id, type, serverUrl, null);
+        }
+
+        public boolean workspaceOnly() {
+            return workspaceId != null;
+        }
+
         public Optional<String> address() {
             if (type.sourceOrigin(serverUrl).isEmpty()) return Optional.empty();
             return Optional.of(ProviderNamespace.of(type.name(), serverUrl).orElse(serverUrl));
