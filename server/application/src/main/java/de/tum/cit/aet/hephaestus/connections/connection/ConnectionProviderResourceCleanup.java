@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.Con
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.SweepRowFailures;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -103,6 +104,7 @@ public class ConnectionProviderResourceCleanup {
         releaseFootprint(pending);
     }
 
+    @OrganizationJob
     @Scheduled(fixedDelayString = "PT1H", initialDelayString = "PT10M")
     @SchedulerLock(name = "provider-resource-cleanup-expiry", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
     public void expire() {

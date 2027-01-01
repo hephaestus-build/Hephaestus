@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.ai.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowDrafts;
 import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.CalibrationDTO;
@@ -56,6 +57,7 @@ class CalibrationCallbacks implements SessionCallbacks {
     }
 
     @Override
+    @OrganizationJob(OrganizationJob.Scope.CURRENT)
     public JsonNode pay(Binding b, String op, Function<ModelRoute, JsonNode> charge) {
         return sessions.held(b.workspace(), b.account(), session(b), false, row -> {
             var answer = members.mayServeHeld(new Members.Work(
@@ -72,6 +74,7 @@ class CalibrationCallbacks implements SessionCallbacks {
     }
 
     @Override
+    @OrganizationJob(OrganizationJob.Scope.CURRENT)
     public JsonNode invoke(Binding b, String op, JsonNode body) {
         var id = session(b);
         long ws = b.workspace();

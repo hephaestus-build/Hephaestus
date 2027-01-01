@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.actions.notification.NotificationRedeliveryJob;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -151,7 +152,7 @@ class AccountExportDurabilityIntegrationTest extends BaseIntegrationTest {
                             .getId());
                     // The owed generation commits with the PENDING row, before any listener runs.
                     return jdbc.queryForMap(
-                            "SELECT listener_id, event_type, serialized_event FROM event_publication"
+                            "SELECT organization_id, listener_id, event_type, serialized_event FROM event_publication"
                                     + " WHERE serialized_event LIKE ?",
                             publicationOf(exportId[0]));
                 }));
@@ -163,9 +164,12 @@ class AccountExportDurabilityIntegrationTest extends BaseIntegrationTest {
                 "UPDATE account_export SET status = 'PENDING', payload = NULL, completed_at = NULL, expires_at = NULL"
                         + " WHERE id = ?",
                 exportId[0]);
+        assertThat(owed.get("organization_id"))
+                .isEqualTo(OrganizationJobs.requireCurrent().id());
         jdbc.update(
-                "INSERT INTO event_publication (id, listener_id, event_type, serialized_event, publication_date,"
-                        + " status, completion_attempts) VALUES (?, ?, ?, ?, ?, 'FAILED', 1)",
+                "INSERT INTO event_publication (organization_id, id, listener_id, event_type, serialized_event, publication_date,"
+                        + " status, completion_attempts) VALUES (?, ?, ?, ?, ?, ?, 'FAILED', 1)",
+                owed.get("organization_id"),
                 UUID.randomUUID(),
                 owed.get("listener_id"),
                 owed.get("event_type"),

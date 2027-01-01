@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.ai.usage;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import lombok.RequiredArgsConstructor;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -17,6 +18,7 @@ class InstanceCallRecovery {
 
     private final LlmUsageRecorder recorder;
 
+    @OrganizationJob
     @Scheduled(fixedDelayString = INTERVAL, initialDelayString = "PT10S")
     @SchedulerLock(name = "llm-instance-call-recovery", lockAtMostFor = "PT5M", lockAtLeastFor = INTERVAL)
     public void recover() {

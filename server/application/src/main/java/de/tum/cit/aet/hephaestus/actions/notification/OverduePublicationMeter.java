@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.actions.notification;
 import de.tum.cit.aet.hephaestus.actions.notification.metrics.NotificationMetrics;
 import de.tum.cit.aet.hephaestus.platform.events.EventPublicationStore;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.MultiGauge;
@@ -47,6 +48,7 @@ public class OverduePublicationMeter {
                 .register(meterRegistry);
     }
 
+    @InstallationJob("This counts queue entries by listener without reading event bodies.")
     @Scheduled(fixedDelayString = "PT1M", initialDelayString = "PT1M")
     public void measure() {
         Map<String, Long> overdueByListener = new TreeMap<>();

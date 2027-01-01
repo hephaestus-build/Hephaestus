@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.evidence.pin;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CleanupRuns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Duration;
@@ -42,6 +43,7 @@ class ArtifactExpiry {
     }
 
     /** The workspaces take turns, so a large purge in one of them does not hold up an erasure in another. */
+    @OrganizationJob(OrganizationJob.Scope.INCLUDING_SUSPENDED)
     @Scheduled(fixedDelay = 60000)
     @SchedulerLock(name = "artifact-expiry", lockAtMostFor = "PT8M", lockAtLeastFor = "PT1S")
     public void sweep() {

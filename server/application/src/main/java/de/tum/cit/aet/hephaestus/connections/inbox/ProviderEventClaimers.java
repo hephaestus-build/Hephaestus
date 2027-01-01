@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationWork;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -160,6 +161,7 @@ public class ProviderEventClaimers implements SmartLifecycle {
         }
     }
 
+    @InstallationJob("The inbox runs each pass for pending installations and then for each active organization.")
     @Scheduled(fixedDelayString = "PT30S", initialDelayString = "PT30S")
     @WorkspaceAgnostic("Each organization reclaims its own leases")
     public void reap() {
@@ -167,6 +169,7 @@ public class ProviderEventClaimers implements SmartLifecycle {
         for (var organization : organizations.active()) organization.bind().run(consumer::reap);
     }
 
+    @InstallationJob("The inbox runs each pass for pending installations and then for each active organization.")
     @Scheduled(fixedDelayString = "PT1H", initialDelayString = "PT5M")
     @SchedulerLock(name = "provider-event-retention", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
     @WorkspaceAgnostic("Retention visits each organization and the installation queue separately")

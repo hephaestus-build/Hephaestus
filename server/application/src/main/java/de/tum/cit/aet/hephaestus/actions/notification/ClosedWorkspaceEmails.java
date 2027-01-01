@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.actions.notification.email.EmailNotice;
 import de.tum.cit.aet.hephaestus.actions.notification.email.EmailRenderer;
 import de.tum.cit.aet.hephaestus.actions.notification.email.Emails;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.contract.ClosedWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.contract.ClosedWorkspaces.Undecided;
@@ -62,6 +63,7 @@ class ClosedWorkspaceEmails implements EmailNotice<ClosedWorkspaceEmails.Request
 
     record Requested(long workspaceId, Instant closedAt, Instant requestedAt, long accountId) {}
 
+    @OrganizationJob
     @Scheduled(cron = "0 25 * * * *")
     @SchedulerLock(name = "closed-workspace-emails", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
     public void requestDue() {
