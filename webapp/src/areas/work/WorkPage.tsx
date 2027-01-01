@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import type { ActivityPeriod } from "@/areas/work/activity/activity-period";
 import { ActivityPeriodPicker } from "@/areas/work/activity/ActivityPeriodPicker";
+import { UTC_DAYS_NOTE } from "@/components/patterns/metrics/time-buckets";
 import { WorkFrame, type WorkFrameProps } from "@/integrations/levels/WorkFrame";
 
 import { WorkToolFilter, type WorkToolFilterProps } from "./WorkToolFilter";
@@ -20,7 +21,8 @@ export interface WorkPageProps extends Pick<WorkFrameProps, "title" | "headingId
 
 /**
  * The Work page of every tool and view: one bar with the tool, its own filters and the period,
- * then the insights over the list. The tool and the view decide what stands in the parts.
+ * then the insights over the list. The tool and the view decide what stands in the parts. The
+ * page says once that its days are days in UTC, so that no chart and no column repeats it.
  */
 export function WorkPage({
 	title,
@@ -44,7 +46,13 @@ export function WorkPage({
 				</>
 			}
 			period={
-				<ActivityPeriodPicker period={period} onPeriodChange={onPeriodChange} updating={false} />
+				<>
+					<ActivityPeriodPicker period={period} onPeriodChange={onPeriodChange} updating={false} />
+					{/* Before the period where both fit on a line, and under it on a phone. */}
+					<p className="text-xs text-muted-foreground max-md:w-full md:order-first">
+						{UTC_DAYS_NOTE}
+					</p>
+				</>
 			}
 			summary={notice}
 		>

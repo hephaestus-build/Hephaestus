@@ -6,6 +6,7 @@ import {
 	type ReviewRange,
 	REVIEW_RANGE_OPTIONS,
 } from "@/areas/reviews/admin/practice-reviews/review-range";
+import { UTC_DAYS_NOTE } from "@/components/patterns/metrics/time-buckets";
 import { Section } from "@/components/patterns/page/Section";
 import { RangeControls } from "@/components/patterns/results/RangeControls";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -72,12 +73,15 @@ export function PracticeReviewOverviewPage({
 	return (
 		<div className="space-y-10">
 			<div className="space-y-4">
-				<RangeControls
-					options={REVIEW_RANGE_OPTIONS}
-					range={range}
-					onRangeChange={onRangeChange}
-					updating={overview.status === "ready" && overview.stale}
-				/>
+				<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+					<RangeControls
+						options={REVIEW_RANGE_OPTIONS}
+						range={range}
+						onRangeChange={onRangeChange}
+						updating={overview.status === "ready" && overview.stale}
+					/>
+					<p className="text-xs text-muted-foreground">{UTC_DAYS_NOTE}</p>
+				</div>
 				{banner}
 			</div>
 			<Section

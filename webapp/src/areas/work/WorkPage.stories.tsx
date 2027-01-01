@@ -108,6 +108,9 @@ export const Workspace = meta.story({
 		await expect(canvas.getByRole("heading", { name: "Overview" })).toAppearBefore(
 			canvas.getByRole("table", { name: "Work" }),
 		);
+		// The page says once what a day is, and no chart says it again.
+		await expect(canvas.getAllByText("Days are in UTC.")).toHaveLength(1);
+		await expect(canvas.queryByText(/UTC (?:day|week|month)s/u)).toBeNull();
 	},
 });
 

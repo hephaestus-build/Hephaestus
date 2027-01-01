@@ -78,11 +78,13 @@ export const Workspace = meta.story({
 		for (const tool of ["GitHub", "GitLab", "Slack", "Outline"]) {
 			await expect(canvas.getByRole("button", { name: tool })).toBeVisible();
 		}
-		// The card of a code tool starts with its first count, in the word of the tool. The
-		// lane of its requests that wait for a review has the name of its type.
+		// The card of a code tool starts with its first count, in the word of the tool, and has
+		// one more. The other counts, the latest day and the word for the days are not on a card.
 		await expect(canvas.getByText("opened pull requests")).toBeVisible();
 		await expect(canvas.getByText("opened merge requests")).toBeVisible();
-		await expect(canvas.getByText(/pull requests with review requested/u)).toBeVisible();
+		await expect(canvas.getByText("merged pull requests")).toBeVisible();
+		await expect(canvas.queryByText(/closed pull requests|with review requested/u)).toBeNull();
+		await expect(canvas.queryByText(/^Latest |UTC/u)).toBeNull();
 		opened.mockClear();
 		await userEvent.click(canvas.getByRole("button", { name: "GitHub" }));
 		await expect(opened).toHaveBeenLastCalledWith("chart:measures:GITHUB");
@@ -321,19 +323,13 @@ export const ToolCardsOne = meta.story({
 			overview: {
 				...EVERY_BLOCK,
 				measures: countedOnly("GITHUB", "SLACK")?.map((measure) => ({ ...measure, total: 1 })),
-				openWork: EVERY_BLOCK.openWork
-					?.filter(({ provider }) => provider === "GITHUB")
-					.map((type) => ({
-						...type,
-						lanes: type.lanes.map((lane) => ({ ...lane, count: 1 })),
-					})),
 			},
 		},
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("opened pull request")).toBeVisible();
 		await expect(canvas.getByText("thread with a new message")).toBeVisible();
-		await expect(canvas.getByText(/pull request with review requested/u)).toBeVisible();
+		await expect(canvas.getByText("merged pull request")).toBeVisible();
 	},
 });
 

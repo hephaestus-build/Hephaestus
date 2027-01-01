@@ -96,7 +96,6 @@ export function WorkOverview({ state, charts, ...links }: WorkOverviewProps) {
 						measures={overview.measures ?? []}
 						gaps={overview.gaps ?? []}
 						incompleteHistory={overview.incompleteHistory ?? []}
-						openWork={overview.openWork ?? []}
 						span={overview.period.span}
 						listLink={links.listLink}
 						chartLink={links.chartLink}

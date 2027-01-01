@@ -5,6 +5,7 @@ import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { MarkLink } from "@/components/patterns/metrics/MarkLink";
 import {
 	type DateSpan,
+	UTC_DAYS_NOTE,
 	utcBucketLabel,
 	utcStartLabel,
 } from "@/components/patterns/metrics/time-buckets";
@@ -61,29 +62,38 @@ export interface ChartDetailProps {
 
 /**
  * The detail of one chart of the overview, as the body of its level in the drawer: the period
- * switch, the chart large with the count of the period before, the work behind it and the tools that it comes from. A card and one mark of a card
+ * switch with the one line that its days are days in UTC, the chart large with the count of the period before, the work behind it and the tools that it comes from. A card and one mark of a card
  * open the same body with other data. A part without data is absent: it has no heading, no empty
  * state and no zero. No part scores or orders people.
  */
 export function ChartDetail({ state, period, onPeriodChange, markLink, items }: ChartDetailProps) {
+	const hasPeriodSwitch = period !== undefined && onPeriodChange !== undefined;
+	// The calendar counts a year and has no switch, and its days are days in UTC too.
+	const countsDays =
+		hasPeriodSwitch || (state.status === "ready" && state.detail.chart?.form === "calendar");
 	return (
 		<>
-			{period !== undefined && onPeriodChange !== undefined && (
-				<SegmentedControl<ChartPeriod>
-					aria-label="Period"
-					value={period}
-					onValueChange={(next) => {
-						if (next !== null) {
-							onPeriodChange(next);
-						}
-					}}
-				>
-					{CHART_PERIODS.map(({ value, label }) => (
-						<SegmentedControlItem key={value} value={value}>
-							{label}
-						</SegmentedControlItem>
-					))}
-				</SegmentedControl>
+			{countsDays && (
+				<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+					{hasPeriodSwitch && (
+						<SegmentedControl<ChartPeriod>
+							aria-label="Period"
+							value={period}
+							onValueChange={(next) => {
+								if (next !== null) {
+									onPeriodChange(next);
+								}
+							}}
+						>
+							{CHART_PERIODS.map(({ value, label }) => (
+								<SegmentedControlItem key={value} value={value}>
+									{label}
+								</SegmentedControlItem>
+							))}
+						</SegmentedControl>
+					)}
+					<p className="text-xs text-muted-foreground">{UTC_DAYS_NOTE}</p>
+				</div>
 			)}
 			{state.status === "error" && (
 				<QueryErrorAlert
@@ -341,7 +351,6 @@ function Bars({ series, span, tall, markLink }: BarsProps & { tall: boolean }) {
 			{first !== undefined && last !== undefined && (
 				<div className="flex justify-between text-xs text-muted-foreground">
 					<span>{utcStartLabel(new Date(first.start), series.bucket, nowMs)}</span>
-					<span>UTC {series.bucket.toLowerCase()}s</span>
 					<span>{utcStartLabel(new Date(last.start), series.bucket, nowMs)}</span>
 				</div>
 			)}

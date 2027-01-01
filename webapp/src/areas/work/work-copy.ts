@@ -1,4 +1,5 @@
 import type { CursorPageDtoWorkItemRow } from "@/api/types.gen";
+import { UTC_DAYS_NOTE } from "@/components/patterns/metrics/time-buckets";
 import { describeRef, describeText, referenceScope } from "@/integrations/items/ladder";
 import { formatUtcShortDay } from "@/lib/dates";
 import { isAvailableReference } from "@/lib/item-reference";
@@ -69,7 +70,7 @@ export function workCopy(
 	}));
 	const copied = { count: content.length, cut: nextCursor !== undefined };
 	const notes = [
-		`${capitalise(copyCount(copied))}. Days are in UTC.`,
+		`${capitalise(copyCount(copied))}. ${UTC_DAYS_NOTE}`,
 		...(copied.cut ? ["More work matches than this list shows."] : []),
 		"Only work that you may read is included.",
 	];

@@ -193,6 +193,9 @@ export const Activity = meta.story({
 	render: (args) => <WorldDetail {...args} chart="measures" />,
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("radio", { name: "30 days" })).toBeChecked();
+		// Beside the period, once for all charts of the detail.
+		await expect(canvas.getAllByText("Days are in UTC.")).toHaveLength(1);
+		await expect(canvas.queryByText(/UTC (?:day|week|month)s/u)).toBeNull();
 		await expect(canvas.getAllByText("Last 30 days").length).toBeGreaterThan(0);
 		await expect(canvas.getAllByRole("button", { name: "Closed issues" }).length).toBeGreaterThan(
 			0,
@@ -376,6 +379,7 @@ export const Year = meta.story({
 	args: { state: ready("years", {}, overviewOf("year")), period: undefined },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("radio")).toBeNull();
+		await expect(canvas.getAllByText("Days are in UTC.")).toHaveLength(1);
 		await expect(canvas.getByRole("heading", { name: "Merge requests", level: 4 })).toBeVisible();
 		await expect(canvas.getByRole("heading", { name: "Threads", level: 4 })).toBeVisible();
 		await expect(canvas.getByRole("heading", { name: "Data from" })).toBeVisible();

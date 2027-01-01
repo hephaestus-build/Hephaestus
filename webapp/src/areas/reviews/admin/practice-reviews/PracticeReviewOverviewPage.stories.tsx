@@ -94,6 +94,9 @@ export const Default = meta.story({
 		// The range heads the page, above what it governs and what it does not.
 		const rangeControl = canvas.getByRole("radio", { name: "30 days" });
 		await expect(precedes(rangeControl, canvas.getByRole("heading", { name: "Queue" }))).toBe(true);
+		// Beside the range, once for every chart of the page.
+		await expect(canvas.getAllByText("Days are in UTC.")).toHaveLength(1);
+		await expect(canvas.queryByText(/UTC (?:day|week|month)s/u)).toBeNull();
 		// What failed is counted where it happened, over the range.
 		await expect(canvas.queryByRole("button", { name: /^Why last/u })).not.toBeInTheDocument();
 		const failed = new URL(
