@@ -1,4 +1,5 @@
 import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { exampleWireReference } from "@/stories/integrations/test-data";
@@ -6,6 +7,7 @@ import { exampleWireReference } from "@/stories/integrations/test-data";
 import { listConnectionsOptions } from "@/api/@tanstack/react-query.gen";
 import type { ConnectionSyncStatus, IntegrationCatalogEntry, Workspace } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
+import { problemType } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
@@ -99,6 +101,13 @@ function mockIntegrationPage(entry = SLACK) {
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/token", () =>
 			HttpResponse.json({ accepted: true, missingPermissions: [] }),
 		),
+		http.get("*/workspaces/:workspaceSlug/connections/7/channels", () =>
+			HttpResponse.json({ channels: [] }),
+		),
+		http.get("*/workspaces/:workspaceSlug/connections/7/opt-outs", () => HttpResponse.json([])),
+		http.get("*/workspaces/:workspaceSlug/connections/7/reviews", () =>
+			HttpResponse.json({ enabled: false }),
+		),
 		http.get("*/workspaces/:workspaceSlug/connections/7/repositories", () =>
 			HttpResponse.json({ chosenInGitHub: true, repositories: [] }),
 		),
@@ -118,6 +127,7 @@ function mockIntegrationPage(entry = SLACK) {
 			HttpResponse.json({ content: [], totalPages: 0 }),
 		),
 	);
+	return workspace;
 }
 
 describe("integration connection outcome", () => {
@@ -149,6 +159,91 @@ describe("integration connection outcome", () => {
 		await screen.findByText("Slack connected", undefined, ROUTE_RENDER_WAIT);
 		await waitFor(() => expect(router.state.location.search).not.toHaveProperty("status"));
 	});
+
+	function readyRepository() {
+		const workspace = mockIntegrationPage(CONNECTED_GITHUB);
+		server.use(
+			http.get("*/workspaces/intro-course/connections/7/repositories", () =>
+				HttpResponse.json({
+					chosenInGitHub: true,
+					repositories: [{ name: "team/editor", nativeId: "49", acting: true, state: "reading" }],
+				}),
+			),
+		);
+		return workspace;
+	}
+
+	it("asks for fresh sign-in before changing permission and leaves the first choice open after a refusal", async () => {
+		readyRepository();
+		let writes = 0;
+		server.use(
+			http.put("*/workspaces/intro-course/connections/7/reviews", () => {
+				writes += 1;
+				return HttpResponse.json(
+					{
+						status: 403,
+						title: "Confirm access",
+						type: problemType("step-up-required"),
+						maxAgeSeconds: 300,
+					},
+					{ status: 403 },
+				);
+			}),
+		);
+		renderRouteAtWithRouter(
+			"/integrations?status=success&kind=GITHUB&workspaceSlug=intro-course&connectionId=7",
+		);
+		const user = userEvent.setup();
+		const yes = { name: "Yes, allow comments" };
+		await user.click(await screen.findByRole("button", yes, ROUTE_RENDER_WAIT));
+		await screen.findByRole("dialog", { name: "Confirm access" });
+		await user.keyboard("{Escape}");
+		await screen.findByRole("button", yes);
+		expect(writes).toBe(1);
+	});
+
+	it.each([true, false])(
+		"turns on Reviews once with permission %s, then lets the admin reverse it",
+		async (allowed) => {
+			const workspace = readyRepository();
+			const writes: unknown[] = [];
+			const user = userEvent.setup();
+			server.use(
+				http.get("*/workspaces/intro-course", () =>
+					HttpResponse.json({ ...workspace, practicesEnabled: writes.length > 0 }),
+				),
+				http.get("*/workspaces/intro-course/connections/7/reviews", () =>
+					HttpResponse.json(writes.at(-1) ?? { enabled: false }),
+				),
+				http.put("*/workspaces/intro-course/connections/7/reviews", async ({ request }) => {
+					const body = await request.json();
+					writes.push(body);
+					return HttpResponse.json(body);
+				}),
+			);
+			renderRouteAtWithRouter(
+				"/integrations?status=success&kind=GITHUB&workspaceSlug=intro-course&connectionId=7",
+			);
+			await screen.findByText("Ready to read", undefined, ROUTE_RENDER_WAIT);
+			await user.click(
+				await screen.findByRole("button", {
+					name: allowed ? "Yes, allow comments" : "No, keep feedback private",
+				}),
+			);
+			const question = { name: "May Hephaestus comment in these repositories?" };
+			const toggle = await screen.findByRole("switch", question);
+			await waitFor(() => expect(toggle.hasAttribute("aria-busy")).toBe(false));
+			expect(toggle.getAttribute("aria-checked")).toBe(String(allowed));
+			expect(writes).toStrictEqual([{ enabled: allowed }]);
+			await user.click(toggle);
+			await waitFor(() =>
+				expect(screen.getByRole("switch", question).getAttribute("aria-checked")).toBe(
+					String(!allowed),
+				),
+			);
+			expect(writes).toStrictEqual([{ enabled: allowed }, { enabled: !allowed }]);
+		},
+	);
 
 	it("returns a GitHub admin to the integrations of their workspace", async () => {
 		mockIntegrationPage(CONNECTED_GITHUB);

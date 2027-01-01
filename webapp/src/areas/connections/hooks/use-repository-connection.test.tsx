@@ -153,12 +153,20 @@ it("pauses a project, and Get started reads the setup again", async () => {
 	const invalidate = vi.spyOn(queryClient, "invalidateQueries");
 	await waitFor(() => expect(result.current.gitLabProjects?.entries).toHaveLength(1));
 
+	expect(result.current.reviewSetup).toStrictEqual({
+		workspaceSlug: "acme",
+		connectionId: 7,
+		source: "GitLab",
+		reviewsEnabled: false,
+		reading: "ready",
+	});
 	act(() => result.current.gitLabProjects?.onPause(PROJECT));
 
 	await screen.findByText("Project paused");
 	await waitFor(() =>
 		expect(result.current.gitLabProjects?.entries[0]?.can).toStrictEqual(["resume", "end"]),
 	);
+	expect(result.current.reviewSetup?.reading).toBe("unavailable");
 	expect(sent).toStrictEqual([{ paused: true }]);
 	expect(invalidate).toHaveBeenCalledWith({ queryKey: getWorkspaceSetupQueryKey(acme) });
 });

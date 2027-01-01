@@ -32,8 +32,7 @@ import { useConnectedAccounts } from "./use-connected-accounts";
 
 export function AccountSettings({ returnTo }: SettingsPaneProps) {
 	const queryClient = useQueryClient();
-	const { linkAccount, linkedProviders, userProfile, username, getUserProfilePictureUrl } =
-		useAuth();
+	const { linkAccount, userProfile, username, getUserProfilePictureUrl } = useAuth();
 	const { linkedIdentitiesQuery, identityProvidersQuery } = useConnectedAccounts();
 	const navigate = useNavigate();
 	const dataExport = useDataExport();
@@ -76,7 +75,6 @@ export function AccountSettings({ returnTo }: SettingsPaneProps) {
 	const linkedAccountsProps: LinkedAccountsSectionProps = {
 		identities: linkedIdentitiesQuery.data ?? [],
 		providers: identityProvidersQuery.data ?? [],
-		linkedProviders,
 		onLink: (registrationId) => linkAccount(registrationId, returnTo),
 		// Guard against a double-submit: the trigger uses aria-disabled (kept focusable for the
 		// busy announcement), which does not block clicks, so a mid-flight re-confirm would fire a

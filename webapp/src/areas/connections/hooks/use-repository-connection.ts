@@ -26,6 +26,7 @@ import {
 } from "@/areas/connections/hooks/use-connection-sync";
 import { disconnectTargetOf } from "@/areas/connections/lib/disconnect-target";
 import { liveConnectionId, selectedConnection } from "@/areas/connections/lib/live-connection";
+import { reviewReading } from "@/areas/connections/lib/review-reading";
 import {
 	connectionScope,
 	scmSettings,
@@ -249,6 +250,20 @@ export function useRepositoryConnection(
 	return {
 		entry,
 		scope,
+		reviewSetup:
+			workspaceData &&
+			connectionId !== undefined &&
+			(gitHubRepositories.enabled || gitLabProjects.enabled)
+				? ({
+						workspaceSlug,
+						connectionId,
+						source: gitHubRepositories.enabled ? "GitHub" : "GitLab",
+						reviewsEnabled: workspaceData.practicesEnabled,
+						reading: reviewReading(
+							gitHubRepositories.enabled ? gitHubRepositories : gitLabProjects,
+						),
+					} as const)
+				: undefined,
 		selectionMissing: catalogQuery.isSuccess && selected === undefined,
 		cleanupConnectionId,
 		connectionId,

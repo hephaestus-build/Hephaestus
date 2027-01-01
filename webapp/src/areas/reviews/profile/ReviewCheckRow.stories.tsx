@@ -357,7 +357,7 @@ export const StaleWithoutEvidence = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText("The practice or the reviewed work changed after this check."),
+			canvas.getByText("The practice or the reviewed work changed after this Check."),
 		).toBeVisible();
 		await expect(canvas.queryByText("Why it was noted")).not.toBeInTheDocument();
 		await expect(canvas.queryByText("Evidence")).not.toBeInTheDocument();
@@ -377,7 +377,7 @@ export const UnverifiableRecordMissing = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("note")).toHaveTextContent(
-			"We cannot verify what this check was based on.",
+			"We cannot verify what this Check was based on.",
 		);
 	},
 });
@@ -394,7 +394,7 @@ export const UnverifiableWorkUnreadable = meta.story({
 	},
 	play: async ({ canvas }) => {
 		const note = canvas.getByRole("note");
-		await expect(note).toHaveTextContent("We could not read the current work to check this check.");
+		await expect(note).toHaveTextContent("We could not read the latest version of the work.");
 		await expect(note).toHaveTextContent(
 			`It is based on the work as of ${formatDate(daysBefore(3))}, ${formatTime(daysBefore(3))}.`,
 		);
@@ -684,7 +684,7 @@ export const HiddenHistoryText = meta.story({
 		await expect(canvas.getByText("Check text unavailable")).toBeVisible();
 		await expect(canvas.getByText(metWithoutSummary.practiceName)).toBeVisible();
 		await expect(canvas.getByRole("note")).toHaveTextContent(
-			"We cannot verify what this check was based on.",
+			"We cannot verify what this Check was based on.",
 		);
 	},
 });

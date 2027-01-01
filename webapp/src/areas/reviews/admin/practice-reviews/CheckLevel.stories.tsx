@@ -360,7 +360,7 @@ export const UnverifiableWorkUnreadable = meta.story({
 		const panel = within(await settledDrawerPanel());
 		panel.getByText("Cannot verify now");
 		panel.getByText(
-			`We could not read the current work to check this check. It is based on the work as of ${formatDate(daysBefore(3))}, ${formatTime(daysBefore(3))}. It is not shown as current until we can check it again.`,
+			`We could not read the latest version of the work. It is based on the work as of ${formatDate(daysBefore(3))}, ${formatTime(daysBefore(3))}. We can show this Check as current once we verify it against the latest version.`,
 		);
 		await expect(panel.queryByText(/is missing, or it comes from an earlier version/u)).toBeNull();
 	},
@@ -674,7 +674,7 @@ export const WithheldCheck = meta.story({
 		const panel = within(await settledDrawerPanel());
 		await expect(
 			panel.getByRole("heading", {
-				name: "This check is withheld because its sources may not be used here.",
+				name: "This Check is withheld because its sources may not be used here.",
 				level: 2,
 			}),
 		).toBeVisible();

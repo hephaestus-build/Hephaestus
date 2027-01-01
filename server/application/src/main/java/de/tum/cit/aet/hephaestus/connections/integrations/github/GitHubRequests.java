@@ -36,7 +36,7 @@ public class GitHubRequests {
                     || number <= 0) throw new IllegalArgumentException("Invalid GitHub repository or issue number");
         }
 
-        String prefix() {
+        public String prefix() {
             return review ? "review:" : "issue:";
         }
 
