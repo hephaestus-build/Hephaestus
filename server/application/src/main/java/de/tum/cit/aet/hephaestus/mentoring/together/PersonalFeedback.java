@@ -1,17 +1,14 @@
 package de.tum.cit.aet.hephaestus.mentoring.together;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions;
-import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions.Source;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
-import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
-import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
+import java.time.Instant;
 import java.util.Set;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -19,41 +16,22 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class PersonalFeedback implements IntegrationActions.Authority {
-    private final ConnectionClients clients;
+public class PersonalFeedback {
+    public interface Delivery {
+        void startMessage(long workspace, long account, UUID receipt, String text, Instant at);
+    }
+
     private final Members members;
     private final OwnerScope owners;
     private final PlanEntryRepository entries;
     private final AssessmentPort assessments;
 
-    @Override
-    public String name() {
-        return IntegrationActions.PERSONAL;
-    }
-
-    @Override
-    public ConnectionClient client(Principal owner) {
-        return clients.open(owner);
-    }
-
-    @Override
-    public boolean answering(Source source) {
-        return false;
-    }
-
-    @Override
-    public boolean hold(Source source) {
-        long workspace = source.owner().workspace();
-        Long account = source.targetAccount();
-        if (account == null) return false;
+    public boolean hold(long workspace, long account, UUID receipt, Instant at) {
         owners.keepWorkspaceJob(workspace);
-        if (!(members.mayServeHeld(new Members.Work(
-                        workspace,
-                        new Members.People(Set.of(account)),
-                        ServingUse.STARTED_REVIEW,
-                        source.cause().at()))
+        if (!(members.mayServeHeld(
+                        new Members.Work(workspace, new Members.People(Set.of(account)), ServingUse.STARTED_REVIEW, at))
                 instanceof ServingAnswer.Go)) return false;
-        var delivered = entries.holdReceipt(workspace, account, Place.PRIVATE, source.decision());
+        var delivered = entries.holdReceipt(workspace, account, Place.PRIVATE, receipt.toString());
         return !delivered.isEmpty()
                 && delivered.stream()
                         .allMatch(entry -> entry.getState() == Entry.State.SAID

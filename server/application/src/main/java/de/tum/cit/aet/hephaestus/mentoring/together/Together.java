@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentoring.together;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.contract.ReadableWork;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
@@ -56,7 +55,7 @@ class Together implements TogetherCalls {
 
     private final OwnerScope owners;
     private final ItemPlans plans;
-    private final IntegrationActions actions;
+    private final PersonalFeedback.Delivery delivery;
     private final PlanEntryRepository entries;
     private final SessionItemReadRepository reads;
     private final SessionPersonRepository appearances;
@@ -352,7 +351,7 @@ class Together implements TogetherCalls {
                 && !text.isBlank()
                 && request.path("startMessage").isBoolean()
                 && request.path("startMessage").asBoolean())
-            actions.startMessage(workspaceId, person, receipt, text, at);
+            delivery.startMessage(workspaceId, person, receipt, text, at);
         events.publishEvent(new SessionDecided(workspaceId, itemId, personal, person));
         return json.createObjectNode().put("n", spoken.n());
     }

@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.mentoring.together.OnWork;
 import de.tum.cit.aet.hephaestus.mentoring.together.OnWork.Current;
 import de.tum.cit.aet.hephaestus.mentoring.together.OnWork.Input;
 import de.tum.cit.aet.hephaestus.mentoring.together.OnWork.Offer;
+import de.tum.cit.aet.hephaestus.mentoring.together.PersonalFeedback;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionDeliveries;
 import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -28,6 +29,7 @@ import de.tum.cit.aet.hephaestus.work.api.ObservedItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -44,7 +46,7 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class SessionComments {
+class SessionComments implements PersonalFeedback.Delivery {
     private final IntegrationActions actions;
     private final ConnectionClients clients;
     private final ObservedItems items;
@@ -54,6 +56,11 @@ class SessionComments {
     private final SessionDeliveries deliveries;
     private final ProvenanceSigner provenance;
     private final Clock clock;
+
+    @Override
+    public void startMessage(long workspace, long account, UUID receipt, String text, Instant at) {
+        actions.startMessage(workspace, account, receipt, text, at);
+    }
 
     boolean handles(long workspace, long item) {
         return items.selected(workspace, item)

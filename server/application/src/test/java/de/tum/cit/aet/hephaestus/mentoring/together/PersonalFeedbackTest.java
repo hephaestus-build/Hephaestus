@@ -5,10 +5,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions;
-import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Cause;
-import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
-import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
@@ -59,34 +55,21 @@ class PersonalFeedbackTest {
         var members = mock(Members.class);
         when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Go(Set.of(DataHandlingTier.IN_HOUSE)));
         var assessments = mock(AssessmentPort.class);
-        var authority = new PersonalFeedback(mock(), members, mock(), entries, assessments);
+        var authority = new PersonalFeedback(members, mock(), entries, assessments);
         var id = receipt.toString();
-        var source = new IntegrationActions.Source(
-                new Principal(1, 2, 3, "notebook", "book", "bot"),
-                new Cause(new Receiver(1, 2), Optional.empty(), id, Instant.EPOCH),
-                authority.name(),
-                id,
-                null,
-                Optional.empty(),
-                null,
-                "direct",
-                id,
-                false,
-                List.of(Set.of()),
-                4L);
-        assertThat(authority.hold(source)).isFalse();
+        assertThat(authority.hold(1, 4, receipt, Instant.EPOCH)).isFalse();
         when(entries.holdReceipt(1, 4, Place.PRIVATE, id)).thenReturn(List.of(entry));
-        assertThat(authority.hold(source)).isFalse();
+        assertThat(authority.hold(1, 4, receipt, Instant.EPOCH)).isFalse();
         var check = mock(AssessmentPort.Check.class);
         when(assessments.checkOfProblem(1, 4, problem)).thenReturn(Optional.of(check));
         when(check.itemId()).thenReturn(11L);
         when(check.problems())
                 .thenReturn(List.of(new AssessmentPort.Problem(problem, finding, Severity.MAJOR, "words", null, null)));
-        assertThat(authority.hold(source)).isTrue();
+        assertThat(authority.hold(1, 4, receipt, Instant.EPOCH)).isTrue();
         when(check.problems())
                 .thenReturn(List.of(
                         new AssessmentPort.Problem(problem, UUID.randomUUID(), Severity.MAJOR, "changed", null, null)));
-        assertThat(authority.hold(source)).isFalse();
+        assertThat(authority.hold(1, 4, receipt, Instant.EPOCH)).isFalse();
         entry.saying("correct");
         assertThat(plans.spoken(1, 11, by, "correct", "corrected", UUID.randomUUID())
                         .confirmedAt())
