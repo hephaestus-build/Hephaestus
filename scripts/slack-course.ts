@@ -72,11 +72,11 @@ export class SlackCourseModel {
 			}
 			if (this.stage === "correct") {
 				this.stage = "direct";
-				return omitted;
+				return `${omitted} ${link}`;
 			}
 			assert.equal(this.stage, "decision");
 			this.stage = "correction";
-			return decision;
+			return `${decision} ${link}`;
 		});
 	}
 }
