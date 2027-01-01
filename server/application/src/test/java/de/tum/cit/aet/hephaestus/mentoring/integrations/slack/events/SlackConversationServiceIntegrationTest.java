@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -275,6 +276,12 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 new KeywordSlackConversationInputGuard(operator),
                 readiness,
                 admission);
+        doAnswer(call -> {
+                    revised.add(new Revised(call.getArgument(3), null));
+                    return null;
+                })
+                .when(questions)
+                .forgetEdit(anyLong(), any(), any(), any());
         doAnswer(call -> {
                     JsonNode event = call.getArgument(2);
                     EventSteps steps = call.getArgument(3);
@@ -714,6 +721,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
         for (long event : List.of(question, first, last)) handleNext(event);
 
+        assertForgotten("100.1");
         assertPointedToHelp(KeywordSlackConversationInputGuard.SELF_HARM_RESPONSE);
         assertNothingAsked("100.1");
     }
@@ -1467,7 +1475,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 new SlackConversationService.DirectMessage("And now?", "100.2", "100.2"),
                 EventSteps.untracked());
 
-        assertThat(revised).containsExactly(new Revised("100.1", deleted ? null : "How is my review practice?"));
+        assertThat(revised).containsExactly(new Revised("100.1", null));
         // A removed app takes no new question.
         assertNothingAsked("100.2");
     }

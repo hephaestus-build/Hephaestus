@@ -110,7 +110,7 @@ public class SlackConversationDmMessageHandler extends MentorEventHandling<JsonN
                 List<JsonNode> later = laterEvents();
                 // The later edit does this work. Its text must not give way to this one, not even for a moment.
                 if (isDeleted(later) || newestEdit(later).isPresent()) return;
-                conversationService.replyAfterEdit(
+                var edit = conversationService.replyAfterEdit(
                         receiver,
                         teamId,
                         channelId,
@@ -120,7 +120,10 @@ public class SlackConversationDmMessageHandler extends MentorEventHandling<JsonN
                                 message.path("ts").asString(""),
                                 message.path("edited").path("ts").asString("")),
                         attempt);
-                questions.direct(delivery, teamId, event, attempt);
+                if (edit == SlackConversationService.Edit.REVISE) questions.direct(delivery, teamId, event, attempt);
+                if (edit == SlackConversationService.Edit.FORGET)
+                    questions.forgetEdit(
+                            workspace, teamId, channelId, message.path("ts").asString(""));
             }
             case "message_deleted" -> {
                 JsonNode previous = event.path("previous_message");

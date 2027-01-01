@@ -25,8 +25,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 /**
- * What a person does in their direct message with Hephaestus in Slack: a message, an edit or a deletion goes to their
- * Mentor. What Hephaestus answers without Hephaestus, such as a refusal, is a fixed notice.
+ * Checks whether a direct message can enter a personal conversation. Refusals and support replies use fixed notices.
  */
 @Service
 @ConditionalOnServerRole
@@ -199,39 +198,39 @@ public class SlackConversationService {
         });
     }
 
-    /**
-     * The developer edited a DM into words that ask for human help. Hephaestus answers no edit, but it still sends the
-     * fixed support reply, however late, unless the message already got it.
-     */
-    public void replyAfterEdit(
-            Receiver receiver,
-            String teamId,
-            String channelId,
-            String slackUserId,
-            EditedMessage edited,
-            EventSteps attempt) {
-        pointToHelp(receiver, teamId, channelId, slackUserId, edited, attempt);
+    public enum Edit {
+        IGNORE,
+        FORGET,
+        REVISE
     }
 
-    private void pointToHelp(
+    /** A support reply is a fixed notice. Its question must not enter the personal session. */
+    public Edit replyAfterEdit(
             Receiver receiver,
             String teamId,
             String channelId,
             String slackUserId,
             EditedMessage edited,
             EventSteps attempt) {
-        if (slackUserId.isBlank() || edited.ts().isBlank() || edited.text().isBlank()) return;
-        writes.source(receiver, teamId)
-                .ifPresent(source -> inputGuard
-                        .supportReply(edited.text())
-                        .filter(support -> !isForEarlierConnection(source, edited.editedTs()))
-                        .ifPresent(support -> replyOnce(
-                                source,
-                                teamId,
-                                slackUserId,
-                                edited.ts(),
-                                new SlackNotice(channelId, null, edited.editedTs(), support, false),
-                                attempt)));
+        if (slackUserId.isBlank() || edited.ts().isBlank() || channelId.isBlank()) return Edit.IGNORE;
+        var source = writes.source(receiver, teamId).orElse(null);
+        if (source == null) return writes.storedWorkspace(receiver, teamId).isPresent() ? Edit.FORGET : Edit.IGNORE;
+        if (edited.text().isBlank() || isForEarlierConnection(source, edited.editedTs())) return Edit.FORGET;
+        var support = inputGuard.supportReply(edited.text());
+        if (support.isPresent()) {
+            replyOnce(
+                    source,
+                    teamId,
+                    slackUserId,
+                    edited.ts(),
+                    new SlackNotice(channelId, null, edited.editedTs(), support.get(), false),
+                    attempt);
+            return Edit.FORGET;
+        }
+        if (attempt.isTooLateToRespond()
+                || !inputGuard.decide(edited.text()).allowsConversationTurn()
+                || isForEarlierConnection(source, edited.ts())) return Edit.FORGET;
+        return Edit.REVISE;
     }
 
     /** Sends the fixed support reply once. A stack trace of it reaches the log, so no name here says what it is. */

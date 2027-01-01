@@ -28,6 +28,11 @@ public class SlackQuestions {
     private final SlackAccess access;
     private final SlackDirectChanges changes;
 
+    public void forgetEdit(long workspace, String team, String channel, String stamp) {
+        if (channel.matches("D[A-Z0-9]{1,31}") && SlackMessageEvents.validTimestamp(stamp))
+            changes.changed(workspace, team, channel, stamp, SlackDirectChanges.Change.FORGET_EDIT);
+    }
+
     public void direct(Event delivery, String team, JsonNode event, EventSteps steps) {
         Long workspace = delivery.workspaceId();
         Long connection = delivery.connectionId();
@@ -36,12 +41,17 @@ public class SlackQuestions {
         if (!channel.matches("D[A-Z0-9]{1,31}")) return;
         if ("message_deleted".equals(event.path("subtype").asString(""))) {
             var stamp = event.path("deleted_ts").asString("");
-            if (SlackMessageEvents.validTimestamp(stamp)) changes.changed(workspace, team, channel, stamp, true);
+            if (SlackMessageEvents.validTimestamp(stamp))
+                changes.changed(workspace, team, channel, stamp, SlackDirectChanges.Change.DELETE);
             return;
         }
         if (SlackChannelEvents.isEdit(event) && SlackMessageEvents.validMessage(event))
             changes.changed(
-                    workspace, team, channel, event.path("message").path("ts").asString(""), false);
+                    workspace,
+                    team,
+                    channel,
+                    event.path("message").path("ts").asString(""),
+                    SlackDirectChanges.Change.EDIT);
         var principal = routing.client(new Receiver(workspace, connection)).principal();
         if (!principal.team().equals(team)) return;
         IntegrationEvents.deliver(

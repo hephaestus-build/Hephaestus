@@ -22,8 +22,14 @@ public class SlackDirectChanges {
     private final Clock clock;
     private final PersonalMessagePlaces places;
 
+    public enum Change {
+        EDIT,
+        FORGET_EDIT,
+        DELETE
+    }
+
     @Transactional
-    public void changed(long workspace, String team, String channel, String message, boolean removed) {
+    public void changed(long workspace, String team, String channel, String message, Change change) {
         var now = clock.instant();
         journal.record(
                 PrivacyJournalKind.SLACK_MESSAGE_CHANGED,
@@ -39,8 +45,8 @@ public class SlackDirectChanges {
                         "through",
                         now,
                         "change",
-                        removed ? "DELETED" : "EDITED"));
-        if (removed) {
+                        change == Change.DELETE ? "DELETED" : "EDITED"));
+        if (change != Change.EDIT) {
             places.withdraw(workspace, team, channel, message);
             sources.forgetMessage(workspace, team, channel, message, now);
         }
