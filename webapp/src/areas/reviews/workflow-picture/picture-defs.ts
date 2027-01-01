@@ -14,7 +14,7 @@ import {
 
 import type { StatusDefs } from "@/components/patterns/status/status-def";
 
-import type { AnswerForm, Evaluator, Reading } from "./picture";
+import type { AnswerForm, Evaluator, InconclusiveReason, Reading } from "./picture";
 
 /** Who answers a Check. */
 export const EVALUATOR_DEFS: StatusDefs<Evaluator> = {
@@ -22,7 +22,7 @@ export const EVALUATOR_DEFS: StatusDefs<Evaluator> = {
 		label: "Rule",
 		icon: ListChecksIcon,
 		badgeVariant: "outline",
-		description: "Code decides from facts of the work. The same facts give the same answer.",
+		description: "Code decides from facts of the work.",
 	},
 	TOOL: {
 		label: "Tool",
@@ -42,6 +42,14 @@ export const EVALUATOR_DEFS: StatusDefs<Evaluator> = {
 		badgeVariant: "outline",
 		description: "A person answers.",
 	},
+};
+
+/** Why a Check has no answer, in one sentence. */
+export const INCONCLUSIVE_REASONS: Record<InconclusiveReason, string> = {
+	NOT_ENOUGH_EVIDENCE: "There was not enough evidence to answer.",
+	EVALUATORS_DISAGREE: "Two looks gave different answers, so there is no answer.",
+	BELOW_THRESHOLD: "The answer was not sure enough to stand.",
+	REFUSED: "The model declined to answer.",
 };
 
 /** How a Check can be answered. */

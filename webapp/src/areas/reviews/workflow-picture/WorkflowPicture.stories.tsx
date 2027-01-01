@@ -30,7 +30,7 @@ export const Workflow = meta.story({
 		});
 		const check = question.closest("li");
 		await expect(check).toHaveTextContent("Applies whenThe comment asks for a change.");
-		await expect(check).toHaveTextContent("Expected ofThe person who made the comment");
+		await expect(check).toHaveTextContent("Expected ofThe author of the comment");
 		await expect(check).toHaveTextContent("Leave useful, specific review comments");
 		await expect(check).toHaveTextContent("Rubric");
 		await expect(check).toHaveTextContent(
@@ -96,7 +96,7 @@ export const Review = meta.story({
 		await expect(
 			canvas.getAllByText("20 comments found · 2 do not apply · 14 of 18 checked"),
 		).toHaveLength(2);
-		canvas.getByText("1 without an answer: The commit that the reply names is not in the branch.");
+		canvas.getByText("1 without an answer: There was not enough evidence to answer.");
 		// The answer about the pull request itself stands in words, without a bar.
 		await expect(
 			canvas.getByRole("heading", { name: "Does the pull request name its issue?" }).closest("li"),

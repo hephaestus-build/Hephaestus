@@ -16,15 +16,13 @@ import { formatNumber } from "@/lib/numbers";
 import { andList, hasText } from "@/lib/text";
 
 import {
-	expectedOfText,
 	measuredText,
-	type AcceptedBy,
 	type Criterion,
 	type Evaluation,
 	type PictureCheck,
 	type PictureWorkflow,
 } from "./picture";
-import { EVALUATOR_DEFS, READING_DEFS } from "./picture-defs";
+import { EVALUATOR_DEFS, INCONCLUSIVE_REASONS, READING_DEFS } from "./picture-defs";
 import {
 	BELOW,
 	basisText,
@@ -80,6 +78,7 @@ export function CheckDetail({
 	const { criterion, outcome } = check;
 	const sub = BELOW[level];
 	const stated = check.evaluations.at(-1)?.by;
+	const standing = howItStands(check);
 	return (
 		<article aria-labelledby={id} className="@container min-w-0 space-y-6">
 			<header className="space-y-1">
@@ -108,7 +107,9 @@ export function CheckDetail({
 						{hasText(criterion.appliesWhen) && (
 							<DescriptionListRow label="Applies when">{criterion.appliesWhen}</DescriptionListRow>
 						)}
-						<DescriptionListRow label="Expected of">{expectedOfText(criterion)}</DescriptionListRow>
+						{hasText(criterion.expectedOf) && (
+							<DescriptionListRow label="Expected of">{criterion.expectedOf}</DescriptionListRow>
+						)}
 						<DescriptionListRow label="Basis">{basisText(criterion.basis)}</DescriptionListRow>
 					</DescriptionList>
 				</Part>
@@ -147,17 +148,17 @@ export function CheckDetail({
 				</Part>
 				<Part title="How this was answered" level={sub}>
 					<ol className="space-y-3 text-sm">
-						{check.read.length > 0 && <li>Read: {andList.format(check.read)}.</li>}
+						{check.read.length > 0 && <li>The step read: {andList.format(check.read)}.</li>}
 						{check.evaluations.map((evaluation, index) => (
 							<li key={index}>
 								<Evaluated
 									evaluation={evaluation}
 									criterion={criterion}
-									look={lookOf(check.acceptedBy, index)}
+									look={check.evaluations.length > 1 ? lookOf(index) : undefined}
 								/>
 							</li>
 						))}
-						<li>{ACCEPTED[check.acceptedBy]}</li>
+						{hasText(standing) && <li>{standing}</li>}
 					</ol>
 				</Part>
 			</ol>
@@ -203,7 +204,7 @@ function Answer({
 						Could not determine
 					</p>
 					<p className="text-muted-foreground">
-						Missing: {outcome.missing} This says nothing about the reviewed work.
+						{INCONCLUSIVE_REASONS[outcome.reason]} This says nothing about the reviewed work.
 					</p>
 				</div>
 			)}
@@ -271,22 +272,46 @@ function Stated({ by, text }: { by: Evaluation["by"]; text: string }) {
 	);
 }
 
-const ACCEPTED: Record<AcceptedBy, string> = {
-	ONE_EVALUATOR: "Accepted as given. No second look was asked for this answer.",
-	SECOND_LOOK_AGREED:
-		"Accepted: a second look tried to refute the answer and gave the same answer.",
-	SECOND_LOOK_CHANGED: "A second look gave another answer. The second answer stands.",
-	RULE: "A rule answered from facts of the work. The same facts give the same answer.",
-	EVIDENCE_MISSING: "Nothing answered, because something that this Check needs was not read.",
-};
+function sameAnswer(evaluation: Evaluation, outcome: PictureCheck["outcome"]) {
+	if (evaluation.status !== outcome.status) {
+		return false;
+	}
+	if ("answer" in outcome) {
+		return evaluation.answer === outcome.answer;
+	}
+	if ("measured" in outcome) {
+		const { value, of } = outcome.measured;
+		return evaluation.measured?.value === value && evaluation.measured.of === of;
+	}
+	return true;
+}
 
-/** A second look is the last call, and the call before it is the first look. */
-function lookOf(acceptedBy: AcceptedBy, index: number) {
-	if (acceptedBy !== "SECOND_LOOK_AGREED" && acceptedBy !== "SECOND_LOOK_CHANGED") {
+/**
+ * How the answer came to stand, from the answers themselves. A Check without an answer says why in
+ * its answer, and a list that does not agree with the answer gets no sentence.
+ */
+function howItStands({ outcome, evaluations }: PictureCheck) {
+	const [first, ...more] = evaluations;
+	if (!first) {
+		return "No rule, tool or model gave an answer.";
+	}
+	if (outcome.status === "INCONCLUSIVE" || !evaluations.every((one) => sameAnswer(one, outcome))) {
 		return;
 	}
-	return index === 0 ? "First look" : "Second look";
+	if (more.length > 0) {
+		return "A second look tried to refute the answer and gave the same answer.";
+	}
+	if (first.by === "RULE") {
+		return "A rule answered from facts of the work.";
+	}
+	if (first.by === "TOOL") {
+		return hasText(first.name) ? `The tool ${first.name} answered.` : "A tool answered.";
+	}
+	return "No second look was asked for this answer.";
 }
+
+const LOOKS = ["First look", "Second look"];
+const lookOf = (index: number) => LOOKS[index] ?? `Look ${formatNumber(index + 1)}`;
 
 function Evaluated({
 	evaluation,
@@ -311,6 +336,7 @@ function Evaluated({
 			<p>
 				{evaluation.status === "NOT_APPLICABLE" && "Said that the question does not apply."}
 				{evaluation.status === "INCONCLUSIVE" && "Gave no answer."}
+				{evaluation.status === "REFUSED" && "Declined to answer."}
 				{evaluation.status === "ANSWERED" && (
 					<>
 						Answered:{" "}

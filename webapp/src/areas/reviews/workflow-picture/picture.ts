@@ -16,7 +16,12 @@ export type SubjectKind =
 /** How an answer reads in a practice profile. An option without it has no reading. */
 export type Reading = "STRENGTH" | "NEEDS_WORK";
 export type Evaluator = "MODEL" | "RULE" | "TOOL" | "PERSON";
-export type ExpectedOf = "MAKER" | "ITEM_AUTHOR" | "CLOSER";
+/** Why an examined subject has no answer. None of them says something about the work. */
+export type InconclusiveReason =
+	| "NOT_ENOUGH_EVIDENCE"
+	| "EVALUATORS_DISAGREE"
+	| "BELOW_THRESHOLD"
+	| "REFUSED";
 export type AnswerForm = "DECISION" | "RUBRIC" | "CATEGORY" | "MEASUREMENT";
 
 export interface CriterionOption {
@@ -38,7 +43,11 @@ export type Criterion = {
 	/** Absent: it applies to every subject of its kind. */
 	appliesWhen?: string;
 	subject: SubjectKind;
-	expectedOf: ExpectedOf;
+	/**
+	 * Whom the work expects it of, worded by the caller from the role that the tool declares: "The
+	 * author of the comment". Absent: nobody in particular.
+	 */
+	expectedOf?: string;
 	basis: Basis;
 } & (
 	| { form: Exclude<AnswerForm, "MEASUREMENT">; options: readonly CriterionOption[] }
@@ -74,8 +83,8 @@ export type CriterionFacts =
 			eligible: number;
 			examined: number;
 			notChecked: readonly { count: number; reason: string }[];
-			/** Examined subjects that got no answer, with what was missing. */
-			inconclusive: readonly { count: number; missing: string }[];
+			/** Examined subjects that got no answer. */
+			inconclusive: readonly { count: number; reason: InconclusiveReason }[];
 			/** By option key. A measurement has `measured` instead. */
 			answers?: Readonly<Record<string, number>>;
 			measured?: readonly Measured[];
@@ -105,20 +114,13 @@ export interface ReviewFacts {
 	findings?: readonly PictureFinding[];
 }
 
-/** How the answer of a Check came to stand. */
-export type AcceptedBy =
-	| "ONE_EVALUATOR"
-	| "SECOND_LOOK_AGREED"
-	| "SECOND_LOOK_CHANGED"
-	| "RULE"
-	| "EVIDENCE_MISSING";
 /** What one rule, tool or model returned for a Check, in the order of the calls. */
 export interface Evaluation {
 	by: Exclude<Evaluator, "PERSON">;
 	/** The rule or the tool by its name, or the model as its response named it. */
 	name?: string;
 	version?: string;
-	status: "ANSWERED" | "NOT_APPLICABLE" | "INCONCLUSIVE";
+	status: "ANSWERED" | "NOT_APPLICABLE" | "INCONCLUSIVE" | "REFUSED";
 	/** The key of an option. */
 	answer?: string;
 	measured?: Measured;
@@ -129,8 +131,11 @@ export type CheckOutcome =
 	| { status: "ANSWERED"; answer: string }
 	| { status: "ANSWERED"; measured: Measured }
 	| { status: "NOT_APPLICABLE" }
-	| { status: "INCONCLUSIVE"; missing: string };
-/** One Check: one answer to one question about one subject. */
+	| { status: "INCONCLUSIVE"; reason: InconclusiveReason };
+/**
+ * One Check: one answer to one question about one subject. The answer that stands is the outcome.
+ * Nothing marks an evaluation as accepted: compare its answer with the outcome.
+ */
 export interface PictureCheck {
 	criterion: Criterion;
 	/** What the answer is about, worded by the caller: "the comment of lane on overnight.ts". */
@@ -138,8 +143,7 @@ export interface PictureCheck {
 	outcome: CheckOutcome;
 	/** What the evaluator stated. The evidence is the proof, not this sentence. */
 	explanation?: string;
-	acceptedBy: AcceptedBy;
-	/** Empty when nothing answered, because something required was not read. */
+	/** Empty when nothing returned, for example because something required was not read. */
 	evaluations: readonly Evaluation[];
 	/** What the step read for this answer, each by its name. */
 	read: readonly string[];
@@ -165,15 +169,6 @@ export function subjectWord(kind: SubjectKind, count: number) {
 /** "20 comments". */
 export function subjectCount(kind: SubjectKind, count: number) {
 	return `${formatNumber(count)} ${subjectWord(kind, count)}`;
-}
-
-const EXPECTED_OF: Record<ExpectedOf, (kind: SubjectKind) => string> = {
-	MAKER: (kind) => `The person who made the ${subjectWord(kind, 1)}`,
-	ITEM_AUTHOR: () => "The author of the work",
-	CLOSER: () => "The person who merged or closed the work",
-};
-export function expectedOfText(criterion: Pick<Criterion, "expectedOf" | "subject">) {
-	return EXPECTED_OF[criterion.expectedOf](criterion.subject);
 }
 
 /** "1 of 12 threads", "310 lines". */

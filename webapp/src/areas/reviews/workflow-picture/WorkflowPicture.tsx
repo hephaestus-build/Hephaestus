@@ -11,12 +11,12 @@ import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/component
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { InlineLink } from "@/components/ui/inline-link";
 import { formatNumber } from "@/lib/numbers";
+import { hasText } from "@/lib/text";
 
 import { STEP_STATE_DEFS } from "@/areas/reviews/live-review/live-review-defs";
 import {
 	checkSteps,
 	criteriaOf,
-	expectedOfText,
 	measuredText,
 	subjectCount,
 	subjectWord,
@@ -28,7 +28,12 @@ import {
 	type ReadFacts,
 	type ReviewFacts,
 } from "./picture";
-import { ANSWER_FORM_DEFS, EVALUATOR_DEFS, READING_DEFS } from "./picture-defs";
+import {
+	ANSWER_FORM_DEFS,
+	EVALUATOR_DEFS,
+	INCONCLUSIVE_REASONS,
+	READING_DEFS,
+} from "./picture-defs";
 import {
 	BELOW,
 	basisText,
@@ -341,7 +346,9 @@ function Asked({ criterion }: { criterion: Criterion }) {
 			<DescriptionListRow label="Applies when">
 				{criterion.appliesWhen ?? "Always"}
 			</DescriptionListRow>
-			<DescriptionListRow label="Expected of">{expectedOfText(criterion)}</DescriptionListRow>
+			{hasText(criterion.expectedOf) && (
+				<DescriptionListRow label="Expected of">{criterion.expectedOf}</DescriptionListRow>
+			)}
 			<DescriptionListRow label="Basis">{basisText(criterion.basis)}</DescriptionListRow>
 			<DescriptionListRow label="Answer">
 				{form && (
@@ -420,9 +427,9 @@ function Facts({ criterion, facts }: { criterion: Criterion; facts: CriterionFac
 					}))}
 				/>
 				<Reasons
-					items={facts.inconclusive.map(({ count, missing }) => ({
+					items={facts.inconclusive.map(({ count, reason }) => ({
 						label: counted(count, "without an answer"),
-						text: missing,
+						text: INCONCLUSIVE_REASONS[reason],
 					}))}
 				/>
 			</div>

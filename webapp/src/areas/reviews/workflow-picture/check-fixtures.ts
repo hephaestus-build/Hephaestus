@@ -2,7 +2,13 @@ import type { EvidencePiece } from "@/api/types.gen";
 import { diff } from "@/integrations/citations/fixtures";
 
 import type { PictureCheck } from "./picture";
-import { commentClarity, namesIssue, openThreads, requestAnswered } from "./picture-fixtures";
+import {
+	commentClarity,
+	namesIssue,
+	openThreads,
+	requestAnswered,
+	untestedLines,
+} from "./picture-fixtures";
 
 /** A review comment that only says "Fix this." on the cited line. */
 export const bareComment = {
@@ -20,7 +26,6 @@ export const unclearComment: PictureCheck = {
 	subject: "the comment of lane on overnight.ts, line 43",
 	outcome: { status: "ANSWERED", answer: "unclear" },
 	explanation: "The comment asks for a fix. It does not say what is wrong with the comparison.",
-	acceptedBy: "SECOND_LOOK_AGREED",
 	evaluations: [
 		{
 			...judge,
@@ -37,16 +42,40 @@ export const unclearComment: PictureCheck = {
 	],
 };
 
-/** The second look gave another answer, and that answer stands. */
-export const changedBySecondLook: PictureCheck = {
+/** Two looks gave different answers, so the Check has no answer. Both answers stay visible. */
+export const looksDisagree: PictureCheck = {
 	...unclearComment,
-	outcome: { status: "ANSWERED", answer: "partly" },
-	explanation: "The suggestion names the change. The comment gives no reason for it.",
-	acceptedBy: "SECOND_LOOK_CHANGED",
+	outcome: { status: "INCONCLUSIVE", reason: "EVALUATORS_DISAGREE" },
+	explanation: undefined,
 	evaluations: [
 		{ ...judge, status: "ANSWERED", answer: "unclear" },
 		{ ...judge, status: "ANSWERED", answer: "partly" },
 	],
+	findings: [],
+};
+
+/** The model answered, and its own estimate of that answer was too low for the answer to stand. */
+export const notSureEnough: PictureCheck = {
+	...unclearComment,
+	outcome: { status: "INCONCLUSIVE", reason: "BELOW_THRESHOLD" },
+	explanation: undefined,
+	evaluations: [
+		{
+			...judge,
+			status: "ANSWERED",
+			answer: "partly",
+			estimate: { partly: 52, unclear: 41, clear: 7 },
+		},
+	],
+	findings: [],
+};
+
+/** The model declined to answer. */
+export const refused: PictureCheck = {
+	...unclearComment,
+	outcome: { status: "INCONCLUSIVE", reason: "REFUSED" },
+	explanation: undefined,
+	evaluations: [{ ...judge, status: "REFUSED" }],
 	findings: [],
 };
 
@@ -56,7 +85,6 @@ export const declinedRequest: PictureCheck = {
 	subject: "the comment of lane on overnight.ts, line 43",
 	outcome: { status: "ANSWERED", answer: "declined" },
 	explanation: "The author answers that the two times can match at a short stop.",
-	acceptedBy: "ONE_EVALUATOR",
 	evaluations: [{ ...judge, status: "ANSWERED", answer: "declined" }],
 	read: [...readForComment, "the commits after the comment"],
 	notRead: [],
@@ -69,7 +97,6 @@ export const issueNamed: PictureCheck = {
 	subject: "the pull request #93",
 	outcome: { status: "ANSWERED", answer: "met" },
 	explanation: "The branch name holds the issue number 88.",
-	acceptedBy: "RULE",
 	evaluations: [{ by: "RULE", name: "issue-reference", status: "ANSWERED", answer: "met" }],
 	read: ["the description", "the name of the branch"],
 	notRead: [],
@@ -82,7 +109,6 @@ export const oneOpenThread: PictureCheck = {
 	subject: "the pull request #93",
 	outcome: { status: "ANSWERED", measured: { value: 1, of: 12 } },
 	explanation: "One of 12 review threads was not resolved at the merge commit.",
-	acceptedBy: "RULE",
 	evaluations: [
 		{ by: "RULE", name: "open-threads", status: "ANSWERED", measured: { value: 1, of: 12 } },
 	],
@@ -91,13 +117,25 @@ export const oneOpenThread: PictureCheck = {
 	findings: [{ id: "f2", kind: "PROBLEM", statement: "A question about retries has no answer." }],
 };
 
+/** A measurement that a tool returns. The question names nobody whom the work expects it of. */
+export const untestedLinesOfFile: PictureCheck = {
+	criterion: untestedLines,
+	subject: "the file overnight.ts",
+	outcome: { status: "ANSWERED", measured: { value: 6, of: 48 } },
+	evaluations: [
+		{ by: "TOOL", name: "coverage", status: "ANSWERED", measured: { value: 6, of: 48 } },
+	],
+	read: ["the coverage report of the last pipeline"],
+	notRead: [],
+	findings: [],
+};
+
 /** Something required was not read, so nothing answered. */
 export const noAnswer: PictureCheck = {
 	criterion: requestAnswered,
 	subject: "the comment of lane on overnight.ts, line 43",
-	outcome: { status: "INCONCLUSIVE", missing: "The commits after the comment." },
+	outcome: { status: "INCONCLUSIVE", reason: "NOT_ENOUGH_EVIDENCE" },
 	explanation: "Not read to the end: the commits.",
-	acceptedBy: "EVIDENCE_MISSING",
 	evaluations: [],
 	read: readForComment,
 	notRead: [{ name: "Commits", reason: "GitHub did not answer in time." }],
@@ -110,7 +148,6 @@ export const doesNotApply: PictureCheck = {
 	subject: "the comment of robin on overnight.ts, line 43",
 	outcome: { status: "NOT_APPLICABLE" },
 	explanation: "The comment is a reply and asks for no change.",
-	acceptedBy: "RULE",
 	evaluations: [{ by: "RULE", status: "NOT_APPLICABLE" }],
 	read: ["the comment"],
 	notRead: [],

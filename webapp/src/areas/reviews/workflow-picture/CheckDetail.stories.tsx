@@ -8,13 +8,16 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 
 import {
 	bareComment,
-	changedBySecondLook,
 	declinedRequest,
 	doesNotApply,
 	issueNamed,
+	looksDisagree,
 	noAnswer,
+	notSureEnough,
 	oneOpenThread,
+	refused,
 	unclearComment,
+	untestedLinesOfFile,
 } from "./check-fixtures";
 import { CheckDetail } from "./CheckDetail";
 import { merge, reviewComments } from "./picture-fixtures";
@@ -63,22 +66,48 @@ export const Rubric = meta.story({
 		canvas.getByText("Second look");
 		const estimate = within(canvas.getByRole("list", { name: "The model’s own estimate" }));
 		await expect(estimate.getAllByRole("listitem")[2]).toHaveTextContent("88% Unclear");
-		canvas.getByText(
-			"Accepted: a second look tried to refute the answer and gave the same answer.",
-		);
+		canvas.getByText("The step read: the comment, its thread and the lines that it points to.");
+		canvas.getByText("A second look tried to refute the answer and gave the same answer.");
 		await userEvent.click(canvas.getByRole("button", { name: "Review comments" }));
 		await expect(opened).toHaveBeenLastCalledWith("workflow:review-comments");
 	},
 });
 
-/** The second look gave another answer. Both answers stay visible, and the second stands. */
-export const SecondLookChanged = meta.story({
-	args: { check: changedBySecondLook },
+/** Two looks gave different answers. Both stay visible, and the Check has no answer. */
+export const LooksDisagree = meta.story({
+	args: { check: looksDisagree },
 	play: async ({ canvas }) => {
-		const given = canvas.getByText("The answer").closest("li");
-		await expect(given).toHaveTextContent("Partly clear");
-		canvas.getByText("A second look gave another answer. The second answer stands.");
-		await expect(canvas.queryByRole("heading", { name: "Findings" })).toBeNull();
+		canvas.getByText("Could not determine");
+		canvas.getByText(
+			"Two looks gave different answers, so there is no answer. This says nothing about the reviewed work.",
+		);
+		await expect(canvas.queryByText("The answer")).toBeNull();
+		const how = canvas.getByRole("heading", { name: "How this was answered" }).closest("section");
+		await expect(how).toHaveTextContent(/First look.*Answered: .*Unclear/u);
+		await expect(how).toHaveTextContent(/Second look.*Answered: .*Partly clear/u);
+		await expect(how).not.toHaveTextContent(/second look tried to refute/u);
+	},
+});
+
+/** The model answered, and the answer was not sure enough to stand. Its estimate stays visible. */
+export const NotSureEnough = meta.story({
+	args: { check: notSureEnough },
+	play: async ({ canvas }) => {
+		canvas.getByText(/^The answer was not sure enough to stand\./u);
+		await expect(canvas.queryByText("The answer")).toBeNull();
+		const estimate = within(canvas.getByRole("list", { name: "The model’s own estimate" }));
+		await expect(estimate.getAllByRole("listitem")[1]).toHaveTextContent("52% Partly clear");
+		await expect(canvas.queryByText("No second look was asked for this answer.")).toBeNull();
+	},
+});
+
+/** The model declined to answer. That says nothing about the work. */
+export const Refused = meta.story({
+	args: { check: refused },
+	play: async ({ canvas }) => {
+		canvas.getByText(/^The model declined to answer\./u);
+		canvas.getByText("Declined to answer.");
+		await expect(canvas.queryByText("The answer")).toBeNull();
 	},
 });
 
@@ -89,7 +118,7 @@ export const Category = meta.story({
 		await expect(canvas.getByText("The answer").closest("li")).toHaveTextContent(
 			"Declined with a reason: The author answers why the change is not made.Reads as a strength",
 		);
-		canvas.getByText("Accepted as given. No second look was asked for this answer.");
+		canvas.getByText("No second look was asked for this answer.");
 		await expect(
 			await canvas.findByText(/those times can match at a short stop/u, {}, { timeout: 5000 }),
 		).toBeVisible();
@@ -102,9 +131,7 @@ export const Decision = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("The answer").closest("li")).toHaveTextContent("Met");
 		canvas.getByText("What the rule stated");
-		canvas.getByText(
-			"A rule answered from facts of the work. The same facts give the same answer.",
-		);
+		canvas.getByText("A rule answered from facts of the work.");
 		await expect(canvas.queryByText(/A model can be wrong/u)).toBeNull();
 	},
 });
@@ -117,6 +144,16 @@ export const Measurement = meta.story({
 		await expect(canvas.getAllByText("1 of 12 threads")).toHaveLength(2);
 		canvas.getByText(/Counted from the review threads/u);
 		await expect(canvas.queryByRole("list", { name: "What each answer means" })).toBeNull();
+	},
+});
+
+/** A tool returned the number. The question names nobody whom the work expects it of. */
+export const ToolMeasurement = meta.story({
+	args: { check: untestedLinesOfFile, workflow: merge, evidence: [] },
+	play: async ({ canvas }) => {
+		await expect(canvas.getAllByText("6 of 48 lines")).toHaveLength(2);
+		canvas.getByText("The tool coverage answered.");
+		await expect(canvas.queryByText("Expected of")).toBeNull();
 	},
 });
 
@@ -134,7 +171,8 @@ export const NoAnswer = meta.story({
 		await expect(canvas.getByText("Commits").closest("li")).toHaveTextContent(
 			"Commits: GitHub did not answer in time.",
 		);
-		canvas.getByText("Nothing answered, because something that this Check needs was not read.");
+		canvas.getByText(/^There was not enough evidence to answer\./u);
+		canvas.getByText("No rule, tool or model gave an answer.");
 	},
 });
 

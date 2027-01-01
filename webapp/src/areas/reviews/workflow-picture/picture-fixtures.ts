@@ -14,7 +14,7 @@ export const commentClarity: Criterion = {
 	question: "Does the comment say what to change and why?",
 	appliesWhen: "The comment asks for a change.",
 	subject: "COMMENT",
-	expectedOf: "MAKER",
+	expectedOf: "The author of the comment",
 	basis: usefulComments,
 	form: "RUBRIC",
 	options: [
@@ -40,7 +40,7 @@ export const requestAnswered: Criterion = {
 	question: "What happened to the request?",
 	appliesWhen: "The comment asks for a change.",
 	subject: "COMMENT",
-	expectedOf: "ITEM_AUTHOR",
+	expectedOf: "The author of the pull request",
 	basis: {
 		kind: "PASSAGE",
 		text: "Answer each request of a reviewer before you merge: do it, decline it with a reason, or open an issue for it.",
@@ -70,7 +70,7 @@ export const namesIssue: Criterion = {
 	key: "names-issue",
 	question: "Does the pull request name its issue?",
 	subject: "PULL_REQUEST",
-	expectedOf: "ITEM_AUTHOR",
+	expectedOf: "The author of the pull request",
 	basis: {
 		kind: "PRACTICE",
 		name: "Link the change to its issue",
@@ -94,7 +94,7 @@ export const openThreads: Criterion = {
 	question: "How many review threads were open at the merge?",
 	appliesWhen: "The pull request is merged.",
 	subject: "PULL_REQUEST",
-	expectedOf: "CLOSER",
+	expectedOf: "The person who merged the pull request",
 	basis: { kind: "WORK" },
 	form: "MEASUREMENT",
 	unit: "threads",
@@ -105,7 +105,7 @@ export const untestedLines: Criterion = {
 	key: "untested-lines",
 	question: "How many changed lines does no test run?",
 	subject: "FILE",
-	expectedOf: "ITEM_AUTHOR",
+
 	basis: {
 		kind: "PRACTICE",
 		name: "Test what you change",
@@ -215,9 +215,7 @@ export const finished: ReviewFacts = {
 			eligible: 18,
 			examined: 14,
 			notChecked: [{ count: 4, reason: "The comments were not read." }],
-			inconclusive: [
-				{ count: 1, missing: "The commit that the reply names is not in the branch." },
-			],
+			inconclusive: [{ count: 1, reason: "NOT_ENOUGH_EVIDENCE" }],
 			answers: { done: 8, declined: 3, postponed: 1, none: 1 },
 		},
 		"names-issue": {
