@@ -64,7 +64,7 @@ class OutlineCourseIntegrationTest {
                     """, Long.class)).isZero();
             assertThat(jdbc.queryForList("""
                     SELECT name FROM item_event WHERE name LIKE 'outline.document.%'
-                    ORDER BY occurred_at, recorded_at
+                    ORDER BY recorded_at
                     """, String.class))
                     .containsExactly(
                             "outline.document.updated",
@@ -73,7 +73,7 @@ class OutlineCourseIntegrationTest {
                             "outline.document.archived");
             assertThat(jdbc.queryForList("""
                     SELECT state FROM review_occasion WHERE name IN ('outline.document.published','outline.document.updated')
-                    ORDER BY occurred_at
+                    ORDER BY recorded_at
                     """, String.class)).containsExactly("STARTED", "WITHHELD", "WITHHELD");
             assertThat(jdbc.queryForList("""
                     SELECT reason FROM review_occasion WHERE name IN ('outline.document.published','outline.document.updated')

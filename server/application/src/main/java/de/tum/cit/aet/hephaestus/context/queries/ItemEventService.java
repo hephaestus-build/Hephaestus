@@ -83,7 +83,7 @@ public class ItemEventService {
                         new ItemEventName(event.getName()),
                         event.getItemVersion(),
                         event.getStopReason(),
-                        event.getOccurredAt()));
+                        event.getRecordedAt()));
     }
 
     /** Empty until the first opening. A withheld opening without a fence can still acquire a version. */
@@ -118,6 +118,7 @@ public class ItemEventService {
                             fence,
                             input.sourceKey(),
                             input.occurredAt(),
+                            now,
                             input.foundBy().name(),
                             input.actorUserId(),
                             stop == null ? null : stop.name(),
@@ -148,6 +149,7 @@ public class ItemEventService {
                 version,
                 input.sourceKey(),
                 input.occurredAt(),
+                now,
                 input.foundBy().name(),
                 input.actorUserId(),
                 input.requestedById(),
@@ -186,7 +188,7 @@ public class ItemEventService {
     public void recordWithheld(
             ItemRef item,
             ItemEventName name,
-            Instant occurredAt,
+            @Nullable Instant occurredAt,
             FoundBy foundBy,
             @Nullable Long actorUserId,
             @Nullable String sourceKey) {
@@ -200,6 +202,7 @@ public class ItemEventService {
                         name.value(),
                         sourceKey,
                         occurredAt,
+                        clock.instant(),
                         foundBy,
                         actorUserId,
                         oncePerVersion))

@@ -46,7 +46,7 @@ class ItemEventRetention {
         int pageSize = Math.min(limit, MAX_PAGE_SIZE);
         var last = previous.last();
         var rows = events.expiredPage(
-                before, last == null ? null : last.getOccurredAt(), last == null ? null : last.getId(), pageSize);
+                before, last == null ? null : last.getRecordedAt(), last == null ? null : last.getId(), pageSize);
         var byWorkspace = rows.stream()
                 .collect(Collectors.groupingBy(
                         RetentionCandidate::getWorkspaceId,

@@ -1920,7 +1920,7 @@ CREATE FUNCTION public.due_review_occasions(due timestamp with time zone, expire
     AS $$
     SELECT k.workspace_id,k.item_id,k.id FROM (
         SELECT q.workspace_id,q.item_id,q.id,q.retry_at,false AS decided FROM public.review_occasion q
-        WHERE (q.state IN ('RECORDED','WAITING') AND q.occurred_at <= expired)
+        WHERE (q.state IN ('RECORDED','WAITING') AND q.recorded_at <= expired)
            OR (q.retry_at <= due AND (q.claim_until IS NULL OR q.claim_until <= due)
                AND (q.waiting_since IS NOT NULL OR (enabled AND q.item_version IS NOT NULL)))
         UNION ALL
@@ -4423,7 +4423,7 @@ CREATE FUNCTION public.unfinished_review_occasions(workspace_ids bigint[], lapse
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
     SELECT q.id, coalesce(q.reason,q.state), least(
-        CASE WHEN q.state IN ('RECORDED','WAITING') THEN q.occurred_at + lapse END,
+        CASE WHEN q.state IN ('RECORDED','WAITING') THEN q.recorded_at + lapse END,
         CASE WHEN q.waiting_since IS NOT NULL OR (enabled AND q.item_version IS NOT NULL)
              THEN greatest(q.retry_at,q.claim_until) END)
     FROM public.review_occasion q
@@ -6617,6 +6617,7 @@ CREATE TABLE public.item_connection (
     parent_item_id bigint,
     link_keys text[],
     words tsvector,
+    followed_since timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT ck_item_connection_parent CHECK (parent_item_id <> item_id)
 );
 
@@ -6626,7 +6627,7 @@ CREATE TABLE public.item_event (
     item_id bigint NOT NULL,
     name character varying(128) NOT NULL,
     item_version text,
-    occurred_at timestamp with time zone NOT NULL,
+    occurred_at timestamp with time zone,
     found_by character varying(16) NOT NULL,
     actor_user_id bigint,
     requested_by_id bigint,
@@ -7874,7 +7875,7 @@ CREATE TABLE public.review_occasion (
     event_id uuid,
     name character varying(128),
     item_version text,
-    occurred_at timestamp with time zone,
+    recorded_at timestamp with time zone,
     state character varying(16) NOT NULL,
     reason character varying(48),
     decided_at timestamp with time zone NOT NULL,
@@ -7884,7 +7885,7 @@ CREATE TABLE public.review_occasion (
     claim_id uuid,
     claim_until timestamp with time zone,
     waiting_since timestamp with time zone,
-    CONSTRAINT ck_review_occasion_cause CHECK (((event_id IS NOT NULL) AND (name IS NOT NULL) AND (occurred_at IS NOT NULL) AND (id = event_id) AND ((state)::text = ANY ((ARRAY['RECORDED'::character varying, 'WAITING'::character varying, 'STARTED'::character varying, 'WITHHELD'::character varying, 'EXPIRED'::character varying])::text[])))),
+    CONSTRAINT ck_review_occasion_cause CHECK (((event_id IS NOT NULL) AND (name IS NOT NULL) AND (recorded_at IS NOT NULL) AND (id = event_id) AND ((state)::text = ANY ((ARRAY['RECORDED'::character varying, 'WAITING'::character varying, 'STARTED'::character varying, 'WITHHELD'::character varying, 'EXPIRED'::character varying])::text[])))),
     CONSTRAINT ck_review_occasion_claim CHECK ((((claim_id IS NULL) = (claim_until IS NULL)) AND ((claim_id IS NULL) OR (retry_at IS NOT NULL)))),
     CONSTRAINT ck_review_occasion_reason CHECK (((reason IS NULL) OR ((reason)::text = ANY ((ARRAY['GATE_WITHHELD'::character varying, 'COOLDOWN_ACTIVE'::character varying, 'REQUEST_COOLDOWN_ACTIVE'::character varying, 'REQUESTER_QUOTA_EXHAUSTED'::character varying, 'CONCURRENT_DUPLICATE'::character varying, 'COALESCED'::character varying, 'OUT_OF_REVIEW_SCOPE'::character varying, 'BOT_AUTHOR'::character varying, 'BOT_REVIEWER'::character varying, 'STALE_ROLLOUT_REVISION'::character varying, 'WORKSPACE_INACTIVE'::character varying, 'PRACTICES_DISABLED'::character varying, 'NO_ACTIVE_PRACTICE'::character varying, 'REVIEW_MODEL_UNBOUND'::character varying, 'MEMBER_AI_DECLINED'::character varying, 'PERSON_DATA_ERASED'::character varying, 'FEEDBACK_MODE_OFF'::character varying, 'SUBJECT_UNLINKED'::character varying, 'MERGE_ACTOR_UNAVAILABLE'::character varying, 'MODEL_UNAVAILABLE'::character varying, 'BUDGET_EXHAUSTED'::character varying, 'ITEM_NOT_VISIBLE'::character varying, 'VERSION_SUPERSEDED'::character varying, 'PENDING_DEADLINE_EXCEEDED'::character varying, 'ITEM_GONE'::character varying, 'ITEM_CLOSED'::character varying, 'LEGACY_REVIEW_UNBOUND'::character varying, 'OCCASION_EVIDENCE_UNAVAILABLE'::character varying, 'EVIDENCE_TOO_LARGE'::character varying, 'CONSENT_WITHHELD'::character varying, 'COMMIT_AUTHOR_UNKNOWN'::character varying, 'COMMITS_UNREADABLE'::character varying, 'QUIET_WINDOW'::character varying, 'REVIEW_IN_PROGRESS'::character varying, 'ALREADY_CURRENT'::character varying])::text[]))))
 );
@@ -10140,15 +10141,15 @@ CREATE INDEX idx_item_event_actor_user_id ON public.item_event USING btree (acto
 
 CREATE INDEX idx_item_event_on_behalf_of_user_id ON public.item_event USING btree (on_behalf_of_user_id);
 
-CREATE INDEX idx_item_event_age ON public.item_event USING btree (occurred_at, id);
+CREATE INDEX idx_item_event_age ON public.item_event USING btree (recorded_at, id);
 
 CREATE INDEX idx_item_event_pin ON public.item_event USING btree (pin_due_at, id) WHERE (pin_due_at IS NOT NULL);
 
-CREATE INDEX idx_item_event_request_quota ON public.item_event USING btree (workspace_id, requested_by_id, occurred_at DESC) WHERE (requested_by_id IS NOT NULL);
+CREATE INDEX idx_item_event_request_quota ON public.item_event USING btree (workspace_id, requested_by_id, recorded_at DESC) WHERE (requested_by_id IS NOT NULL);
 
 CREATE INDEX idx_item_event_requested_by_id ON public.item_event USING btree (requested_by_id);
 
-CREATE INDEX idx_item_event_trace ON public.item_event USING btree (workspace_id, item_id, occurred_at DESC, id);
+CREATE INDEX idx_item_event_trace ON public.item_event USING btree (workspace_id, item_id, recorded_at DESC, id);
 
 CREATE INDEX idx_item_news_head_workspace ON public.item_news_head USING btree (workspace_id);
 
@@ -10308,13 +10309,13 @@ CREATE INDEX idx_review_item_job ON public.review_item USING btree (job_id) WHER
 
 CREATE INDEX idx_review_item_pending ON public.review_item USING btree (workspace_id, review_id, item_id, practice_id) WHERE ((state)::text = 'LISTED'::text);
 
-CREATE INDEX idx_review_occasion_age ON public.review_occasion USING btree (occurred_at, id) WHERE ((state)::text = ANY ((ARRAY['RECORDED'::character varying, 'WAITING'::character varying])::text[]));
+CREATE INDEX idx_review_occasion_age ON public.review_occasion USING btree (recorded_at, id) WHERE ((state)::text = ANY ((ARRAY['RECORDED'::character varying, 'WAITING'::character varying])::text[]));
 
 CREATE INDEX idx_review_occasion_closed ON public.review_occasion USING btree (decided_at, id) WHERE ((state)::text = ANY ((ARRAY['STARTED'::character varying, 'WITHHELD'::character varying, 'EXPIRED'::character varying])::text[]));
 
 CREATE INDEX idx_review_occasion_due ON public.review_occasion USING btree (retry_at, id) WHERE (retry_at IS NOT NULL);
 
-CREATE INDEX idx_review_occasion_item ON public.review_occasion USING btree (workspace_id, item_id, occurred_at, id);
+CREATE INDEX idx_review_occasion_item ON public.review_occasion USING btree (workspace_id, item_id, recorded_at, id);
 
 CREATE INDEX idx_review_occasion_wait ON public.review_occasion USING btree (waiting_since, id) WHERE (waiting_since IS NOT NULL);
 

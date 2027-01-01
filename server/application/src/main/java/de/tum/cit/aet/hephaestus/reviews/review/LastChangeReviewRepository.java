@@ -37,7 +37,7 @@ interface LastChangeReviewRepository extends Repository<ReviewOccasion, UUID> {
         WHERE c.workspace_id=:workspaceId AND c.connection_id=:connectionId
           AND i.removed_at IS NULL AND i.kind IN (:kinds)
           AND e.found_by IN ('WEBHOOK','SYNC')
-        ORDER BY e.recorded_at DESC, e.occurred_at DESC, e.id DESC
+        ORDER BY e.recorded_at DESC, e.id DESC
         LIMIT 1
         """)
     Optional<Decision> last(long workspaceId, long connectionId, List<String> kinds);

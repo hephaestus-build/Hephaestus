@@ -64,7 +64,7 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents {
     @Query(value = """
         SELECT i.id FROM item i WHERE i.workspace_id=:workspaceId AND i.kind=:kind AND i.removed_at IS NULL
         AND EXISTS(SELECT 1 FROM item_event e WHERE e.workspace_id=i.workspace_id AND e.item_id=i.id
-        AND e.occurred_at>=:from AND e.occurred_at<:to) ORDER BY i.id
+        AND coalesce(e.occurred_at,e.recorded_at)>=:from AND coalesce(e.occurred_at,e.recorded_at)<:to) ORDER BY i.id
         """, nativeQuery = true)
     List<Long> scopeItemsInWindow(long workspaceId, String kind, Instant from, Instant to, Pageable page);
 
@@ -99,7 +99,7 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents {
 
         long getItemId();
 
-        Instant getOccurredAt();
+        Instant getRecordedAt();
 
         boolean getPinned();
 
@@ -108,27 +108,28 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents {
 
     @WorkspaceAgnostic("The recovery of missed publications reads only keys. Each event is handled in its workspace.")
     @Query(value = """
-        SELECT id,workspace_id AS "workspaceId",item_id AS "itemId",occurred_at AS "occurredAt",
+        SELECT id,workspace_id AS "workspaceId",item_id AS "itemId",recorded_at AS "recordedAt",
                item_version IS NOT NULL AS pinned,stop_reason IS NOT NULL AS stopped
-          FROM item_event WHERE (occurred_at,id)>(:occurredAt,:id) AND recorded_at<=:recordedBy
-          ORDER BY occurred_at,id LIMIT :size
+          FROM item_event WHERE (recorded_at,id)>(:after,:id) AND recorded_at<=:recordedBy
+          ORDER BY recorded_at,id LIMIT :size
         """, nativeQuery = true)
-    List<KeyRow> keyPage(Instant occurredAt, UUID id, Instant recordedBy, int size);
+    List<KeyRow> keyPage(Instant after, UUID id, Instant recordedBy, int size);
 
     @Override
-    default List<Key> page(Instant occurredAt, UUID id, Instant recordedBy, int size) {
-        return keyPage(occurredAt, id, recordedBy, size).stream()
+    default List<Key> page(Instant after, UUID id, Instant recordedBy, int size) {
+        return keyPage(after, id, recordedBy, size).stream()
                 .map(row -> new Key(
                         row.getId(),
                         row.getWorkspaceId(),
                         row.getItemId(),
-                        row.getOccurredAt(),
+                        row.getRecordedAt(),
                         row.getPinned(),
                         row.getStopped()))
                 .toList();
     }
 
-    String RECORDED = "SELECT id,item_id AS itemId,name,item_version AS itemVersion,occurred_at AS occurredAt,"
+    String RECORDED = "SELECT id,item_id AS itemId,name,item_version AS itemVersion,"
+            + "coalesce(occurred_at,recorded_at) AS occurredAt,"
             + "stop_reason IS NOT DISTINCT FROM 'TIME_UNKNOWN' AS timeUnknown,"
             + "found_by AS foundBy,pin_due_at AS pinDueAt,name IN ('github.pull_request.merged',"
             + "'gitlab.merge_request.merged') AS merge FROM item_event WHERE workspace_id=:workspaceId";
@@ -180,7 +181,7 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents {
     }
 
     @Query(
-            value = RECORDED + " AND item_id=:itemId ORDER BY occurred_at DESC,id DESC",
+            value = RECORDED + " AND item_id=:itemId ORDER BY coalesce(occurred_at,recorded_at) DESC,id DESC",
             countQuery = "SELECT count(*) FROM item_event WHERE workspace_id=:workspaceId AND item_id=:itemId",
             nativeQuery = true)
     Page<RecordedRow> historyRows(long workspaceId, long itemId, Pageable page);
@@ -192,7 +193,7 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents {
     }
 
     @Query(
-            value = "SELECT name,occurred_at AS occurredAt,item_version AS itemVersion FROM item_event"
+            value = "SELECT name,recorded_at AS recordedAt,item_version AS itemVersion FROM item_event"
                     + " WHERE workspace_id=:workspaceId AND item_id=:itemId AND id=:eventId",
             nativeQuery = true)
     EventFact eventRow(long workspaceId, long itemId, UUID eventId);
@@ -200,7 +201,7 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents {
     @Override
     default Event event(long workspaceId, long itemId, UUID eventId) {
         var row = eventRow(workspaceId, itemId, eventId);
-        return new Event(row.getName(), row.getOccurredAt(), row.getItemVersion());
+        return new Event(row.getName(), row.getRecordedAt(), row.getItemVersion());
     }
 
     @Override
@@ -212,7 +213,7 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents {
     interface EventFact {
         String getName();
 
-        Instant getOccurredAt();
+        Instant getRecordedAt();
 
         @Nullable
         String getItemVersion();

@@ -25,9 +25,9 @@ public interface ReviewOccasionRepository extends Repository<ReviewOccasion, UUI
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
-        INSERT INTO review_occasion(id,workspace_id,item_id,event_id,name,item_version,occurred_at,state,decided_at,retry_at,waiting_since)
+        INSERT INTO review_occasion(id,workspace_id,item_id,event_id,name,item_version,recorded_at,state,decided_at,retry_at,waiting_since)
         VALUES (:eventId,:workspaceId,:#{#fact.itemId()},:eventId,:#{#fact.name().value()},:#{#fact.itemVersion()},
-                :#{#fact.occurredAt()},'RECORDED',:now,:now,:now)
+                :#{#fact.recordedAt()},'RECORDED',:now,:now,:now)
         ON CONFLICT (id) DO UPDATE SET item_version=excluded.item_version, retry_at=excluded.retry_at,
             waiting_since=:now,claim_id=NULL,claim_until=NULL,source_unavailable=false
         WHERE review_occasion.workspace_id=:workspaceId AND review_occasion.item_id=excluded.item_id
@@ -42,7 +42,7 @@ public interface ReviewOccasionRepository extends Repository<ReviewOccasion, UUI
         WHERE q.workspace_id=:workspaceId AND q.item_id=:itemId AND q.state IN ('RECORDED','WAITING')
           AND q.name NOT IN (:terminal) AND EXISTS (
              SELECT 1 FROM review_occasion ending WHERE ending.workspace_id=:workspaceId AND ending.item_id=:itemId
-             AND ending.name IN (:terminal) AND ending.occurred_at>=q.occurred_at)
+             AND ending.name IN (:terminal) AND ending.recorded_at>=q.recorded_at)
         ORDER BY q.id FOR UPDATE
         """, nativeQuery = true)
     List<ClosedRow> closed(long workspaceId, long itemId, List<String> terminal);
@@ -61,7 +61,7 @@ public interface ReviewOccasionRepository extends Repository<ReviewOccasion, UUI
     List<UUID> unopened(long workspaceId, UUID[] ids);
 
     @Query(value = """
-        SELECT name, item_version AS itemVersion, state, occurred_at AS occurredAt FROM review_occasion
+        SELECT name, item_version AS itemVersion, state, recorded_at AS recordedAt FROM review_occasion
         WHERE workspace_id=:workspaceId AND id=:id AND event_id IS NOT NULL
         """, nativeQuery = true)
     Optional<OccasionRow> find(long workspaceId, UUID id);
@@ -74,7 +74,7 @@ public interface ReviewOccasionRepository extends Repository<ReviewOccasion, UUI
 
         String getState();
 
-        Instant getOccurredAt();
+        Instant getRecordedAt();
     }
 
     @Query(
@@ -167,7 +167,7 @@ public interface ReviewOccasionRepository extends Repository<ReviewOccasion, UUI
     }
 
     @Query(value = """
-        SELECT q.state,q.reason,q.occurred_at AS "occurredAt",q.retry_at AS "retryAt"
+        SELECT q.state,q.reason,q.recorded_at AS "recordedAt",q.retry_at AS "retryAt"
         FROM review_occasion q WHERE q.workspace_id=:workspaceId AND q.item_id=:itemId AND q.id=:id FOR UPDATE
         """, nativeQuery = true)
     Optional<DueRow> lockDue(long workspaceId, long itemId, UUID id);
@@ -179,7 +179,7 @@ public interface ReviewOccasionRepository extends Repository<ReviewOccasion, UUI
         String getReason();
 
         @Nullable
-        Instant getOccurredAt();
+        Instant getRecordedAt();
 
         @Nullable
         Instant getRetryAt();
@@ -211,15 +211,15 @@ public interface ReviewOccasionRepository extends Repository<ReviewOccasion, UUI
 
     @Query(
             value =
-                    "SELECT id, name, item_version AS itemVersion, state, reason, occurred_at AS occurredAt, decided_at AS decidedAt "
+                    "SELECT id, name, item_version AS itemVersion, state, reason, recorded_at AS recordedAt, decided_at AS decidedAt "
                             + "FROM review_occasion WHERE workspace_id = :workspaceId AND item_id = :itemId AND item_version IS NOT NULL "
-                            + "AND state IN ('RECORDED','WAITING') ORDER BY occurred_at, id",
+                            + "AND state IN ('RECORDED','WAITING') ORDER BY recorded_at, id",
             nativeQuery = true)
     List<OpenRow> findOpen(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
 
     /** Locks the selected occasions in one order before a review settles its window. */
     @Query(value = """
-        SELECT id, name, item_version AS itemVersion, state, reason, occurred_at AS occurredAt, decided_at AS decidedAt
+        SELECT id, name, item_version AS itemVersion, state, reason, recorded_at AS recordedAt, decided_at AS decidedAt
         FROM review_occasion
         WHERE workspace_id = :workspaceId AND item_id = :itemId AND id IN (:ids)
           AND item_version IS NOT NULL AND state IN ('RECORDED', 'WAITING')
@@ -240,7 +240,7 @@ public interface ReviewOccasionRepository extends Repository<ReviewOccasion, UUI
         @Nullable
         String getReason();
 
-        Instant getOccurredAt();
+        Instant getRecordedAt();
 
         Instant getDecidedAt();
     }

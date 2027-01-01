@@ -76,7 +76,7 @@ class ReviewPlanner {
      * @param methods the frozen method of each planned practice, by its id
      */
     record Plan(
-            @Nullable Instant occurredAt,
+            @Nullable Instant eventRecordedAt,
             List<PracticeVersionFacts> gatedVersions,
             List<SelectedPractice> planned,
             Map<Long, ReviewMethod> methods,
@@ -121,7 +121,7 @@ class ReviewPlanner {
             Map<UUID, Currentness> currentness,
             boolean saved) {
         var occasion = ReviewServiceImpl.occasion(request);
-        Instant occurredAt = null;
+        Instant eventRecordedAt = null;
         var occasions = new HashSet<>(request.occasions());
         if (request.eventId() != null) {
             var fact = items.requireEvent(request.workspaceId(), request.itemId(), request.eventId(), pinned.version());
@@ -133,7 +133,7 @@ class ReviewPlanner {
                 throw new ReviewRequestRejected(
                         ReviewRequestRejected.Reason.REQUEST_CONFLICT, "The occasion was already decided.");
             occasions.add(new ItemEventName(fact.name()));
-            if (!this.occasions.undated(request.workspaceId(), request.eventId())) occurredAt = fact.occurredAt();
+            if (!this.occasions.undated(request.workspaceId(), request.eventId())) eventRecordedAt = fact.recordedAt();
         }
         List<PracticeFacts> selected;
         List<PracticeVersionFacts> gatedVersions;
@@ -254,7 +254,7 @@ class ReviewPlanner {
                     .put("kind", answer.kind().name())
                     .put("commentId", answer.commentId())
                     .put("thread", answer.thread());
-        return new Plan(occurredAt, gatedVersions, planned, methods, checks);
+        return new Plan(eventRecordedAt, gatedVersions, planned, methods, checks);
     }
 
     private Map<Long, ReviewMethod> methods(List<SelectedPractice> planned, List<BoundModelSlot> bound) {

@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
-import java.time.Clock;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -24,7 +23,6 @@ class ReviewFollowUp {
     private final ItemIndexService itemLocks;
     private final ItemEventService itemEvents;
     private final ReviewOccasions occasions;
-    private final Clock clock;
 
     /**
      * The last review of a version to end, with no occasion of that version still waiting, asks for one follow-up
@@ -64,7 +62,7 @@ class ReviewFollowUp {
                 ItemEventName.carried(item.kind()),
                 version,
                 null,
-                clock.instant(),
+                null,
                 FoundBy.SCHEDULE,
                 null,
                 null,

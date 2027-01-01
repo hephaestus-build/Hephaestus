@@ -76,7 +76,7 @@ public class ReviewTriggers {
                         new ItemRef(receiver.workspaceId(), item, kind, receiver.connectionId()),
                         name,
                         fact.version().orElse(null),
-                        fact.occurredAt().orElse(cause.at()),
+                        fact.occurredAt().orElse(null),
                         source.delivery().isPresent() ? FoundBy.WEBHOOK : FoundBy.SYNC,
                         null,
                         null,

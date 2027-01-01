@@ -6,12 +6,14 @@ import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 
 /** A selected provider change, published inside the transaction that verified the connection and the item.
- * A local sync can observe the row before its native revision is available. */
+ * A local sync can observe the row before its native revision is available.
+ *
+ * @param occurredAt when the act happened, as the provider dates exactly this act, or null */
 public record ProviderOccasion(
         ItemRef item,
         ItemEventName name,
         @Nullable ProviderVersion nativeRevision,
-        Instant occurredAt,
+        @Nullable Instant occurredAt,
         FoundBy foundBy,
         @Nullable Long actorUserId,
         @Nullable String sourceKey,

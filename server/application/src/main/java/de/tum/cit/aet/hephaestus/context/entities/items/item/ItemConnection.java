@@ -7,6 +7,7 @@ import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
+import java.time.Instant;
 import lombok.Getter;
 import org.jspecify.annotations.Nullable;
 
@@ -43,4 +44,8 @@ public class ItemConnection {
 
     @Column(name = "parent_item_id", updatable = false)
     private @Nullable Long parentItemId;
+
+    /** When this connection first supplied the item. Hephaestus knows no earlier act on it from its own events. */
+    @Column(name = "followed_since", nullable = false, insertable = false, updatable = false)
+    private Instant followedSince;
 }

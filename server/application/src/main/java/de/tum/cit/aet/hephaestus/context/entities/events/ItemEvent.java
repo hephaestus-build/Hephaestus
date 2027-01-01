@@ -78,10 +78,13 @@ public class ItemEvent {
     @Column(name = "source_key", length = 512)
     private String sourceKey;
 
+    /** When Hephaestus stored the event. Retention, deadlines and the order of reviews count from it. */
     @Column(name = "recorded_at", nullable = false, insertable = false, updatable = false)
     private Instant recordedAt;
 
-    @Column(name = "occurred_at", nullable = false)
+    /** When the act happened, as the provider dates exactly this act. Null if the provider gives no such time. */
+    @Nullable
+    @Column(name = "occurred_at", updatable = false)
     private Instant occurredAt;
 
     @Enumerated(EnumType.STRING)

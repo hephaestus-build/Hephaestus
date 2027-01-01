@@ -73,7 +73,7 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
             SELECT item_version AS version, pending_fence AS fence,
                    CASE WHEN item_version IS NULL THEN evidence->'work'->>'head' END AS head
             FROM item_event WHERE workspace_id = :workspaceId AND item_id = :itemId
-            ORDER BY occurred_at DESC, id DESC LIMIT 1
+            ORDER BY recorded_at DESC, id DESC LIMIT 1
             """, nativeQuery = true)
     Optional<Observation> latestObservation(long workspaceId, long itemId);
 
@@ -92,7 +92,7 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
     @Query(value = """
             SELECT source_key FROM item_event
             WHERE workspace_id = :workspaceId AND item_id = :itemId AND name = :name
-            ORDER BY occurred_at DESC, id DESC LIMIT 1
+            ORDER BY recorded_at DESC, id DESC LIMIT 1
             """, nativeQuery = true)
     @Nullable
     String findNewestSourceKey(
@@ -102,7 +102,7 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
     @Modifying
     @Query(
             value =
-                    "INSERT INTO item_event(id, workspace_id, item_id, name, item_version, source_key, occurred_at, found_by, actor_user_id, requested_by_id, stop_reason, evidence, part_type, part_key, on_behalf_of_user_id, once_per_version) VALUES (:id, :workspaceId, :itemId, :name, :itemVersion, :sourceKey, :occurredAt, :foundBy, :actorUserId, :requestedById, :stop, CAST(:evidence AS jsonb), :partType, :partKey, :onBehalfOfUserId, :oncePerVersion) ON CONFLICT DO NOTHING",
+                    "INSERT INTO item_event(id, workspace_id, item_id, name, item_version, source_key, occurred_at, recorded_at, found_by, actor_user_id, requested_by_id, stop_reason, evidence, part_type, part_key, on_behalf_of_user_id, once_per_version) VALUES (:id, :workspaceId, :itemId, :name, :itemVersion, :sourceKey, CAST(:occurredAt AS timestamptz), :recordedAt, :foundBy, :actorUserId, :requestedById, :stop, CAST(:evidence AS jsonb), :partType, :partKey, :onBehalfOfUserId, :oncePerVersion) ON CONFLICT DO NOTHING",
             nativeQuery = true)
     int insertIfAbsent(
             @Param("id") UUID id,
@@ -111,7 +111,8 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
             @Param("name") String name,
             @Param("itemVersion") String itemVersion,
             @Param("sourceKey") @Nullable String sourceKey,
-            @Param("occurredAt") Instant occurredAt,
+            @Param("occurredAt") @Nullable Instant occurredAt,
+            @Param("recordedAt") Instant recordedAt,
             @Param("foundBy") String foundBy,
             @Param("actorUserId") @Nullable Long actorUserId,
             @Param("requestedById") @Nullable Long requestedById,
@@ -129,7 +130,8 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
             long itemId,
             String name,
             @Nullable String sourceKey,
-            Instant occurredAt,
+            @Nullable Instant occurredAt,
+            Instant recordedAt,
             FoundBy foundBy,
             @Nullable Long actorUserId,
             boolean oncePerVersion) {}
@@ -137,9 +139,9 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
-        INSERT INTO item_event(id, workspace_id, item_id, name, source_key, occurred_at, found_by, actor_user_id, stop_reason, once_per_version)
+        INSERT INTO item_event(id, workspace_id, item_id, name, source_key, occurred_at, recorded_at, found_by, actor_user_id, stop_reason, once_per_version)
         VALUES (:#{#row.id()}, :#{#row.workspaceId()}, :#{#row.itemId()}, :#{#row.name()},
-                CAST(:#{#row.sourceKey()} AS text), :#{#row.occurredAt()}, :#{#row.foundBy().name()},
+                CAST(:#{#row.sourceKey()} AS text), CAST(:#{#row.occurredAt()} AS timestamptz), :#{#row.recordedAt()}, :#{#row.foundBy().name()},
                 CAST(:#{#row.actorUserId()} AS bigint), 'NO_RECORD', :#{#row.oncePerVersion()})
         ON CONFLICT DO NOTHING
         """, nativeQuery = true)
@@ -153,8 +155,8 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
     @Modifying
     @Query(
             value =
-                    "INSERT INTO item_event(id, workspace_id, item_id, name, item_version, pending_fence, source_key, occurred_at, found_by, actor_user_id, stop_reason, pin_due_at, evidence, part_type, part_key, on_behalf_of_user_id, once_per_version) "
-                            + "SELECT :id, :workspaceId, :itemId, :name, NULL, :fence, :sourceKey, :occurredAt, :foundBy, :actorUserId, :stop, :retryAt, CAST(:evidence AS jsonb), CAST(:partType AS varchar), CAST(:partKey AS text), CAST(:onBehalfOfUserId AS bigint), :oncePerVersion "
+                    "INSERT INTO item_event(id, workspace_id, item_id, name, item_version, pending_fence, source_key, occurred_at, recorded_at, found_by, actor_user_id, stop_reason, pin_due_at, evidence, part_type, part_key, on_behalf_of_user_id, once_per_version) "
+                            + "SELECT :id, :workspaceId, :itemId, :name, NULL, :fence, :sourceKey, CAST(:occurredAt AS timestamptz), :recordedAt, :foundBy, :actorUserId, :stop, :retryAt, CAST(:evidence AS jsonb), CAST(:partType AS varchar), CAST(:partKey AS text), CAST(:onBehalfOfUserId AS bigint), :oncePerVersion "
                             + "WHERE NOT EXISTS (SELECT 1 FROM item_event e WHERE :oncePerVersion AND e.workspace_id = :workspaceId AND e.item_id = :itemId AND e.name = :name "
                             + "AND e.item_version IS NULL AND e.pending_fence = :fence "
                             + "AND e.part_type IS NOT DISTINCT FROM CAST(:partType AS varchar) "
@@ -167,7 +169,8 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
             @Param("name") String name,
             @Param("fence") String fence,
             @Param("sourceKey") @Nullable String sourceKey,
-            @Param("occurredAt") Instant occurredAt,
+            @Param("occurredAt") @Nullable Instant occurredAt,
+            @Param("recordedAt") Instant recordedAt,
             @Param("foundBy") String foundBy,
             @Param("actorUserId") @Nullable Long actorUserId,
             @Param("stop") @Nullable String stop,
@@ -270,7 +273,7 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
     @Query(
             value =
                     "SELECT id, name, pending_fence AS pendingFence FROM item_event WHERE workspace_id = :workspaceId AND item_id = :itemId "
-                            + "AND item_version IS NULL AND stop_reason IS NULL AND pin_due_at IS NOT NULL AND occurred_at > :cutoff ORDER BY occurred_at, id",
+                            + "AND item_version IS NULL AND stop_reason IS NULL AND pin_due_at IS NOT NULL AND recorded_at > :cutoff ORDER BY recorded_at, id",
             nativeQuery = true)
     List<UnresolvedRow> findUnresolved(long workspaceId, long itemId, Instant cutoff);
 
@@ -294,7 +297,7 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
                     + "evidence = CASE WHEN evidence IS NULL OR evidence -> 'unretained' IS NOT NULL "
                     + "THEN evidence ELSE CAST(:evidence AS jsonb) END "
                     + "WHERE workspace_id = :workspaceId AND id = :id AND item_version IS NULL "
-                    + "AND stop_reason IS NULL AND pin_due_at IS NOT NULL AND occurred_at > :deadlineCutoff",
+                    + "AND stop_reason IS NULL AND pin_due_at IS NOT NULL AND recorded_at > :deadlineCutoff",
             nativeQuery = true)
     int pin(
             @Param("workspaceId") long workspaceId,
@@ -315,21 +318,22 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
 
         UUID getId();
 
-        Instant getOccurredAt();
+        Instant getRecordedAt();
     }
 
-    @WorkspaceAgnostic("Pages through old events in occurrence order before each workspace checks its references")
+    @WorkspaceAgnostic(
+            "Pages through old events in the order in which they were recorded before each workspace checks its references")
     @Query(value = """
-        SELECT workspace_id AS workspaceId, id, occurred_at AS occurredAt FROM item_event
-        WHERE occurred_at < :before
-          AND (CAST(:afterTime AS timestamptz) IS NULL OR (occurred_at, id) > (:afterTime, :afterId))
-        ORDER BY occurred_at, id LIMIT :limit
+        SELECT workspace_id AS workspaceId, id, recorded_at AS recordedAt FROM item_event
+        WHERE recorded_at < :before
+          AND (CAST(:afterTime AS timestamptz) IS NULL OR (recorded_at, id) > (:afterTime, :afterId))
+        ORDER BY recorded_at, id LIMIT :limit
         """, nativeQuery = true)
     List<RetentionCandidate> expiredPage(
             Instant before, @Nullable Instant afterTime, @Nullable UUID afterId, int limit);
 
     @Query(value = """
-        SELECT id FROM item_event WHERE workspace_id = :workspaceId AND occurred_at < :before
+        SELECT id FROM item_event WHERE workspace_id = :workspaceId AND recorded_at < :before
           AND id IN :ids ORDER BY id FOR UPDATE SKIP LOCKED
         """, nativeQuery = true)
     List<UUID> lockExpired(long workspaceId, Instant before, Set<UUID> ids);
@@ -337,7 +341,7 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(
-            value = "DELETE FROM item_event WHERE workspace_id = :workspaceId AND occurred_at < :before AND id IN :ids",
+            value = "DELETE FROM item_event WHERE workspace_id = :workspaceId AND recorded_at < :before AND id IN :ids",
             nativeQuery = true)
     int deleteExpired(long workspaceId, Instant before, List<UUID> ids);
 
@@ -354,7 +358,7 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
     @WorkspaceAgnostic("Work retries only unresolved versions and publishes each request with its workspace.")
     @Query(value = """
         WITH due AS MATERIALIZED (
-            SELECT id FROM item_event WHERE pin_due_at <= :now AND occurred_at > :cutoff
+            SELECT id FROM item_event WHERE pin_due_at <= :now AND recorded_at > :cutoff
             ORDER BY pin_due_at,id FOR UPDATE SKIP LOCKED LIMIT :batch
         ), claimed AS (
             UPDATE item_event e SET pin_due_at=:next FROM due WHERE e.id=due.id
@@ -371,7 +375,7 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
 
     @Query(
             value =
-                    "SELECT CAST(id AS text) AS id, 'PIN' AS state, pin_due_at AS \"futureDueAt\" FROM item_event WHERE workspace_id=:workspaceId AND pin_due_at IS NOT NULL AND occurred_at > :cutoff",
+                    "SELECT CAST(id AS text) AS id, 'PIN' AS state, pin_due_at AS \"futureDueAt\" FROM item_event WHERE workspace_id=:workspaceId AND pin_due_at IS NOT NULL AND recorded_at > :cutoff",
             nativeQuery = true)
     List<EvaluationWork.Row> pendingPins(long workspaceId, Instant cutoff);
 

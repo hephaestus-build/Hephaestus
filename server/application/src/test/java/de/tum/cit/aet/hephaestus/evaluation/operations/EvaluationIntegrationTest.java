@@ -459,7 +459,7 @@ class EvaluationIntegrationTest {
         Instant recordedAt = clock.instant();
         UUID id = UUID.randomUUID();
         jdbc.sql("""
-                INSERT INTO item_event (id, workspace_id, item_id, name, item_version, occurred_at,
+                INSERT INTO item_event (id, workspace_id, item_id, name, item_version, recorded_at,
                   found_by) VALUES (:id,:workspace,:item,'github.pull_request.evaluation','fixture-version',CAST(:recordedAt AS timestamptz),'WEBHOOK')
                 """)
                 .param("id", id)

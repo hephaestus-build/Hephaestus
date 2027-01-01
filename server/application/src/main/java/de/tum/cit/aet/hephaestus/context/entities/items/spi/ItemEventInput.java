@@ -15,6 +15,8 @@ import org.jspecify.annotations.Nullable;
  *     {@code participants}, with each mirror user id and exact native identity, to find it when a person is erased
  * @param sourceKey the provider event's own identity; a second occasion of this name with the same key is the same
  *     event delivered again and records nothing
+ * @param occurredAt when the act happened, as the provider dates exactly this act; null if the provider gives no such
+ *     time. The last update of the work is not such a time
  * @param providerTime when the provider dates work that no webhook named: what a sync found, or what a webhook showed
  *     beside its own event. It decides whether the work is too late for a review; null for any other work
  * @param part the part of the item that the occasion is about, such as one review; null for the item as a whole
@@ -28,7 +30,7 @@ public record ItemEventInput(
         ItemEventName name,
         @Nullable String itemVersion,
         @Nullable String pendingFence,
-        Instant occurredAt,
+        @Nullable Instant occurredAt,
         FoundBy foundBy,
         @Nullable Long actorUserId,
         @Nullable Long requestedById,
@@ -74,7 +76,7 @@ public record ItemEventInput(
             ItemEventName name,
             @Nullable String itemVersion,
             @Nullable String pendingFence,
-            Instant occurredAt,
+            @Nullable Instant occurredAt,
             FoundBy foundBy,
             @Nullable Long actorUserId,
             @Nullable Long requestedById,
@@ -105,7 +107,7 @@ public record ItemEventInput(
             ItemEventName name,
             @Nullable String itemVersion,
             @Nullable String pendingFence,
-            Instant occurredAt,
+            @Nullable Instant occurredAt,
             FoundBy foundBy,
             @Nullable Long actorUserId,
             @Nullable Long requestedById) {
@@ -130,7 +132,7 @@ public record ItemEventInput(
             ItemEventName name,
             @Nullable String itemVersion,
             @Nullable String pendingFence,
-            Instant occurredAt,
+            @Nullable Instant occurredAt,
             FoundBy foundBy,
             @Nullable Long actorUserId,
             @Nullable Long requestedById,
@@ -155,7 +157,7 @@ public record ItemEventInput(
             long itemId,
             ItemEventName name,
             String itemVersion,
-            Instant occurredAt,
+            @Nullable Instant occurredAt,
             FoundBy foundBy,
             @Nullable Long actorUserId,
             @Nullable Long requestedById) {

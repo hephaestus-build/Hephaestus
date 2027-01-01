@@ -452,7 +452,7 @@ public class ScmWorkItemIndex {
                     item,
                     occurrence,
                     null,
-                    context.occurredAt(),
+                    hasOwnTime(event) ? actedAt : null,
                     context.isWebhook() ? FoundBy.WEBHOOK : FoundBy.SYNC,
                     context.actorUserId(),
                     sourceKey,
@@ -545,6 +545,20 @@ public class ScmWorkItemIndex {
                     || unavailable.code() == ItemCaptureCode.ITEM_NOT_VISIBLE) return false;
             throw unavailable;
         }
+    }
+
+    /** Whether {@code actedAt} gives the time of exactly this act, and not the last update of the work. */
+    private static boolean hasOwnTime(ScmDomainEvent.ContextualEvent event) {
+        return switch (event) {
+            case ScmDomainEvent.PullRequestCreated ignored -> true;
+            case ScmDomainEvent.PullRequestClosed ignored -> true;
+            case ScmDomainEvent.PullRequestMerged ignored -> true;
+            case ScmDomainEvent.PullRequestChecksCompleted ignored -> true;
+            case ScmDomainEvent.ReviewSubmitted ignored -> true;
+            case ScmDomainEvent.IssueCreated ignored -> true;
+            case ScmDomainEvent.IssueClosed ignored -> true;
+            default -> false;
+        };
     }
 
     /**

@@ -14,6 +14,7 @@ public interface WorkEvents {
 
     record History(List<Recorded> events, long total) {}
 
+    /** @param occurredAt when the act happened, or when Work recorded it if the provider gave no time of the act */
     record Recorded(
             UUID id,
             long itemId,
@@ -26,13 +27,13 @@ public interface WorkEvents {
             boolean timeUnknown) {}
 
     /**
-     * One page of the events of all workspaces that Work recorded by {@code recordedBy}, in the order of their time and
-     * ID, after the event with this time and ID.
+     * One page of the events of all workspaces that Work recorded by {@code recordedBy}, in the order in which it
+     * recorded them, after the event with this time and ID.
      */
-    List<Key> page(Instant occurredAt, UUID id, Instant recordedBy, int size);
+    List<Key> page(Instant after, UUID id, Instant recordedBy, int size);
 
     /** @param stopped whether Work recorded why this event can start no review */
-    record Key(UUID id, long workspaceId, long itemId, Instant occurredAt, boolean pinned, boolean stopped) {}
+    record Key(UUID id, long workspaceId, long itemId, Instant recordedAt, boolean pinned, boolean stopped) {}
 
     /** Event keys for a person's export. A requester sees the state, an actor also sees the decision. */
     List<Attribution> attributedEvents(long accountId, Long[] actorIds);

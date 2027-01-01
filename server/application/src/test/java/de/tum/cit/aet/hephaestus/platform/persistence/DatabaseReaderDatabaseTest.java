@@ -64,7 +64,7 @@ class DatabaseReaderDatabaseTest {
             // The review and model calls below refer to jobs outside this sample.
             statement.execute("SET LOCAL session_replication_role = replica");
             statement.execute("""
-                    INSERT INTO public.review_occasion (id,workspace_id,item_id,event_id,name,occurred_at,state,reason,decided_at,
+                    INSERT INTO public.review_occasion (id,workspace_id,item_id,event_id,name,recorded_at,state,reason,decided_at,
                         retry_at,waiting_since,source_unavailable)
                     VALUES ('%s',%d,%d,'%s','github.pull_request.opened',now(),'WAITING','QUIET_WINDOW',now(),
                         '2026-01-02T00:05:00Z',now(),true)

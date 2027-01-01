@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.context.entities.events;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
@@ -11,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.ReferencedEvents;
+import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.FoundBy;
@@ -47,6 +49,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -71,6 +74,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
+    private static final Instant AT = Instant.parse("2026-10-14T10:00:00Z");
+
     @Autowired
     private TransactionTemplate transactions;
 
@@ -85,6 +90,9 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ItemEventRetention retention;
+
+    @Autowired
+    private WorkEvents stored;
 
     @Autowired
     private ReferencedEvents references;
@@ -155,7 +163,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
                         input.itemId(),
                         input.name(),
                         Objects.requireNonNull(input.itemVersion()),
-                        input.occurredAt().plusSeconds(5),
+                        AT.plusSeconds(5),
                         FoundBy.WEBHOOK,
                         null,
                         null)))
@@ -256,9 +264,33 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
                 Duration.ofMinutes(10),
                 Duration.ZERO,
                 Duration.ofHours(1));
-        var beforeDeadline = input.occurredAt().plus(Duration.ofDays(2));
+        var beforeDeadline =
+                service.find(input.workspaceId(), id).orElseThrow().recordedAt().plus(Duration.ofDays(2));
         retention.deleteExpired(beforeDeadline.minus(shortRetention.historyFor()), 100);
         assertThat(writer.record(input)).isEqualTo(id);
+    }
+
+    @Test
+    void shouldKeepAnOldActThatWasJustImportedAndCountItsAgeFromTheImport() {
+        var work = input();
+        var acted = Instant.parse("2020-01-01T00:00:00Z");
+        var id = writer.record(new ItemEventInput(
+                work.workspaceId(), work.itemId(), work.name(), "imported", acted, FoundBy.SYNC, null, null));
+        var undated = writer.record(new ItemEventInput(
+                work.workspaceId(), work.itemId(), work.name(), "undated", null, FoundBy.SYNC, null, null));
+
+        retention.retire(Instant.now());
+
+        var event = events.findByIdAndWorkspaceId(id, work.workspaceId()).orElseThrow();
+        assertThat(event.getOccurredAt()).isEqualTo(acted);
+        assertThat(event.getRecordedAt()).isCloseTo(Instant.now(), within(1, ChronoUnit.MINUTES));
+        assertThat(events.findByIdAndWorkspaceId(undated, work.workspaceId())
+                        .orElseThrow()
+                        .getOccurredAt())
+                .isNull();
+        assertThat(stored.history(work.workspaceId(), work.itemId(), 0, 10).events())
+                .extracting(WorkEvents.Recorded::id)
+                .containsExactly(undated, id);
     }
 
     @Test
@@ -349,7 +381,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
         assertThat(service.find(work.workspaceId(), event)).isEmpty();
     }
 
-    private UUID oldEvent(ItemEventInput work, Instant occurredAt) {
+    private UUID oldEvent(ItemEventInput work, Instant recordedAt) {
         // Publishing these historical events would leave overdue occasions for the shared review pass.
         var id = UUID.randomUUID();
         transactions.executeWithoutResult(status -> assertThat(events.insertIfAbsent(
@@ -359,7 +391,8 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
                         work.name().value(),
                         UUID.randomUUID().toString(),
                         null,
-                        occurredAt,
+                        null,
+                        recordedAt,
                         work.foundBy().name(),
                         null,
                         null,
@@ -390,7 +423,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
                         input.itemId(),
                         input.name(),
                         Objects.requireNonNull(input.itemVersion()),
-                        input.occurredAt().plusSeconds(1),
+                        AT.plusSeconds(1),
                         FoundBy.SYNC,
                         null,
                         null)))
@@ -469,7 +502,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
                     .isTrue();
             assertThat(service.find(input.workspaceId(), id))
                     .contains(new ItemEventView(
-                            input.itemId(), input.name(), input.itemVersion(), null, input.occurredAt()));
+                            input.itemId(), input.name(), input.itemVersion(), null, event.getRecordedAt()));
             assertThat(decisions.find(input.workspaceId(), id).orElseThrow().state())
                     .isEqualTo(ItemEventState.WAITING);
         });
@@ -540,7 +573,9 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
             assertThat(terminal.state()).isEqualTo(terminalState);
             assertThat(fixtureRows.queryForObject("SELECT reason FROM review_occasion WHERE id=?", String.class, id))
                     .isEqualTo(reason == null ? null : reason.name());
-            assertThat(terminal.occurredAt()).isEqualTo(input.occurredAt());
+            assertThat(terminal.recordedAt())
+                    .isEqualTo(
+                            service.find(input.workspaceId(), id).orElseThrow().recordedAt());
             assertThat(decisions.decide(input.workspaceId(), id, terminalState, ItemEventState.STARTED, null))
                     .isFalse();
         });
@@ -561,18 +596,13 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
             @Nullable ReviewRequestReason waitingReason,
             ReviewRequestReason expiredReason) {
         transactions.executeWithoutResult(status -> {
-            var pending = input();
-            var now = pending.occurredAt();
-            var old = new ItemEventInput(
-                    pending.workspaceId(),
-                    pending.itemId(),
-                    pending.name(),
-                    Objects.requireNonNull(pending.itemVersion()),
-                    now.minus(properties.pendingLapseAfter()).minusSeconds(1),
-                    pending.foundBy(),
-                    null,
-                    null);
-            UUID expiredId = writer.record(old);
+            var old = input();
+            var now = Instant.now();
+            var recordedAt =
+                    now.minus(properties.pendingLapseAfter()).minusSeconds(1).truncatedTo(ChronoUnit.MICROS);
+            UUID expiredId = oldEvent(old, recordedAt);
+            var version =
+                    service.find(old.workspaceId(), expiredId).orElseThrow().itemVersion();
             decisions.record(new ItemEventRecorded(old.workspaceId(), expiredId, old.itemId()));
             if (pendingState != ItemEventState.RECORDED) {
                 assertThat(decisions.decide(
@@ -580,7 +610,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
                         .isTrue();
             }
             var current = new ItemEventInput(
-                    old.workspaceId(), old.itemId(), old.name(), "new-version", now, FoundBy.WEBHOOK, null, null);
+                    old.workspaceId(), old.itemId(), old.name(), "new-version", AT, FoundBy.WEBHOOK, null, null);
             UUID currentId = writer.record(current);
             decisions.record(new ItemEventRecorded(old.workspaceId(), currentId, old.itemId()));
             pass.advance(now);
@@ -589,8 +619,8 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
             assertThat(fixtureRows.queryForObject(
                             "SELECT reason FROM review_occasion WHERE id=?", String.class, expiredId))
                     .isEqualTo(expiredReason.name());
-            assertThat(expired.itemVersion()).isEqualTo(old.itemVersion());
-            assertThat(expired.occurredAt()).isEqualTo(old.occurredAt());
+            assertThat(expired.itemVersion()).isEqualTo(version);
+            assertThat(expired.recordedAt()).isEqualTo(recordedAt);
             assertThat(decisions
                             .find(current.workspaceId(), currentId)
                             .orElseThrow()
@@ -893,7 +923,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
                 new ItemEventName(item.kind().value() + "." + name),
                 "test-version",
                 null,
-                Instant.parse("2026-10-14T10:00:00Z"),
+                AT,
                 foundBy,
                 null,
                 null,
@@ -921,7 +951,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
                 item.itemId(),
                 new ItemEventName("gitlab.work_item.updated"),
                 "test-version",
-                Instant.parse("2026-10-14T10:00:00Z"),
+                AT,
                 FoundBy.WEBHOOK,
                 null,
                 null);

@@ -34,8 +34,8 @@ public class ReviewOccasion {
     @Column(name = "item_version", columnDefinition = "text")
     private @Nullable String itemVersion;
 
-    @Column(name = "occurred_at")
-    private @Nullable Instant occurredAt;
+    @Column(name = "recorded_at")
+    private @Nullable Instant recordedAt;
 
     @Column(nullable = false, length = 16)
     private String state;

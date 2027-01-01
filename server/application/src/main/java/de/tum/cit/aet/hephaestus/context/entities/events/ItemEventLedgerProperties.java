@@ -16,7 +16,7 @@ import org.springframework.validation.annotation.Validated;
  *
  * @param pendingRetryAfter How long Work waits before it retries a missing version and Reviews waits before it
  *     retries a review request.
- * @param pendingLapseAfter Time from the event until Work stops looking for the version and Reviews expires a
+ * @param pendingLapseAfter Time from the record of an event until Work stops looking for the version and Reviews expires a
  *     pending review. Reviews keeps the reason for a consent or commit check that did not pass.
  * @param sweepBatchSize Maximum number of rows in each step of a check. Reviews checks every 10 seconds.
  *     Work checks every 15 minutes.

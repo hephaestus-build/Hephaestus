@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Ac
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Address;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Kind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.BaseGitLabProcessor;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.pullrequest.GitLabMergeRequestProcessor.StoredVersion;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.pullrequest.dto.GitLabMergeRequestEventDTO;
 import java.time.Instant;
@@ -87,7 +88,13 @@ class GitLabObservations implements Integration.Listen<GitLabObservations.Change
                 Optional.empty(),
                 change.actor(),
                 Optional.of(Long.toString(attributes.authorId())),
-                Optional.ofNullable(version.updatedAt()),
+                Optional.ofNullable(BaseGitLabProcessor.parseGitLabTimestamp(
+                        switch (payload.actionType()) {
+                            case OPEN -> attributes.createdAt();
+                            case CLOSE -> attributes.closedAt();
+                            case MERGE -> attributes.mergedAt();
+                            default -> null;
+                        })),
                 Address.SHARED));
     }
 }

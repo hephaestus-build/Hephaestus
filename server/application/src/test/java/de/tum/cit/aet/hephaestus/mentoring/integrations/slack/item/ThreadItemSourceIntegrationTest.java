@@ -542,7 +542,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
                         "UPDATE slack.message SET text='A revised second turn'"
                                 + " WHERE workspace_id=? AND slack_channel_id='C1' AND slack_ts='1700000001.000000'",
                         item.workspaceId());
-                var recorded = record(item, held.getOccurredAt().plusSeconds(1));
+                var recorded = record(item);
                 channelConsent.transition(item.workspaceId(), "C1", ConsentState.PAUSED, null);
                 return recorded;
             }));
@@ -577,7 +577,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         void shouldRetryASettledOccasionWhenSlackHasYetToStoreItsWordsAgain() {
             var recording = Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
                 var item = reviewableThread();
-                var recorded = record(item, clock.instant());
+                var recorded = record(item);
                 jdbc.update(
                         "UPDATE slack.message SET text=NULL WHERE workspace_id=? AND slack_channel_id='C1'"
                                 + " AND slack_ts='1700000001.000000'",
@@ -615,7 +615,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         void shouldReviewTheSameOccasionOnceSlackAcceptsTheRefusedTokenAgain() {
             var recording = Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
                 var item = reviewableThread();
-                var recorded = record(item, clock.instant());
+                var recorded = record(item);
                 changeConnection(
                         item,
                         connection -> ConnectionFixtures.report(
@@ -651,7 +651,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         void shouldWithholdASettledOccasionWhenSlackReportsTheThreadRemoved() {
             var recording = Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
                 var item = reviewableThread();
-                var recorded = record(item, clock.instant());
+                var recorded = record(item);
                 jdbc.update(
                         "UPDATE slack.message SET deleted_at=now(), text=NULL"
                                 + " WHERE workspace_id=? AND slack_channel_id='C1'",
@@ -709,12 +709,12 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         }
 
         private Recording recordAndPause(ItemRef item) {
-            var recorded = record(item, clock.instant());
+            var recorded = record(item);
             channelConsent.transition(item.workspaceId(), "C1", ConsentState.PAUSED, null);
             return recorded;
         }
 
-        private Recording record(ItemRef item, Instant at) {
+        private Recording record(ItemRef item) {
             var version = source.pin(item, null).version().value();
             return new Recording(
                     item,
@@ -723,7 +723,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
                             item.itemId(),
                             ThreadEvents.SETTLED,
                             version,
-                            at,
+                            null,
                             FoundBy.SYNC,
                             null,
                             null)));

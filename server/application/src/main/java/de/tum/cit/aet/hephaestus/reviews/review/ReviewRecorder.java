@@ -60,7 +60,7 @@ class ReviewRecorder {
                 || (request.audience() == ReviewAudience.BOARD && request.requestedById() == null))
             throw new IllegalStateException("A review of a board needs the board as its audience and a requester.");
         var now = clock.instant();
-        var ordered = plan.occurredAt() != null ? plan.occurredAt() : now;
+        var ordered = plan.eventRecordedAt() != null ? plan.eventRecordedAt() : now;
         var planned = plan.planned();
         var cause = request.cause();
         var question = request.question();

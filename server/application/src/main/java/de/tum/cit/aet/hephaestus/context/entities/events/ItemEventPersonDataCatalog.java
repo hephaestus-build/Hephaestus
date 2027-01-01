@@ -28,8 +28,7 @@ public class ItemEventPersonDataCatalog implements PersonDataCatalog.WorkStores 
 
     @Override
     public List<PersonDataContributor> contributors() {
-        // recorded_at starts the recovery grace period. For migrated rows it is the time of the upgrade.
-        // occurred_at is the time of the event that the person sees.
+        // A person sees the time of the act, or the time when Hephaestus recorded it if the provider gave none.
         return List.of(
                 new StillMatchingJdbcPersonDataStore(
                         jdbc,
@@ -37,7 +36,7 @@ public class ItemEventPersonDataCatalog implements PersonDataCatalog.WorkStores 
                         "item_event",
                         "item_event",
                         "t.actor_user_id = ANY(:users)",
-                        "id,workspace_id,item_id,name,part_type,part_key,item_version,occurred_at,found_by,stop_reason,pin_due_at,requested_by_id,actor_user_id",
+                        "id,workspace_id,item_id,name,part_type,part_key,item_version,occurred_at,recorded_at,found_by,stop_reason,pin_due_at,requested_by_id,actor_user_id",
                         "id",
                         "actor_user_id=NULL"),
                 new StillMatchingJdbcPersonDataStore(
@@ -46,7 +45,7 @@ public class ItemEventPersonDataCatalog implements PersonDataCatalog.WorkStores 
                         "item_event_on_behalf_of",
                         "item_event",
                         "t.on_behalf_of_user_id = ANY(:users)",
-                        "id,workspace_id,item_id,name,occurred_at,on_behalf_of_user_id",
+                        "id,workspace_id,item_id,name,occurred_at,recorded_at,on_behalf_of_user_id",
                         "id",
                         "on_behalf_of_user_id=NULL"),
                 new StillMatchingJdbcPersonDataStore(
@@ -74,7 +73,7 @@ public class ItemEventPersonDataCatalog implements PersonDataCatalog.WorkStores 
                                 + " AS i(\"serverId\" bigint,subject text,\"teamId\" text)"
                                 + " WHERE CAST(p->'identity'->>'serverId' AS bigint)=i.\"serverId\""
                                 + " AND p->'identity'->>'subject'=i.subject))",
-                        "id,workspace_id,item_id,name,occurred_at,found_by",
+                        "id,workspace_id,item_id,name,occurred_at,recorded_at,found_by",
                         "id",
                         "evidence=jsonb_build_object('unretained','ERASED')"),
                 new JdbcPersonDataStore(
@@ -83,7 +82,7 @@ public class ItemEventPersonDataCatalog implements PersonDataCatalog.WorkStores 
                         "item_event_requester",
                         "item_event",
                         "t.requested_by_id = :account",
-                        "id,workspace_id,item_id,name,occurred_at,requested_by_id",
+                        "id,workspace_id,item_id,name,occurred_at,recorded_at,requested_by_id",
                         "id",
                         "requested_by_id=NULL"));
     }

@@ -192,7 +192,7 @@ public class ScmRepositoryItemLifecycle {
                         item.itemId(),
                         new ItemEventName(item.kind() + ".deleted"),
                         version.value(),
-                        event.context().occurredAt(),
+                        null,
                         event.context().isWebhook() ? FoundBy.WEBHOOK : FoundBy.SYNC,
                         event.context().actorUserId(),
                         null));

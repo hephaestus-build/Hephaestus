@@ -648,11 +648,13 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                                 workspaceId,
                                 child.itemId(),
                                 ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED.value(),
-                                pin(child, null).version().value(), null, null)
+                                pin(child, null).version().value(),
+                                null,
+                                null)
                         .orElseThrow();
                 assertThat(event.getActorUserId()).isEqualTo(fixture.author().getId());
                 assertThat(event.getRequestedById()).isNull();
-                assertThat(event.getOccurredAt()).isEqualTo(context.occurredAt());
+                assertThat(event.getOccurredAt()).isEqualTo(submission.submittedAt());
             }
             assertThat(reviewSnapshot.state()).containsEntry("baseBranch", "main");
             assertThat(currentVersion(reviewRef)).contains(reviewSnapshot.version());
