@@ -43,6 +43,7 @@ import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryListing;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.api.ItemImports;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlSyncCoordinator;
@@ -205,6 +206,9 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
 
     @Autowired
     private OrganizationRepository organizations;
+
+    @Autowired
+    private ItemImports imports;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -661,21 +665,21 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
     }
 
     @Test
-    void shouldRemoveWhatAWorkspaceKeptWhenItStoppedMonitoringBeforeTheSetting() {
+    void shouldRemoveTheWorkAtOnceWhenTheInstallationLosesTheRepository() {
         long item = heldIn(workspace, PRIVATE_ID, 91L);
         monitors.removeRepositoryMonitorsForInstallation(
                 workspace.getId(),
                 WorkspaceTestFixtures.sourceId(workspace.getId()),
                 INSTALLATION,
                 List.of(new RepositoryRemoval(PRIVATE_ID, PRIVATE)));
-        // Stopping keeps the history; only the repository item goes.
+        // Unlike a GitLab Stop, a repository that leaves the installation takes its work and evidence with it.
         assertThat(number(
                         "SELECT COUNT(*) FROM github.connected_repository WHERE workspace_id = ? AND native_id = ?",
                         workspace.getId(),
                         PRIVATE_ID))
                 .isZero();
-        assertThat(wordsOf(workspace)).isOne();
-        assertThat(jdbc.queryForObject("SELECT removed_at IS NULL FROM item WHERE id = ?", Boolean.class, item))
+        assertThat(wordsOf(workspace)).isZero();
+        assertThat(jdbc.queryForObject("SELECT removed_at IS NOT NULL FROM item WHERE id = ?", Boolean.class, item))
                 .isTrue();
 
         save(PRIVATE);
@@ -703,7 +707,11 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 workspace.getId(),
                 connection,
                 item);
-        assertThat(WorkFixtures.withdraw(workspace.getId(), connection, root)).isTrue();
+        boolean withdrawn = in(
+                workspace,
+                () -> Objects.requireNonNull(transactions.execute(status -> imports.withdraw(
+                        connections.findById(connection).orElseThrow().toRef(), root))));
+        assertThat(withdrawn).isTrue();
         assertThat(number(
                         "SELECT COUNT(*) FROM item_connection WHERE workspace_id=? AND connection_id=? AND item_id=?",
                         workspace.getId(),
