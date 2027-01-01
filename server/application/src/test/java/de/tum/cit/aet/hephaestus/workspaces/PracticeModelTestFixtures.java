@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.Feedback;
@@ -33,7 +35,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
-import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
@@ -57,6 +58,7 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 public class PracticeModelTestFixtures {
     private final PracticeVersionService versions;
+    private final ItemIndexService index;
     private final StoredChecks stored;
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
@@ -68,14 +70,14 @@ public class PracticeModelTestFixtures {
     public record Work(Practice practice, Item item, Review review, UUID job) {}
 
     @Transactional
-    public Work work(Workspace workspace, String slug, String kind, long sourceId) {
-        return work(workspace, slug, kind, sourceId, ReviewAudience.PERSONAL);
+    public Work work(Workspace workspace, String slug, String kind, long nativeId) {
+        return work(workspace, slug, kind, nativeId, ReviewAudience.PERSONAL);
     }
 
     /** As above, reviewed for {@code audience}. */
     @Transactional
-    public Work work(Workspace workspace, String slug, String kind, long sourceId, ReviewAudience audience) {
-        return work(workspace, slug, kind, sourceId, audience, null);
+    public Work work(Workspace workspace, String slug, String kind, long nativeId, ReviewAudience audience) {
+        return work(workspace, slug, kind, nativeId, audience, null);
     }
 
     /** Persist the importing connection with the item when the source has one. */
@@ -84,7 +86,7 @@ public class PracticeModelTestFixtures {
             Workspace workspace,
             String slug,
             String kind,
-            long sourceId,
+            long nativeId,
             ReviewAudience audience,
             @Nullable Long connectionId) {
         var manager = Objects.requireNonNull(entities);
@@ -96,27 +98,15 @@ public class PracticeModelTestFixtures {
                 false);
         var practice = versions.create(
                 new PracticeVersionService.NewPractice(workspace.getId(), slug, itemKind, definition, null, 0, null));
-        var item = new Item();
-        item.setWorkspaceId(workspace.getId());
-        item.setKind(itemKind);
-        item.setSourceId(sourceId);
-        item.setConnectionId(connectionId);
-        if (connectionId == null) {
-            item.setSourceTool(WorkspaceTestFixtures.toolOf(kind));
+        long itemId;
+        if (itemKind.isCapturedWork()) {
+            index.submit(workspace.getId(), itemKind, nativeId);
+            itemId = index.findSubmission(workspace.getId(), kind, nativeId).orElseThrow().itemId();
         } else {
-            item.setSourceTool(jdbc.queryForObject(
-                    "SELECT kind FROM connection WHERE workspace_id = ? AND id = ?",
-                    String.class,
-                    workspace.getId(),
-                    connectionId));
+            long owner = connectionId == null ? WorkFixtures.active(workspace.getId(), itemKind) : connectionId;
+            itemId = WorkFixtures.supply(workspace.getId(), owner, itemKind, Long.toString(nativeId), null).itemId();
         }
-        item.setCreatedAt(Instant.now());
-        manager.persist(item);
-        manager.flush();
-        if (connectionId != null) {
-            jdbc.queryForObject(
-                    "SELECT item_connect(?, ?, ?)", Boolean.class, workspace.getId(), item.getId(), connectionId);
-        }
+        var item = manager.find(Item.class, itemId);
         var now = Instant.now();
         var review = Review.builder()
                 .id(UUID.randomUUID())
