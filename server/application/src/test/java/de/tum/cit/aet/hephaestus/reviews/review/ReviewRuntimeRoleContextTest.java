@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
@@ -96,6 +97,7 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
             ItemDescriptorRegistry.class,
             AccountReferenceService.class,
             CheckCommunicationRepository.class,
+            OwnerScope.class,
             CheckFeedback.class,
             NotReadLines.class,
             ReviewEnded.class,

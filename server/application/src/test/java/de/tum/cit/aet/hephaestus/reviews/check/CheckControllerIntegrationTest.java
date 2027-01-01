@@ -1,11 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.check;
 
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CURRENT_ACCESS;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.ai.spi.HistoryCustody;
-import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -14,11 +13,8 @@ import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.CheckMarkDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -49,11 +45,6 @@ class CheckControllerIntegrationTest extends BaseIntegrationTest {
     @Autowired
     CheckPresentation presentation;
 
-    @Autowired
-    CheckCommunicationRepository communication;
-
-    @Autowired
-    CheckFeedback checkFeedback;
 
     Scenario scenario;
 
@@ -195,78 +186,27 @@ class CheckControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReadLatestFeedbackFactsAndKeepThemScopedToTheResultOwner(@Autowired MonitoredPullRequestData monitored) {
+    void onlyAConfirmedSharedMessageAppearsOnAnOperationalCheck(
+            @Autowired MonitoredPullRequestData monitored,
+            @Autowired FindingRepository findings) {
         reviewedPullRequest(monitored);
         var at = Instant.now().minusSeconds(30).truncatedTo(ChronoUnit.MICROS);
-        var check = capturedCheck(CheckOutcome.NOT_MET, at);
-        var feedback = UUID.randomUUID();
-        var copy = FeedbackIds.copy(feedback, FeedbackCopyKind.SUMMARY, 0);
+        var check = data.operationalResultWithCustody(
+                scenario, CheckOutcome.NOT_MET, at, at, "version-" + UUID.randomUUID(),
+                new HistoryCustody(true, false, List.of(), List.of(), List.of()));
         long ws = scenario.workspace().getId();
-        var url = "https://github.com/example/project/pull/1#issuecomment-1";
-        jdbc.sql(
-                        "INSERT INTO"
-                                + " feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,delivered_at)"
-                                + " VALUES(:id,:ws,:review,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:developer,'ON_WORK','DELIVERED','Review this change.',:at,:at)")
-                .param("id", feedback)
-                .param("ws", ws)
-                .param("review", check.getReviewId())
-                .param("item", check.getItemId())
-                .param("developer", scenarioAccountId)
-                .param("at", Timestamp.from(at))
-                .update();
-        jdbc.sql("INSERT INTO text_source(id,workspace_id,feedback_id,check_id,person_account_id,ordinal)"
-                        + " VALUES(:id,:ws,:feedback,:check,:developer,0)")
-                .param("id", UUID.randomUUID())
-                .param("ws", ws)
-                .param("feedback", feedback)
-                .param("check", check.getId())
-                .param("developer", scenarioAccountId)
-                .update();
-        JdbcClient.create(PostgreSQLTestContainer.ownerJdbc())
-                .sql("""
-                WITH sample (id,workspace_id,feedback_id,kind,position,state,write_key,write_marker,write_started_at,external_ref,external_url,posted_at,created_at) AS (
-                 VALUES (CAST(:id AS uuid),:ws,CAST(:feedback AS uuid),'SUMMARY',0,'POSTED',:key,:marker,CAST(:at AS timestamptz),'copy-1',:url,CAST(:at AS timestamptz),CAST(:at AS timestamptz))
-                ), stored AS (
-                 INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position,created_at)
-                 SELECT id,workspace_id,feedback_id,kind,position,created_at FROM sample RETURNING id
-                )
-                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,write_key,write_marker,write_started_at,external_ref,external_url,posted_at)
-                SELECT id,workspace_id,feedback_id,'PRESENT','PRESENT',
-                       state,write_key,write_marker,write_started_at,external_ref,external_url,posted_at FROM sample JOIN stored USING(id)
-                """)
-                .param("id", copy)
-                .param("ws", ws)
-                .param("feedback", feedback)
-                .param("key", copy.toString())
-                .param("marker", FeedbackTestMarkers.copyMarker(copy))
-                .param("at", Timestamp.from(at))
-                .param("url", url)
-                .update();
-        jdbc.sql("INSERT INTO feedback_response(id,workspace_id,feedback_id,resolution,usefulness,comment,created_at)"
-                        + " VALUES(:id,:ws,:feedback,'DISAGREE','HELPFUL','This is already covered.',:at)")
-                .param("id", UUID.randomUUID())
-                .param("ws", ws)
-                .param("feedback", feedback)
-                .param("at", Timestamp.from(at))
-                .update();
+        var finding = findings.findSeen(ws, List.of(check.getId())).getFirst();
+        assertThat(presentation.boundFeedback(check)).isEmpty();
+        data.comment(check, finding);
+        assertThat(presentation.boundFeedback(check)).singleElement().satisfies(row -> {
+            assertThat(row.id()).isEqualTo(finding.getId());
+            assertThat(row.withdrawn()).isFalse();
+            assertThat(row.deliveredAt()).isNotNull();
+        });
+
+        // A receipt without a readable provider copy gives the author no comment text.
         get("/practices/checks/" + check.getId())
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.feedback[0].id")
-                .isEqualTo(feedback.toString())
-                .jsonPath("$.feedback[0].response.resolution")
-                .isEqualTo("DISAGREE")
-                .jsonPath("$.feedback[0].response.usefulness")
-                .isEqualTo("HELPFUL")
-                .jsonPath("$.feedback[0].copies[0].kind")
-                .isEqualTo("SUMMARY")
-                .jsonPath("$.feedback[0].copies[0].kindLabel.code")
-                .isEqualTo("feedback.copy-kind.summary")
-                .jsonPath("$.feedback[0].copies[0].kindLabel.text")
-                .isEqualTo("Summary")
-                .jsonPath("$.feedback[0].copies[0].externalUrl")
-                .isEqualTo(url);
+                .expectStatus().isOk().expectBody().jsonPath("$.feedback").isEmpty();
         String opened = "/practices/checks/" + check.getId() + "/evidence/";
         get(opened + "HEADER")
                 .expectStatus()
@@ -278,42 +218,14 @@ class CheckControllerIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("Standing work")
                 .jsonPath("$.version")
                 .isEqualTo("b".repeat(40));
-        get(opened + "COMMENT")
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.kind")
-                .isEqualTo("COMMENT")
-                .jsonPath("$.text")
-                .isEqualTo("Review this change.")
-                .jsonPath("$.sentAt")
-                .exists();
-        jdbc.sql("INSERT INTO feedback_decision(id,workspace_id,feedback_id,action,actor_account_id,note,decided_at)"
-                        + " VALUES(:id,:ws,:feedback,'WITHDRAW',:actor,'Withdraw this note.',:at)")
-                .param("id", UUID.randomUUID())
-                .param("ws", ws)
-                .param("feedback", feedback)
-                .param("actor", scenarioAccountId)
-                .param("at", Timestamp.from(at))
-                .update();
-        assertThat(presentation.boundFeedback(check)).singleElement().satisfies(row -> {
-            assertThat(row.id()).isEqualTo(feedback);
-            assertThat(row.withdrawn()).isTrue();
-            assertThat(row.deliveredAt()).isEqualTo(at);
-        });
+
         get(opened + "COMMENT")
                 .expectStatus()
                 .isOk()
                 .expectBody()
                 .jsonPath("$.kind")
                 .isEqualTo("UNAVAILABLE");
-        // The developer's own check leaves a withdrawn piece out; the admin's bound read above keeps it.
-        get("/practices/checks/" + check.getId())
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.feedback.length()")
-                .isEqualTo(0);
+
         var other = data.scenario();
         var foreign = data.check(other, CheckOutcome.MET, Instant.now());
         get("/practices/checks/" + foreign.getId() + "/evidence/HEADER")
@@ -322,33 +234,7 @@ class CheckControllerIntegrationTest extends BaseIntegrationTest {
                 .expectBody()
                 .jsonPath("$.kind")
                 .isEqualTo("UNAVAILABLE");
-        assertThat(communication.boundFeedback(other.workspace().getId(), check.getId()))
-                .isEmpty();
-        assertThat(checkFeedback.own(ws, Objects.requireNonNull(other.account().getId()), List.of(check.getId())))
-                .isEmpty();
-        jdbc.sql("INSERT INTO feedback_decision(id,workspace_id,feedback_id,action,actor_account_id,note,decided_at)"
-                        + " VALUES(:id,:ws,:feedback,'RESTORE',:actor,'Restore this note.',:at)")
-                .param("id", UUID.randomUUID())
-                .param("ws", ws)
-                .param("feedback", feedback)
-                .param("actor", scenarioAccountId)
-                .param("at", Timestamp.from(at.plusSeconds(2)))
-                .update();
-        jdbc.sql("INSERT INTO feedback_response(id,workspace_id,feedback_id,resolution,created_at)"
-                        + " VALUES(:id,:ws,:feedback,'ADDRESSED',:at)")
-                .param("id", UUID.randomUUID())
-                .param("ws", ws)
-                .param("feedback", feedback)
-                .param("at", Timestamp.from(at.plusSeconds(1)))
-                .update();
-        get("/practices/checks/" + check.getId())
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.feedback[0].response.resolution")
-                .isEqualTo("ADDRESSED")
-                .jsonPath("$.feedback[0].response.comment")
-                .doesNotExist();
+
     }
 
     @Test

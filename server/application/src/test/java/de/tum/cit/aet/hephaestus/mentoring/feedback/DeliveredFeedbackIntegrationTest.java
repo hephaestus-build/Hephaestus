@@ -151,7 +151,15 @@ class DeliveredFeedbackIntegrationTest extends AbstractCheckAdmissionIntegration
                 .expectStatus()
                 .isOk();
         page(root, token).jsonPath("$[0].response.resolution").isEqualTo("DISAGREE");
+        var detail = root.replace("/feedback", "/checks/") + check;
+        http.get().uri(detail).headers(h -> h.setBearerAuth(token)).exchange()
+                .expectStatus().isOk().expectBody()
+                .jsonPath("$.feedback[0].id").isEqualTo(finding.getId().toString())
+                .jsonPath("$.feedback[0].response.resolution").isEqualTo("DISAGREE")
+                .jsonPath("$.feedback[0].copies").isEmpty();
         entries.removeAll();
+        http.get().uri(detail).headers(h -> h.setBearerAuth(token)).exchange()
+                .expectStatus().isOk().expectBody().jsonPath("$.feedback").isEmpty();
         page(root, token).jsonPath("$").isEmpty();
         card(root, token, finding.getId()).expectStatus().isNotFound();
         http.get()

@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaMethodCall;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackDisplayEvidence;
 import java.lang.reflect.AnnotatedElement;
 import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
@@ -77,19 +76,9 @@ class PracticeProfileOneReaderArchitectureTest extends HephaestusArchitectureTes
                         "PracticePageFeedbackService",
                         "ProfileFeedbackQuery",
                         "FeedbackResponseService",
+                        "CheckFeedbackQuery",
                         "FeedbackCardController");
 
-        var projectionQueries = classes.stream()
-                .flatMap(type -> type.getMethods().stream())
-                .filter(method -> method.isAnnotatedWith(Query.class)
-                        && method.getAnnotationOfType(Query.class)
-                                .value()
-                                .contains(FeedbackDisplayEvidence.COMMUNICATED))
-                .map(method -> method.getOwner().getSimpleName() + "#" + method.getName())
-                .distinct()
-                .toList();
-        assertThat(projectionQueries)
-                .containsExactlyInAnyOrder("CheckFeedbackRepository#ownFeedback", "CheckFeedbackRepository#summary");
     }
 
     @Test

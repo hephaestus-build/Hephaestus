@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.reviews.feedback.dto.OwnFeedbackCopyRefDTO;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.PersonalSessionOperations;
 import de.tum.cit.aet.hephaestus.mentoring.together.CommentRemovals;
@@ -15,6 +17,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -61,6 +64,13 @@ public class DeliveredFeedback {
             SessionComments.@Nullable Comment comment) {
         public boolean onWork() {
             return comment != null;
+        }
+
+        OwnFeedbackCopyRefDTO copy() {
+            if (!onWork()) throw new IllegalStateException("A private answer has no copy on the work");
+            var key = check.workspaceId() + "/" + delivery.item() + "/" + delivery.receipt();
+            var id = UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8));
+            return new OwnFeedbackCopyRefDTO(id, FeedbackCopyKind.SUMMARY, null, at);
         }
 
         public boolean removable() {

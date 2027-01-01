@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
+import de.tum.cit.aet.hephaestus.reviews.check.QuotesInText;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.response.FeedbackResponseRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -185,6 +187,12 @@ class DeliveredFeedbackTest extends BaseUnitTest {
                             .containsExactly(entry.problem());
                 });
         var card = feedback.read(2, 7).getFirst();
+        var query = new CheckFeedbackQuery(feedback, mock(FeedbackResponseRepository.class), mock(QuotesInText.class));
+        assertThat(query.summary(2, 7, check.reviewId(), 5, check.id()).orElseThrow().text()).isEqualTo(card.text());
+        assertThat(query.summary(2, 7, UUID.randomUUID(), 5, check.id())).isEmpty();
+        assertThat(query.summary(2, 7, check.reviewId(), 6, check.id())).isEmpty();
+        assertThat(query.own(2, 7, List.of(check.id())).getOrDefault(check.id(), List.of()).getFirst().copies())
+                .containsExactly(card.copy());
         assertThat(card.removable()).isTrue();
         assertThat(card.at()).isEqualTo(Instant.EPOCH.plusSeconds(60));
         when(removals.save(eq(2L), eq(5L), anyString(), eq(List.of(entry)))).thenReturn(true);
@@ -192,6 +200,7 @@ class DeliveredFeedbackTest extends BaseUnitTest {
         verify(comments).withdraw(eq(comment), anyString());
         when(comments.delivered(2, 5)).thenReturn(List.of());
         assertThatThrownBy(() -> cards.getFeedbackCard(workspace, id)).isInstanceOf(EntityNotFoundException.class);
+        assertThat(query.summary(2, 7, check.reviewId(), 5, check.id())).isEmpty();
         verifyNoInteractions(sessions);
     }
 

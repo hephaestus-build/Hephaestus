@@ -1,5 +1,12 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.mentoring.together.Answer;
+import de.tum.cit.aet.hephaestus.mentoring.together.Intent;
+import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
+import de.tum.cit.aet.hephaestus.mentoring.together.Place;
+import de.tum.cit.aet.hephaestus.mentoring.together.EntryKey;
+import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends;
+import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
@@ -62,6 +69,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
+import de.tum.cit.aet.hephaestus.reviews.model.Finding;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -106,6 +114,26 @@ public class ReviewIntegrationData {
     private final ItemDescriptorRegistry descriptors;
     private final OwnerScope owners;
     private final ReviewItemCustody custodies;
+    private final ItemPlans plans;
+    private final ItemSends sends;
+
+    /** A shared session claims the Finding, then the provider confirms the comment. */
+    public void comment(ReviewCheck check, Finding finding) {
+        long ws = check.getWorkspaceId();
+        long item = check.getItemId();
+        var person = Objects.requireNonNull(check.getAboutAccountId()).toString();
+        var entry = new EntryKey(finding.requireProblemId(), person, Place.WORK);
+        var seen = plans.reviewCompleted(ws, item, "review:" + check.getReviewId(),
+                Objects.requireNonNull(check.getRevision()), List.of(
+                        new ItemPlans.ProblemUpdate(entry.problem(), List.of(person), true, false, false, null, null)));
+        var words = "Check this branch before the next release.";
+        var key = "comment:" + finding.getId();
+        var send = new ItemSends.Send(key, Sessions.shared(item), Intent.Kind.TELL,
+                List.of(entry), List.of(), seen, words, List.of(), Map.of(entry, words));
+        if (!(sends.send(ws, item, send, Map.of(entry, finding.getId())) instanceof Answer.Done<?>))
+            throw new IllegalStateException("The shared session could not claim the Finding");
+        sends.receipt(ws, item, key, key, List.of());
+    }
 
     public record Scenario(Workspace workspace, Account account, Practice practice, Item item) {}
 
