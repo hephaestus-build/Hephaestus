@@ -765,13 +765,19 @@ BEGIN
     END IF;
     -- A group takes along what lies under it now, and what still names its old path: a project or a group whose own parent was never read hangs
     -- higher up, and only its path says that it lay in this group.
-    projects := CASE TG_TABLE_NAME WHEN 'project' THEN ARRAY[NEW.id] ELSE gitlab.projects_given_by_group(NEW.id, NULL)
-        || ARRAY(SELECT p.id FROM gitlab.project p WHERE p.server_id = NEW.server_id
-        AND EXISTS (SELECT 1 FROM gitlab.connected_project cp WHERE cp.server_id=p.server_id AND cp.native_id=p.native_id
-            AND cp.connection_id=NEW.connection_id AND cp.workspace_id=NEW.workspace_id)
-        AND starts_with(p.path_with_namespace, (was ->> path) || '/'))
-        || ARRAY(SELECT unnest(gitlab.projects_given_by_group(g.id, NULL)) FROM gitlab."group" g
-            WHERE g.connection_id = NEW.connection_id AND g.workspace_id = NEW.workspace_id AND g.id <> NEW.id AND starts_with(g.full_path, (was ->> path) || '/')) END;
+    -- A project has no connection of its own, so only the branch of a group may name one.
+    IF TG_TABLE_NAME = 'project' THEN
+        projects := ARRAY[NEW.id];
+    ELSE
+        projects := gitlab.projects_given_by_group(NEW.id, NULL)
+            || ARRAY(SELECT p.id FROM gitlab.project p WHERE p.server_id = NEW.server_id
+                AND EXISTS (SELECT 1 FROM gitlab.connected_project cp WHERE cp.server_id=p.server_id AND cp.native_id=p.native_id
+                    AND cp.connection_id=NEW.connection_id AND cp.workspace_id=NEW.workspace_id)
+                AND starts_with(p.path_with_namespace, (was ->> path) || '/'))
+            || ARRAY(SELECT unnest(gitlab.projects_given_by_group(g.id, NULL)) FROM gitlab."group" g
+                WHERE g.connection_id = NEW.connection_id AND g.workspace_id = NEW.workspace_id AND g.id <> NEW.id
+                    AND starts_with(g.full_path, (was ->> path) || '/'));
+    END IF;
     UPDATE gitlab.project SET readers_listed_at = NULL, readers_generation = readers_generation + 1 WHERE id = ANY (projects);
     PERFORM gitlab.forget_readers_of_projects(projects, NULL);
     RETURN NULL;

@@ -91,6 +91,27 @@ class GitLabProjectObservationDatabaseTest extends RepositoryObservationRules {
                 .containsExactly(before.get(0) + 1, before.get(1) + 1, before.get(2), before.get(3));
     }
 
+    /** A project has no connection of its own. Its move must still end what was read in every workspace. */
+    @Test
+    void aProjectThatMovesToAnotherGroupLosesItsReadersInEveryWorkspace() {
+        resetState("CLOSED");
+        for (long workspace : new long[] {979601, 979602}) {
+            inWorkspace(workspace, () -> jdbc.update("""
+                    INSERT INTO gitlab.project_access(connected_project_id, workspace_id, server_id, reader_native_id)
+                    SELECT m.id, m.workspace_id, m.server_id, 71 FROM gitlab.connected_project m WHERE m.workspace_id = ?
+                    """, workspace));
+        }
+
+        inWorkspace(
+                979601,
+                () -> assertThat(jdbc.update(
+                                "UPDATE gitlab.project SET path_with_namespace = 'elsewhere/moved' WHERE id = 979611"))
+                        .isOne());
+
+        assertThat(readers(979601)).isEmpty();
+        assertThat(readers(979602)).isEmpty();
+    }
+
     private List<String> readers(long workspace) {
         var readers = new ArrayList<String>();
         inWorkspace(
