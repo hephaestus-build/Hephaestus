@@ -199,7 +199,7 @@ async function sqlSample(cluster: Cluster): Promise<Record<string, unknown>> {
 			cluster,
 			`SELECT CASE WHEN start_ack_at IS NULL THEN 'QUEUED' ELSE 'RUNNING' END AS state,
  count(*)::int AS n,max(extract(epoch FROM now()-queued_at)) FILTER(WHERE start_ack_at IS NULL) AS oldest_queued_s
- FROM review_assignment WHERE ended_at IS NULL AND job_id IS NULL GROUP BY 1`,
+ FROM review_assignment WHERE ended_at IS NULL GROUP BY 1`,
 			errors,
 			"review_assignment",
 			{ state: "string", n: "number", oldest_queued_s: "number?" },

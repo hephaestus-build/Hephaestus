@@ -147,7 +147,7 @@ interface ReviewRunRepository extends JpaRepository<ReviewRun, UUID> {
     @Query("""
         select r.id as reviewId,a.runId as runId,r.audience as audience from ReviewRun a
         join Review r on r.workspaceId=a.workspaceId and r.id=a.reviewId
-        where a.workspaceId=:workspaceId and a.jobId is null and (:practice is null or
+        where a.workspaceId=:workspaceId and (:practice is null or
             (r.origin=de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin.TRIAL
             and exists (select 1 from ReviewPractice p where p.workspaceId=a.workspaceId
                 and p.reviewId=r.id and p.practiceId=:practice)))

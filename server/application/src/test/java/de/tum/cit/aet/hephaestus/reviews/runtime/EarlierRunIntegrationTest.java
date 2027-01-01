@@ -76,7 +76,10 @@ class EarlierRunIntegrationTest extends BaseIntegrationTest {
         var withoutCheck = run(reviewed(scenario, NOON, NOON), "default", true);
         transactions.writeOfWorkspace(
                 workspace,
-                () -> jdbc.update("UPDATE review_target SET check_id=NULL WHERE run_id=?", withoutCheck.getRunId()));
+                () -> jdbc.update(
+                        "UPDATE review_target SET check_id=NULL WHERE workspace_id=? AND run_id=?",
+                        workspace,
+                        withoutCheck.getRunId()));
         var cancelled = run(reviewed(scenario, NOON, NOON), "default", true);
         // A review keeps its last status, so only the fixture can turn a complete one into a cancelled one.
         PostgreSQLTestContainer.ownerJdbc()
@@ -123,10 +126,10 @@ class EarlierRunIntegrationTest extends BaseIntegrationTest {
     void shouldAskForTheRequesterOnlyWhileTheReviewCarriesTheirWords() {
         var review = reviewed(scenario, NOON, NOON).getReviewId();
         var requester = scenario.account().getId();
-        jdbc.update("UPDATE review SET requested_by_id=? WHERE id=?", requester, review);
+        jdbc.update("UPDATE review SET requested_by_id=? WHERE workspace_id=? AND id=?", requester, workspace, review);
         assertThat(requesters.requesterOf(workspace, review)).as("no question").isEmpty();
 
-        jdbc.update("UPDATE review SET question='Is the retry safe?' WHERE id=?", review);
+        jdbc.update("UPDATE review SET question='Is the retry safe?' WHERE workspace_id=? AND id=?", workspace, review);
 
         assertThat(requesters.requesterOf(workspace, review))
                 .hasValueSatisfying(asked -> assertThat(asked.accountId()).isEqualTo(requester));
@@ -135,7 +138,9 @@ class EarlierRunIntegrationTest extends BaseIntegrationTest {
                 .isEmpty();
 
         jdbc.update(
-                "UPDATE review SET requested_by_id=NULL,cause_source='SESSION',cause_id='shared:5' WHERE id=?", review);
+                "UPDATE review SET requested_by_id=NULL,cause_source='SESSION',cause_id='shared:5' WHERE workspace_id=? AND id=?",
+                workspace,
+                review);
 
         assertThat(requesters.requesterOf(workspace, review))
                 .as("the question of a session")

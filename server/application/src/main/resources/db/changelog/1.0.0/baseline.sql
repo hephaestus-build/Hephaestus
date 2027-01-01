@@ -7738,7 +7738,6 @@ CREATE TABLE public.review_assignment (
     run_id uuid NOT NULL,
     workspace_id bigint NOT NULL,
     review_id uuid NOT NULL,
-    job_id uuid,
     workflow_version jsonb NOT NULL,
     dependencies jsonb NOT NULL,
     queued_at timestamp(6) with time zone NOT NULL,
@@ -7751,7 +7750,6 @@ CREATE TABLE public.review_assignment (
     start_digest character varying(64),
     outcome text,
     CONSTRAINT ck_review_assignment_dependencies CHECK ((jsonb_typeof(dependencies) = 'array'::text)),
-    CONSTRAINT ck_review_assignment_history CHECK (((job_id IS NULL) OR (ended_at IS NOT NULL))),
     CONSTRAINT ck_review_assignment_workflow_version CHECK ((jsonb_typeof(workflow_version) = 'object'::text))
 );
 
@@ -10258,8 +10256,6 @@ CREATE INDEX idx_result_review ON public.review_check USING btree (workspace_id,
 CREATE INDEX idx_result_workflow ON public.review_check USING btree (workspace_id, workflow_key, workflow_version_id) WHERE (workflow_version_id IS NOT NULL);
 
 CREATE INDEX idx_review_assignment_earlier ON public.review_assignment USING btree (workspace_id, earlier_run_id);
-
-CREATE INDEX idx_review_assignment_job ON public.review_assignment USING btree (workspace_id, job_id);
 
 CREATE INDEX idx_review_assignment_pending ON public.review_assignment USING btree (workspace_id, start_ack_at, queued_at);
 

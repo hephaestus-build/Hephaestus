@@ -54,25 +54,23 @@ interface RunHistoryRepository extends Repository<ReviewRun, UUID> {
             cast(e.event->'progress'->>'until' as timestamptz)
         """ + LAST + """
         JOIN review r ON r.workspace_id=a.workspace_id AND r.id=a.review_id
-        WHERE a.workspace_id=:workspaceId AND a.ended_at IS NULL AND a.job_id IS NULL
+        WHERE a.workspace_id=:workspaceId AND a.ended_at IS NULL
         """, nativeQuery = true)
     List<RunStatistics.Active> active(long workspaceId);
 
     @Query(value = """
-        SELECT a.review_id,CASE WHEN e.event->>'kind'='historicalRun' THEN e.event->'job'->>'status'
-          WHEN a.ended_at IS NOT NULL THEN
+        SELECT a.review_id,CASE WHEN a.ended_at IS NOT NULL THEN
           CASE e.event->>'state' WHEN 'failed' THEN 'FAILED' WHEN 'canceled' THEN 'CANCELLED' ELSE 'COMPLETED' END
           WHEN a.start_ack_at IS NULL OR e.event->'progress'->>'state'='waiting' THEN 'QUEUED'
           ELSE 'RUNNING' END,count(*)
         """ + LAST + """
         WHERE a.workspace_id=:workspaceId AND a.review_id=ANY(cast(:reviews as uuid[]))
-          AND (a.job_id IS NULL OR e.event->'job'->>'status' IS NOT NULL)
         GROUP BY 1,2
         """, nativeQuery = true)
     List<RunStatistics.Count> counts(long workspaceId, UUID[] reviews);
 
     @Query("""
-        SELECT count(a) FROM ReviewRun a WHERE a.workspaceId=:workspaceId AND a.jobId IS NULL
+        SELECT count(a) FROM ReviewRun a WHERE a.workspaceId=:workspaceId
         AND a.endedAt>=:from AND a.endedAt<=:to
         """)
     long finished(long workspaceId, Instant from, Instant to);
@@ -92,7 +90,7 @@ interface RunHistoryRepository extends Repository<ReviewRun, UUID> {
                 AND u.source_id=a.run_id AND u.runtime_call IS NOT NULL
                 AND u.dispatched_at IS NOT NULL AND u.ended_at IS NOT NULL)
         """ + LAST + """
-        WHERE a.workspace_id=:workspaceId AND a.review_id=ANY(cast(:reviews as uuid[])) AND a.job_id IS NULL
+        WHERE a.workspace_id=:workspaceId AND a.review_id=ANY(cast(:reviews as uuid[]))
         """, nativeQuery = true)
     List<RunStatistics.Timing> times(long workspaceId, UUID[] reviews);
 

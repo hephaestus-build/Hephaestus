@@ -48,7 +48,6 @@ public class RuntimeControls {
     }
 
     private void publish(Review review, ReviewRun run, boolean erase) {
-        if (run.getJobId() != null) return;
         var binding = RuntimeBinding.of(review, run.getRunId());
         events.publishEvent(new Command(
                 binding.workspace(), review.getId(), binding.run(), binding.audience(), binding.generation(), erase));

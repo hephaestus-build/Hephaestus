@@ -79,7 +79,8 @@ class CheckRetentionPurgeLockOrderIntegrationTest extends BaseIntegrationTest {
             // A third transaction holds the last review, so retention stops after its other review locks.
             var blocker = threads.submit(OrganizationJobs.capture(() -> transactions.executeWithoutResult(status -> {
                 holder.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
-                jdbc.queryForList("SELECT id FROM review WHERE id=? FOR UPDATE", last.getReviewId());
+                jdbc.queryForList(
+                        "SELECT id FROM review WHERE workspace_id=? AND id=? FOR UPDATE", ws, last.getReviewId());
                 held.countDown();
                 awaitRelease(release);
             })));
@@ -142,7 +143,8 @@ class CheckRetentionPurgeLockOrderIntegrationTest extends BaseIntegrationTest {
         var blocker = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
-                () -> jdbc.queryForList("SELECT id FROM review_check WHERE id=? FOR UPDATE", ids.get(1)));
+                () -> jdbc.queryForList(
+                        "SELECT id FROM review_check WHERE workspace_id=? AND id=? FOR UPDATE", ws, ids.get(1)));
 
         var expiry = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(() -> purgeExpired(ws)));
         Awaitility.await().until(() -> !blocker.blockedStatements().isEmpty());
@@ -154,8 +156,10 @@ class CheckRetentionPurgeLockOrderIntegrationTest extends BaseIntegrationTest {
             jdbc.execute("SET LOCAL enable_bitmapscan = off");
             return hold(ws, ids);
         })));
-        Awaitility.await().until(() -> pid.get() != 0 && blocker.blocks(pid.get()));
-        blocker.commitAfter(held);
+        blocker.commitAfter(held, () -> {
+            if (held.isCompletedExceptionally()) held.join();
+            Awaitility.await().until(() -> pid.get() != 0 && blocker.blocks(pid.get()));
+        });
 
         assertThat(expiry).as("retention").succeedsWithin(Duration.ofSeconds(30));
         assertThat(held).as("the hold").succeedsWithin(Duration.ofSeconds(30));

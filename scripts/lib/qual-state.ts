@@ -124,7 +124,7 @@ export async function snapshot(cluster: Cluster, lookBackMinutes = 180): Promise
  WHEN a.start_ack_at IS NULL OR e.event->'progress'->>'state'='waiting' THEN 'QUEUED' ELSE 'RUNNING' END AS state
  FROM review_assignment a JOIN workspace w ON w.id=a.workspace_id
  LEFT JOIN run_event e ON e.workspace_id=a.workspace_id AND e.run_id=a.run_id AND e.position=a.last_position
- WHERE a.job_id IS NULL AND (a.ended_at IS NULL OR a.ended_at > ${since}) ORDER BY a.queued_at`,
+ WHERE a.ended_at IS NULL OR a.ended_at > ${since} ORDER BY a.queued_at`,
 			errors,
 			"review_assignment",
 			RUN,

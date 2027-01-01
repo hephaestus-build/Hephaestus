@@ -57,16 +57,6 @@ class RuntimeControlsTest {
     }
 
     @Test
-    void shouldNotSendStopOrEraseForImportedHistory() {
-        var imported = mock(ReviewRun.class);
-        when(imported.getJobId()).thenReturn(UUID.randomUUID());
-        when(runs.findByWorkspaceIdAndReviewId(5, review.getId())).thenReturn(List.of(imported));
-        controls.request(review, false);
-        controls.request(review, true);
-        verifyNoInteractions(events, client);
-    }
-
-    @Test
     void shouldRetryErasureAfterAccountRemovalWithTheSameBindingAndNoPersonalIdentity() {
         var request = command(true);
         var ok = RuntimeProtocol.object().put("ok", true);
