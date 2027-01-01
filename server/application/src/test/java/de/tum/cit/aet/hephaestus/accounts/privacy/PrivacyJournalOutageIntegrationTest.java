@@ -509,9 +509,12 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     private void completeAfterShipping(UUID id) {
         await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
-            fixtureSql.first().bind().run(shipping::retry);
-            personData.run(id);
-            assertThat(personData.get(id).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+            var state = fixtureSql.first().bind().call(() -> {
+                shipping.retry();
+                personData.run(id);
+                return personData.get(id).request().getState();
+            });
+            assertThat(state).isEqualTo(PersonDataRequest.State.COMPLETE);
         });
     }
 

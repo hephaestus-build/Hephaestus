@@ -14,6 +14,7 @@ import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.actions.notification.NotificationRedeliveryJob;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.review.AbstractCheckAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -37,6 +38,7 @@ import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -127,7 +129,7 @@ class ReviewsOfAPurgedWorkspaceIntegrationTest extends AbstractCheckAdmissionInt
         var run = runOf(running.review());
         data.openCall(running.review());
         var binding = RuntimeBinding.of(running.review(), run);
-        UUID billed = authority.settle(binding, review -> review);
+        UUID billed = called(() -> authority.settle(binding, review -> review));
         assertThat(billed)
                 .as("the server takes a bill of the run")
                 .isEqualTo(running.review().getId());
@@ -265,7 +267,7 @@ class ReviewsOfAPurgedWorkspaceIntegrationTest extends AbstractCheckAdmissionInt
     private void assertNothingComesBack(ReviewAdmissionData.Pending review, RuntimeBinding binding) {
         assertNothingIsLeft();
         for (var late : lateWrites(review.review(), binding.run()).entrySet())
-            assertThatThrownBy(() -> operations.invoke(binding, late.getKey(), late.getValue()))
+            assertThatThrownBy(() -> called(() -> operations.invoke(binding, late.getKey(), late.getValue())))
                     .as(late.getKey())
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessage("denied");
@@ -277,13 +279,21 @@ class ReviewsOfAPurgedWorkspaceIntegrationTest extends AbstractCheckAdmissionInt
         assertThat(calls()).containsExactly("SETTLED 0.25");
     }
 
+    /** As an entry point of production does, in the organization and the workspace of its call. */
+    private <T> T called(Supplier<T> call) {
+        return fixtureSql
+                .first()
+                .bind()
+                .call(() -> OrganizationJobs.workspace(workspace).call(call::get));
+    }
+
     private void assertNothingStarts(UUID run) {
         assertNothingIsLeft();
         var jobs = AopTestUtils.<RuntimeStarts>getUltimateTargetObject(starts);
         ScheduledLocks.free(owner, RuntimeStarts.class, "dispatch");
-        jobs.dispatch();
+        fixtureSql.first().bind().run(jobs::dispatch);
         // A start that read the queue before the purge.
-        jobs.start(workspace, run);
+        fixtureSql.first().bind().run(() -> jobs.start(workspace, run));
         verify(engine, never()).start(eq(workspace), anyString(), anyString(), anyLong(), anyString(), any());
         assertNothingIsLeft();
         assertThat(calls()).isEmpty();

@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExportRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.ExportGenerationWorker;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -274,8 +273,9 @@ class SessionCopiesErasureIntegrationTest extends BaseIntegrationTest {
         var document = stored(OutlineTestFixtures.document(mirror, connection));
         document.setCreatedBySubject("erased-writer");
         OrganizationJobs.workspace(workspace).run(() -> mirror.saveAndFlush(document));
-        var provider = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.OUTLINE, Objects.requireNonNull(connection.getOrigin())));
+        var provider = providers
+                .findByTypeAndServerUrl(IdentityProviderType.OUTLINE, Objects.requireNonNull(connection.getOrigin()))
+                .orElseThrow();
         return new PersonIdentity(
                 Objects.requireNonNull(provider.getId()), "erased-writer", connection.getProviderAccountId());
     }
@@ -332,7 +332,7 @@ class SessionCopiesErasureIntegrationTest extends BaseIntegrationTest {
         restored.setDocumentId(document.getDocumentId());
         restored.setCollectionId(document.getCollectionId());
         restored.setBodyMarkdown("The words of the document.");
-        stored(mirror.saveAndFlush(restored));
+        stored(restored);
         everybodyRepeatsThem();
 
         removeCollection(outline, document);

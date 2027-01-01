@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks.Binding;
 import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetLooks;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionWoken;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.review.AbstractCheckAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -165,7 +166,9 @@ class QuestionDuringErasureIntegrationTest extends AbstractCheckAdmissionIntegra
     @UnboundEntryPoint
     @Test
     void shouldStoreNothingWhenTheWorkspaceIsPurgedMeanwhile() {
-        beforeTheReview.set(() -> lifecycle.purgeWorkspace(scenario.workspace().getWorkspaceSlug()));
+        beforeTheReview.set(() -> fixtureSql
+                .asCaller(lifecycle)
+                .purgeWorkspace(scenario.workspace().getWorkspaceSlug()));
 
         // The session can hear a refusal or an error: its store goes with the workspace.
         var _ = catchThrowable(() -> ask("call-1"));
@@ -192,7 +195,7 @@ class QuestionDuringErasureIntegrationTest extends AbstractCheckAdmissionIntegra
 
     private void wake() {
         SessionWakes target = AopTestUtils.getTargetObject(wakes);
-        target.wake(new SessionWoken(workspace, "shared:" + item));
+        fixtureSql.first().bind().run(() -> target.wake(new SessionWoken(workspace, "shared:" + item)));
     }
 
     /** The listeners run at once: only the order against the question counts here. */
@@ -211,13 +214,18 @@ class QuestionDuringErasureIntegrationTest extends AbstractCheckAdmissionIntegra
         }
     }
 
+    /** As the controller of the runtime does, in the organization and the workspace of the session. */
     private JsonNode ask(String call) {
-        return works.invoke(
-                new Binding(workspace, "session:shared:" + item, 0, 1, "OPERATIONAL"),
-                "review",
-                json.readTree("""
-                        {"key":"%s","item":"%d","question":"Is the retry safe?","cause":{"source":"event","id":"event-1"}}
-                        """.formatted(call, item)));
+        return fixtureSql
+                .first()
+                .bind()
+                .call(() -> OrganizationJobs.workspace(workspace)
+                        .call(() -> works.invoke(
+                                new Binding(workspace, "session:shared:" + item, 0, 1, "OPERATIONAL"),
+                                "review",
+                                json.readTree("""
+                                {"key":"%s","item":"%d","question":"Is the retry safe?","cause":{"source":"event","id":"event-1"}}
+                                """.formatted(call, item)))));
     }
 
     private List<String> questions() {

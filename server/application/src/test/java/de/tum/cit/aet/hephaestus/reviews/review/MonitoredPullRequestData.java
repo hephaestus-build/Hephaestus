@@ -63,7 +63,10 @@ public class MonitoredPullRequestData {
     public ReviewIntegrationData.Scenario ofGitLab(ReviewIntegrationData.Scenario seed) {
         String server = "https://gitlab.example.test";
         WorkspaceTestFixtures.connectGitLab(connections, seed.workspace(), server);
-        var connection = connections.findByWorkspaceId(seed.workspace().getId()).getFirst();
+        var connection = connections.findByWorkspaceId(seed.workspace().getId()).stream()
+                .filter(found -> found.getKind() == IntegrationKind.GITLAB)
+                .findFirst()
+                .orElseThrow();
         return of(seed, IdentityProviderType.GITLAB, server, connection.getId());
     }
 

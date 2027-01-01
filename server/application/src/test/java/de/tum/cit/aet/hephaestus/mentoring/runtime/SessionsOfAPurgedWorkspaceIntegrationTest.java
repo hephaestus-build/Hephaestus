@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks.Binding;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionWoken;
 import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
@@ -32,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.Parameter;
@@ -135,7 +137,7 @@ class SessionsOfAPurgedWorkspaceIntegrationTest extends AbstractWorkspaceIntegra
         assertNothingIsLeft();
 
         var lateCompletion = new ReviewCompletion(ReviewStatus.COMPLETE, null, Instant.now(), ordered);
-        assertThatThrownBy(() -> reviews.complete(workspace, active.getId(), lateCompletion))
+        assertThatThrownBy(() -> called(() -> reviews.complete(workspace, active.getId(), lateCompletion)))
                 .isInstanceOf(NoSuchElementException.class);
 
         // The wakes that were stored before the purge arrive now.
@@ -160,20 +162,20 @@ class SessionsOfAPurgedWorkspaceIntegrationTest extends AbstractWorkspaceIntegra
                                 {"key":"late","change":{"op":"goal","goal":{"words":"Write tests","state":"active"}}}
                                 """))
                 .entrySet())
-            assertThatThrownBy(() -> mentors.invoke(asMentor(), late.getKey(), late.getValue()))
+            assertThatThrownBy(() -> called(() -> mentors.invoke(asMentor(), late.getKey(), late.getValue())))
                     .as(late.getKey())
                     .isInstanceOf(SecurityException.class);
         assertThat(owner.queryForObject("SELECT count(*) FROM learning_goal WHERE account_id=?", Long.class, person))
                 .isZero();
-        assertThatThrownBy(() -> works.invoke(asWork(), "together", request("say")))
+        assertThatThrownBy(() -> called(() -> works.invoke(asWork(), "together", request("say"))))
                 .isInstanceOf(SecurityException.class);
-        assertThatThrownBy(() -> mentors.pay(asMentor(), "reserve", route -> {
+        assertThatThrownBy(() -> called(() -> mentors.pay(asMentor(), "reserve", route -> {
                     throw new AssertionError("A model call of a purged workspace");
-                }))
+                })))
                 .isInstanceOf(SecurityException.class);
-        assertThatThrownBy(() -> works.pay(asWork(), "reserve", route -> {
+        assertThatThrownBy(() -> called(() -> works.pay(asWork(), "reserve", route -> {
                     throw new AssertionError("A model call of a purged workspace");
-                }))
+                })))
                 .isInstanceOf(SecurityException.class);
         assertNothingIsLeft();
     }
@@ -184,18 +186,26 @@ class SessionsOfAPurgedWorkspaceIntegrationTest extends AbstractWorkspaceIntegra
     void shouldStartNoPlanAgainWhenATurnEndsAfterThePurge() {
         lifecycle.purgeWorkspace(scenario.workspace().getWorkspaceSlug());
 
-        works.invoke(asWork(), "ended", json.readTree("""
+        called(() -> works.invoke(asWork(), "ended", json.readTree("""
                 {"turn":"01934765-da1a-7e6c-8539-cb093cabb4f3","end":"failed","unfinished":{"reason":"The turn could not finish.","items":[]}}
-                """));
-        mentors.invoke(asMentor(), "ended", json.readTree("""
+                """)));
+        called(() -> mentors.invoke(asMentor(), "ended", json.readTree("""
                 {"turn":"01934765-da1a-7e6c-8539-cb093cabb4f3","end":"failed","unfinished":{"reason":"The turn could not finish.","items":["%d"]}}
-                """.formatted(item)));
-        mentors.invoke(asMentor(), "together", json.readTree("""
+                """.formatted(item))));
+        called(() -> mentors.invoke(asMentor(), "together", json.readTree("""
                 {"op":"spoken","key":"late","request":
                     {"personal":"%s","item":"%d","token":"late","outcome":"said","text":"Told after the purge"}}
-                """.formatted(personal, item)));
+                """.formatted(personal, item))));
 
         assertNothingIsLeft();
+    }
+
+    /** As an entry point of production does, in the organization and the workspace of its call. */
+    private <T> T called(Supplier<T> call) {
+        return fixtureSql
+                .first()
+                .bind()
+                .call(() -> OrganizationJobs.workspace(workspace).call(call::get));
     }
 
     private void assertNothingIsLeft() {
