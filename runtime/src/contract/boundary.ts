@@ -153,6 +153,11 @@ type WorkCalls = {
 	>;
 };
 export interface Java extends WorkCalls {
+	receipt: Pair<
+		{ owner: Durable; key: string },
+		{ state: "missing" | "pending" | "confirmed" | "unconfirmed" | "stopped"; nativeId?: string }
+	>;
+	decided: Pair<{ owner: Durable; id: string }, { recorded: true }>;
 	watch: Pair<
 		{ owner: Run; step: string; cause: string; until: string; selector: string },
 		{ registered: boolean }
