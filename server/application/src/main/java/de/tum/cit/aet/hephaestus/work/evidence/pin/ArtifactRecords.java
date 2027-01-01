@@ -159,6 +159,17 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
     }
 
     @Override
+    public void endTrace(long workspaceId, UUID owner) {
+        bind(workspaceId);
+        rows.endTrace(workspaceId, owner);
+    }
+
+    public void releaseEndedTraces(long workspaceId, Instant cutoff, int limit) {
+        bind(workspaceId);
+        rows.releaseEndedTraces(workspaceId, cutoff, limit);
+    }
+
+    @Override
     public void release(long workspaceId, String kind, UUID owner) {
         bind(workspaceId);
         var ids = rows.owned(workspaceId, kind, owner);

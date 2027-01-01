@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.work.evidence.WorkReads;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Instant;
 import java.util.UUID;
@@ -24,6 +25,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Tag("unit")
 class ReviewClosureTest {
     private final ReviewEnded ended = mock(ReviewEnded.class);
+    private final WorkReads reads = mock(WorkReads.class);
     private final ReviewClosure closure = new ReviewClosure(
             mock(ReviewItemRepository.class),
             mock(ReviewPracticeRepository.class),
@@ -33,7 +35,8 @@ class ReviewClosureTest {
             mock(ReviewFollowUp.class),
             mock(OffPracticeMilestones.class),
             ended,
-            mock(CheckRepository.class));
+            mock(CheckRepository.class),
+            reads);
 
     @Test
     void shouldNameTheItemAndTheCommentThatAskedForTheReviewThatEnds() {
@@ -55,6 +58,7 @@ class ReviewClosureTest {
 
         closure.close(review, ReviewStatus.COMPLETE, null, Instant.EPOCH, true);
 
+        verify(reads).endTrace(7, review.getId());
         var end = ArgumentCaptor.forClass(ReviewEnded.End.class);
         verify(ended).reviewEnded(end.capture());
         assertThat(end.getValue().itemId()).isEqualTo(9);
