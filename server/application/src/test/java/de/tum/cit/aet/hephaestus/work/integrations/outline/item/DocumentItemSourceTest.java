@@ -87,10 +87,12 @@ class DocumentItemSourceTest extends BaseUnitTest {
         when(documents.findLabels(7L, List.of(19L))).thenReturn(List.of(label));
         when(activeServers.active(7L)).thenReturn(List.of(connection));
 
-        var result = source.labels(7L, List.of(item)).get(41L);
+        var result = Objects.requireNonNull(source.labels(7L, List.of(item)).get(41L));
         assertThat(result.title()).isEqualTo("Queue limits");
         assertThat(result.url()).isEqualTo("https://wiki.example.com/doc/plan-1");
-        assertThat(source.labels(7L, List.of(item)).get(41L).url()).isNull();
+        assertThat(Objects.requireNonNull(source.labels(7L, List.of(item)).get(41L))
+                        .url())
+                .isNull();
     }
 
     private void owningDocument() {

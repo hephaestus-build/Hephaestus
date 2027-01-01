@@ -18,11 +18,6 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Repository for the mirrored {@link OutlineDocument} rows — the only place the agent read path resolves
- * Outline content from; nothing here reaches the Outline API. Every finder carries the {@code workspace_id}
- * predicate the tenancy {@code StatementInspector} requires.
- */
 @Transactional(readOnly = true)
 public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument, Long> {
     record Parent(long child, long revision, @Nullable Long parent) {}

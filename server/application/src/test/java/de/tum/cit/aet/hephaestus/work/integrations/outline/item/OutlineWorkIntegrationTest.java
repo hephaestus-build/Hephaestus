@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
+import de.tum.cit.aet.hephaestus.work.api.ItemText;
 import de.tum.cit.aet.hephaestus.work.api.WorkRelations.Root;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
@@ -112,6 +113,9 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
             assertThat(fixtureRows.update(sql, args)).isPositive();
         });
     }
+
+    @Autowired
+    private ItemText itemText;
 
     @Autowired
     private ItemReaders itemReaders;
@@ -475,8 +479,15 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var place = collection(connection);
         var now = collections.databaseNow();
         var caller = OrganizationJobs.workspace(workspace.getId());
-        var shared = publish(connection, place, "shared", null, now, List.of());
+        // The inaccessible hit sorts first. A limit before the permission check would hide the shared document.
         var other = publish(connection, place, "other", null, now, List.of());
+        var shared = publish(connection, place, "shared", null, now, List.of());
+        caller.run(() -> transactions.executeWithoutResult(status -> {
+            owners.ofWorkspaceJob(workspace.getId());
+            for (var item : List.of(other, shared)) {
+                itemText.stored(item, "body", "3", List.of(), Map.of("title", TITLE, "text", BODY));
+            }
+        }));
         update(
                 workspace.getId(),
                 "UPDATE outline.collection SET permission=NULL WHERE workspace_id=? AND id=?",
@@ -492,7 +503,14 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 itemReaders.bind(workspace.getId(), connection.getId(), accountId(user), ItemReaders.Purpose.VIEW));
         var kind = DocumentEvents.DOCUMENT.value();
         var body = new ItemParts.Address(kind, text(shared.itemId()), "body", Optional.empty(), Optional.of("3"));
+        var search = new ItemParts.Find(kind, "queue", new ItemParts.Page(0, 1));
         caller.run(() -> {
+            var result = parts.find(search);
+            assertThat(result.items()).containsExactly(body);
+            assertThat(result.next()).isEmpty();
+            assertThat(parts.find(new ItemParts.Find(kind, "Runbooks", new ItemParts.Page(0, 1)))
+                            .items())
+                    .isEmpty();
             assertThat(parts.find(new ItemParts.Find(kind, "", new ItemParts.Page(0, 10)))
                             .items())
                     .containsExactly(body);
@@ -531,6 +549,7 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 workspace.getId(),
                 caller.call(() -> Objects.requireNonNull(documents.mirrorId(shared))));
         assertThat(caller.call(() -> parts.open(body))).isEqualTo(ItemParts.Gap.REFUSED);
+        assertThat(caller.call(() -> parts.find(search)).items()).isEmpty();
         read("/documents/" + shared.itemId(), true).expectStatus().isNotFound();
     }
 
