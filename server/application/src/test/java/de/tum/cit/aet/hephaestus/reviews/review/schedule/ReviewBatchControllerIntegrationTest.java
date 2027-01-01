@@ -503,9 +503,6 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
         var kind = new ItemKind(ItemKind.GITHUB_PULL_REQUEST);
         var ref = WorkFixtures.supply(workspaceId, WorkFixtures.active(workspaceId, kind), kind,
                 Long.toString(ThreadLocalRandom.current().nextLong(1000000000000L, Long.MAX_VALUE)), null);
-        jdbc.sql("UPDATE item SET created_at=:created WHERE workspace_id=:workspace AND id=:item")
-                .param("created", Instant.now().minusSeconds(3600)).param("workspace", workspaceId)
-                .param("item", ref.itemId()).update();
         return items.findByIdAndWorkspaceId(ref.itemId(), workspaceId).orElseThrow();
     }
 
