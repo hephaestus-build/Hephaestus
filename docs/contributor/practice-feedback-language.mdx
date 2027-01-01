@@ -226,34 +226,41 @@ This table records only their retired names.
 | Message details | Feedback details |
 | Findings behind this message | Checks behind this feedback |
 
-## Practices
+## Learning [#practices]
 
 | Term | Meaning | Avoid for this concept |
 | --- | --- | --- |
-| **Practice** | A defined way of working that Hephaestus uses to review work. | rule, detector |
-| **Practice group** | A named set of related practices. | category, goal, learning objective |
-| **Practice version** | One fixed definition of a practice. A definition change creates a new version. | revision |
-| **Draft practice** | A practice that exists to be tried. No event, schedule or request reviews work with it, and only workspace admins see it. **Activate** puts it in use. | inactive practice, sandbox practice |
-| **Saved work** | Work that a workspace admin saves privately to test workflow versions on the same material. Only that admin can open it or edit its note. | saved case, copy |
-| **Expected answer** | The outcome that the admin expects for one practice on saved work. The admin gives a reason or leaves the answer open. | expected outcome |
-| **Run** | One repetition of a test for one workflow version. | repetition |
-| **Trial** | One run of a practice version on one piece of work, for a workspace admin. A trial records no Check and sends no feedback. | dry run, test run, preview |
-| **Proposed version** | A version of a practice in use that is saved beside its current version. Its trial state says if it was tried. It can become current after an admin publishes it. The version history leaves it out until then. | tried version, candidate version, shadow version |
-| **Trial state** | What the trials of a practice gave for one question. The question is what the review digest covers, checked by the same workflow package. The states are **Not tried**, **Trial running**, **Tried, no answer** and **Tried, with an answer**. | tried (as a yes or no) |
-| **Catalog** | The practices that an instance offers to its workspaces. Hephaestus supplies a catalog. | curated catalog |
-| **Workspace practices** | The independent practices that one workspace uses for reviews. | workspace catalog |
-| **Unassigned** | A practice that belongs to no practice group. | ungrouped, unbound |
-| **Customize** | Change a practice definition copied from the catalog. | override |
-| **Reset** | Replace local changes with the current catalog definition. |  |
+| **Learning entry** | A competency or a piece of learning material. | rule |
+| **Competency** | A skill that a person can develop, such as testing. Each competency has a name, a summary and links to learning material. | practice group |
+| **Learning material** | A resource that helps a person develop a skill. One resource can belong to several competencies. | criterion |
+| **Practice** | Learning material that explains a way of working. A workflow can use a practice as the basis for a criterion. | detector, workflow |
+| **Picture** | An optional image beside the text of a practice, with a description. | practice visual, figure |
+| **Draft** | The editable version of a learning entry. An entry can have one draft at a time. | inactive practice |
+| **Published version** | A fixed version of a learning entry. An admin can select a published version for the workspace. | draft |
+| **Archive** | Take an entry out of active use and keep its links. An admin can activate it again. | delete |
+| **Catalog** | The competencies and learning material that the instance offers to workspaces. | workspace catalog |
+| **Adopt** | Add an entry from the catalog to the workspace. A competency brings its learning material with it. | install |
+| **Customize** | Change the workspace copy of a catalog entry. | override |
+| **Reset** | Replace local changes with the catalog definition. |  |
 | **Include / exclude** | Make a catalog entry available or unavailable for adoption by workspaces. | offer, retire |
-| **Setup gap** | A workspace setting that stops the reviews of a practice, such as no model for its script. A setup gap can also stop its feedback, such as feedback mode Off. It is not practice readiness, which a review decides for one item. | blocker, readiness, health |
-| **Practice visual** | The optional picture that introduces a practice, with a description of its meaning. | illustration, hero image, diagram, explainer |
-| **Practice guide** | The optional longer explanation of a practice in its Guide tab. | article, explainer, lesson, documentation |
-| **Why it matters** | The practice guidance that explains why the practice is useful. | lead, intro, hero text |
-| **What good looks like** | The practice guidance that describes work that meets the practice. | caption, subtitle, tagline |
-| **Going well** | The standing label for work that meets a practice. Its guidance describes what the developer keeps doing. | holds as, praise, positive feedback |
-| **Lapse** | Work that does not follow a practice, shown in a practice visual or guide. | bad example, anti-pattern, violation |
-| **Figure** | One picture in a practice guide, with a description in the guide text. | illustration, image, embedded image |
+
+Use these headings on a practice page.
+
+- **Why it helps** explains the purpose of the practice.
+- **How to do it** gives the steps.
+- **An example** shows the practice in use.
+- **When it fits** describes where the practice applies.
+- **Learn more** points to further reading.
+
+### Workflow trials
+
+| Term | Meaning | Avoid for this concept |
+| --- | --- | --- |
+| **Saved work** | Work that an admin saves to compare workflow versions on the same material. | copy |
+| **Expected answer** | The answer that an admin expects for one criterion on saved work. | expected outcome |
+| **Trial** | A test of a workflow version on one piece of work. | preview |
+| **Run** | One execution of a workflow version. | repetition |
+| **Setup gap** | A missing setting that stops a review, such as a missing model for a workflow. | failed Check |
 
 ## Checks
 
@@ -429,8 +436,6 @@ Removing a usefulness answer does not remove the developer's disagreement.
 | **AI mentor** | The product category of Hephaestus, always written with "AI". Use Hephaestus as the name in product text. [What the category claims](#what-the-category-claims) limits its use. | mentor (alone, for the product), your mentor, coach, companion |
 | **Example of feedback** | A made-up pull request with its feedback card, its review and the revised work. It has a page of its own that says it is an example. A person opens it from the public start page without signing in. | demo, sample feedback, guided tour, product tour, walkthrough |
 | **Profile** | A private page with feedback, development areas, goals, reflections and preferences. | practice dashboard, scorecard |
-| **Competency** | A skill that a person can develop, such as testing. | practice group |
-| **Learning material** | A resource that helps a person develop one or more competencies. A practice is one kind of learning material. | criterion |
 | **Development area** | A competency that a person chose to work on. | goal |
 | **Goal** | What a person wants to achieve, in their own words. A goal can refer to a competency. | target score |
 | **Criterion** | A question that a workflow asks about work, with the possible answers and their meaning. | practice |
