@@ -134,8 +134,10 @@ public class FigmaTransport implements ProviderTransport {
                             FigmaCatalog.recheck(id, key -> read(FigmaApi.META, key), key -> read(FigmaApi.FILES, key));
                 if (operation == FigmaApi.VERSIONS && request instanceof FigmaApi.Versions versions)
                     return (R) readJson(
-                            client.get().uri(uri -> uri.path("/v1/files/{key}/versions")
-                                    .queryParamIfPresent("before", versions.before()).build(versions.file())),
+                            client.get()
+                                    .uri(uri -> uri.path("/v1/files/{key}/versions")
+                                            .queryParamIfPresent("before", versions.before())
+                                            .build(versions.file())),
                             limit);
                 if (!(request instanceof String key)) throw new IllegalArgumentException();
                 String path;
