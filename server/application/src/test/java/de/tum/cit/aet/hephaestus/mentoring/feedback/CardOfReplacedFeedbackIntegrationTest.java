@@ -14,8 +14,8 @@ import de.tum.cit.aet.hephaestus.mentoring.feedback.page.PracticePageFeedbackSer
 import de.tum.cit.aet.hephaestus.mentoring.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;

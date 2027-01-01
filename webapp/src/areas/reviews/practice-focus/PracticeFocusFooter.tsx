@@ -74,7 +74,7 @@ export const FOCUS_FOOTER_COPY = {
 		label: "See this practice across the workspace",
 	},
 	workspaceGroup: {
-		sentence: "Your own standing, feedback and observations in this group.",
+		sentence: "Your own standing, feedback and checks in this group.",
 		label: "See your own standing",
 	},
 	workspaceAllGroups: {

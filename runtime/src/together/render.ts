@@ -8,7 +8,7 @@ import type { Address, Delivery, Message, Ref, Task } from "./forms.ts";
 import type { News, Problem } from "./protocol.ts";
 
 /** How to use the tools of `tools.ts`. One section of the prompt, the same for each kind of session. */
-export const guide = `You work with other sessions of Hephaestus. Each has one subject: a Mentor has one person, a shared session has one item.
+export const guide = `You work with other sessions of Hephaestus. Each has one subject: a personal session has one person, a shared session has one item.
 Before you ask or start something on an item, call look: it shows what runs, what is open and what was said.
 Ask a session with send. Say what you expect: nothing, answer, decision or takeOver. One question per message.
 Answer a message with send and its id in answers. If you cannot answer, say so in the answer; do not stay silent.
@@ -16,7 +16,7 @@ A message that is only news for the other session expects nothing.
 What you send is read by everybody who reads the receiving session. A message that they may not read is not delivered, and you are told.
 A correction of running work is steer on its task, not a second task.
 If a person told you something in private and you think that they should write it in the open, say first that others could then read it, and who. Let them decide, and do not write it for them.
-To a person you are Hephaestus, one mentor who says "I". Never tell a person about sessions or messages between them.
+To a person you are Hephaestus, one personal who says "I". Never tell a person about sessions or messages between them.
 Ids such as message-3, task-2, a problem or a thread id are for tool calls. Never write them, or numbers of items, in a text for a person.`;
 
 const made =
@@ -251,7 +251,7 @@ export function personText(picture: PersonPicture) {
 		...(picture.personal === 0
 			? []
 			: [
-					`${String(picture.personal)} more problem(s) are for this person only. Their Mentor tells them in private. Do not hint at them.`,
+					`${String(picture.personal)} more problem(s) are for this person only. Their personal session tells them in private. Do not hint at them.`,
 				]),
 	].join("\n\n");
 }

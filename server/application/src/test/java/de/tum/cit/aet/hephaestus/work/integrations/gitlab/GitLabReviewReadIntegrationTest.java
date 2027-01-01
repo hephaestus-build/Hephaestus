@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Access;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Entry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Section;
-import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.RepositoryCollaborator.Permission;
+import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHRepositoryPermission;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabClosingIssueClient;
@@ -92,7 +92,7 @@ class GitLabReviewReadIntegrationTest extends GitLabTablesIntegrationTest {
                 jdbc,
                 project.getId(),
                 Duration.ZERO,
-                Map.of(author.getId(), Permission.WRITE, reviewer.getId(), Permission.WRITE));
+                Map.of(author.getId(), GHRepositoryPermission.WRITE, reviewer.getId(), GHRepositoryPermission.WRITE));
         access = new Access(workspaceId, account(author), "review", "fixture", 1, "PERSONAL");
         account(reviewer);
         // GitLab is asked only which issues it closed.
@@ -239,7 +239,7 @@ class GitLabReviewReadIntegrationTest extends GitLabTablesIntegrationTest {
         assertThat(read(pinned)).isNotEmpty();
 
         WorkspaceTestFixtures.completeListing(
-                jdbc, project.getId(), Duration.ZERO, Map.of(reviewer.getId(), Permission.WRITE));
+                jdbc, project.getId(), Duration.ZERO, Map.of(reviewer.getId(), GHRepositoryPermission.WRITE));
 
         assertThat(reader.authorize(access, pinned.item(), pinned.version().value()))
                 .isEmpty();

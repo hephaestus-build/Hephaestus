@@ -32,7 +32,7 @@ import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { SearchInput } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
-import { instanceAdminHead } from "@/lib/page-title";
+import { organizationAdminHead } from "@/lib/page-title";
 import {
 	problemIsRetryable,
 	problemDetailOf,
@@ -48,7 +48,7 @@ import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-ref
 const PAGE_SIZE = 25;
 
 export const Route = createFileRoute("/_authenticated/admin/users")({
-	head: instanceAdminHead(PAGE_LABELS.users),
+	head: organizationAdminHead(PAGE_LABELS.users),
 	validateSearch: z.object({ q: z.string().max(200).optional().catch(undefined) }),
 	component: AdminUsersPage,
 });
@@ -57,7 +57,7 @@ type DialogTarget = { user: AdminAccountView } | null;
 
 function AdminUsersPage() {
 	const queryClient = useQueryClient();
-	const { getUserId } = useAuth();
+	const { getUserId, isAppAdmin } = useAuth();
 	const navigate = useNavigate({ from: Route.fullPath });
 	const search = Route.useSearch().q ?? "";
 	const userId = getUserId();
@@ -250,7 +250,11 @@ function AdminUsersPage() {
 		<PageLayout>
 			<PageHeader
 				title={PAGE_LABELS.users}
-				description="Change instance roles, end sessions, or block sign-in. Workspace roles stay the same."
+				description={
+					isAppAdmin
+						? "Change instance roles, end sessions, or block sign-in. Workspace roles stay the same."
+						: "End sessions or block sign-in. Workspace roles stay the same."
+				}
 			/>
 
 			<div className="w-full sm:max-w-sm">
@@ -277,10 +281,14 @@ function AdminUsersPage() {
 				hasSearch={term !== ""}
 				totalLoaded={allUsers.length}
 				currentUserId={currentUserId}
-				onChangeRole={(user) => {
-					updateRole.reset();
-					setRoleTarget({ user });
-				}}
+				onChangeRole={
+					isAppAdmin
+						? (user) => {
+								updateRole.reset();
+								setRoleTarget({ user });
+							}
+						: undefined
+				}
 				onForceSignOut={(user) => setSignOutTarget({ user })}
 				onChangeStatus={(user) => {
 					changeStatus.reset();

@@ -15,10 +15,10 @@ import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentoring.memory.ProfileRemovalAdapter;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.EmptyMentorHistory;
+import de.tum.cit.aet.hephaestus.testconfig.EmptyConversationHistory;
 import de.tum.cit.aet.hephaestus.testconfig.HeapOrder;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -49,9 +49,9 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * A ready export goes when something that it shows is erased, withdrawn or replaced, in the transaction of that change.
  * An export that does not show it stays. What a Mentor said has its own tests: SessionCopiesErasureIntegrationTest,
- * ErasurePendingAccountExportIntegrationTest and MentorOperationsTest.
+ * ErasurePendingAccountExportIntegrationTest and PersonalSessionOperationsTest.
  */
-class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest implements EmptyMentorHistory {
+class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest implements EmptyConversationHistory {
 
     private static final Instant AT = Instant.parse("2026-01-01T00:00:00Z");
     private static final String ERASED = "Alex reviewed the API.";
@@ -556,7 +556,8 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest imp
         });
     }
 
-    private UUID deliveredFeedback(ReviewCheck check, long developer, String state, @Nullable UUID replaces, String body) {
+    private UUID deliveredFeedback(
+            ReviewCheck check, long developer, String state, @Nullable UUID replaces, String body) {
         UUID id = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,"

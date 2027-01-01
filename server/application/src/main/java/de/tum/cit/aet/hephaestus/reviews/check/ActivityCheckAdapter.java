@@ -4,8 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceAdminAssurance;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.check.OpenEvidence.Snapshot;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess;
@@ -169,8 +169,8 @@ class ActivityCheckAdapter implements ActivityOutcomes, WorkChecks {
                             && admitted.contains(row.getId()));
         });
         byItem.values()
-                .forEach(group ->
-                        group.sort(Comparator.comparing(ReviewCheck::getRecordedAt).thenComparing(ReviewCheck::getId)));
+                .forEach(group -> group.sort(
+                        Comparator.comparing(ReviewCheck::getRecordedAt).thenComparing(ReviewCheck::getId)));
         return byItem;
     }
 
@@ -179,7 +179,9 @@ class ActivityCheckAdapter implements ActivityOutcomes, WorkChecks {
         return new ActivityOutcomeDTO(
                 group.getFirst().getReviewId(),
                 group.getLast().getRecordedAt(),
-                visible.person() == null ? group.stream().map(ReviewCheck::getId).toList() : List.of(),
+                visible.person() == null
+                        ? group.stream().map(ReviewCheck::getId).toList()
+                        : List.of(),
                 visible.person() == null
                         ? group.stream()
                                 .filter(row -> CheckRule.isAbout(row, reader))

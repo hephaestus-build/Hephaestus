@@ -245,8 +245,8 @@ export const PRACTICE_ADMIN_ROUTES = {
 		url: "/w/acme/admin/practices/reviews/problems",
 		heading: "Reviews",
 	},
-	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/results": {
-		url: "/w/acme/admin/practices/reviews/results",
+	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/checks": {
+		url: "/w/acme/admin/practices/reviews/checks",
 		heading: "Reviews",
 	},
 } satisfies Partial<Record<RouteId, SweptRoute>>;
@@ -328,9 +328,9 @@ export const RUNTIME_ROUTES = {
 		url: `/w/acme/my-reviews/${RUN_ADDRESS.review}/runs/${RUN_ADDRESS.run}`,
 		heading: "Run",
 	},
-	"/_authenticated/w/$workspaceSlug/mentor": {
-		url: "/w/acme/mentor",
-		heading: "Mentor activity",
+	"/_authenticated/w/$workspaceSlug/activity": {
+		url: "/w/acme/activity",
+		heading: "Hephaestus activity",
 	},
 } satisfies Partial<Record<RouteId, SweptRoute>>;
 

@@ -10,9 +10,9 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Matches;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Authorized;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Content;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Authorized;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
@@ -57,9 +57,13 @@ class ItemEvidence implements WorkReads {
     record Body(ItemContent content, Optional<Gap> gap) {}
 
     private static String identity(Authorized reader, Address address, String visibility) {
-        return new CanonicalDigest().add(reader.provider()).add(Long.toString(reader.workspaceId()))
-                .add(Long.toString(reader.connectionId())).add(JSON.writeValueAsString(address))
-                .add(visibility).hex();
+        return new CanonicalDigest()
+                .add(reader.provider())
+                .add(Long.toString(reader.workspaceId()))
+                .add(Long.toString(reader.connectionId()))
+                .add(JSON.writeValueAsString(address))
+                .add(visibility)
+                .hex();
     }
 
     private static String authority(Read read) {

@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.practices.contract.PinnedWorkflow;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrialState;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrials;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
-import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.contract.WorkflowContentDTO;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeChange;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
@@ -17,14 +16,12 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionState;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeWorkflowKind;
 import de.tum.cit.aet.hephaestus.practices.version.Publication.TestState;
-import de.tum.cit.aet.hephaestus.practices.version.RuntimePackages;
 import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeVersionStatusDTO;
 import de.tum.cit.aet.hephaestus.practices.version.dto.VersionWorkflowDTO;
 import de.tum.cit.aet.hephaestus.practices.version.dto.WorkflowPackageDTO;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -47,11 +44,7 @@ public class PracticeVersionStatuses {
     private final PracticePublications publications;
     private final PracticeTrials trials;
     private final PracticeWorkflows workflows;
-    private final RuntimePackages packages;
     private final JsonMapper json;
-
-    /** Why a package that an upgrade left behind runs no review. A new package has none of these. */
-    private static final Set<String> LEFT_BY_AN_UPGRADE = Set.of("READ_ONLY", "NO_EQUIVALENT", "CONFLICT");
 
     /** @param chosen versions of this workspace, each with the practice that it belongs to */
     @Transactional
@@ -66,7 +59,6 @@ public class PracticeVersionStatuses {
         var tried = trials.tried(workspaceId, ids);
         var pinned = workflows.pinned(workspaceId, ids);
         var content = workflows.forVersions(workspaceId, ids);
-        var active = packages.active(workspaceId, ids);
         return byId.entrySet().stream()
                 .collect(Collectors.toUnmodifiableMap(
                         Map.Entry::getKey,
@@ -76,8 +68,7 @@ public class PracticeVersionStatuses {
                                 used.contains(entry.getKey()),
                                 tried.get(entry.getKey()),
                                 pinned.get(entry.getKey()),
-                                content.get(entry.getKey()),
-                                active.get(entry.getKey()))));
+                                content.get(entry.getKey()))));
     }
 
     private PracticeVersionStatusDTO status(
@@ -86,8 +77,7 @@ public class PracticeVersionStatuses {
             boolean used,
             PracticeTrials.@Nullable Tried tried,
             @Nullable PinnedWorkflow pinned,
-            @Nullable WorkflowContentDTO content,
-            RuntimePackages.@Nullable Selection active) {
+            @Nullable WorkflowContentDTO content) {
         var practice = version.getPractice();
         boolean ofDraftPractice = practice.getState() == PracticeState.DRAFT;
         boolean current =
@@ -121,24 +111,9 @@ public class PracticeVersionStatuses {
                 false,
                 !versions.canReview(practice.getKind(), version)
                         ? whyItCannotRun(version)
-                        : runsNoReview(state, definition, active)
-                                ? "Hephaestus runs no review with this version, because its workflow is from an earlier release."
-                                        + " Save new instructions or a workflow, then publish and use that version."
                                 : change == PracticeChange.NONE
                                         ? "This version is the same as the version in use."
                                         : null);
-    }
-
-    private static boolean runsNoReview(
-            PracticeVersionState state,
-            @Nullable PracticeDefinition definition,
-            RuntimePackages.@Nullable Selection active) {
-        return state == PracticeVersionState.IN_USE
-                && definition != null
-                && definition.reviewedBy().by() == ReviewedByKind.HEPHAESTUS
-                && active != null
-                && active.version().isEmpty()
-                && LEFT_BY_AN_UPGRADE.contains(active.reason());
     }
 
     /** What an admin reads about a version that this release cannot check work with. */

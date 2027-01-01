@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -124,7 +125,7 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
                 "UPDATE \"user\" SET name='Target profile', avatar_url='https://avatar.example.test/42' WHERE id=?",
                 target.getId());
         var administrator = new Account("Administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         adminId = Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         var profile = new JdbcPersonDataStore(
                 namedJdbc,
@@ -423,7 +424,8 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
                 meters,
                 mock(PrivacyJournal.class),
                 shipping,
-                replyDeletions);
+                replyDeletions,
+                mock(TextErasure.class));
     }
 
     private @Nullable String profileName() {

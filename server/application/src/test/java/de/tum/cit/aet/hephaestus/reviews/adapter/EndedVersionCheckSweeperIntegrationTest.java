@@ -150,12 +150,7 @@ class EndedVersionCheckSweeperIntegrationTest extends BaseIntegrationTest {
         BoardWork board = boardWork(scm);
         UUID version = version(board);
         ReviewCheck check = data.check(
-                board.scenario(),
-                CheckOutcome.NOT_MET,
-                hourAgo(),
-                hourAgo(),
-                version.toString(),
-                ReviewStatus.RUNNING);
+                board.scenario(), CheckOutcome.NOT_MET, hourAgo(), hourAgo(), version.toString(), ReviewStatus.RUNNING);
         long workspace = check.getWorkspaceId();
         UUID review = check.getReviewId();
         submitted(review);

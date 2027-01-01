@@ -70,7 +70,7 @@ class AdmittedChecks {
         FeedbackPlaces places = places(event, check, stored.automatic());
         String person = person(check);
         boolean onWork = AUTHOR.equals(check.aboutRole()) && places.allowsOnWork();
-        // Only a person who can sign in has a Mentor, so what may not stand on the work reaches nobody else.
+        // Only a person who can sign in has a personal session, so what may not stand on the work reaches nobody else.
         boolean told = person != null
                 && places.allowsUnasked(FeedbackDestination.CONVERSATION)
                 && (onWork || People.account(person) != null);

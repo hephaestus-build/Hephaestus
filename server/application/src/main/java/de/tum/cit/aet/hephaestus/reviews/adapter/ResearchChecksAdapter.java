@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.adapter;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.contract.ResearchChecks;
-import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
 import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import java.time.Instant;
 import java.util.Optional;
@@ -32,8 +31,6 @@ class ResearchChecksAdapter implements ResearchChecks {
                                 row.getAboutAccountId(),
                                 row.getOutcome(),
                                 row.getSeverity(),
-                                row.getEvidenceVersion(),
-                                row.getEvidenceVersion() == EvidenceVersion.MIGRATED,
                                 row.getRevisionRecorded(),
                                 row.getCoverageRecorded(),
                                 row.getRecordedAt(),
@@ -44,8 +41,7 @@ class ResearchChecksAdapter implements ResearchChecks {
                                 row.getActiveMark()))
                         .toList(),
                 rows.problems(workspaceId, accountIds, from, to).stream()
-                        .map(row ->
-                                new ProblemRow(row.getId(), row.getCheckId(), row.getPosition(), row.getSeverity()))
+                        .map(row -> new ProblemRow(row.getId(), row.getCheckId(), row.getPosition(), row.getSeverity()))
                         .toList()));
     }
 }

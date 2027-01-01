@@ -2,9 +2,9 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import {
 	getMyReviewOptions,
 	getMyRunPageOptions,
-	getOwnResultOptions,
+	getOwnCheckOptions,
 	getReviewOptions,
-	getReviewResultOptions,
+	getReviewCheckOptions,
 } from "@/api/@tanstack/react-query.gen";
 import { calibrationWorkflow } from "@/api/sdk.gen";
 import { runGraph, workflowGraph } from "@/areas/reviews/admin/workflows/workflow-graph";
@@ -88,26 +88,26 @@ export function useLiveReview({ workspaceSlug, reviewId, own, run }: LiveReviewA
 		own,
 	);
 
-	const recorded = [...new Set((review?.outcomes ?? []).flatMap((item) => item.resultId ?? []))];
-	const ownResults = useQueries({
-		queries: recorded.map((resultId) => ({
-			...getOwnResultOptions({ path: { workspaceSlug, resultId } }),
+	const recorded = [...new Set((review?.outcomes ?? []).flatMap((item) => item.checkId ?? []))];
+	const ownChecks = useQueries({
+		queries: recorded.map((checkId) => ({
+			...getOwnCheckOptions({ path: { workspaceSlug, checkId } }),
 			enabled: own,
 			retry: false,
 		})),
 	});
-	const reviewResults = useQueries({
-		queries: recorded.map((resultId) => ({
-			...getReviewResultOptions({ path: { workspaceSlug, resultId } }),
+	const reviewChecks = useQueries({
+		queries: recorded.map((checkId) => ({
+			...getReviewCheckOptions({ path: { workspaceSlug, checkId } }),
 			enabled: !own,
 			retry: false,
 		})),
 	});
-	const results = new Map<string, RecordedResult>();
-	for (const [index, resultId] of recorded.entries()) {
-		const result = (own ? ownResults : reviewResults)[index]?.data;
+	const checks = new Map<string, RecordedResult>();
+	for (const [index, checkId] of recorded.entries()) {
+		const result = (own ? ownChecks : reviewChecks)[index]?.data;
 		if (result?.reviewId === reviewId) {
-			results.set(resultId, result);
+			checks.set(checkId, result);
 		}
 	}
 
@@ -160,7 +160,7 @@ export function useLiveReview({ workspaceSlug, reviewId, own, run }: LiveReviewA
 			},
 		};
 	} else if (review !== undefined && shown.length > 0) {
-		const built = liveReview({ review, feeds, results, costs: !own });
+		const built = liveReview({ review, feeds, checks, costs: !own });
 		state = {
 			status: "ready",
 			review: {

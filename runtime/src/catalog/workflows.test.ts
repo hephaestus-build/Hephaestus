@@ -84,9 +84,9 @@ function verdict(p: Page, fail = false): Answer {
 	// Only the statement of a problem is as short as a summary.
 	const long = { ...claim, statement: "Evidence ".repeat(40).trim() };
 	return {
-		kind: "result",
+		kind: "check",
 		judgment: fail
-			? { outcome: "NOT_MET", summary: "Problem", problems: [{ ...claim, severity: "MINOR" }] }
+			? { outcome: "NOT_MET", summary: "Problem", findings: [{ ...claim, severity: "MINOR" }] }
 			: { outcome: "MET", summary: "OK", evidence: [long] },
 	};
 }
@@ -216,7 +216,7 @@ async function run(
 	}
 	return {
 		value,
-		outcome: value?.kind === "result" ? value.judgment.outcome : value?.kind,
+		outcome: value?.kind === "check" ? value.judgment.outcome : value?.kind,
 		calls,
 		branches,
 		reads,
@@ -411,8 +411,8 @@ await test("uses that do not fit beside the change get their own calls with the 
 		assert.equal(sent.map((p) => p.text).join("\n"), file.text);
 	}
 	assert.equal(result.outcome, "NOT_MET");
-	assert.ok(result.value?.kind === "result" && result.value.judgment.outcome === "NOT_MET");
-	assert.equal(result.value.judgment.problems.length, uses.length);
+	assert.ok(result.value?.kind === "check" && result.value.judgment.outcome === "NOT_MET");
+	assert.equal(result.value.judgment.findings.length, uses.length);
 });
 
 await test("preserve the item body paths when the default workflow reads the required scope", async () => {
@@ -502,8 +502,8 @@ await test("a withheld search cannot support a claim that a test is missing", as
 		severity: "MINOR",
 	} as const;
 	const finding = {
-		kind: "result",
-		judgment: { outcome: "NOT_MET", summary: "No restore test.", problems: [claim] },
+		kind: "check",
+		judgment: { outcome: "NOT_MET", summary: "No restore test.", findings: [claim] },
 	} satisfies Answer;
 	const read = { op: "read", query };
 	const denied = await review({ tests: "withheld" }, [read, finding, finding]);
@@ -657,7 +657,7 @@ await test("each question problem and example must start with the target author'
 	for (const bad of [
 		verdict(reply, true),
 		{
-			kind: "result",
+			kind: "check",
 			judgment: {
 				outcome: "MET",
 				summary: "OK",
@@ -786,7 +786,7 @@ await test("approval uses reviewer identity, ordering, ties, withdrawals and inc
 			mergedByAuthor,
 		});
 		const { value } = await run(approval, { record: [merged], decisions: [history([])] });
-		assert.ok(value?.kind === "result");
+		assert.ok(value?.kind === "check");
 		assert.match(value.judgment.summary, says);
 	}
 });
@@ -902,9 +902,9 @@ await test("refute traces separately and keep the original problem when another 
 		});
 		assert.equal(result.calls.filter((call) => call.name === "refute").length, 2);
 		assert.equal(result.outcome, problem ? "NOT_MET" : "partial");
-		if (result.value?.kind === "result" && result.value.judgment.outcome === "NOT_MET") {
-			assert.equal(result.value.judgment.problems[0].statement, "A second trace.");
-			assert.equal(result.value.judgment.problems[0].severity, "MAJOR");
+		if (result.value?.kind === "check" && result.value.judgment.outcome === "NOT_MET") {
+			assert.equal(result.value.judgment.findings[0].statement, "A second trace.");
+			assert.equal(result.value.judgment.findings[0].severity, "MAJOR");
 		}
 	}
 });
@@ -918,7 +918,7 @@ await test("safe, uncertain and absent input traces have different results", asy
 			}
 			if (outcome === "COULD_NOT_DETERMINE") {
 				return {
-					kind: "result",
+					kind: "check",
 					judgment: {
 						outcome,
 						summary: "Unknown",
@@ -965,8 +965,8 @@ await test("large changes split by file and hunk without dropping problems or hi
 			.join("")
 			.replaceAll("\n", ""),
 	);
-	assert.ok(result.value?.kind === "result" && result.value.judgment.outcome === "NOT_MET");
-	assert.equal(result.value.judgment.problems.length, result.calls.length);
+	assert.ok(result.value?.kind === "check" && result.value.judgment.outcome === "NOT_MET");
+	assert.equal(result.value.judgment.findings.length, result.calls.length);
 	const gap = await run(
 		standard,
 		{ change: files },

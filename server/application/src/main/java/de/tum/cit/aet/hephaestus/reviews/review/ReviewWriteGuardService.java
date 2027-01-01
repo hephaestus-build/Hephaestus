@@ -32,7 +32,7 @@ public class ReviewWriteGuardService implements ReviewWriteGuard {
         // Either mark makes it submitted work: a review of a submitted item that says it reads something else stores
         // nothing.
         if (!submitted && (item == null || !item.kind().isCapturedWork())) return false;
-        var version = submitted && item != null ? SubmittedVersions.Ref.of(item.sourceId(), facts.itemVersion()) : null;
+        var version = submitted && item != null ? SubmittedVersions.Ref.of(items.submissionId(workspaceId,item.itemId()).orElse(null), facts.itemVersion()) : null;
         return version == null || versions.hold(workspaceId, version) != SubmittedVersions.State.AVAILABLE;
     }
 }

@@ -8,8 +8,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
-import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckSourceAuthorization;
+import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
@@ -93,7 +93,7 @@ class ReviewAssignmentQueryServiceFindTest extends BaseUnitTest {
                 WORKSPACE, VERSION, PRACTICE, "merge-rule", 1, null, "v6:" + "c".repeat(64), VERSION, definition);
         when(practices.versions(WORKSPACE, Set.of(VERSION))).thenReturn(Map.of(VERSION, version));
         when(itemQuery.find(WORKSPACE, ITEM))
-                .thenReturn(Optional.of(new ItemRef(WORKSPACE, ITEM, new ItemKind("scm.pull_request"), 70L, null)));
+                .thenReturn(Optional.of(new ItemRef(WORKSPACE, ITEM, new ItemKind("scm.pull_request"), null)));
 
         var found = service.find(WORKSPACE, new ReviewAssignmentId(REVIEW, PRACTICE, ITEM));
 

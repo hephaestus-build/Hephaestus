@@ -11,7 +11,7 @@ import { workspaceAdminHead } from "@/lib/page-title";
 
 const LEVEL_KINDS = [
 	"review",
-	"result",
+	"check",
 	"problem",
 	"feedback",
 	"item",
@@ -24,7 +24,7 @@ export type PracticeReviewLevel = DetailStackEntry<PracticeReviewLevelKind>;
 
 export const PRACTICE_REVIEW_LEVEL_LABELS = {
 	review: "Review",
-	result: "Observation",
+	check: "Check",
 	problem: "Problem",
 	feedback: "Feedback",
 	item: "Work",
@@ -68,9 +68,9 @@ export const reviewLevel = (reviewId: string): PracticeReviewLevel => ({
 	id: reviewId,
 });
 
-export const resultLevel = (resultId: string): PracticeReviewLevel => ({
-	kind: "result",
-	id: resultId,
+export const checkLevel = (checkId: string): PracticeReviewLevel => ({
+	kind: "check",
+	id: checkId,
 });
 
 export const problemLevel = (problemId: string): PracticeReviewLevel => ({

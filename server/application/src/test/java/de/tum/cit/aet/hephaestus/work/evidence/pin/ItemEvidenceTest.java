@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
@@ -29,6 +31,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.PartReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.notebook.Note;
 import de.tum.cit.aet.hephaestus.connections.integrations.notebook.NotebookProvider;
+import de.tum.cit.aet.hephaestus.connections.integrations.notebook.NotebookTables;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Opened;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Read;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Reference;
@@ -62,8 +65,8 @@ class ItemEvidenceTest {
     private final PersonDataCopyFence fence = mock(PersonDataCopyFence.class);
     private final ItemReaders bindings = mock(ItemReaders.class);
     private final ItemEvidence evidence = new ItemEvidence(bindings, index, fence, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), objects);
-    private final NotebookProvider provider = new NotebookProvider(Map.of("3", new Note(
-            "3", "book", "author", "The chosen words" + " ".repeat(1100), Instant.EPOCH, "v1", true)));
+    private final NotebookProvider provider = spy(new NotebookProvider(new HashMap<>(Map.of("3", new Note(
+            "3", "book", "author", "The @chosen words" + " ".repeat(1100), Instant.EPOCH, "v1", true))), mock(NotebookTables.class)));
     private long blocked = -1;
     private boolean crash;
 
@@ -91,16 +94,23 @@ class ItemEvidenceTest {
                                 ? "ready" : "pending", null, call.getArgument(4))) == null);
         when(index.publish(eq(1L), any(), anyString())).thenAnswer(call -> {
             if (crash) throw new IllegalStateException("lost reply");
-            rows.replaceAll((_, row) -> row.id().equals(call.getArgument(1)) && row.state().equals("pending")
+            rows.replaceAll((_, row) -> row.id().equals(call.getArgument(1))
+                            && row.state().equals("pending")
                     ? new ArtifactIndex.Stored(row.id(), row.expiresAt(), "ready", call.getArgument(2), row.metadata())
                     : row);
             return true;
         });
-        when(index.requestFor(eq(1L), any())).thenAnswer(call -> rows.entrySet().stream()
-                .filter(row -> row.getValue().id().equals(call.getArgument(1))).map(Map.Entry::getKey).findFirst());
-        when(index.find(eq(1L), anyString())).thenAnswer(call -> Optional.ofNullable(rows.get(call.<String>getArgument(1))));
-        when(index.hold(eq(1L), any())).thenAnswer(call -> rows.values().stream()
-                .anyMatch(row -> row.id().equals(call.getArgument(1)) && row.state().equals("ready")));
+        when(index.requestFor(eq(1L), any()))
+                .thenAnswer(call -> rows.entrySet().stream()
+                        .filter(row -> row.getValue().id().equals(call.getArgument(1)))
+                        .map(Map.Entry::getKey)
+                        .findFirst());
+        when(index.find(eq(1L), anyString()))
+                .thenAnswer(call -> Optional.ofNullable(rows.get(call.<String>getArgument(1))));
+        when(index.hold(eq(1L), any()))
+                .thenAnswer(call -> rows.values().stream()
+                        .anyMatch(row -> row.id().equals(call.getArgument(1))
+                                && row.state().equals("ready")));
         doAnswer(call -> {
             var receipt = EvidenceService.JSON.createObjectNode().put("object", call.<UUID>getArgument(1).toString());
             receipt.set("address", call.<JsonNode>getArgument(5).path("address"));
@@ -120,7 +130,7 @@ class ItemEvidenceTest {
         var shared = read(0, "shared");
         var personal = read(3, "personal");
         var opened = (Opened) evidence.open(workflow, ADDRESS);
-        assertThat(opened.verifies("paragraph", "chosen words")).isTrue();
+        assertThat(opened.verifies("paragraph", "@chosen words")).isTrue();
         assertThat(opened.verifies("paragraph", "different words")).isFalse();
         assertThat(opened.verifies("other", "chosen words")).isFalse();
         assertThat(evidence.open(shared, ADDRESS)).isEqualTo(opened);
@@ -136,6 +146,34 @@ class ItemEvidenceTest {
         rows.replaceAll((_, row) -> new ArtifactIndex.Stored(row.id(), row.expiresAt(), "deleted", null, null));
         assertThat(evidence.open(shared, opened.reference())).isInstanceOf(Unread.class);
         assertThat(evidence.open(workflow, ADDRESS)).isInstanceOf(Unread.class);
+    }
+
+    @Test
+    void keepsTheOriginalAfterAForcePushWithAnEmptyMirrorAndAnOfflineProviderOnDay31() {
+        var trace = read(0, "REVIEW");
+        var work = new Read(trace.reader(), UUID.randomUUID(), Owner.WORK);
+        var original = (Opened) evidence.open(work, ADDRESS);
+        var ref = original.reference();
+        assertThat(evidence.open(trace, ref)).isEqualTo(original);
+        var finding = new Read(trace.reader(), UUID.randomUUID(), Owner.FINDING);
+        var saved = new Read(read(3, "CASE").reader(), UUID.randomUUID(), Owner.CASE);
+        for (var destination : List.of(finding, saved)) {
+            assertThat(evidence.open(destination, ref)).isEqualTo(original);
+            assertThat(evidence.references(destination)).containsExactly(ref);
+        }
+        provider.stored().put("3", new Note("3", "book", "author", "replacement", Instant.EPOCH, "v2", true));
+        assertThat(evidence.open(trace, ref.address())).isEqualTo(new Unread(Gap.UNAVAILABLE));
+        evidence.release(1, Owner.WORK, work.cause());
+        evidence.release(1, Owner.TRACE, trace.cause());
+        doReturn(Gap.UNAVAILABLE).when(provider).open(any(), any());
+        var later = new ItemEvidence(bindings, index, fence,
+                Clock.fixed(Instant.EPOCH.plusSeconds(31L * 86400), ZoneOffset.UTC), objects);
+        assertThat(later.open(trace, ADDRESS)).isEqualTo(new Unread(Gap.UNAVAILABLE));
+        for (var destination : List.of(finding, saved)) {
+            assertThat(later.open(destination, ref)).isEqualTo(original);
+            later.release(1, destination.owner(), destination.cause());
+            verify(index).release(1, destination.owner().name(), destination.cause());
+        }
     }
 
     @Test
@@ -164,13 +202,17 @@ class ItemEvidenceTest {
         var author = new TextErasure.Request(UUID.randomUUID(), 1,
                 new PersonScope(null, List.of(new PersonIdentity(1, "author", null)), List.of()));
         var other = new TextErasure.Request(UUID.randomUUID(), 1, new PersonScope(4L, List.of(), List.of()));
-        when(index.page(eq(1L), any())).thenAnswer(call -> call.getArgument(1).equals(new UUID(0, 0))
-                ? rows.entrySet().stream().map(entry -> new ArtifactRecords.Copy(entry.getValue().id(), entry.getKey()))
-                        .toList()
-                : List.of());
+        when(index.page(eq(1L), any(), any(), anyBoolean())).thenAnswer(call -> {
+            if (!call.getArgument(1).equals(new UUID(0, 0))) return List.of();
+            var writers = Set.of(call.<String[]>getArgument(2));
+            return rows.entrySet().stream().filter(entry -> entry.getValue().state().equals("ready"))
+                    .filter(entry -> Objects.requireNonNull(entry.getValue().metadata()).dependencies().stream()
+                            .anyMatch(writers::contains) == call.<Boolean>getArgument(3))
+                    .map(entry -> new ArtifactRecords.Copy(entry.getValue(), entry.getKey())).toList();
+        });
         var words = new ArrayList<String>();
         scan.collect(author, words::add);
-        assertThat(words).containsExactly("The chosen words" + " ".repeat(1100));
+        assertThat(words).containsExactly("The @chosen words" + " ".repeat(1100));
         var matcher = new ErasedText(List.of("chosen", "erased"));
         assertThat(scan.replace(author, matcher)).isZero();
         doAnswer(call -> {
@@ -210,7 +252,7 @@ class ItemEvidenceTest {
 
     private Read bound(long connection, String item, String body) {
         var notes = new NotebookProvider(Map.of(item,
-                new Note(item, "book", "author", body, Instant.EPOCH, "v1", true)));
+                new Note(item, "book", "author", body, Instant.EPOCH, "v1", true)), mock(NotebookTables.class));
         var grants = new ItemReads.Grants() {
             @Override
             public Reader check(Request request) {

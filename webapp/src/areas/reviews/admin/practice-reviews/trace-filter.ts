@@ -52,15 +52,15 @@ export function parseTraceFilter(value: string): TraceFilter {
 	return isOutcome(outcome) ? { kind: "outcome", outcome } : ALL_STEPS;
 }
 
-/** The outcomes the trace's results have, with how many of each, in the verdict's order. */
+/** The outcomes the trace's checks have, with how many of each, in the verdict's order. */
 export function traceOutcomes(lineage: ReviewLineage): { outcome: Outcome; count: number }[] {
-	return verdictCounts(lineageRecords(lineage).results);
+	return verdictCounts(lineageRecords(lineage).checks);
 }
 
 export function tracePractices(lineage: ReviewLineage): { slug: string; name: string }[] {
 	const practices = new Map<string, string>();
-	for (const result of lineageRecords(lineage).results) {
-		practices.set(result.practiceSlug, result.practiceName);
+	for (const check of lineageRecords(lineage).checks) {
+		practices.set(check.practiceSlug, check.practiceName);
 	}
 	return [...practices.entries()]
 		.map(([slug, name]) => ({ slug, name }))
@@ -74,8 +74,8 @@ export function hiddenByFilter(filter: TraceFilter): string {
 
 /**
  * The records a filtered trace shows. The filter only picks which records show: a piece of feedback
- * it keeps still rests on every result and problem it rests on in the whole chain, hidden or not,
- * because `filteredLineage` drops the edges from the results it hides.
+ * it keeps still rests on every check and problem it rests on in the whole chain, hidden or not,
+ * because `filteredLineage` drops the edges from the checks it hides.
  */
 export function shownRecords(whole: LineageRecords, shown: ReviewLineage): LineageRecords {
 	const records = lineageRecords(shown);
@@ -88,10 +88,10 @@ export function filteredLineage(lineage: ReviewLineage, filter: TraceFilter): Re
 		return lineage;
 	}
 	const records = lineageRecords(lineage);
-	const { results, feedback } = kept(records, filter);
+	const { checks, feedback } = kept(records, filter);
 	const keptResults = new Set(
 		lineage.nodes
-			.filter((node) => node.result !== null && results.has(node.result.id))
+			.filter((node) => node.check !== null && checks.has(node.check.id))
 			.map((node) => node.id),
 	);
 	const problems = new Set(
@@ -102,7 +102,7 @@ export function filteredLineage(lineage: ReviewLineage, filter: TraceFilter): Re
 			node.id === lineage.rootId ||
 			node.kind === "ITEM" ||
 			node.kind === "REVIEW" ||
-			(node.result !== null && results.has(node.result.id)) ||
+			(node.check !== null && checks.has(node.check.id)) ||
 			(node.feedback !== null && feedback.has(node.feedback.id)) ||
 			(node.kind === "PROBLEM" && problems.has(node.id)),
 	);
@@ -119,29 +119,29 @@ const ids = (entries: readonly { id: string }[]) => new Set(entries.map((entry) 
 function kept(
 	records: LineageRecords,
 	filter: Exclude<TraceFilter, { kind: "all" }>,
-): { results: ReadonlySet<string>; feedback: ReadonlySet<string> } {
+): { checks: ReadonlySet<string>; feedback: ReadonlySet<string> } {
 	switch (filter.kind) {
 		case "feedback": {
-			return { results: new Set(), feedback: ids(records.feedback) };
+			return { checks: new Set(), feedback: ids(records.feedback) };
 		}
 		case "losses": {
 			const lost = records.feedback.filter((entry) => feedbackLoss(entry) !== undefined);
 			const behind = new Set(lost.flatMap((entry) => entry.basis));
 			return {
-				results: behind,
+				checks: behind,
 				feedback: ids(lost),
 			};
 		}
 		case "practice": {
 			return withTheirFeedback(
 				records,
-				records.results.filter((result) => result.practiceSlug === filter.practiceSlug),
+				records.checks.filter((check) => check.practiceSlug === filter.practiceSlug),
 			);
 		}
 		case "outcome": {
 			return withTheirFeedback(
 				records,
-				records.results.filter((result) => result.outcome === filter.outcome),
+				records.checks.filter((check) => check.outcome === filter.outcome),
 			);
 		}
 	}
@@ -150,10 +150,10 @@ function kept(
 function withTheirFeedback(
 	records: LineageRecords,
 	chosen: readonly { id: string }[],
-): { results: ReadonlySet<string>; feedback: ReadonlySet<string> } {
-	const results = ids(chosen);
+): { checks: ReadonlySet<string>; feedback: ReadonlySet<string> } {
+	const checks = ids(chosen);
 	return {
-		results,
-		feedback: ids(records.feedback.filter((entry) => entry.basis.some((id) => results.has(id)))),
+		checks,
+		feedback: ids(records.feedback.filter((entry) => entry.basis.some((id) => checks.has(id)))),
 	};
 }

@@ -66,7 +66,7 @@ export const Running = meta.story({
 			status: "ready",
 			data: {
 				...trace,
-				results: [],
+				checks: [],
 				live: {
 					...trace.live,
 					status: "RUNNING",
@@ -99,7 +99,7 @@ export const Failed = meta.story({
 			data: {
 				...trace,
 				review: { ...review, feedbackAfterReview: { work: "NO_FEEDBACK" } },
-				results: [],
+				checks: [],
 				live: { ...trace.live, status: "FAILED", practices: [] },
 			},
 		},
@@ -110,18 +110,18 @@ export const Failed = meta.story({
 				"The review stopped before it finished. What it recorded up to then still stands.",
 			),
 		).toBeVisible();
-		await expect(canvas.getByText("There is no observation to show.")).toBeVisible();
+		await expect(canvas.getByText("There is no check to show.")).toBeVisible();
 		await expect(canvas.queryByText(/Not met/u)).not.toBeInTheDocument();
 		await expect(canvas.queryByRole("heading", { name: "Feedback" })).not.toBeInTheDocument();
 	},
 });
-export const NoObservation = meta.story({
+export const NoCheck = meta.story({
 	args: {
 		detail: {
 			status: "ready",
 			data: {
 				...trace,
-				results: [],
+				checks: [],
 				live: {
 					...trace.live,
 					status: "PARTIAL",
@@ -138,7 +138,7 @@ export const NoObservation = meta.story({
 							slug: "tests",
 							name: "Tests for changes",
 							status: "WITHHELD",
-							reason: "RESULT_WITHHELD",
+							reason: "CHECK_WITHHELD",
 						},
 						{ slug: "docs", name: "Documentation", status: "WITHHELD", reason: "PRACTICE_STOPPED" },
 						{
@@ -181,7 +181,7 @@ export const Stopping = meta.story({
 	args: {
 		detail: {
 			status: "ready",
-			data: { ...trace, results: [], live: { ...trace.live, status: "RUNNING", stopping: true } },
+			data: { ...trace, checks: [], live: { ...trace.live, status: "RUNNING", stopping: true } },
 		},
 	},
 });
@@ -201,12 +201,12 @@ export const RequestStatus = meta.story({
 		reviews: { status: "ready", data: { content: [] } },
 		detail: {
 			status: "ready",
-			data: { ...trace, results: [], live: { ...trace.live, status: "RUNNING", practices: [] } },
+			data: { ...trace, checks: [], live: { ...trace.live, status: "RUNNING", practices: [] } },
 		},
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("The review is running.")).toBeVisible();
-		await expect(canvas.queryByText(/Observations appear/u)).not.toBeInTheDocument();
+		await expect(canvas.queryByText(/Checks appear/u)).not.toBeInTheDocument();
 	},
 });
 

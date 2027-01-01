@@ -38,7 +38,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.server.ResponseStatusException;
 
-/** The Mentoring Plans of a workspace, for its admins (ADR 0196). No route here writes to a person. */
+/** Mentoring Plans of a workspace, for its admins (ADR 0196). No route here writes to a person. */
 @WorkspaceScopedController
 @TeamOnly
 @RequestMapping("/admin/mentoring-plans")
@@ -51,7 +51,7 @@ class MentoringPlanController {
     private final MentoringPlanReads reads;
 
     @GetMapping
-    @Operation(operationId = "listMentoringPlans", summary = "List the Mentoring Plans of the workspace")
+    @Operation(operationId = "listMentoringPlans", summary = "List Mentoring Plans of the workspace")
     @ApiResponse(responseCode = "200", description = "The plans, the one changed last first")
     List<MentoringPlanSummaryDTO> listMentoringPlans(WorkspaceContext workspace) {
         return reads.list(workspace.id());

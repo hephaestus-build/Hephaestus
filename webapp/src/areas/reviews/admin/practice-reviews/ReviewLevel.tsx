@@ -7,7 +7,7 @@ import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
 import type {
 	FeedbackCheck,
 	ReviewDetail,
-	ReviewResultCounts,
+	ReviewCheckCounts,
 	ReviewCalls as CallJournal,
 	Trial,
 	ReviewTrace,
@@ -112,7 +112,7 @@ export interface ReviewLevelProps {
 	 * it created. This review stays as it is either way.
 	 */
 	requestOutcome?: ReactNode;
-	/** What each observation says and the feedback that rests on it, in the list of practices. */
+	/** What each check says and the feedback that rests on it, in the list of practices. */
 	trace?: PanelState<{ trace: ReviewTrace }>;
 	trial?: Pick<Trial, "outcome" | "outcomeRemoved" | "withheldReason">;
 	/** The calls that the review recorded. */
@@ -156,13 +156,13 @@ export function reviewNow(review: ReviewDetail, now: Date): string | undefined {
 	if (review.status === "PARTIAL") {
 		return partialReviewScope(review.kind);
 	}
-	// The sentence names results, so a feedback count alone does not earn it.
+	// The sentence names checks, so a feedback count alone does not earn it.
 	if (
 		(review.status === "FAILED" || review.status === "CANCELLED") &&
-		review.results !== null &&
-		hasResults(review.results)
+		review.checks !== null &&
+		hasResults(review.checks)
 	) {
-		return "Observations recorded before it stopped remain in this review.";
+		return "Checks recorded before it stopped remain in this review.";
 	}
 	return undefined;
 }
@@ -409,9 +409,9 @@ const RESULT_OUTCOMES = [
 	["NOT_MET", "notMet"],
 	["DOES_NOT_APPLY", "doesNotApply"],
 	["COULD_NOT_DETERMINE", "couldNotDetermine"],
-] as const satisfies readonly (readonly [Outcome, keyof ReviewResultCounts])[];
+] as const satisfies readonly (readonly [Outcome, keyof ReviewCheckCounts])[];
 
-function hasResults(counts: ReviewResultCounts): boolean {
+function hasResults(counts: ReviewCheckCounts): boolean {
 	return RESULT_OUTCOMES.some(([, key]) => counts[key] > 0);
 }
 
@@ -445,8 +445,8 @@ function CountLink({
 }
 
 /**
- * The review's results by outcome, each opening the Observations tab at exactly those observations. Problems
- * sit under Not met results and are not counted here: the link opens them without a figure the sheet
+ * The review's checks by outcome, each opening the Checks tab at exactly those checks. Problems
+ * sit under Not met checks and are not counted here: the link opens them without a figure the sheet
  * does not hold.
  */
 function ResultCountLinks({
@@ -456,7 +456,7 @@ function ResultCountLinks({
 }: {
 	workspaceSlug: string;
 	reviewId: string;
-	counts: ReviewResultCounts;
+	counts: ReviewCheckCounts;
 }) {
 	const counted = RESULT_OUTCOMES.filter(([, key]) => counts[key] > 0);
 	if (counted.length === 0) {
@@ -473,7 +473,7 @@ function ResultCountLinks({
 							workspaceSlug={workspaceSlug}
 							def={definitionFor(OUTCOME_DEFS, outcome)}
 							text={text}
-							destination={{ list: "results", search: { reviewId, outcome: [outcome] } }}
+							destination={{ list: "checks", search: { reviewId, outcome: [outcome] } }}
 						/>
 						{index < counted.length - 1 && ", "}
 					</span>
@@ -577,8 +577,8 @@ function ReviewWhat({
 				</span>
 			</DescriptionListRow>
 			{review.origin !== "TRIAL" && (
-				<DescriptionListRow label="Observations">
-					{review.results === null ? (
+				<DescriptionListRow label="Checks">
+					{review.checks === null ? (
 						<span className="text-muted-foreground">
 							{withheldContentWords(review.contentState) ?? PERSONAL_OUTCOMES}
 						</span>
@@ -586,7 +586,7 @@ function ReviewWhat({
 						<ResultCountLinks
 							workspaceSlug={workspaceSlug}
 							reviewId={review.id}
-							counts={review.results}
+							counts={review.checks}
 						/>
 					)}
 				</DescriptionListRow>

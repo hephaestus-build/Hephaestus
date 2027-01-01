@@ -190,7 +190,7 @@ export const Nested = meta.story({
 			],
 			onClose: fn(),
 		},
-		current: "Observation",
+		current: "Check",
 		title: "Controllers stay thin",
 	},
 	play: async () => {
@@ -198,7 +198,7 @@ export const Nested = meta.story({
 		const panel = within(await settledDrawerPanel());
 		await expectSettledVisible(panel.getByRole("button", { name: "Back" }));
 		await expect(panel.getByRole("list", { name: "Path" })).toHaveTextContent(
-			/Practice reviews.*Review.*Observation/u,
+			/Practice reviews.*Review.*Check/u,
 		);
 	},
 });

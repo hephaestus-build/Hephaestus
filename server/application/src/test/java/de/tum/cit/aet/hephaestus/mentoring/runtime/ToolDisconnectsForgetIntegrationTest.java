@@ -72,7 +72,7 @@ class ToolDisconnectsForgetIntegrationTest implements IdempotentListenerIntegrat
                 new CopyEnds(requests.runtime(), sessions, owners, exports, transactions, clock),
                 mock(SessionWords.class),
                 mock(AnotherLook.class),
-                mock(MentorAbsorption.class));
+                mock(PersonalSessionAbsorption.class));
     }
 
     @Override
@@ -109,7 +109,7 @@ class ToolDisconnectsForgetIntegrationTest implements IdempotentListenerIntegrat
         }
     }
 
-    /** The Mentors of two people each lose a message. */
+    /** Hephaestuss of two people each lose a message. */
     @Nested
     class Removals implements IdempotentListenerIntegrationTest<ToolDisconnects, SessionMessageRemoved> {
         private SessionMessageRemoved event(int person) {
@@ -156,7 +156,7 @@ class ToolDisconnectsForgetIntegrationTest implements IdempotentListenerIntegrat
 
         @Override
         public Object stateAfter(Events<DeleteAgain> events) {
-            return requests.takenBy(events.first().mentor());
+            return requests.takenBy(events.first().personal());
         }
     }
 

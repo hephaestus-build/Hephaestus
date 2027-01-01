@@ -10,14 +10,14 @@ import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
-import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
-import de.tum.cit.aet.hephaestus.reviews.check.FeedbackViews;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckSourceAuthorization;
+import de.tum.cit.aet.hephaestus.reviews.check.FeedbackViews;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemIdentityQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.MirroredThreadStateQuery;
@@ -113,7 +113,8 @@ public class FeedbackPublicHistory {
                         new AuthorizedSupport(
                                 check.id(),
                                 practice.slug(),
-                                Objects.requireNonNull(permissions.get(check.id())).custody()));
+                                Objects.requireNonNull(permissions.get(check.id()))
+                                        .custody()));
         }
         return authorized;
     }

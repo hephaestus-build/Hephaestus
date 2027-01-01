@@ -13,8 +13,7 @@ import org.springframework.data.repository.query.Param;
 /** The rows of {@link ArtifactRecords}, which binds the owner of each call before it. */
 interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
 
-    interface StoredRow {
-        UUID getId();
+    interface StoredRow extends CandidateRow {
 
         @Nullable
         Instant getExpiresAt();
@@ -68,8 +67,8 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
             String metadata,
             @Nullable UUID reviewId) {}
 
-    @NativeQuery("""
-            SELECT a.id,a.expires_at AS expiresAt,a.state,a.object_version AS objectVersion,
+    String STORED = """
+            SELECT a.id,a.request_key AS requestKey,a.expires_at AS expiresAt,a.state,a.object_version AS objectVersion,
               CAST(a.metadata AS text) AS metadata,a.review_id AS reviewId,a.object_key AS objectKey,
               ARRAY(SELECT d.source_key FROM artifact_dependency d
                     WHERE d.workspace_id=a.workspace_id AND d.artifact_id=a.id AND d.source_key IS NOT NULL
@@ -79,8 +78,10 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
                     WHERE d.workspace_id=a.workspace_id AND d.artifact_id=a.id AND d.account_id IS NOT NULL
                       AND d.ordinal<0
                     ORDER BY d.ordinal DESC) AS people
-            FROM artifact a WHERE a.workspace_id=:workspaceId AND a.request_key=:requestKey
-            """)
+            FROM artifact a WHERE a.workspace_id=:workspaceId
+            """;
+
+    @NativeQuery(STORED + " AND a.request_key=:requestKey")
     Optional<StoredRow> find(@Param("workspaceId") long workspaceId, @Param("requestKey") String requestKey);
 
     @NativeQuery("SELECT request_key FROM artifact WHERE workspace_id=:workspaceId AND id=:id")
@@ -319,15 +320,18 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
             """)
     int removed(@Param("workspaceId") long workspaceId, @Param("id") UUID id);
 
-    @NativeQuery("""
-            SELECT id,request_key AS requestKey,review_id AS reviewId FROM artifact
-            WHERE workspace_id=:workspaceId AND id>CAST(:after AS uuid) AND state='ready'
-              AND (expires_at IS NULL OR expires_at>clock_timestamp())
-              AND (metadata->>'authority' IN ('part','run-detail') OR
-                   metadata->'pin'->'manifest'->>'id'=CAST(id AS text))
-            ORDER BY id LIMIT 100
+    @NativeQuery(STORED + """
+              AND a.id>CAST(:after AS uuid) AND a.state='ready'
+              AND (a.expires_at IS NULL OR a.expires_at>clock_timestamp())
+              AND (a.metadata->>'authority' IN ('part','run-detail') OR
+                   a.metadata->'pin'->'manifest'->>'id'=CAST(a.id AS text))
+              AND :own = EXISTS (SELECT 1 FROM artifact_dependency writer
+                    WHERE writer.workspace_id=:workspaceId AND writer.artifact_id=a.id
+                      AND writer.source_key=ANY(CAST(:writers AS text[])))
+            ORDER BY a.id LIMIT 100
             """)
-    List<CandidateRow> page(@Param("workspaceId") long workspaceId, @Param("after") UUID after);
+    List<StoredRow> page(@Param("workspaceId") long workspaceId, @Param("after") UUID after,
+            @Param("writers") String[] writers, @Param("own") boolean own);
 
     @NativeQuery("""
             SELECT id,request_key AS requestKey,review_id AS reviewId FROM artifact

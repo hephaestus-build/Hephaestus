@@ -27,6 +27,12 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
 
     Optional<Item> findByWorkspaceIdAndKindAndSubmissionId(long workspaceId, ItemKind kind, long submissionId);
 
+    @NativeQuery("""
+            SELECT id FROM item WHERE workspace_id=:workspaceId AND server_id=:serverId
+            AND source_tool=:tool AND kind=:kind AND native_id=:nativeId
+            """)
+    Optional<Long> nativeItem(long workspaceId, long serverId, String tool, String kind, String nativeId);
+
     @Modifying
     @NativeQuery("""
             INSERT INTO item(workspace_id,kind,submission_id,created_at)
@@ -50,6 +56,12 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
             WHERE workspace_id=:workspaceId AND parent_item_id=:parentId ORDER BY item_id
             """)
     List<Long> childIds(long workspaceId, long parentId);
+
+    @NativeQuery("""
+            SELECT parent_item_id FROM item_connection
+            WHERE workspace_id=:workspaceId AND connection_id=:connectionId AND item_id=:itemId
+            """)
+    Optional<Long> parent(long workspaceId,long connectionId,long itemId);
 
     @NativeQuery("SELECT MIN(created_at) FROM item WHERE workspace_id=:workspaceId AND id=ANY(CAST(:ids AS bigint[]))")
     Instant firstStored(long workspaceId, Long[] ids);

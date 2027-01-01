@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -37,8 +38,24 @@ public class ItemIndexService {
                 .map(ItemIndexService::ref);
     }
 
+    /** Also finds a withdrawn item for erasure. This lookup never grants access to content. */
+    public Optional<Long> findNative(long workspaceId, long serverId, ItemKind kind, String nativeId) {
+        return repository.nativeItem(workspaceId, serverId, Objects.requireNonNull(kind.sourceTool()), kind.value(), nativeId);
+    }
+
     public Optional<Long> submissionId(long workspaceId, long itemId) {
         return repository.findByIdAndWorkspaceId(itemId, workspaceId).map(Item::getSubmissionId);
+    }
+
+    public Optional<Long> parentId(ItemRef item) {
+        return item.connectionId() == null ? Optional.empty()
+                : repository.parent(item.workspaceId(),item.connectionId(),item.itemId());
+    }
+
+    public Map<Long, Long> submissionIds(long workspaceId, Collection<Long> ids) {
+        return repository.findByWorkspaceIdAndIdIn(workspaceId,List.copyOf(ids)).stream()
+                .filter(row -> row.getKind().isCapturedWork())
+                .collect(Collectors.toUnmodifiableMap(Item::getId, row -> Objects.requireNonNull(row.getSubmissionId())));
     }
 
     /** Work that loses its last copy when this connection is removed. */
@@ -88,6 +105,6 @@ public class ItemIndexService {
     }
 
     private static ItemRef ref(Item item) {
-        return new ItemRef(item.getWorkspaceId(), item.getId(), item.getKind(), null);
+        return new ItemRef(item.getWorkspaceId(), item.getId(), item.getKind(), item.getActingConnectionId());
     }
 }

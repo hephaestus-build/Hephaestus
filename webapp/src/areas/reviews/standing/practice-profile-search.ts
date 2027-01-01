@@ -45,7 +45,7 @@ export const ALL_TIME = "all";
 
 /**
  * "Last 7 days | Last 30 days | Last 90 days | All time": one segmented timeframe for Reviews of
- * your work and a practice's Observations tab.
+ * your work and a practice's Checks tab.
  */
 export const REVIEW_TIMEFRAME_OPTIONS: readonly FilterOption<ReviewTimeframe | typeof ALL_TIME>[] =
 	[
@@ -72,16 +72,14 @@ export const practiceGroupSortSchema = z
 	.default(DEFAULT_PRACTICE_GROUP_SORT)
 	.catch(DEFAULT_PRACTICE_GROUP_SORT);
 
-export const observationFilters = {
-	observation: z.uuid().optional().catch(undefined),
-	observationQuery: z.string().min(1).max(REVIEW_FILTER_MAX_LENGTH).optional().catch(undefined),
-	observationOutcome: multiValue.transform((values) =>
-		narrowToEnum(values, statusValues(OUTCOME_DEFS)),
-	),
-	observationSince: z.enum(REVIEW_TIMEFRAMES).optional().catch(undefined),
+export const checkFilters = {
+	check: z.uuid().optional().catch(undefined),
+	checkQuery: z.string().min(1).max(REVIEW_FILTER_MAX_LENGTH).optional().catch(undefined),
+	checkOutcome: multiValue.transform((values) => narrowToEnum(values, statusValues(OUTCOME_DEFS))),
+	checkSince: z.enum(REVIEW_TIMEFRAMES).optional().catch(undefined),
 };
 
-export const observationWorkSchema = itemIdSchema.optional().catch(undefined);
+export const checkWorkSchema = itemIdSchema.optional().catch(undefined);
 
 export const profileReviewSearchSchema = z.object({
 	// Free strings: the server derives kinds from the registered integrations, so an unknown kind

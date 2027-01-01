@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.reviews.check;
 
 import de.tum.cit.aet.hephaestus.reviews.check.OpenEvidence.Piece;
-import de.tum.cit.aet.hephaestus.reviews.check.dto.EvidenceCitationDTO;
-import de.tum.cit.aet.hephaestus.reviews.check.dto.OpenQuestionDTO;
 import de.tum.cit.aet.hephaestus.reviews.check.dto.CheckDetailDTO;
 import de.tum.cit.aet.hephaestus.reviews.check.dto.CheckEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.check.dto.CheckExampleDTO;
+import de.tum.cit.aet.hephaestus.reviews.check.dto.EvidenceCitationDTO;
+import de.tum.cit.aet.hephaestus.reviews.check.dto.OpenQuestionDTO;
 import de.tum.cit.aet.hephaestus.work.spi.EvidencePiece;
 import java.util.ArrayList;
 import java.util.HashMap;

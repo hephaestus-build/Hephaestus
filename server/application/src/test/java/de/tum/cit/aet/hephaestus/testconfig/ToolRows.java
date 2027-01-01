@@ -104,10 +104,19 @@ public final class ToolRows {
     }
 
     public long gitLabGroup(long workspace, long connection, long provider, @Nullable Long parent, String path) {
-        return insert("""
+        return insert(
+                """
                 INSERT INTO gitlab."group" (workspace_id, connection_id, provider_id, native_id, parent_group_id, full_path, name, web_url)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
-                """, workspace, connection, provider, nativeId(), parent, path, last(path), "https://gitlab.com/" + path);
+                """,
+                workspace,
+                connection,
+                provider,
+                nativeId(),
+                parent,
+                path,
+                last(path),
+                "https://gitlab.com/" + path);
     }
 
     /**

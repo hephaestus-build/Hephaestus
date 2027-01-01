@@ -751,7 +751,7 @@ export function workDetail(world: World, item: WorldItem): AdmittedWorkDetail {
 		earlier: events.length > shown.length,
 		relations,
 		outcome: review?.outcome,
-		results: review?.results,
+		checks: review?.checks,
 		github: scm && item.tool === "GITHUB" ? scmDetail(world, item) : undefined,
 		gitlab: scm && item.tool === "GITLAB" ? gitLabDetail(world, item) : undefined,
 	};
@@ -759,8 +759,8 @@ export function workDetail(world: World, item: WorldItem): AdmittedWorkDetail {
 
 /** What a tool's own read of one readable item shares with those of the other tools. */
 function workItemPage(world: World, item: WorldItem): WorkItemPage {
-	const { asOf, item: admitted, relations, outcome, results } = workDetail(world, item);
-	return { asOf, item: admitted, relations, outcome, results };
+	const { asOf, item: admitted, relations, outcome, checks } = workDetail(world, item);
+	return { asOf, item: admitted, relations, outcome, checks };
 }
 
 /** The read of one readable document at its tool's own address. */
@@ -977,7 +977,7 @@ export function selectWorkspace(world: World) {
 		viewer: world.viewer,
 		releases: releasesIn(world),
 		goodFirstIssues: goodFirstIssues(world),
-		reviewResults: reviewResults(world),
+		reviewChecks: reviewChecks(world),
 		milestones: milestonesIn(world),
 		waitingForReview: waitingForReview(world),
 		waitingForFirstAnswer: waitingForFirstAnswer(world),
@@ -1011,7 +1011,7 @@ export function selectPlace(world: World, placeId: string) {
 		weeks: weeklyFlow(world, { placeId }),
 		releases: releasesIn(world, { placeId }),
 		goodFirstIssues: goodFirstIssues(world, { placeId }),
-		reviewResults: reviewResults(world, { placeId }),
+		reviewChecks: reviewChecks(world, { placeId }),
 		milestones: milestonesIn(world, { placeId }),
 		waitingForReview: waitingForReview(world, { placeId }),
 		waitingForFirstAnswer: waitingForFirstAnswer(world, { placeId }),
@@ -1244,8 +1244,8 @@ function goodFirstIssues(world: World, scope: WorldScope = {}): WorldWorkItem[] 
 		.map((item) => workItem(world, item));
 }
 
-/** The review results of a workspace or a place by practice and by place. It names no person. */
-export function reviewResults(world: World, scope: WorldScope = {}) {
+/** The review checks of a workspace or a place by practice and by place. It names no person. */
+export function reviewChecks(world: World, scope: WorldScope = {}) {
 	const practices = new Map<
 		string,
 		{ practiceName: string; met: number; openProblems: number; closedProblems: number }
@@ -1266,7 +1266,7 @@ export function reviewResults(world: World, scope: WorldScope = {}) {
 				openProblems: 0,
 			};
 			place.reviewed += 1;
-			for (const result of found.results) {
+			for (const result of found.checks) {
 				const practice = practices.get(result.practiceName) ?? {
 					practiceName: result.practiceName,
 					met: 0,

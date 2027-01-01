@@ -16,9 +16,9 @@ public record SlackNotice(
         String text,
         boolean linkAccount,
         @Nullable String originalTs,
-        @Nullable MentorSource mentor) {
-    /** The Mentor's answer to a direct message. {@code key} is the key that the session wrote before the call. */
-    public record MentorSource(String team, String user, long account, String key) {}
+        @Nullable ConversationSource personal) {
+    /** Hephaestus's answer to a direct message. {@code key} is the key that the session wrote before the call. */
+    public record ConversationSource(String team, String user, long account, String key) {}
 
     public SlackNotice(
             String channelId,

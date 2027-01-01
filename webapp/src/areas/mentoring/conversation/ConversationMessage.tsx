@@ -71,7 +71,7 @@ export function visibleLinkText(link: ConversationLink) {
 }
 
 const sourceLabels = new Map([
-	["RESULT", "Observation"],
+	["CHECK", "Check"],
 	["PROBLEM", "Problem"],
 	["FEEDBACK", "Feedback"],
 ]);
@@ -98,10 +98,10 @@ function LinkBody({ link, workspaceSlug }: { link: ConversationLink; workspaceSl
 			? String(link.itemId)
 			: undefined;
 	const practice = link.practiceSlug?.trim();
-	const observation = link.kind === "RESULT";
+	const check = link.kind === "CHECK";
 	const problemOnWork = link.kind === "PROBLEM" && itemId !== undefined;
-	const showObservations = observation || problemOnWork;
-	const practiceLabel = problemOnWork ? "Observations on this work" : "Practice guide";
+	const showChecks = check || problemOnWork;
+	const practiceLabel = problemOnWork ? "Checks on this work" : "Practice guide";
 	return (
 		<div
 			role="group"
@@ -112,8 +112,8 @@ function LinkBody({ link, workspaceSlug }: { link: ConversationLink; workspaceSl
 				{label ?? "Source"}
 			</span>
 			<MessageText>{text}</MessageText>
-			{workspace !== undefined && observation && scope && (
-				<ResultExcerpt resultId={link.id} piece="HEADER" />
+			{workspace !== undefined && check && scope && (
+				<ResultExcerpt checkId={link.id} piece="HEADER" />
 			)}
 			{workspace !== undefined && (hasText(itemId) || hasText(practice)) && (
 				<div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
@@ -136,14 +136,14 @@ function LinkBody({ link, workspaceSlug }: { link: ConversationLink; workspaceSl
 									search={{
 										view: "yours",
 										detail: [detailStackKey(practiceLevel(practice))],
-										practiceTab: showObservations ? "results" : "guide",
-										observation: observation ? link.id : undefined,
-										observationWork: showObservations ? itemId : undefined,
+										practiceTab: showChecks ? "checks" : "guide",
+										check: check ? link.id : undefined,
+										checkWork: showChecks ? itemId : undefined,
 									}}
 								/>
 							}
 						>
-							{observation ? "Open observation" : practiceLabel}
+							{check ? "Open check" : practiceLabel}
 						</InlineLink>
 					)}
 				</div>

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.check;
 
-import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import java.time.Instant;
 import java.util.List;

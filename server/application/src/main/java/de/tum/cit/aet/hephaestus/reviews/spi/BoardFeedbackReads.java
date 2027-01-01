@@ -8,15 +8,15 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The feedback that the Mentor wrote from board reviews, for everybody who opens the board. The Mentor owns feedback, so
+ * The feedback that Hephaestus wrote from board reviews, for everybody who opens the board. Hephaestus owns feedback, so
  * it implements this port. The caller checked the reader.
  */
 public interface BoardFeedbackReads {
-    /** What the Mentor has for each of the board's reviews. A review with nothing written or due is absent. */
+    /** What Hephaestus has for each of the board's reviews. A review with nothing written or due is absent. */
     Map<UUID, OfReview> ofReviews(long workspaceId, long boardId, Collection<UUID> reviewIds);
 
     /**
-     * @param due whether the Mentor still writes
+     * @param due whether Hephaestus still writes
      * @param written null while it writes, and where it wrote nothing
      */
     record OfReview(boolean due, @Nullable Written written) {}

@@ -46,7 +46,7 @@ const SOURCE_FAMILIES: Record<string, ReadSourceFamily> = {
 	"scm.linked-work-items": "around",
 	"workspace.project-inventory": "around",
 	"outline.documents": "around",
-	"hephaestus.result-history": "history",
+	"hephaestus.check-history": "history",
 	"hephaestus.feedback-history": "history",
 };
 

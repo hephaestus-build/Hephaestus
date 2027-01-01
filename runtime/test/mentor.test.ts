@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { holds } from "#src/mentor/kind.ts";
+import { holds } from "#src/personal/kind.ts";
 
-await test("a Mentor that took entries reads which of them it must not tell", () => {
+await test("a personal session that took entries reads which of them it must not tell", () => {
 	const answer = holds(
 		["p1|7|private", "p2|7|private", "p3|7|private"],
 		[{ entry: "p1|7|private", text: "The retry hides the error." }],
@@ -15,7 +15,7 @@ await test("a Mentor that took entries reads which of them it must not tell", ()
 	assert.doesNotMatch(answer, /p3\|7\|private: its words/u);
 });
 
-await test("a Mentor that can read none of the entries is not told that it tells them", () => {
+await test("a personal session that can read none of the entries is not told that it tells them", () => {
 	const answer = holds(["p2|7|private"], [], []);
 	assert.doesNotMatch(answer, /Only you tell these/u);
 	assert.match(answer, /p2\|7\|private: its words cannot be read now\. Do not tell it\./u);

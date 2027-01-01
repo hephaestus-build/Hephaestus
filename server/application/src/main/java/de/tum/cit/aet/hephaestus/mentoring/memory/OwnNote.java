@@ -13,7 +13,7 @@ import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/** The one text that a person writes about themselves for their Mentor. */
+/** The one text that a person writes about themselves for Hephaestus. */
 @Entity
 @PersonOwned
 @Table(name = "own_note")

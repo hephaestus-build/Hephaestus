@@ -151,12 +151,12 @@ export interface Coverage {
 	omitted: readonly Omission[];
 	observations?: readonly Extract<Claim, { kind: "observed" }>[];
 }
-type Missing = {
+interface Missing {
 	kind: "missing";
 	expected: string;
 	scope: Scope;
 	search: Receipt & { status: "complete" };
-};
+}
 export type Claim = { statement: string } & (
 	| { kind: "observed"; quotes: Some<Quote> }
 	| (Missing & { quotes: readonly Quote[] })

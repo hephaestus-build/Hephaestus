@@ -4,7 +4,7 @@ import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
 import { nonEmpty } from "@/lib/search-params";
 
 import { listFacet } from "@/areas/reviews/vocabulary/AppliedFacetPills";
-import { hasObservationFilter, markFilterPills, type PracticeFacetOption } from "./ResultFilters";
+import { hasMarkFilter, markFilterPills, type PracticeFacetOption } from "./CheckFilters";
 import { clearedScopeFilters, hasAppliedScope, readScope } from "./review-scope";
 import type { ProblemsSearch } from "./review-search";
 import { ReviewFilterBar } from "./ReviewFilterBar";
@@ -27,9 +27,7 @@ export function clearedProblemFilters(): Partial<ProblemsSearch> {
 
 function hasProblemFacet(search: ProblemsSearch): boolean {
 	return (
-		(search.severity?.length ?? 0) > 0 ||
-		search.currentness !== undefined ||
-		hasObservationFilter(search)
+		(search.severity?.length ?? 0) > 0 || search.currentness !== undefined || hasMarkFilter(search)
 	);
 }
 

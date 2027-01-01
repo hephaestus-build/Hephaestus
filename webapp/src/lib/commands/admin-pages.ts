@@ -41,10 +41,10 @@ export function workspaceAdminEntries({
 					link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews", params }),
 				},
 				{
-					id: "review-observations",
-					tab: "Observations",
-					link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews/results", params }),
-					keywords: ["results"],
+					id: "review-checks",
+					tab: "Checks",
+					link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews/checks", params }),
+					keywords: ["checks"],
 				},
 				{
 					id: "review-problems",
@@ -143,8 +143,6 @@ export function workspaceAdminEntries({
 export function instanceEntries(chromeWorkspace?: string): NavigationEntry[] {
 	const search = { chromeWorkspace };
 	const overview = linkOptions({ to: "/admin", search });
-	const workspaces = linkOptions({ to: "/admin/workspaces", search });
-	const people = linkOptions({ to: "/admin/users", search });
 	const catalog = linkOptions({ to: "/admin/catalog", search });
 	const models = linkOptions({ to: "/admin/models", search });
 	const feedback = linkOptions({ to: "/admin/feedback", search });
@@ -158,9 +156,8 @@ export function instanceEntries(chromeWorkspace?: string): NavigationEntry[] {
 		},
 		{
 			id: "instance-workspaces",
-			link: workspaces,
+			link: installations.link(chromeWorkspace),
 			pages: [
-				{ id: "instance-workspaces", tab: "All workspaces", link: workspaces },
 				{
 					id: installations.id,
 					tab: installations.tab,
@@ -171,19 +168,6 @@ export function instanceEntries(chromeWorkspace?: string): NavigationEntry[] {
 					tab: "Failed events",
 					link: linkOptions({ to: "/admin/failed-events", search }),
 					keywords: ["replay", "webhook", "event"],
-				},
-			],
-		},
-		{
-			id: "users",
-			link: people,
-			pages: [
-				{ id: "users", tab: "Accounts", link: people, keywords: ["users", "accounts"] },
-				{
-					id: "person-data",
-					tab: "Data requests",
-					link: linkOptions({ to: "/admin/person-data", search }),
-					keywords: ["person data", "erasure", "access requests"],
 				},
 			],
 		},
@@ -233,17 +217,6 @@ export function instanceEntries(chromeWorkspace?: string): NavigationEntry[] {
 					],
 				},
 				{
-					id: "login-providers",
-					tab: "Sign-in",
-					link: linkOptions({ to: "/admin/login-providers", search }),
-					keywords: ["sign-in providers", "login", "authentication", "SSO", "OpenID Connect"],
-				},
-				{
-					id: "instance-audit-log",
-					tab: "Audit log",
-					link: linkOptions({ to: "/admin/audit", search: { ...search, tab: "signins" } }),
-				},
-				{
 					id: "provider-resource-cleanup",
 					tab: "Cleanup",
 					link: linkOptions({ to: "/admin/provider-resource-cleanup", search }),
@@ -252,4 +225,58 @@ export function instanceEntries(chromeWorkspace?: string): NavigationEntry[] {
 			],
 		},
 	];
+}
+
+export function organizationEntries(chromeWorkspace?: string): NavigationEntry[] {
+	const search = { chromeWorkspace };
+	const workspaces = linkOptions({ to: "/admin/workspaces", search });
+	const people = linkOptions({ to: "/admin/users", search });
+
+	const signIn = linkOptions({ to: "/admin/login-providers", search });
+	return [
+		{
+			id: "users",
+			link: people,
+			pages: [
+				{ id: "users", tab: "Accounts", link: people, keywords: ["users", "accounts"] },
+				{
+					id: "person-data",
+					tab: "Data requests",
+					link: linkOptions({ to: "/admin/person-data", search }),
+					keywords: ["person data", "erasure", "access requests"],
+				},
+			],
+		},
+
+		{
+			id: "instance-workspaces",
+			link: workspaces,
+			pages: [{ id: "instance-workspaces", link: workspaces }],
+		},
+		{
+			id: "instance-settings",
+			link: signIn,
+			pages: [
+				{
+					id: "login-providers",
+					tab: "Sign-in",
+					link: signIn,
+					keywords: ["sign-in providers", "login", "authentication", "SSO", "OpenID Connect"],
+				},
+				{
+					id: "instance-audit-log",
+					tab: "Audit log",
+					link: linkOptions({ to: "/admin/audit", search: { ...search, tab: "signins" } }),
+				},
+			],
+		},
+	];
+}
+
+const organizationPaths = new Set<string | undefined>(
+	organizationEntries().flatMap((entry) => entry.pages.map((page) => page.link.to)),
+);
+
+export function organizationPage(pathname: string) {
+	return organizationPaths.has(pathname.replace(/\/$/u, ""));
 }

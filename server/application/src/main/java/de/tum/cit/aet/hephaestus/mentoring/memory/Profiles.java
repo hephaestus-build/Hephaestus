@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataErasureAudit;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.mentoring.export.MentorContent;
+import de.tum.cit.aet.hephaestus.mentoring.export.ConversationContent;
 import de.tum.cit.aet.hephaestus.mentoring.memory.ProfileChanges.AddLearningGoalDTO;
 import de.tum.cit.aet.hephaestus.mentoring.memory.ProfileChanges.AddOwnNoteDTO;
 import de.tum.cit.aet.hephaestus.mentoring.memory.ProfileChanges.SaveFeedbackPreferenceDTO;
@@ -39,7 +39,7 @@ import tools.jackson.databind.ObjectMapper;
 @OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
 @Transactional
-public class Profiles implements MentorContent {
+public class Profiles implements ConversationContent {
     private final LearningGoalRepository goals;
     private final FeedbackPreferenceRepository preferences;
     private final OwnNoteRepository notes;
@@ -56,7 +56,7 @@ public class Profiles implements MentorContent {
     }
 
     /**
-     * What the Mentor of this account reads. The session's door has checked that it is theirs. An ended goal stays on the
+     * What the personal session of this account reads. The session's door has checked that it is theirs. An ended goal stays on the
      * person's page, and no model gets it.
      */
     @Transactional(readOnly = true)
@@ -234,13 +234,13 @@ public class Profiles implements MentorContent {
         return view(account);
     }
 
-    /** The ID of what the Mentor makes comes from its call, so a repeated call never makes it twice. */
+    /** The ID of what Hephaestus makes comes from its call, so a repeated call never makes it twice. */
     private static UUID madeBy(long account, String key) {
         return UUID.nameUUIDFromBytes((account + "/" + key).getBytes(StandardCharsets.UTF_8));
     }
 
     /**
-     * A goal that the Mentor writes after the person asked for it or agreed. Without an ID it starts a new goal. A goal
+     * A goal that Hephaestus writes after the person asked for it or agreed. Without an ID it starts a new goal. A goal
      * that the person removed stays removed, so the call can change nothing.
      */
     public void saveGoalFromSession(long account, @Nullable UUID id, String key, String words, String stateName) {

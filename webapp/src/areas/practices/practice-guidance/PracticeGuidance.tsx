@@ -33,7 +33,7 @@ export interface PracticeGuidanceProps {
 /**
  * What explains the practice: why it matters with its picture, then its guide. A practice's level
  * holds it in its Guide tab, so it never stands between the tab rail and the feedback or an
- * observation a link opened.
+ * check a link opened.
  */
 export function PracticeGuidance({ words, guidance, note }: PracticeGuidanceProps) {
 	const guide = guidance.status === "ready" ? (guidance.guide ?? undefined) : undefined;

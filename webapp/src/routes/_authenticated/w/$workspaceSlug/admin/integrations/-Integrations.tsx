@@ -158,7 +158,10 @@ export function Integrations({ workspaceSlug, search, draft, headingId }: Integr
 		answered ?? "the tool",
 		search,
 		connectionsQuery.isFetchedAfterMount
-			? connections.some((row) => row.kind === search.tool && row.state === "ACTIVE")
+			? connectionsQuery.isSuccess &&
+					connections.some(
+						(row) => row.id === topId && row.kind === search.tool && row.state === "ACTIVE",
+					)
 			: undefined,
 	);
 

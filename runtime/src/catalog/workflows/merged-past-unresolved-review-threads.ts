@@ -7,7 +7,7 @@ import type {
 	Quote,
 	Branch,
 	Claim,
-	Problem,
+	Finding,
 } from "@hephaestus/workflow";
 
 export const meta = {
@@ -59,7 +59,7 @@ export default (async (kit) => {
 		if (change.state !== "MERGED") {
 			const summary = "The change has not merged.";
 			return {
-				kind: "result",
+				kind: "check",
 				judgment: {
 					outcome: "DOES_NOT_APPLY",
 					summary,
@@ -112,7 +112,7 @@ export default (async (kit) => {
 		);
 		const summary = "No captured review gate still stood at the merge.";
 		return combine(results, {
-			kind: "result",
+			kind: "check",
 			judgment: {
 				outcome: "MET",
 				summary,
@@ -163,7 +163,7 @@ function validDecision(d: unknown): d is Decision {
 function undecided(quotes: readonly [Quote, ...Quote[]]): Answer {
 	const summary = "The captured decisions do not settle the review state at the merge.";
 	return {
-		kind: "result",
+		kind: "check",
 		judgment: {
 			outcome: "COULD_NOT_DETERMINE",
 			summary,
@@ -274,7 +274,7 @@ function atReview(
 function combine(results: readonly Branch<Answer>[], fallback: Answer): Answer {
 	const gaps: Read["receipt"]["omitted"][number][] = [];
 	const claims: Claim[] = [];
-	const problems: Problem[] = [];
+	const findings: Finding[] = [];
 	let uncertain: Answer | undefined;
 	// A statement can be longer than a summary.
 	let met: string | undefined;
@@ -291,7 +291,7 @@ function combine(results: readonly Branch<Answer>[], fallback: Answer): Answer {
 		} else if (answer.kind === "checked") {
 			gaps.push({ reason: "INVALID_ANSWER" });
 		} else if (answer.judgment.outcome === "NOT_MET") {
-			problems.push(...answer.judgment.problems);
+			findings.push(...answer.judgment.findings);
 		} else if (answer.judgment.outcome === "COULD_NOT_DETERMINE") {
 			uncertain ??= answer;
 		} else if (answer.judgment.outcome === "MET") {
@@ -299,11 +299,11 @@ function combine(results: readonly Branch<Answer>[], fallback: Answer): Answer {
 			met ??= answer.judgment.summary;
 		}
 	}
-	const [first, ...rest] = problems;
+	const [first, ...rest] = findings;
 	if (first) {
 		return {
-			kind: "result",
-			judgment: { outcome: "NOT_MET", summary: first.statement, problems: [first, ...rest] },
+			kind: "check",
+			judgment: { outcome: "NOT_MET", summary: first.statement, findings: [first, ...rest] },
 		};
 	}
 	const [gap, ...other] = gaps;
@@ -316,7 +316,7 @@ function combine(results: readonly Branch<Answer>[], fallback: Answer): Answer {
 	const [claim, ...others] = claims;
 	return claim && met !== undefined
 		? {
-				kind: "result",
+				kind: "check",
 				judgment: { outcome: "MET", summary: met, evidence: [claim, ...others] },
 			}
 		: fallback;

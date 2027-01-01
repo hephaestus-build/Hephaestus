@@ -264,13 +264,13 @@ async function reportApi(respond: (request: Request) => Promise<Response>) {
 }
 
 describe("the report's calls", () => {
-	it("asks for the reader's own results on one exact item, most actionable first", async () => {
+	it("asks for the reader's own checks on one exact item, most actionable first", async () => {
 		const { built, requests } = await reportApi(async () =>
 			json({ content: [], totalElements: 0 }),
 		);
-		await built.ownResults("team", "16", 25);
+		await built.ownChecks("team", "16", 25);
 		const url = new URL(required(requests[0], "the request").url);
-		expect(url.pathname).toBe("/api/workspaces/team/practices/results");
+		expect(url.pathname).toBe("/api/workspaces/team/practices/checks");
 		expect(Object.fromEntries(url.searchParams)).toStrictEqual({
 			itemId: "16",
 			displayableOnly: "true",
@@ -366,12 +366,11 @@ describe("the report's calls", () => {
 		expect(request?.credentials).toBe("omit");
 	});
 
-	it("tells a server without that read apart from one that refuses it", async () => {
-		const work = "https://github.com/octo/app/pull/16";
-		const older = await reportApi(async () => json({ title: "Not found" }, 404));
-		await expect(older.built.work(work)).resolves.toBeUndefined();
-		const refusing = await reportApi(async () => json({ title: "Forbidden" }, 403));
-		await expect(refusing.built.work(work)).rejects.toMatchObject({ code: "server" });
+	it.each([403, 404])("reports a failed workspace lookup (%s)", async (status) => {
+		const { built } = await reportApi(async () => json({ title: "Failed" }, status));
+		await expect(built.work("https://github.com/octo/app/pull/16")).rejects.toMatchObject({
+			code: "server",
+		});
 	});
 
 	it("reports a refused section check as a failure, not as work that is not there", async () => {
@@ -389,7 +388,7 @@ describe("the report's calls", () => {
 		const { built, requests } = await reportApi(async () =>
 			json({ content: [], totalElements: 0 }),
 		);
-		await built.ownResults("team", "16", 25);
+		await built.ownChecks("team", "16", 25);
 		await built.workFeedback("team", "https://github.com/octo/app/pull/16").catch(() => undefined);
 		expect(requests.some((request) => request.url.includes("/feedback/in-app"))).toBe(false);
 	});

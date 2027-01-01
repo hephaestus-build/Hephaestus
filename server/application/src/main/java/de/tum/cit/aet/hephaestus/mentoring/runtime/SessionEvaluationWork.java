@@ -24,7 +24,7 @@ class SessionEvaluationWork implements EvaluationWork.Outside {
     /** Nothing is open, or the session is closed. */
     private static final Set<String> QUIET = Set.of("waiting", "canceled");
 
-    private final MentorRuntime runtime;
+    private final PersonalSessionRuntime runtime;
     private final SessionRecordRepository sessions;
     private final OwnerScope owners;
     private final TransactionTemplate transactions;
@@ -57,7 +57,7 @@ class SessionEvaluationWork implements EvaluationWork.Outside {
                             "session:" + address,
                             "system",
                             "status",
-                            MentorOperations.body(address).put("op", "status").put("generation", 1));
+                            PersonalSessionOperations.body(address).put("op", "status").put("generation", 1));
             // An erased session has no store that can hold work.
             if ("gone".equals(reply.path("reason").asString(""))) return "canceled";
             return reply.path("value").path("state").asString("UNKNOWN");

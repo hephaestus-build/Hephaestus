@@ -19,10 +19,10 @@ import type {
 	PracticeVersion,
 	Problem,
 	ReasonCount,
-	ResultExample,
-	ResultMark,
+	CheckExample,
+	CheckMark,
 	ReviewBoundFeedback,
-	ReviewBoundResult,
+	ReviewBoundCheck,
 	ReviewBucket,
 	ReviewDetail,
 	ReviewFeedback,
@@ -37,10 +37,10 @@ import type {
 	ReviewQueue,
 	ReviewQueueItem,
 	ReviewRef,
-	ReviewResult,
-	ReviewResultCounts,
+	ReviewCheck,
+	ReviewCheckCounts,
 	ReviewStatusCounts,
-	ReviewResultDetail,
+	ReviewCheckDetail,
 	ReviewSummary,
 	ReviewTiming,
 	ReviewTrace,
@@ -303,7 +303,7 @@ const PRACTICE_SPECS: PracticeSpec[] = [
 		name: "Thin controllers",
 		kind: ITEM_KIND.pullRequest,
 		group: "code-quality",
-		criteria: "A controller validates its input, delegates, and maps the result. Nothing else.",
+		criteria: "A controller validates its input, delegates, and maps the check. Nothing else.",
 		whyItMatters:
 			"Logic that lives in a controller can only be tested through HTTP, so it tends not to be tested at all.",
 		whatGoodLooksLike:
@@ -466,7 +466,7 @@ interface ProblemSpec {
 }
 
 interface MarkSpec {
-	kind: ResultMark["kind"];
+	kind: CheckMark["kind"];
 	reason: string;
 	by: AccountRef | null;
 	at: string;
@@ -475,12 +475,12 @@ interface MarkSpec {
 
 interface ResultSpec {
 	id: string;
-	outcome: ReviewResult["outcome"];
+	outcome: ReviewCheck["outcome"];
 	summary: string | null;
 	explanation: string;
 	practiceSlug: string;
-	currentness?: ReviewResult["currentness"];
-	unverifiableReason?: ReviewResult["unverifiableReason"];
+	currentness?: ReviewCheck["currentness"];
+	unverifiableReason?: ReviewCheck["unverifiableReason"];
 	capturedAt?: string;
 	recordedAt: string;
 	item?: ItemRef;
@@ -490,8 +490,8 @@ interface ResultSpec {
 	evidence?: EvidenceCitation[];
 	problems?: ProblemSpec[];
 	openQuestions?: OpenQuestion[];
-	example?: ResultExample;
-	facts?: ReviewResultDetail["facts"];
+	example?: CheckExample;
+	facts?: ReviewCheckDetail["facts"];
 	inapplicability?: { prerequisite: string; ruledOutBy: string; consulted: string[] };
 	marks?: MarkSpec[];
 }
@@ -510,7 +510,7 @@ interface ReviewSpec {
 	withheld?: { practiceSlug: string; reason: string }[];
 	runs?: number;
 	withoutRuns?: true;
-	results: ResultSpec[];
+	checks: ResultSpec[];
 	feedback: FeedbackSpec[];
 }
 
@@ -661,12 +661,12 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				reason: "The practice reads the review threads, and the provider did not return them.",
 			},
 		],
-		results: [
+		checks: [
 			{
 				id: "55555555-5555-5555-5555-555555555555",
 				summary: "The controller delegates before it does anything else",
 				explanation:
-					"The handler is three statements long: it binds the request, calls ReviewQueryService and maps the result. The caching decision that arrived with this change sits entirely inside the service, so it can be exercised without standing up HTTP.",
+					"The handler is three statements long: it binds the request, calls ReviewQueryService and maps the check. The caching decision that arrived with this change sits entirely inside the service, so it can be exercised without standing up HTTP.",
 				practiceSlug: "thin-controllers",
 				outcome: "MET",
 				recordedAt: "2026-07-28T13:40:00Z",
@@ -675,7 +675,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 						"server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/reviewoutput/ReviewQueryController.java",
 						61,
 						64,
-						"var page = reviewQueryService.results(workspaceSlug, filter, pageable);\nreturn ResponseEntity.ok(page.map(ReviewResultDTO::from));",
+						"var page = reviewQueryService.checks(workspaceSlug, filter, pageable);\nreturn ResponseEntity.ok(page.map(ReviewCheckDTO::from));",
 					),
 				],
 			},
@@ -798,7 +798,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 						removed: {
 							by: reviewAccounts.grace,
 							at: "2026-07-28T15:02:00Z",
-							reason: "The convention was retired last month; the observation stands.",
+							reason: "The convention was retired last month; the check stands.",
 						},
 					},
 					{
@@ -966,7 +966,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 						action: "RESTORE",
 						by: reviewAccounts.grace,
 						at: "2026-07-28T15:02:30Z",
-						note: "The observation stands after all, so the card can show again.",
+						note: "The check stands after all, so the card can show again.",
 					},
 				],
 			},
@@ -983,7 +983,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				body: "The description lists files without saying why.",
 				destination: "PRACTICE_PAGE",
 				state: "WITHHELD",
-				stopReason: "RESULT_MARKED_INCORRECT",
+				stopReason: "CHECK_MARKED_INCORRECT",
 				composedAt: "2026-07-28T13:42:30Z",
 				from: ["88888888-8888-8888-8888-888888888888"],
 			},
@@ -997,7 +997,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 		person: alan,
 		origin: "BACKFILL",
 		batchId: "0b0b0b0b-1111-4111-8111-111111111111",
-		results: [
+		checks: [
 			{
 				id: "bbbbbbbb-2222-2222-2222-222222222222",
 				summary: "Invoice numbering leaks the ledger’s table name into the public API",
@@ -1092,7 +1092,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 		startedAt: "2026-07-26T16:00:00Z",
 		person: grace,
 		origin: "REQUEST",
-		results: [
+		checks: [
 			{
 				id: "eeeeeeee-3333-3333-3333-333333333333",
 				summary: "The thread ends without naming what was chosen",
@@ -1127,8 +1127,8 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				],
 				evidence: [
 					cited(
-						"hephaestus.result-history",
-						"Earlier observation on this practice",
+						"hephaestus.check-history",
+						"Earlier check on this practice",
 						"An earlier thread in #engineering also closed without a written decision.",
 					),
 				],
@@ -1187,7 +1187,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 		startedAt: "2026-07-25T11:25:00Z",
 		person: barbara,
 		event: "docs.document.published",
-		results: [
+		checks: [
 			{
 				id: "11111111-5555-5555-5555-555555555555",
 				summary: "The runbook opens with the one step that cannot be undone",
@@ -1260,7 +1260,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 		startedAt: "2026-07-29T08:05:00Z",
 		person: katherine,
 		event: "scm.pull_request.synchronized",
-		results: [
+		checks: [
 			{
 				id: "44444444-6666-6666-6666-666666666666",
 				summary: "A dropped delivery is logged at debug and never counted",
@@ -1454,7 +1454,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 		person: grace,
 		event: "scm.pull_request.opened",
 		pending: ["thin-controllers", "errors-carry-context"],
-		results: [],
+		checks: [],
 		feedback: [],
 	},
 	{
@@ -1467,7 +1467,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 		event: "scm.pull_request.ready",
 		pending: ["product-language"],
 		withoutRuns: true,
-		results: [],
+		checks: [],
 		feedback: [],
 	},
 	{
@@ -1477,7 +1477,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 		startedAt: "2026-07-28T17:05:00Z",
 		person: grace,
 		event: "scm.pull_request_review.submitted",
-		results: [
+		checks: [
 			{
 				id: "dddddddd-8888-8888-8888-888888888888",
 				summary: "Each comment says what to change and why",
@@ -1516,7 +1516,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 		person: null,
 		origin: "REQUEST",
 		runs: 4,
-		results: [
+		checks: [
 			{
 				id: "eeeeeeee-9999-9999-9999-999999999999",
 				summary: "Giving up on a delivery names neither the event nor the provider",
@@ -1573,7 +1573,6 @@ function preview(spec: FeedbackSpec) {
 		bodyPreview: body?.slice(0, BODY_PREVIEW_LENGTH) ?? null,
 		bodyTruncated: (body?.length ?? 0) > BODY_PREVIEW_LENGTH,
 		textHidden: false,
-		unverifiedHistory: false,
 	};
 }
 
@@ -1581,7 +1580,7 @@ const at = (iso: string | undefined): Date | null => (hasText(iso) ? new Date(is
 
 const allReviews = REVIEW_FIXTURE;
 const allResultSpecs = allReviews.flatMap((review) =>
-	review.results.map((result) => ({ review, result })),
+	review.checks.map((check) => ({ review, check })),
 );
 const allFeedbackSpecs = allReviews.flatMap((review) =>
 	review.feedback.map((item) => ({ review, item })),
@@ -1595,10 +1594,10 @@ function reviewSpec(reviewId: string): ReviewSpec {
 	return found;
 }
 
-function resultSpec(resultId: string) {
-	const found = allResultSpecs.find(({ result }) => result.id === resultId);
+function resultSpec(checkId: string) {
+	const found = allResultSpecs.find(({ check }) => check.id === checkId);
 	if (!found) {
-		throw new Error(`No result ${resultId} in the fixture`);
+		throw new Error(`No check ${checkId} in the fixture`);
 	}
 	return found;
 }
@@ -1611,14 +1610,14 @@ function feedbackSpec(feedbackId: string) {
 	return found;
 }
 
-function feedbackFor(resultId: string) {
+function feedbackFor(checkId: string) {
 	return allFeedbackSpecs
-		.filter(({ item }) => item.from.includes(resultId))
+		.filter(({ item }) => item.from.includes(checkId))
 		.sort((a, b) => b.item.composedAt.localeCompare(a.item.composedAt));
 }
 
-export function feedbackIdsFrom(resultId: string): ReadonlySet<string> {
-	return new Set(feedbackFor(resultId).map(({ item }) => item.id));
+export function feedbackIdsFrom(checkId: string): ReadonlySet<string> {
+	return new Set(feedbackFor(checkId).map(({ item }) => item.id));
 }
 
 const SEVERITY_RANK: Record<Severity, number> = { CRITICAL: 0, MAJOR: 1, MINOR: 2, TRIVIAL: 3 };
@@ -1630,8 +1629,8 @@ function severityOf(spec: ResultSpec): Severity | null {
 	return worst ?? null;
 }
 
-export function problemIdOf(resultId: string, position: number): string {
-	return `${resultId.slice(0, -2)}${String(position).padStart(2, "0")}`;
+export function problemIdOf(checkId: string, position: number): string {
+	return `${checkId.slice(0, -2)}${String(position).padStart(2, "0")}`;
 }
 
 // A stored Awaiting approval row has no count: Approve first has ended.
@@ -1667,7 +1666,7 @@ export function feedbackCounts(states: readonly string[]): ReviewFeedbackCounts 
 
 const ZERO_FEEDBACK = feedbackCounts([]);
 
-export function resultCounts(outcomes: readonly ReviewResult["outcome"][]): ReviewResultCounts {
+export function checkCounts(outcomes: readonly ReviewCheck["outcome"][]): ReviewCheckCounts {
 	return {
 		met: outcomes.filter((outcome) => outcome === "MET").length,
 		notMet: outcomes.filter((outcome) => outcome === "NOT_MET").length,
@@ -1706,14 +1705,14 @@ export function locationCounts(rows: readonly ReviewFeedback[]): ReasonCount[] {
 	});
 }
 
-function markId(resultId: string, index: number): string {
-	return `${resultId.slice(0, -3)}a${String(index).padStart(2, "0")}`;
+function markId(checkId: string, index: number): string {
+	return `${checkId.slice(0, -3)}a${String(index).padStart(2, "0")}`;
 }
 
-function marksOf(resultId: string, spec: ResultSpec): ResultMark[] {
+function marksOf(checkId: string, spec: ResultSpec): CheckMark[] {
 	return (spec.marks ?? []).map((mark, index) => ({
-		id: markId(resultId, index),
-		resultId,
+		id: markId(checkId, index),
+		checkId,
 		kind: mark.kind,
 		reason: mark.reason,
 		createdBy: mark.by,
@@ -1724,11 +1723,11 @@ function marksOf(resultId: string, spec: ResultSpec): ResultMark[] {
 	}));
 }
 
-export function resultMarks(resultId: string): ResultMark[] {
-	return marksOf(resultId, resultSpec(resultId).result);
+export function checkMarks(checkId: string): CheckMark[] {
+	return marksOf(checkId, resultSpec(checkId).check);
 }
 
-function activeMarkAt(spec: ResultSpec, kind: ResultMark["kind"]): Date | null {
+function activeMarkAt(spec: ResultSpec, kind: CheckMark["kind"]): Date | null {
 	const active = (spec.marks ?? []).find(
 		(mark) => mark.kind === kind && mark.removed === undefined,
 	);
@@ -1743,7 +1742,7 @@ function originOf(review: ReviewSpec): ReviewSummary["origin"] {
 	return review.origin ?? "EVENT";
 }
 
-function toResult(review: ReviewSpec, spec: ResultSpec): ReviewResult {
+function toResult(review: ReviewSpec, spec: ResultSpec): ReviewCheck {
 	const problems = spec.problems ?? [];
 	const hidden = spec.evidenceHidden === true;
 	return {
@@ -1776,20 +1775,20 @@ function toResult(review: ReviewSpec, spec: ResultSpec): ReviewResult {
 	};
 }
 
-export function boundResultOf(result: ReviewBoundResult): ReviewBoundResult {
+export function boundResultOf(check: ReviewBoundCheck): ReviewBoundCheck {
 	return {
-		id: result.id,
-		reviewId: result.reviewId,
-		item: result.item,
-		practiceSlug: result.practiceSlug,
-		practiceName: result.practiceName,
-		outcome: result.outcome,
-		severity: result.severity,
-		summary: result.summary,
-		recordedAt: result.recordedAt,
-		currentness: result.currentness,
-		unverifiableReason: result.unverifiableReason,
-		capturedAt: result.capturedAt,
+		id: check.id,
+		reviewId: check.reviewId,
+		item: check.item,
+		practiceSlug: check.practiceSlug,
+		practiceName: check.practiceName,
+		outcome: check.outcome,
+		severity: check.severity,
+		summary: check.summary,
+		recordedAt: check.recordedAt,
+		currentness: check.currentness,
+		unverifiableReason: check.unverifiableReason,
+		capturedAt: check.capturedAt,
 	};
 }
 
@@ -1800,7 +1799,8 @@ function toProblems(spec: ResultSpec): Problem[] {
 	const hidden = spec.evidenceHidden === true;
 	return (spec.problems ?? []).map((problem, position) => ({
 		id: problemIdOf(spec.id, position),
-		resultId: spec.id,
+		findingId: `finding-${spec.id}-${position}`,
+		checkId: spec.id,
 		position,
 		key: hidden ? null : `${spec.practiceSlug}:${position}`,
 		severity: problem.severity,
@@ -1813,18 +1813,18 @@ function toProblems(spec: ResultSpec): Problem[] {
 }
 
 function toProblemRows(review: ReviewSpec, spec: ResultSpec): ReviewProblem[] {
-	const result = toResult(review, spec);
+	const check = toResult(review, spec);
 	const hidden = spec.evidenceHidden === true;
 	return (spec.problems ?? []).map((problem, position) => {
 		const [place] = problem.citations;
 		return {
 			id: problemIdOf(spec.id, position),
-			resultId: result.id,
-			reviewId: result.reviewId,
-			item: result.item,
-			practiceSlug: result.practiceSlug,
-			practiceName: result.practiceName,
-			group: groupRefOf(result.practiceSlug),
+			checkId: check.id,
+			reviewId: check.reviewId,
+			item: check.item,
+			practiceSlug: check.practiceSlug,
+			practiceName: check.practiceName,
+			group: groupRefOf(check.practiceSlug),
 			severity: problem.severity,
 			summary: hidden ? HIDDEN_PROBLEM_SUMMARY : problem.summary,
 			path: hidden ? null : (place?.path ?? null),
@@ -1834,22 +1834,22 @@ function toProblemRows(review: ReviewSpec, spec: ResultSpec): ReviewProblem[] {
 			sourceKind: hidden ? null : (place?.sourceKind ?? null),
 			hidden: null,
 			evidenceHidden: hidden,
-			currentness: result.currentness,
-			unverifiableReason: result.unverifiableReason,
-			capturedAt: result.capturedAt,
-			markedIncorrectAt: result.markedIncorrectAt,
-			acceptedAt: result.acceptedAt,
-			recordedAt: result.recordedAt,
+			currentness: check.currentness,
+			unverifiableReason: check.unverifiableReason,
+			capturedAt: check.capturedAt,
+			markedIncorrectAt: check.markedIncorrectAt,
+			acceptedAt: check.acceptedAt,
+			recordedAt: check.recordedAt,
 		};
 	});
 }
 
-export const reviewResults: ReviewResult[] = allResultSpecs
-	.map(({ review, result }) => toResult(review, result))
+export const reviewChecks: ReviewCheck[] = allResultSpecs
+	.map(({ review, check }) => toResult(review, check))
 	.sort((a, b) => b.recordedAt.getTime() - a.recordedAt.getTime());
 
 export const reviewProblems: ReviewProblem[] = allResultSpecs
-	.flatMap(({ review, result }) => toProblemRows(review, result))
+	.flatMap(({ review, check }) => toProblemRows(review, check))
 	.sort((a, b) => b.recordedAt.getTime() - a.recordedAt.getTime());
 
 function locationOf(review: ReviewSpec, spec: FeedbackSpec): ReviewFeedback["location"] {
@@ -2071,7 +2071,7 @@ function checksOf(spec: FeedbackSpec): FeedbackCheck[] {
 	if (spec.state === "WITHHELD" && spec.stopReason !== undefined) {
 		checks.push(
 			check("AUTOMATIC", 5, spec.stopReason, {
-				incorrectBasis: spec.stopReason === "RESULT_MARKED_INCORRECT",
+				incorrectBasis: spec.stopReason === "CHECK_MARKED_INCORRECT",
 			}),
 		);
 		return checks;
@@ -2096,6 +2096,7 @@ function developerOfFeedback(review: ReviewSpec): ReviewPerson {
 
 function toFeedback(review: ReviewSpec, spec: FeedbackSpec): ReviewFeedback {
 	return {
+		unverifiedHistory: false,
 		id: spec.id,
 		reviewId: review.id,
 		item: review.item,
@@ -2108,7 +2109,7 @@ function toFeedback(review: ReviewSpec, spec: FeedbackSpec): ReviewFeedback {
 		createdAt: new Date(spec.composedAt),
 		deliveredAt: at(spec.deliveredAt),
 		...preview(spec),
-		resultCount: spec.from.length,
+		checkCount: spec.from.length,
 		copyCounts: copyCountsOf(copiesOf(spec)),
 		withdrawn: spec.withdrawn === true,
 	};
@@ -2120,7 +2121,7 @@ export const reviewFeedback: ReviewFeedback[] = allFeedbackSpecs
 
 export function feedbackPracticeSlugs(feedbackId: string): string[] {
 	const found = allFeedbackSpecs.find(({ item }) => item.id === feedbackId);
-	return (found?.item.from ?? []).map((resultId) => resultSpec(resultId).result.practiceSlug);
+	return (found?.item.from ?? []).map((checkId) => resultSpec(checkId).check.practiceSlug);
 }
 
 export function practiceGroupSlug(practiceSlug: string): string | null {
@@ -2133,14 +2134,14 @@ export function feedbackDetail(
 	const feedbackId = typeof input === "string" ? input : "dddddddd-2222-2222-2222-222222222222";
 	const { review, item } = feedbackSpec(feedbackId);
 	const copies = copiesOf(item);
-	const basis: FeedbackBasis[] = item.from.map((resultId, ordinal) => {
-		const source = resultSpec(resultId);
-		const position = item.fromProblem?.[resultId];
+	const basis: FeedbackBasis[] = item.from.map((checkId, ordinal) => {
+		const source = resultSpec(checkId);
+		const position = item.fromProblem?.[checkId];
 		return {
-			resultId,
-			problemId: position === undefined ? null : problemIdOf(resultId, position),
+			checkId,
+			problemId: position === undefined ? null : problemIdOf(checkId, position),
 			ordinal,
-			result: boundResultOf(toResult(source.review, source.result)),
+			check: boundResultOf(toResult(source.review, source.check)),
 		};
 	});
 	return {
@@ -2212,9 +2213,9 @@ export function boundFeedbackOf(feedback: ReviewFeedback): ReviewBoundFeedback {
 	};
 }
 
-export function resultDetail(input: string | Partial<ReviewResultDetail> = {}): ReviewResultDetail {
-	const resultId = typeof input === "string" ? input : "66666666-6666-6666-6666-666666666666";
-	const { review, result: spec } = resultSpec(resultId);
+export function checkDetail(input: string | Partial<ReviewCheckDetail> = {}): ReviewCheckDetail {
+	const checkId = typeof input === "string" ? input : "66666666-6666-6666-6666-666666666666";
+	const { review, check: spec } = resultSpec(checkId);
 	const {
 		feedback: _tally,
 		problemCount: _count,
@@ -2238,26 +2239,26 @@ export function resultDetail(input: string | Partial<ReviewResultDetail> = {}): 
 					search: null,
 				},
 		evidenceHidden: hidden,
-		evidenceVersion: spec.unknownProof === true ? 0 : 1,
+		evidenceVersion: 1,
 		problems: toProblems(spec),
 		example: hidden ? null : (spec.example ?? null),
 		facts: hidden ? null : (spec.facts ?? null),
-		marks: marksOf(resultId, spec),
-		feedback: feedbackFor(resultId).map(({ review: owner, item }) =>
+		marks: marksOf(checkId, spec),
+		feedback: feedbackFor(checkId).map(({ review: owner, item }) =>
 			boundFeedbackOf(toFeedback(owner, item)),
 		),
 		...(typeof input === "string" ? {} : input),
 	};
 }
 
-export const reviewResultDetail = resultDetail();
+export const reviewCheckDetail = checkDetail();
 
 export function problemDetail(problemId: string): ReviewProblemDetail {
-	for (const { review, result } of allResultSpecs) {
-		const row = toProblemRows(review, result).find((entry) => entry.id === problemId);
-		const problem = toProblems(result).find((entry) => entry.id === problemId);
+	for (const { review, check } of allResultSpecs) {
+		const row = toProblemRows(review, check).find((entry) => entry.id === problemId);
+		const problem = toProblems(check).find((entry) => entry.id === problemId);
 		if (row !== undefined && problem !== undefined) {
-			return { ...row, problem, result: boundResultOf(toResult(review, result)) };
+			return { ...row, problem, check: boundResultOf(toResult(review, check)) };
 		}
 	}
 	throw new Error(`No problem ${problemId} in the fixture`);
@@ -2290,19 +2291,19 @@ const PRACTICE_STATUS_OF: Record<ReviewStatus, ReviewPractice["status"]> = {
 
 function practicesOf(review: ReviewSpec): ReviewPractice[] {
 	const slugs = [
-		...new Set([...review.results.map((result) => result.practiceSlug), ...(review.pending ?? [])]),
+		...new Set([...review.checks.map((check) => check.practiceSlug), ...(review.pending ?? [])]),
 	];
 	const reviewed = slugs.map((practiceSlug): ReviewPractice => {
 		const practice = practiceOf(practiceSlug);
-		const results = review.results.filter((result) => result.practiceSlug === practiceSlug);
+		const checks = review.checks.filter((check) => check.practiceSlug === practiceSlug);
 		return {
 			practiceSlug,
 			practiceName: practiceNameOf(practiceSlug),
 			practiceVersionId: practice.currentVersion.id,
 			number: practice.currentVersion.number,
-			status: results.length > 0 ? "DONE" : PRACTICE_STATUS_OF[review.status],
+			status: checks.length > 0 ? "DONE" : PRACTICE_STATUS_OF[review.status],
 			reason: null,
-			results: resultCounts(results.map((result) => result.outcome)),
+			checks: checkCounts(checks.map((check) => check.outcome)),
 		};
 	});
 	const withheld = (review.withheld ?? []).map(({ practiceSlug, reason }): ReviewPractice => ({
@@ -2312,7 +2313,7 @@ function practicesOf(review: ReviewSpec): ReviewPractice[] {
 		number: practiceOf(practiceSlug).currentVersion.number,
 		status: "WITHHELD",
 		reason,
-		results: resultCounts([]),
+		checks: checkCounts([]),
 	}));
 	return [...reviewed, ...withheld];
 }
@@ -2354,9 +2355,9 @@ function toReview(review: ReviewSpec): ReviewSummary {
 		createdAt,
 		orderedAt: createdAt,
 		completedAt: finishedAt(review),
-		sealedAt: review.results.length > 0 ? createdAt : null,
+		sealedAt: review.checks.length > 0 ? createdAt : null,
 		practices: practicesOf(review),
-		results: resultCounts(review.results.map((result) => result.outcome)),
+		checks: checkCounts(review.checks.map((check) => check.outcome)),
 		feedback: feedbackCounts(review.feedback.map((item) => item.state)),
 		jobCount: review.runs ?? 1,
 		activeJobCount: review.status === "RUNNING" || review.status === "QUEUED" ? 1 : 0,
@@ -2385,8 +2386,8 @@ export function personalReview<T extends ReviewSummary>(review: T): T {
 	return {
 		...review,
 		audience: "PERSONAL",
-		practices: review.practices.map((practice) => ({ ...practice, results: null })),
-		results: null,
+		practices: review.practices.map((practice) => ({ ...practice, checks: null })),
+		checks: null,
 		...(isDetail(review) && { usage: null, runs: [], outcomes: [], firstStartedAt: null }),
 	};
 }
@@ -2432,7 +2433,7 @@ export function withheldReview<T extends ReviewSummary>(
 		itemVersion: null,
 		startedBy: null,
 		practices: [],
-		results: null,
+		checks: null,
 	};
 }
 
@@ -2543,9 +2544,9 @@ export function reviewDetail(input: string | Partial<ReviewDetail> = {}): Review
 	};
 }
 
-/** What the server's trace adds to a review: what each result says and the feedback that rests on it. */
+/** What the server's trace adds to a review: what each check says and the feedback that rests on it. */
 export function reviewTraceOf(review: ReviewDetail): ReviewTrace {
-	const shown = reviewResults
+	const shown = reviewChecks
 		.filter(({ reviewId }) => reviewId === review.id)
 		.map(({ id, item, outcome, practiceSlug, recordedAt, severity, summary }) => ({
 			id,
@@ -2565,9 +2566,9 @@ export function reviewTraceOf(review: ReviewDetail): ReviewTrace {
 			.filter((feedback) => feedback.reviewId === review.id && feedback.destination === destination)
 			.map((feedback) => ({
 				feedback,
-				resultIds: shown
-					.map((result) => result.id)
-					.filter((resultId) => feedbackIdsFrom(resultId).has(feedback.id)),
+				checkIds: shown
+					.map((check) => check.id)
+					.filter((checkId) => feedbackIdsFrom(checkId).has(feedback.id)),
 			}));
 	return {
 		reviewId: review.id,
@@ -2588,12 +2589,12 @@ export function reviewTraceOf(review: ReviewDetail): ReviewTrace {
 			stopReason: review.stopReason,
 			cost: review.cost,
 			usage: review.usage,
-			results: { shown, total: shown.length },
+			checks: { shown, total: shown.length },
 			feedback: {
 				loaded: true,
-				onWork: feedbackOf("ON_WORK").map(({ feedback, resultIds }) => ({
+				onWork: feedbackOf("ON_WORK").map(({ feedback, checkIds }) => ({
 					id: feedback.id,
-					resultIds,
+					checkIds,
 					state: isKnownValue(DELIVERY_STATE_DEFS, feedback.state) ? feedback.state : "FAILED",
 					deliveredAt: feedback.deliveredAt,
 					text: null,
@@ -2612,9 +2613,9 @@ export function reviewTraceOf(review: ReviewDetail): ReviewTrace {
 							: [],
 					),
 				})),
-				onPracticePage: feedbackOf("PRACTICE_PAGE").map(({ feedback, resultIds }) => ({
+				onPracticePage: feedbackOf("PRACTICE_PAGE").map(({ feedback, checkIds }) => ({
 					id: feedback.id,
-					resultIds,
+					checkIds,
 				})),
 			},
 		},
@@ -2643,7 +2644,7 @@ function standaloneReview(
 	const summary: ReviewSummary = {
 		...toReview(reviewSpec("11111111-1111-1111-1111-111111111111")),
 		id,
-		results: resultCounts([]),
+		checks: checkCounts([]),
 		feedback: ZERO_FEEDBACK,
 		practices: [],
 		...overrides,
@@ -2676,7 +2677,7 @@ export const reviewDetailCancelledOnBudget: ReviewDetail = standaloneReview(
 	(summary) => runsOf(summary, 1).map((run) => ({ ...run, startedAt: undefined })),
 );
 
-/** It failed while preparing, before any model call, so it recorded no result and spent nothing. */
+/** It failed while preparing, before any model call, so it recorded no check and spent nothing. */
 export const reviewDetailPreparationFailed: ReviewDetail = {
 	...standaloneReview(
 		"0a0a0a0a-1111-4111-8111-000000000006",
@@ -2739,8 +2740,8 @@ function cycledId(id: string, cycle: number): string {
 	return `${id.slice(0, -2)}${(10 + cycle).toString(16).padStart(2, "0")}`;
 }
 
-export function manyResults(count: number): ReviewResult[] {
-	const base = reviewResults;
+export function manyResults(count: number): ReviewCheck[] {
+	const base = reviewChecks;
 	const rows = Array.from({ length: count }, (_, index) => {
 		const source = cycled(base, index);
 		const cycle = Math.floor(index / base.length);
@@ -2829,14 +2830,14 @@ const outcomeCounts = (
 	notMet: number,
 	doesNotApply: number,
 	couldNotDetermine: number,
-): ReviewResultCounts => ({ met, notMet, doesNotApply, couldNotDetermine });
+): ReviewCheckCounts => ({ met, notMet, doesNotApply, couldNotDetermine });
 
 /** A practice's counts with every figure shown, so a story or a test can add them up. */
 type ShownPracticeCounts = Omit<
 	ReviewPracticeCounts,
-	"results" | "feedback" | "resultsMarkedIncorrect"
+	"checks" | "feedback" | "resultsMarkedIncorrect"
 > & {
-	results: ReviewResultCounts;
+	checks: ReviewCheckCounts;
 	feedback: ReviewFeedbackCounts;
 	resultsMarkedIncorrect: number;
 };
@@ -2844,10 +2845,10 @@ type ShownPracticeCounts = Omit<
 /** An overview with every figure shown. */
 type ShownReviewOverview = Omit<
 	ReviewOverview,
-	"reviews" | "results" | "feedback" | "resultsMarkedIncorrect" | "practices"
+	"reviews" | "checks" | "feedback" | "resultsMarkedIncorrect" | "practices"
 > & {
 	reviews: Record<keyof ReviewStatusCounts, number>;
-	results: ReviewResultCounts;
+	checks: ReviewCheckCounts;
 	feedback: ReviewFeedbackCounts;
 	resultsMarkedIncorrect: number;
 	practices: ShownPracticeCounts[];
@@ -2855,14 +2856,14 @@ type ShownReviewOverview = Omit<
 
 const countsOf = (
 	practiceSlug: string,
-	results: ReviewResultCounts,
+	checks: ReviewCheckCounts,
 	feedback: Partial<ReviewFeedbackCounts>,
 	resultsMarkedIncorrect = 0,
 ): ShownPracticeCounts => ({
 	practiceSlug,
 	practiceName: practiceNameOf(practiceSlug),
 	group: groupRefOf(practiceSlug),
-	results,
+	checks,
 	feedback: { ...ZERO_FEEDBACK, ...feedback },
 	resultsMarkedIncorrect,
 });
@@ -2899,7 +2900,7 @@ const PER_DAY = {
 	reviews: [
 		0, 2, 0, 3, 2, 0, 0, 3, 0, 2, 1, 3, 0, 0, 2, 3, 0, 1, 4, 0, 2, 0, 0, 1, 3, 1, 0, 3, 0, 2,
 	],
-	results: [
+	checks: [
 		0, 5, 3, 0, 0, 6, 1, 4, 3, 7, 0, 0, 4, 5, 0, 2, 8, 1, 4, 0, 0, 2, 6, 2, 1, 5, 0, 4, 1, 4,
 	],
 	feedback: [
@@ -2911,7 +2912,7 @@ function overviewBuckets(perDay: Record<keyof typeof PER_DAY, readonly number[]>
 	return Array.from({ length: OVERVIEW_DAYS }, (_, day): ReviewBucket => ({
 		start: addDays(OVERVIEW_FROM, day),
 		reviews: perDay.reviews[day] ?? 0,
-		results: perDay.results[day] ?? 0,
+		checks: perDay.checks[day] ?? 0,
 		feedback: perDay.feedback[day] ?? 0,
 	}));
 }
@@ -2924,7 +2925,7 @@ export const practiceReviewOverview: ShownReviewOverview = {
 	bucket: "DAY",
 	buckets: overviewBuckets(PER_DAY),
 	reviews: { complete: 31, partial: 1, failed: 3, cancelled: 1, running: 1, queued: 2 },
-	results: outcomeCounts(35, 27, 10, 6),
+	checks: outcomeCounts(35, 27, 10, 6),
 	resultsMarkedIncorrect: 3,
 	// One piece of feedback citing two practices counts for each, so these are not the practices' sum.
 	feedback: {
@@ -2960,11 +2961,11 @@ export const quietPracticeReviewOverview: ShownReviewOverview = {
 	...practiceReviewOverview,
 	buckets: overviewBuckets({
 		reviews: NOTHING_PER_DAY,
-		results: NOTHING_PER_DAY,
+		checks: NOTHING_PER_DAY,
 		feedback: NOTHING_PER_DAY,
 	}),
 	reviews: { complete: 0, partial: 0, failed: 0, cancelled: 0, running: 0, queued: 0 },
-	results: outcomeCounts(0, 0, 0, 0),
+	checks: outcomeCounts(0, 0, 0, 0),
 	resultsMarkedIncorrect: 0,
 	feedback: ZERO_FEEDBACK,
 	practices: [],
@@ -2977,21 +2978,21 @@ export const quietPracticeReviewOverview: ShownReviewOverview = {
 export const withheldReviewOverview: ReviewOverview = {
 	...practiceReviewOverview,
 	buckets: practiceReviewOverview.buckets.map((bucket, day) =>
-		day % 4 === 1 ? { ...bucket, reviews: null, results: null, feedback: null } : bucket,
+		day % 4 === 1 ? { ...bucket, reviews: null, checks: null, feedback: null } : bucket,
 	),
 	reviews: { complete: 8, partial: 0, failed: null, cancelled: 0, running: 1, queued: 0 },
-	results: { met: 21, notMet: null, doesNotApply: null, couldNotDetermine: 0 },
+	checks: { met: 21, notMet: null, doesNotApply: null, couldNotDetermine: 0 },
 	resultsMarkedIncorrect: null,
 	feedback: null,
 	practices: [
 		...practiceCounts.slice(0, 2).map((counts) => ({
 			...counts,
-			results: { ...counts.results, couldNotDetermine: null },
+			checks: { ...counts.checks, couldNotDetermine: null },
 			resultsMarkedIncorrect: null,
 		})),
 		...practiceCounts.slice(2, 3).map((counts) => ({
 			...counts,
-			results: null,
+			checks: null,
 			resultsMarkedIncorrect: null,
 			feedback: null,
 		})),

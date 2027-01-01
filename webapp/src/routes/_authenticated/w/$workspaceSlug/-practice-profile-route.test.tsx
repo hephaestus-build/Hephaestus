@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { type DefaultBodyType, HttpResponse, http } from "msw";
 import { afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { getOwnResultQueryKey } from "@/api/@tanstack/react-query.gen";
+import { getOwnCheckQueryKey } from "@/api/@tanstack/react-query.gen";
 import { refText } from "@/integrations/items/ladder";
 import { articleRef } from "@/integrations/items/token-fixtures";
 import { exampleReference } from "@/stories/integrations/test-data";
@@ -12,7 +12,7 @@ import type {
 	PracticePageFeedback,
 	ProfileReview,
 	ProfileReviewDetail,
-	ResultDetail,
+	CheckDetail,
 	ReviewedPractice,
 	ReviewReadinessBlocker,
 	ReviewRef,
@@ -32,7 +32,7 @@ import { formatDayTime } from "@/lib/dates";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
-import { detailResult, detailReview } from "@/stories/practice-detail-story-mock-data";
+import { detailCheck, detailReview } from "@/stories/practice-detail-story-mock-data";
 import { bundledGuidance } from "@/stories/practice-guidance-story-mock-data";
 import {
 	groups,
@@ -89,8 +89,8 @@ const practice = first;
 const group = `practice-group:${packagingGroup.slug}`;
 const practiceEntry = `practice:${practice.slug}`;
 
-const [ownResult] = detailReview.results;
-if (!ownResult) {
+const [ownCheck] = detailReview.checks;
+if (!ownCheck) {
 	throw new Error("The detail review carries a result");
 }
 
@@ -100,27 +100,27 @@ if (!earlier) {
 	throw new Error("The fixtures carry a second review");
 }
 
-const [selected] = openProfileReviewDetail.results;
+const [selected] = openProfileReviewDetail.checks;
 if (!selected) {
 	throw new Error("The open review carries a result");
 }
 
 const groupReview: ProfileReview = {
 	...detailReview,
-	results: [{ ...ownResult, practiceSlug: practice.slug, practiceName: practice.name }],
+	checks: [{ ...ownCheck, practiceSlug: practice.slug, practiceName: practice.name }],
 };
 
 const explanation = "The practice was checked against the complete change.";
-const observation: ResultDetail = {
-	...detailResult,
-	id: ownResult.id,
+const check: CheckDetail = {
+	...detailCheck,
+	id: ownCheck.id,
 	practiceSlug: practice.slug,
 	practiceName: practice.name,
 	explanation,
 };
 
-const laterObservation: ResultDetail = {
-	...observation,
+const laterCheck: CheckDetail = {
+	...check,
 	id: "00000000-0000-4000-8000-000000000311",
 	reviewId: "00000000-0000-4000-8000-000000000312",
 	recordedAt: daysBefore(1),
@@ -133,27 +133,27 @@ const laterObservation: ResultDetail = {
 	feedback: [],
 	evidence: null,
 };
-const [originalProblem] = observation.problems;
+const [originalProblem] = check.problems;
 if (!originalProblem) {
-	throw new Error("The observation fixture needs a problem.");
+	throw new Error("The check fixture needs a problem.");
 }
-const earlierObservation: ResultDetail = {
-	...observation,
+const earlierCheck: CheckDetail = {
+	...check,
 	currentness: "STALE",
 	itemVersion: "revision-1",
 	followUps: [
 		{
 			priorProblemId: originalProblem.id,
-			resultId: laterObservation.id,
+			checkId: laterCheck.id,
 			comparison: "ABSENT",
-			recordedAt: laterObservation.recordedAt,
+			recordedAt: laterCheck.recordedAt,
 			itemVersion: "revision-2",
 		},
 	],
 };
-const linkedObservations = (later: () => Response) =>
+const linkedChecks = (later: () => Response) =>
 	http.get(RESULT, ({ params }) =>
-		params.resultId === laterObservation.id ? later() : HttpResponse.json(earlierObservation),
+		params.checkId === laterCheck.id ? later() : HttpResponse.json(earlierCheck),
 	);
 
 const reviewedPractices: ReviewedPractice[] = practiceStandings.map((standing) => ({
@@ -185,7 +185,7 @@ function reviewDetailOf(reviewId: string): ProfileReviewDetail | undefined {
 				item: listed.review.item,
 				review: listed.review,
 				events: [],
-				results: listed.results,
+				checks: listed.checks,
 			},
 		}
 	);
@@ -194,7 +194,7 @@ function reviewDetailOf(reviewId: string): ProfileReviewDetail | undefined {
 const REVIEW = "*/workspaces/:workspaceSlug/practice-profile/reviews/:reviewId";
 const REVIEWS = "*/workspaces/:workspaceSlug/practice-profile/reviews";
 const GROUP_REVIEWS = "*/workspaces/:workspaceSlug/practice-groups/:groupSlug/reviews";
-const RESULT = "*/workspaces/:workspaceSlug/practices/results/:resultId";
+const RESULT = "*/workspaces/:workspaceSlug/practices/checks/:checkId";
 const GUIDANCE = "*/workspaces/:workspaceSlug/practices/:practiceSlug/guidance";
 const STANDINGS = "*/workspaces/:workspaceSlug/practices/standings";
 const FEEDBACK_CARDS = "*/workspaces/:workspaceSlug/practices/feedback/practice-page";
@@ -241,7 +241,7 @@ beforeEach(() => {
 				? HttpResponse.json(found)
 				: HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 });
 		}),
-		http.get(RESULT, () => HttpResponse.json(observation)),
+		http.get(RESULT, () => HttpResponse.json(check)),
 	);
 });
 
@@ -291,7 +291,7 @@ async function openCopyOf(name: string) {
 	);
 }
 
-/** The open review's table of practices, once its results are in. */
+/** The open review's table of practices, once its checks are in. */
 const reviewTable = async () =>
 	waitFor(() => {
 		const loaded = screen.getByRole("table", { name: "Every practice in this review" });
@@ -301,8 +301,8 @@ const reviewTable = async () =>
 
 /** One piece of feedback on the page, about the practice the levels open. */
 const feedback: PracticePageFeedback = {
-	kind: "FEEDBACK",
 	unverifiedHistory: false,
+	kind: "FEEDBACK",
 	// The address takes a card's id as a UUID, as the server writes them.
 	id: "00000000-0000-4000-8000-000000000201",
 	headline: "Pull requests bundle a fix with a refactor",
@@ -351,12 +351,12 @@ describe("practice profile route", () => {
 				}),
 			},
 		};
-		const entry = { ...openProfileReview, review, results: [], feedback: [] };
+		const entry = { ...openProfileReview, review, checks: [], feedback: [] };
 		const detail: ProfileReviewDetail = {
 			...openProfileReviewDetail,
 			...entry,
 			practiceOutcomes: { met: 0, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 },
-			trace: { review, item, events: [], results: [] },
+			trace: { review, item, events: [], checks: [] },
 		};
 		server.use(
 			http.get(REVIEWS, () => HttpResponse.json(pageOf([{ ...entry, review: peer }, entry]))),
@@ -426,12 +426,12 @@ describe("practice profile route", () => {
 		);
 	});
 
-	it("opens the groups, a group, a practice and its observations, one history step for each level", async () => {
+	it("opens the groups, a group, a practice and its checks, one history step for each level", async () => {
 		const olderId = "00000000-0000-4000-8000-00000000abcd";
-		const olderSummary = "The older observation waits for expansion";
+		const olderSummary = "The older check waits for expansion";
 		const adminGroups = vi.fn(() => HttpResponse.json([]));
 		const guidanceAsked: unknown[] = [];
-		const results: string[] = [];
+		const checks: string[] = [];
 		server.use(
 			http.get("*/workspaces/:workspaceSlug/practice-groups", adminGroups),
 			http.get(GUIDANCE, ({ params }) => {
@@ -446,7 +446,7 @@ describe("practice profile route", () => {
 							...groupReview,
 							review: earlier.review,
 							feedback: [],
-							results: groupReview.results.map((result) => ({
+							checks: groupReview.checks.map((result) => ({
 								...result,
 								id: olderId,
 								reviewId: earlier.review.id,
@@ -458,8 +458,8 @@ describe("practice profile route", () => {
 				),
 			),
 			http.get(RESULT, ({ params }) => {
-				results.push(String(params.resultId));
-				return HttpResponse.json({ ...observation, id: String(params.resultId) });
+				checks.push(String(params.checkId));
+				return HttpResponse.json({ ...check, id: String(params.checkId) });
 			}),
 		);
 		const { router } = await renderProfile();
@@ -515,27 +515,27 @@ describe("practice profile route", () => {
 			expect(stack(router)).toStrictEqual(["practice-groups:all", group, practiceEntry]),
 		);
 
-		// The level opens on the feedback: no observation is read, and the introduction is the Guide's.
+		// The level opens on the feedback: no check is read, and the introduction is the Guide's.
 		const guide = await screen.findByRole("tab", { name: "Guide" }, SETTLE_WAIT);
 		expect(screen.queryByRole("region", { name: "Introduction" })).toBeNull();
-		expect(results).toStrictEqual([]);
+		expect(checks).toStrictEqual([]);
 		fireEvent.click(guide);
 		const introduction = await screen.findByRole("region", { name: "Introduction" }, SETTLE_WAIT);
 		await within(introduction).findByRole("img", { name: bundledGuidance.visual.alt }, SETTLE_WAIT);
 		expect(guidanceAsked).toStrictEqual([practice.slug]);
 
-		// The newest observation is read when its tab opens, an older one only when its row does.
+		// The newest check is read when its tab opens, an older one only when its row does.
 		fireEvent.click(
-			await screen.findByRole("tab", { name: "Observations 2", selected: false }, SETTLE_WAIT),
+			await screen.findByRole("tab", { name: "Checks 2", selected: false }, SETTLE_WAIT),
 		);
 		await screen.findByText(explanation, undefined, SETTLE_WAIT);
-		expect(results).toStrictEqual([ownResult.id]);
-		// Feedback is answered on its card, not inside an observation.
+		expect(checks).toStrictEqual([ownCheck.id]);
+		// Feedback is answered on its card, not inside a check.
 		expect(screen.queryByRole("group", { name: /^Your response to the feedback/u })).toBeNull();
 		fireEvent.click(
 			await screen.findByRole("button", { name: new RegExp(`^${olderSummary}`, "u") }),
 		);
-		await waitFor(() => expect(results).toStrictEqual([ownResult.id, olderId]));
+		await waitFor(() => expect(checks).toStrictEqual([ownCheck.id, olderId]));
 
 		// The three levels are three entries: a sort and a tab are views of an entry, not places.
 		expect(router.history).toHaveLength(entries + 3);
@@ -601,9 +601,9 @@ describe("practice profile route", () => {
 				HttpResponse.json({
 					...openProfileReviewDetail,
 					review,
-					results: [],
+					checks: [],
 					feedback: [],
-					trace: { item, review, events: [], results: [] },
+					trace: { item, review, events: [], checks: [] },
 					practiceOutcomes: { met: 0, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 },
 				} satisfies ProfileReviewDetail),
 			),
@@ -644,7 +644,7 @@ describe("practice profile route", () => {
 			expect(router.history.location.pathname).toBe(`/w/acme/reviews/${requestedId}`),
 		);
 		await screen.findByText(
-			"Observations appear here as the review reaches each practice.",
+			"Checks appear here as the review reaches each practice.",
 			undefined,
 			ROUTE_RENDER_WAIT,
 		);
@@ -668,14 +668,14 @@ describe("practice profile route", () => {
 		expect(asked).toHaveLength(2);
 	});
 
-	it("opens the selected observation inside its review and keeps the link on that review", async () => {
-		const results: string[] = [];
+	it("opens the selected check inside its review and keeps the link on that review", async () => {
+		const checks: string[] = [];
 		server.use(
 			http.get(REVIEW, () => HttpResponse.json(openProfileReviewDetail)),
 			http.get(RESULT, ({ params }) => {
-				results.push(String(params.resultId));
+				checks.push(String(params.checkId));
 				return HttpResponse.json({
-					...observation,
+					...check,
 					id: selected.id,
 					item: selected.item,
 					practiceSlug: selected.practiceSlug,
@@ -688,56 +688,56 @@ describe("practice profile route", () => {
 		const { router } = renderRouteAtWithRouter(path);
 		const link = await screen.findByRole(
 			"link",
-			{ name: `Open observation for ${selected.practiceName}` },
+			{ name: `Open check for ${selected.practiceName}` },
 			ROUTE_RENDER_WAIT,
 		);
-		expect(results).toStrictEqual([]);
-		expect(link.getAttribute("href")).toBe(`${path}#result-${selected.id}`);
+		expect(checks).toStrictEqual([]);
+		expect(link.getAttribute("href")).toBe(`${path}#check-${selected.id}`);
 		fireEvent.click(link);
-		await waitFor(() => expect(router.state.location.hash).toBe(`result-${selected.id}`));
+		await waitFor(() => expect(router.state.location.hash).toBe(`check-${selected.id}`));
 		expect(router.state.location.pathname).toBe(path);
-		await waitFor(() => expect(results).toStrictEqual([selected.id]));
+		await waitFor(() => expect(checks).toStrictEqual([selected.id]));
 		await screen.findByText(explanation, undefined, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("dialog")).toBeNull();
 		router.history.back();
 		await waitFor(() => expect(screen.queryByText(explanation)).toBeNull());
 	});
 
-	it("keeps a different review’s observation out of a shared result link", async () => {
+	it("keeps a different review’s check out of a shared result link", async () => {
 		server.use(
 			http.get(REVIEW, () => HttpResponse.json(openProfileReviewDetail)),
 			http.get(RESULT, () =>
 				HttpResponse.json({
-					...observation,
+					...check,
 					id: selected.id,
 					item: selected.item,
 					practiceSlug: selected.practiceSlug,
-					reviewId: laterObservation.reviewId,
+					reviewId: laterCheck.reviewId,
 				}),
 			),
 		);
-		renderRouteAtWithRouter(`/w/acme/reviews/${openProfileReview.review.id}#result-${selected.id}`);
+		renderRouteAtWithRouter(`/w/acme/reviews/${openProfileReview.review.id}#check-${selected.id}`);
 		await screen.findByText(
-			"This observation does not match the entry in this review.",
+			"This check does not match the entry in this review.",
 			undefined,
 			ROUTE_RENDER_WAIT,
 		);
 		expect(screen.queryByText(explanation)).toBeNull();
 	});
 
-	it("opens the exact observation of a review, and returns to that review", async () => {
-		const results: string[] = [];
+	it("opens the exact check of a review, and returns to that review", async () => {
+		const checks: string[] = [];
 		server.use(
 			http.get(REVIEW.replace(":reviewId", openProfileReview.review.id), () =>
 				HttpResponse.json({
 					...openProfileReviewDetail,
-					results: openProfileReviewDetail.results,
+					checks: openProfileReviewDetail.checks,
 				}),
 			),
 			http.get(RESULT, ({ params }) => {
-				results.push(String(params.resultId));
+				checks.push(String(params.checkId));
 				return HttpResponse.json({
-					...observation,
+					...check,
 					id: selected.id,
 					item: selected.item,
 					practiceSlug: selected.practiceSlug,
@@ -751,46 +751,44 @@ describe("practice profile route", () => {
 		);
 		const link = await screen.findByRole(
 			"link",
-			{ name: `Open observation for ${selected.practiceName}` },
+			{ name: `Open check for ${selected.practiceName}` },
 			ROUTE_RENDER_WAIT,
 		);
-		expect(results).toStrictEqual([]);
+		expect(checks).toStrictEqual([]);
 		fireEvent.click(link);
 
 		await screen.findByText(explanation, undefined, ROUTE_RENDER_WAIT);
 		expect(stack(router)).toStrictEqual([...openReview, `practice:${selected.practiceSlug}`]);
 		// By the id of its work too, so "#15" never also keeps "#150".
 		expect(router.state.location.search).toMatchObject({
-			observation: selected.id,
-			observationQuery: refText(selected.item.reference, "short"),
-			observationWork: selected.item.id,
+			check: selected.id,
+			checkQuery: refText(selected.item.reference, "short"),
+			checkWork: selected.item.id,
 		});
-		expect(results).toStrictEqual([selected.id]);
+		expect(checks).toStrictEqual([selected.id]);
 
 		router.history.back();
 		await reviewTable();
 		expect(stack(router)).toStrictEqual(openReview);
-		expect(router.state.location.search.observation).toBeUndefined();
+		expect(router.state.location.search.check).toBeUndefined();
 	});
 
-	it("opens a private draft about the observation and keeps the question out of the address", async () => {
+	it("opens a private draft about the check and keeps the question out of the address", async () => {
 		const { router, queryClient } = renderRouteAtWithRouter(
-			pageWith([practiceEntry], `&practiceTab=results&observation=${observation.id}`),
+			pageWith([practiceEntry], `&practiceTab=checks&check=${check.id}`),
 		);
 		await screen.findByText(explanation, undefined, ROUTE_RENDER_WAIT);
-		// The feed replaces the standalone observation with its row when it arrives.
+		// The feed replaces the standalone check with its row when it arrives.
 		await waitFor(() => expect(queryClient.isFetching()).toBe(0), SETTLE_WAIT);
 		fireEvent.click(await screen.findByRole("button", { name: "Ask Hephaestus" }, SETTLE_WAIT));
 		await waitFor(
 			() => expect(router.state.location.href).toBe("/w/acme/conversation"),
 			SETTLE_WAIT,
 		);
-		expect(readDraft(mainConversationDraftKey("acme"))).toBe(
-			"What can I learn from this observation?",
-		);
+		expect(readDraft(mainConversationDraftKey("acme"))).toBe("What can I learn from this check?");
 		expect(subjectOf("acme")?.about).toStrictEqual({
-			itemId: observation.item.id,
-			part: `result:${observation.id}`,
+			itemId: check.item.id,
+			part: `check:${check.id}`,
 			revision: undefined,
 		});
 	});
@@ -802,10 +800,10 @@ describe("practice profile route", () => {
 			http.get(STANDINGS, () => HttpResponse.json([{ ...practice, whyItMatters: reason }])),
 		);
 		const { router, queryClient } = renderRouteAtWithRouter(
-			pageWith([practiceEntry], `&practiceTab=results&observation=${observation.id}`),
+			pageWith([practiceEntry], `&practiceTab=checks&check=${check.id}`),
 		);
 		await screen.findByText(explanation, undefined, ROUTE_RENDER_WAIT);
-		// The feed replaces the standalone observation with its row when it arrives.
+		// The feed replaces the standalone check with its row when it arrives.
 		await waitFor(() => expect(queryClient.isFetching()).toBe(0), SETTLE_WAIT);
 		expect(screen.queryByRole("button", { name: "Ask Hephaestus" })).toBeNull();
 		const guide = await screen.findByText(new RegExp(reason, "u"), undefined, SETTLE_WAIT);
@@ -813,12 +811,12 @@ describe("practice profile route", () => {
 		await waitFor(() =>
 			expect(router.state.location.search).toMatchObject({
 				practiceTab: "guide",
-				observation: observation.id,
+				check: check.id,
 			}),
 		);
 	});
 
-	it("keeps a linked observation through the Guide and a timeframe, and lets go of it on a search and on close", async () => {
+	it("keeps a linked check through the Guide and a timeframe, and lets go of it on a search and on close", async () => {
 		holdTheDay();
 		const since: (string | null)[] = [];
 		server.use(
@@ -829,7 +827,7 @@ describe("practice profile route", () => {
 			http.get(GUIDANCE, () => HttpResponse.json(bundledGuidance)),
 		);
 		const { router, queryClient } = renderRouteAtWithRouter(
-			pageWith([group, practiceEntry], `&practiceTab=results&observation=${observation.id}`),
+			pageWith([group, practiceEntry], `&practiceTab=checks&check=${check.id}`),
 		);
 		const search = () => router.state.location.search;
 		await screen.findByText(explanation, undefined, ROUTE_RENDER_WAIT);
@@ -837,8 +835,8 @@ describe("practice profile route", () => {
 		fireEvent.click(await screen.findByRole("tab", { name: "Guide" }, SETTLE_WAIT));
 		await screen.findByRole("heading", { level: 4, name: "How to do it" }, SETTLE_WAIT);
 		await waitFor(() => expect(screen.queryByText(explanation)).toBeNull());
-		expect(search()).toMatchObject({ practiceTab: "guide", observation: observation.id });
-		fireEvent.click(screen.getByRole("tab", { name: /^Observations/u }));
+		expect(search()).toMatchObject({ practiceTab: "guide", check: check.id });
+		fireEvent.click(screen.getByRole("tab", { name: /^Checks/u }));
 		await screen.findByText(explanation, undefined, SETTLE_WAIT);
 
 		await chooseLast30Days();
@@ -847,26 +845,25 @@ describe("practice profile route", () => {
 		);
 		await waitFor(() => expect(queryClient.isFetching()).toBe(0), SETTLE_WAIT);
 		expect(search()).toMatchObject({
-			practiceTab: "results",
-			observation: observation.id,
-			observationSince: "30d",
+			practiceTab: "checks",
+			check: check.id,
+			checkSince: "30d",
 		});
 
-		fireEvent.change(
-			await screen.findByRole("searchbox", { name: "Search observations" }, SETTLE_WAIT),
-			{ target: { value: "#1" } },
-		);
-		await waitFor(() => expect(search().observationQuery).toBe("#1"));
-		expect(search().observation).toBeUndefined();
-		expect(search().observationWork).toBeUndefined();
+		fireEvent.change(await screen.findByRole("searchbox", { name: "Search checks" }, SETTLE_WAIT), {
+			target: { value: "#1" },
+		});
+		await waitFor(() => expect(search().checkQuery).toBe("#1"));
+		expect(search().check).toBeUndefined();
+		expect(search().checkWork).toBeUndefined();
 
 		// Arrived by address: nothing behind the level to go back to, so closing writes a new entry.
 		fireEvent.click(screen.getByRole("button", { name: "Back" }));
 		await waitFor(() => expect(stack(router)).toStrictEqual([group]));
-		expect(router.state.location.searchStr).not.toMatch(/practiceTab|observation/u);
+		expect(router.state.location.searchStr).not.toMatch(/practiceTab|check/u);
 	});
 
-	it("goes from a card to its observation past the filters, back to the card, and Back to the observation", async () => {
+	it("goes from a card to its check past the filters, back to the card, and Back to the check", async () => {
 		const conversationFeedbackId = "00000000-0000-4000-8000-000000000202";
 		const scrolledTo: string[] = [];
 		using _scroll = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (
@@ -884,11 +881,11 @@ describe("practice profile route", () => {
 						...feedback,
 						evidence: [
 							{
-								resultId: observation.id,
-								reviewId: observation.reviewId,
-								item: observation.item,
-								recordedAt: observation.recordedAt,
-								summary: observation.summary,
+								checkId: check.id,
+								reviewId: check.reviewId,
+								item: check.item,
+								recordedAt: check.recordedAt,
+								summary: check.summary,
 							},
 						],
 					},
@@ -896,7 +893,7 @@ describe("practice profile route", () => {
 			),
 			http.get(RESULT, () =>
 				HttpResponse.json({
-					...observation,
+					...check,
 					feedback: [
 						["PRACTICE_PAGE", feedback.id],
 						["CONVERSATION", conversationFeedbackId],
@@ -911,19 +908,17 @@ describe("practice profile route", () => {
 			),
 		);
 		const { router } = renderRouteAtWithRouter(
-			pageWith([practiceEntry], "&practiceTab=results&observationOutcome=MET&observationSince=30d"),
+			pageWith([practiceEntry], "&practiceTab=checks&checkOutcome=MET&checkSince=30d"),
 		);
-		await screen.findByText("No observations match your filters", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("No checks match your filters", undefined, ROUTE_RENDER_WAIT);
 		fireEvent.click(screen.getByRole("tab", { name: /^Feedback/u }));
 		const cards = await screen.findByRole("tabpanel", { name: /^Feedback/u });
-		fireEvent.click(
-			await within(cards).findByRole("button", { name: /^Open the observation on /u }),
-		);
+		fireEvent.click(await within(cards).findByRole("button", { name: /^Open the check on /u }));
 
 		await screen.findByText(explanation, undefined, SETTLE_WAIT);
-		expect(router.state.location.search.observation).toBe(observation.id);
-		expect(router.state.location.searchStr).not.toMatch(/observationOutcome|observationSince/u);
-		// The observation stands on its own until its history loads and draws its row again.
+		expect(router.state.location.search.check).toBe(check.id);
+		expect(router.state.location.searchStr).not.toMatch(/checkOutcome|checkSince/u);
+		// The check stands on its own until its history loads and draws its row again.
 		await waitFor(() => expect(screen.getAllByRole("list", { name: "Reviews" })).toHaveLength(1));
 		expect(
 			screen.getByRole("link", { name: "Read it in your conversation" }).getAttribute("href"),
@@ -943,60 +938,56 @@ describe("practice profile route", () => {
 		await waitFor(() => expect(router.state.location.search.feedbackCard).toBeUndefined());
 
 		router.history.back();
-		await waitFor(() => expect(router.state.location.search.practiceTab).toBe("results"));
+		await waitFor(() => expect(router.state.location.search.practiceTab).toBe("checks"));
 		await screen.findByText(explanation, undefined, SETTLE_WAIT);
 	});
 
-	it("opens the author's later observation from the problem it checked", async () => {
-		server.use(linkedObservations(() => HttpResponse.json(laterObservation)));
+	it("opens the author's later check from the problem it checked", async () => {
+		server.use(linkedChecks(() => HttpResponse.json(laterCheck)));
 		const { router, queryClient } = renderRouteAtWithRouter(
-			pageWith([practiceEntry], `&practiceTab=results&observation=${observation.id}`),
+			pageWith([practiceEntry], `&practiceTab=checks&check=${check.id}`),
 		);
-		await screen.findByText(String(laterObservation.summary), undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText(String(laterCheck.summary), undefined, ROUTE_RENDER_WAIT);
 		await waitFor(() => expect(queryClient.isFetching()).toBe(0), SETTLE_WAIT);
 		const problemRow = screen.getByRole("list", { name: "Problems" }).children[0];
 		assert(problemRow instanceof HTMLElement);
-		fireEvent.click(within(problemRow).getByRole("link", { name: "Open later observation" }));
+		fireEvent.click(within(problemRow).getByRole("link", { name: "Open later check" }));
 		await waitFor(
-			() => expect(router.state.location.search.observation).toBe(laterObservation.id),
+			() => expect(router.state.location.search.check).toBe(laterCheck.id),
 			SETTLE_WAIT,
 		);
-		await screen.findByText(String(laterObservation.explanation), undefined, SETTLE_WAIT);
+		await screen.findByText(String(laterCheck.explanation), undefined, SETTLE_WAIT);
 	});
 
-	it("removes the later observation when even an admin loses access to that work", async () => {
+	it("removes the later check when even an admin loses access to that work", async () => {
 		server.use(
 			membership("ADMIN"),
-			linkedObservations(() => HttpResponse.json(laterObservation)),
+			linkedChecks(() => HttpResponse.json(laterCheck)),
 		);
 		const { queryClient } = renderRouteAtWithRouter(
-			pageWith([practiceEntry], `&practiceTab=results&observation=${observation.id}`),
+			pageWith([practiceEntry], `&practiceTab=checks&check=${check.id}`),
 		);
-		await screen.findByText(String(laterObservation.summary), undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText(String(laterCheck.summary), undefined, ROUTE_RENDER_WAIT);
 		await waitFor(() => expect(queryClient.isFetching()).toBe(0), SETTLE_WAIT);
 		server.use(
-			linkedObservations(() =>
-				HttpResponse.json({ status: 403, title: "Forbidden" }, { status: 403 }),
-			),
+			linkedChecks(() => HttpResponse.json({ status: 403, title: "Forbidden" }, { status: 403 })),
 		);
 		await act(async () => queryClient.invalidateQueries());
-		await waitFor(() => expect(screen.queryByText(String(laterObservation.summary))).toBeNull());
-		expect(screen.queryByRole("link", { name: "Open later observation" })).toBeNull();
+		await waitFor(() => expect(screen.queryByText(String(laterCheck.summary))).toBeNull());
+		expect(screen.queryByRole("link", { name: "Open later check" })).toBeNull();
 		expect(screen.queryByText("This review did not report the same problem.")).toBeNull();
 		screen.getByText(explanation);
 	});
 
-	it("shows nothing of an observation that belongs elsewhere or that the reader may not open", async () => {
-		const canary = "UNRELATED_OBSERVATION_CANARY";
-		const answers = (identity: Partial<ResultDetail>) =>
-			http.get(RESULT, () =>
-				HttpResponse.json({ ...observation, ...identity, explanation: canary }),
-			);
+	it("shows nothing of a check that belongs elsewhere or that the reader may not open", async () => {
+		const canary = "UNRELATED_CHECK_CANARY";
+		const answers = (identity: Partial<CheckDetail>) =>
+			http.get(RESULT, () => HttpResponse.json({ ...check, ...identity, explanation: canary }));
 		server.use(answers({ practiceSlug: "another-practice" }));
 		const { queryClient } = renderRouteAtWithRouter(
-			pageWith([practiceEntry], `&practiceTab=results&observation=${observation.id}`),
+			pageWith([practiceEntry], `&practiceTab=checks&check=${check.id}`),
 		);
-		const elsewhere = "This observation does not belong to this practice. Open it from its review.";
+		const elsewhere = "This check does not belong to this practice. Open it from its review.";
 		// First as a row of the practice's history, then as one that the history does not hold.
 		const history = await screen.findByRole("list", { name: "Reviews" }, ROUTE_RENDER_WAIT);
 		await within(history).findByText(elsewhere, undefined, SETTLE_WAIT);
@@ -1011,7 +1002,7 @@ describe("practice profile route", () => {
 		await screen.findByText(elsewhere, undefined, SETTLE_WAIT);
 		expect(screen.queryByText(canary)).toBeNull();
 
-		const key = getOwnResultQueryKey({ path: { workspaceSlug: "acme", resultId: observation.id } });
+		const key = getOwnCheckQueryKey({ path: { workspaceSlug: "acme", checkId: check.id } });
 		expect(queryClient.getQueryData(key)).toMatchObject({ explanation: canary });
 		server.use(
 			http.get(RESULT, () =>
@@ -1019,7 +1010,7 @@ describe("practice profile route", () => {
 			),
 		);
 		await act(async () => queryClient.invalidateQueries());
-		await screen.findByText("You do not have access to this observation", undefined, SETTLE_WAIT);
+		await screen.findByText("You do not have access to this check", undefined, SETTLE_WAIT);
 		expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
 		expect(screen.queryByRole("list", { name: "Reviews" })).toBeNull();
 		expect(queryClient.getQueryData(key)).toBeUndefined();
@@ -1030,7 +1021,7 @@ describe("practice profile route", () => {
 			(each) => each.groupSlug === packagingGroup.slug,
 		);
 		assert(neverApplied, "The fixtures carry a second practice in the packaging group");
-		const results = vi.fn(() => HttpResponse.json(observation));
+		const checks = vi.fn(() => HttpResponse.json(check));
 		server.use(
 			http.get(STANDINGS, () =>
 				HttpResponse.json([
@@ -1038,25 +1029,22 @@ describe("practice profile route", () => {
 					{ ...neverApplied, standing: "NO_OPPORTUNITY", doesNotApplyOnly: true },
 				]),
 			),
-			http.get(RESULT, results),
+			http.get(RESULT, checks),
 		);
 		const { router } = renderRouteAtWithRouter(
-			pageWith(
-				[group, `practice:${neverApplied.slug}`],
-				"&practiceTab=about&observation=not-a-uuid",
-			),
+			pageWith([group, `practice:${neverApplied.slug}`], "&practiceTab=about&check=not-a-uuid"),
 		);
 		await screen.findByRole("heading", { name: neverApplied.name }, ROUTE_RENDER_WAIT);
 		const tab = await screen.findByRole("tab", { name: /^Feedback/u }, SETTLE_WAIT);
 		expect(tab.getAttribute("aria-selected")).toBe("true");
 		await waitFor(() => expect(router.state.location.searchStr).not.toContain("practiceTab"));
-		expect(router.state.location.search.observation).toBeUndefined();
-		expect(results).not.toHaveBeenCalled();
+		expect(router.state.location.search.check).toBeUndefined();
+		expect(checks).not.toHaveBeenCalled();
 
 		fireEvent.click(await screen.findByRole("tab", { name: "Guide" }, SETTLE_WAIT));
 		// In the tab, not the badge's own description in the level's header.
 		await within(await screen.findByRole("tabpanel", { name: "Guide" })).findByText(
-			"This practice has no standing from your work in the last 90 days. The observations used for your standing show that this practice did not apply to your work.",
+			"This practice has no standing from your work in the last 90 days. The checks used for your standing show that this practice did not apply to your work.",
 		);
 
 		// Its group folds it away with the practices that have no standing.

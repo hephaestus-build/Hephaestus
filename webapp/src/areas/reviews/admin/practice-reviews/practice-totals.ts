@@ -8,8 +8,8 @@ import { exactCount, shownFigure, type ShownSum, shownSum } from "@/lib/small-co
 import { familyCount, resultSlots, slotsTotal } from "./review-outcomes";
 
 export interface PracticeTotals {
-	/** The observation figures; `null` where the server withholds the range's whole split. */
-	results: {
+	/** The check figures; `null` where the server withholds the range's whole split. */
+	checks: {
 		total: ShownSum;
 		notMet: ShownSum;
 		doesNotApply: ShownSum;
@@ -26,7 +26,7 @@ export interface PracticeTotals {
 	feedbackDeliveredInRows: ShownSum;
 	/** The same for what it is out of. */
 	feedbackComposedInRows: ShownSum;
-	hidden: { practices: number; results: ShownSum };
+	hidden: { practices: number; checks: ShownSum };
 }
 
 /**
@@ -48,19 +48,19 @@ export function feedbackComposed(counts: ReviewOverviewFeedbackCounts): ShownSum
 	);
 }
 
-/** A row the server withholds: neither its observations nor its feedback is counted. */
+/** A row the server withholds: neither its checks nor its feedback is counted. */
 export function isWithheldRow({
-	results,
+	checks,
 	feedback,
-}: Pick<ReviewPracticeCounts, "results" | "feedback">): boolean {
-	return results === null && feedback === null;
+}: Pick<ReviewPracticeCounts, "checks" | "feedback">): boolean {
+	return checks === null && feedback === null;
 }
 
 /** A withheld split adds one missing part to a sum over rows, since it has no number to give. */
 const withheldSplit = shownFigure(null);
 
-const resultsOf = ({ results }: ReviewPracticeCounts) =>
-	results === null ? withheldSplit : slotsTotal(resultSlots(results));
+const resultsOf = ({ checks }: ReviewPracticeCounts) =>
+	checks === null ? withheldSplit : slotsTotal(resultSlots(checks));
 
 const deliveredOf = ({ feedback }: ReviewPracticeCounts) =>
 	feedback === null ? withheldSplit : familyCount(feedback, "DELIVERED");
@@ -75,13 +75,13 @@ export function practiceTotals(
 ): PracticeTotals {
 	const shownSlugs = new Set(shown.map((counts) => counts.practiceSlug));
 	const hiddenRows = overview.practices.filter((counts) => !shownSlugs.has(counts.practiceSlug));
-	const { results, resultsMarkedIncorrect, feedback } = overview;
+	const { checks, resultsMarkedIncorrect, feedback } = overview;
 	return {
-		results: results && {
-			total: slotsTotal(resultSlots(results)),
-			notMet: shownFigure(results.notMet),
-			doesNotApply: shownFigure(results.doesNotApply),
-			couldNotDetermine: shownFigure(results.couldNotDetermine),
+		checks: checks && {
+			total: slotsTotal(resultSlots(checks)),
+			notMet: shownFigure(checks.notMet),
+			doesNotApply: shownFigure(checks.doesNotApply),
+			couldNotDetermine: shownFigure(checks.couldNotDetermine),
 			markedIncorrect: shownFigure(resultsMarkedIncorrect),
 		},
 		feedback: feedback && {
@@ -92,20 +92,20 @@ export function practiceTotals(
 		feedbackComposedInRows: shownSum(overview.practices.map(composedOf)),
 		hidden: {
 			practices: hiddenRows.length,
-			results: shownSum(hiddenRows.map(resultsOf)),
+			checks: shownSum(hiddenRows.map(resultsOf)),
 		},
 	};
 }
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
-/** ", with 4 observations", "at least" where some are withheld, and nothing where all are. */
+/** ", with 4 checks", "at least" where some are withheld, and nothing where all are. */
 function hiddenResultsNote({ count, missing }: ShownSum): string {
 	if (missing > 0 && count === 0) {
 		return "";
 	}
-	const results = plural(count, "observation", "observations");
-	return `, with ${missing > 0 ? "at least " : ""}${results}`;
+	const checks = plural(count, "check", "checks");
+	return `, with ${missing > 0 ? "at least " : ""}${checks}`;
 }
 
 /** How the rows and the total differ, which only two whole numbers can be said to do. */
@@ -130,7 +130,7 @@ export function practiceTotalsNotes(totals: PracticeTotals): string[] {
 	const notes: string[] = [];
 	if (totals.hidden.practices > 0) {
 		notes.push(
-			`The totals include ${plural(totals.hidden.practices, "practice", "practices")} that the filters hide${hiddenResultsNote(totals.hidden.results)}.`,
+			`The totals include ${plural(totals.hidden.practices, "practice", "practices")} that the filters hide${hiddenResultsNote(totals.hidden.checks)}.`,
 		);
 	}
 	const difference =

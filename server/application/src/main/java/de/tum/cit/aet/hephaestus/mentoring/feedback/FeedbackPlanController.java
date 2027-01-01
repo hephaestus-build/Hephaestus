@@ -42,7 +42,7 @@ class FeedbackPlanController {
             operationId = "getFeedbackPlan",
             summary = "Read what Hephaestus says on a piece of work",
             description =
-                    "What is planned, sent or left out on the work itself. What a Mentor tells a person in private is"
+                    "What is planned, sent or left out on the work itself. What a personal session tells a person in private is"
                             + " not part of it.")
     @ApiResponse(responseCode = "200", description = "The plan")
     @ApiResponse(

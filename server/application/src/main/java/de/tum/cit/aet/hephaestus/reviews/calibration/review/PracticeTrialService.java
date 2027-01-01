@@ -21,8 +21,8 @@ import de.tum.cit.aet.hephaestus.reviews.review.SavedCaseDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedCases;
 import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
-import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckCandidate;
+import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -234,8 +234,7 @@ public class PracticeTrialService {
         if (item == null) return false;
         if (item.kind().isDocument()) {
             if (sourceSuppressions.document(item).suppressed()) return false;
-        } else if (item.sourceId() != null
-                && sourceSuppressions.isSuppressed(workspaceId, item.kind().value(), item.sourceId())) return false;
+        } else if (sourceSuppressions.isSuppressed(workspaceId, item.kind().value(), item.itemId())) return false;
         var developers = Set.copyOf(trials.people(workspaceId, trialId));
         return removals.removedAccounts(developers).isEmpty();
     }

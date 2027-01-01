@@ -27,6 +27,7 @@ class WorkspaceTextErasure implements TextErasure {
             var request = new Request(requestId, workspace, person);
             var matcher = new ErasedText(person.names());
             for (var store : stores) store.collect(request, matcher::collect);
+            if (!matcher.participated()) continue;
             for (var store : stores) store.replace(request, matcher);
         }
     }

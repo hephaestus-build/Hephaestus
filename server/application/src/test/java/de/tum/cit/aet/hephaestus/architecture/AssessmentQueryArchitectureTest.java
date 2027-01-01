@@ -165,8 +165,7 @@ class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
         "review_item,detail"
     })
     void shouldRejectRawFieldsAndRelations(String table, String field) {
-        assertThat(readsChecks("SELECT t." + field + " FROM " + table + " t"))
-                .isTrue();
+        assertThat(readsChecks("SELECT t." + field + " FROM " + table + " t")).isTrue();
     }
 
     @Test
@@ -257,10 +256,8 @@ class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
         return switch (value) {
             case String sql -> ANNOTATED_TEXTS.computeIfAbsent(sql, AssessmentQueryArchitectureTest::readsChecks);
             case JavaAnnotation<?> nested ->
-                nested.getProperties().values().stream()
-                        .anyMatch(AssessmentQueryArchitectureTest::includesCheckSql);
-            case Object[] values ->
-                Arrays.stream(values).anyMatch(AssessmentQueryArchitectureTest::includesCheckSql);
+                nested.getProperties().values().stream().anyMatch(AssessmentQueryArchitectureTest::includesCheckSql);
+            case Object[] values -> Arrays.stream(values).anyMatch(AssessmentQueryArchitectureTest::includesCheckSql);
             default -> false;
         };
     }
@@ -358,9 +355,7 @@ class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
                             || (select >= 0 && hasWildcardProjection(tokens, select + 1))) return true;
                 }
                 block.bindings()
-                        .put(
-                                alias == null ? name : sqlName(alias),
-                                columns == null ? CheckColumns.NONE : columns);
+                        .put(alias == null ? name : sqlName(alias), columns == null ? CheckColumns.NONE : columns);
                 int end = relation.group("comma") == null ? relation.end() : relation.start("comma");
                 Arrays.fill(expressions, start, end, ' ');
                 if (relation.group("comma") == null) break;

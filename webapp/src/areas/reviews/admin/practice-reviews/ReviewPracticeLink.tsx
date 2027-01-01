@@ -14,7 +14,7 @@ export interface ReviewPracticeLinkProps {
 	className?: string;
 }
 
-// This link opens practice results; editing the definition belongs to the practice sheet.
+// This link opens practice checks; editing the definition belongs to the practice sheet.
 export function ReviewPracticeLink({
 	practiceSlug,
 	practiceName,
@@ -29,7 +29,7 @@ export function ReviewPracticeLink({
 		<InlineLink
 			render={
 				<Link
-					to="/w/$workspaceSlug/admin/practices/reviews/results"
+					to="/w/$workspaceSlug/admin/practices/reviews/checks"
 					params={{ workspaceSlug: workspaceSlug ?? "" }}
 					search={{ practiceSlug: [practiceSlug] }}
 				/>

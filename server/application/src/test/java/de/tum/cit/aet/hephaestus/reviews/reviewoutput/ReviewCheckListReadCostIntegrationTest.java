@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.reviewoutput;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.reviews.check.ProblemQueryFilter;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckQueryFilter;
+import de.tum.cit.aet.hephaestus.reviews.check.ProblemQueryFilter;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewCheckDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkKind;
@@ -76,8 +76,7 @@ class ReviewCheckListReadCostIntegrationTest extends BaseIntegrationTest {
         var page = checks.list(ws, kind, CheckSort.NEWEST, PageRequest.of(0, 2));
         assertThat(page.getTotalElements()).isEqualTo(3);
         assertThat(page.getContent()).extracting(ReviewCheckDTO::id).containsExactly(newest.getId(), tied.getFirst());
-        assertThat(checks.list(ws, kind, CheckSort.NEWEST, PageRequest.of(1, 2))
-                        .getContent())
+        assertThat(checks.list(ws, kind, CheckSort.NEWEST, PageRequest.of(1, 2)).getContent())
                 .extracting(ReviewCheckDTO::id)
                 .containsExactly(tied.getLast());
         assertThat(checks.list(ws, byKind("outline.document"), CheckSort.NEWEST, PageRequest.of(0, 2))
@@ -203,8 +202,8 @@ class ReviewCheckListReadCostIntegrationTest extends BaseIntegrationTest {
         data.operationalCheck(data.scenario(), CheckOutcome.NOT_MET, at);
         var every = new ProblemQueryFilter(null, null, null, false, ReviewListSort.NEWEST);
 
-        var small = reads.measure(() -> checks.listProblems(
-                scenario.workspace().getId(), CheckQueryFilter.ALL, every, PageRequest.of(0, 25)));
+        var small = reads.measure(() ->
+                checks.listProblems(scenario.workspace().getId(), CheckQueryFilter.ALL, every, PageRequest.of(0, 25)));
         assertThat(small.value().getContent()).hasSize(2);
         assertThat(small.value().getContent())
                 .filteredOn(row -> row.checkId().equals(first.getId()))
@@ -214,8 +213,8 @@ class ReviewCheckListReadCostIntegrationTest extends BaseIntegrationTest {
             data.operationalCheck(otherDeveloperWork(scenario), CheckOutcome.NOT_MET, at.plusSeconds(index));
         }
 
-        var larger = reads.measure(() -> checks.listProblems(
-                scenario.workspace().getId(), CheckQueryFilter.ALL, every, PageRequest.of(0, 25)));
+        var larger = reads.measure(() ->
+                checks.listProblems(scenario.workspace().getId(), CheckQueryFilter.ALL, every, PageRequest.of(0, 25)));
 
         assertThat(larger.value().getContent()).hasSize(8);
         assertThat(larger.value().getContent()).containsAll(small.value().getContent());

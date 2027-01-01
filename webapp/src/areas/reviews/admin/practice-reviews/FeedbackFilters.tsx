@@ -8,7 +8,7 @@ import { FEEDBACK_LOCATION_DEFS } from "@/integrations/items/feedback-location-d
 import { nonEmpty } from "@/lib/search-params";
 
 import { listFacet } from "@/areas/reviews/vocabulary/AppliedFacetPills";
-import type { PracticeFacetOption } from "./ResultFilters";
+import type { PracticeFacetOption } from "./CheckFilters";
 import { clearedScopeFilters, hasAppliedScope, readScope } from "./review-scope";
 import type { FeedbackSearch } from "./review-search";
 import { ReviewFilterBar } from "./ReviewFilterBar";

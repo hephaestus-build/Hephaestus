@@ -1,4 +1,4 @@
-import type { ReviewOverviewResultCounts } from "@/api/types.gen";
+import type { ReviewOverviewCheckCounts } from "@/api/types.gen";
 import type { BadgeVariant } from "@/components/patterns/status/status-def";
 
 import { PRACTICE_MARKER_THRESHOLDS } from "./review-attention-thresholds";
@@ -31,18 +31,18 @@ export const PRACTICE_MARKER_DEFS: Record<PracticeMarker, PracticeMarkerDef> = {
 	NEVER_APPLIES: {
 		label: "Mostly does not apply",
 		reason: (count, whole) =>
-			`Does not apply in ${count} of ${whole} observations. Consider turning it off for this workspace.`,
+			`Does not apply in ${count} of ${whole} checks. Consider turning it off for this workspace.`,
 	},
 	OFTEN_UNDECIDED: {
 		label: "Often could not determine",
 		reason: (count, whole) =>
-			`Could not determine in ${count} of ${whole} observations. The review may lack the evidence to decide.`,
+			`Could not determine in ${count} of ${whole} checks. The review may lack the evidence to decide.`,
 	},
 };
 
 /** A share is only judged over a whole split: a withheld count earns no marker. */
 export function practiceMarker(
-	counts: ReviewOverviewResultCounts | null,
+	counts: ReviewOverviewCheckCounts | null,
 ): { marker: PracticeMarker; count: number; whole: number } | undefined {
 	if (counts === null) {
 		return undefined;
@@ -70,22 +70,22 @@ const UNMARKED_RANK = 2;
 /** Withheld rows keep their place after the shown ones, as the server sends them. */
 export function needsALookFirst<
 	T extends {
-		results: ReviewOverviewResultCounts | null;
+		checks: ReviewOverviewCheckCounts | null;
 		resultsMarkedIncorrect: number | null;
 	},
 >(rows: readonly T[]): T[] {
 	const rank = (row: T) => {
-		const found = practiceMarker(row.results);
+		const found = practiceMarker(row.checks);
 		return found === undefined ? UNMARKED_RANK : MARKER_RANK[found.marker];
 	};
 	return rows
 		.map((row, index) => ({ row, index, rank: rank(row) }))
 		.sort(
 			(a, b) =>
-				Number(a.row.results === null) - Number(b.row.results === null) ||
+				Number(a.row.checks === null) - Number(b.row.checks === null) ||
 				a.rank - b.rank ||
 				(b.row.resultsMarkedIncorrect ?? 0) - (a.row.resultsMarkedIncorrect ?? 0) ||
-				(b.row.results?.couldNotDetermine ?? 0) - (a.row.results?.couldNotDetermine ?? 0) ||
+				(b.row.checks?.couldNotDetermine ?? 0) - (a.row.checks?.couldNotDetermine ?? 0) ||
 				a.index - b.index,
 		)
 		.map(({ row }) => row);

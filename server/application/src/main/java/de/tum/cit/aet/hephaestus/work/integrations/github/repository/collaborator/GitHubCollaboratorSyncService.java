@@ -4,11 +4,11 @@ import static de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSy
 
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Arguments;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Page;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubAccessReader;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubRepositoryNameParser;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads.ListQuery;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHRepositoryCollaboratorEdge;
-import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHRepositoryPermission;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
@@ -74,7 +74,7 @@ public class GitHubCollaboratorSyncService {
     }
 
     /** One collaborator as GitHub listed them, with the permission the listing named. */
-    public record ListedCollaborator(GitHubUserDTO user, RepositoryCollaborator.Permission permission) {}
+    public record ListedCollaborator(GitHubUserDTO user, String permission) {}
 
     /**
      * What one listing of a repository's collaborators answered. Only {@link Outcome#COMPLETE} proves who can read the
@@ -103,6 +103,11 @@ public class GitHubCollaboratorSyncService {
 
         public CollaboratorListing {
             collaborators = List.copyOf(collaborators);
+            if ((outcome == Outcome.COMPLETE || outcome == Outcome.NOT_LISTABLE)
+                    && collaborators.stream()
+                            .anyMatch(row -> !GitHubAccessReader.READ_PERMISSIONS.contains(row.permission()))) {
+                outcome = Outcome.INCOMPLETE;
+            }
         }
 
         static CollaboratorListing stopped(SourceGrant grant, Outcome outcome, List<ListedCollaborator> collaborators) {
@@ -146,7 +151,7 @@ public class GitHubCollaboratorSyncService {
             for (var edge : page.items()) {
                 GitHubUserDTO user = GitHubUserDTO.fromUser(edge.getNode());
                 if (user == null || user.databaseId() == null) return Stop.UNREADABLE;
-                fetched.add(new ListedCollaborator(user, parsePermission(edge.getPermission())));
+                fetched.add(new ListedCollaborator(user, GitHubAccessReader.permissionName(edge.getPermission())));
                 distinctReaders.add(user.databaseId());
             }
             return null;
@@ -251,7 +256,7 @@ public class GitHubCollaboratorSyncService {
      * @param user       the user
      * @param permission the permission level
      */
-    private void upsertCollaborator(Repository repository, User user, RepositoryCollaborator.Permission permission) {
+    private void upsertCollaborator(Repository repository, User user, String permission) {
         Optional<RepositoryCollaborator> existing =
                 collaboratorRepository.findByRepositoryIdAndUserId(repository.getId(), user.getId());
 
@@ -265,19 +270,6 @@ public class GitHubCollaboratorSyncService {
             RepositoryCollaborator collaborator = new RepositoryCollaborator(repository, user, permission);
             collaboratorRepository.save(collaborator);
         }
-    }
-
-    /**
-     * Parses a GraphQL GHRepositoryPermission to the entity Permission enum.
-     *
-     * @param permission the GraphQL permission enum
-     * @return the entity Permission enum
-     */
-    private RepositoryCollaborator.Permission parsePermission(GHRepositoryPermission permission) {
-        if (permission == null) {
-            return RepositoryCollaborator.Permission.UNKNOWN;
-        }
-        return RepositoryCollaborator.Permission.fromGitHubValue(permission.name());
     }
 
     /**

@@ -36,7 +36,7 @@ export const Default = meta.story({
 		await expect(canvas.queryByText("One repository")).toBeNull();
 		await userEvent.click(trigger);
 		await expect(
-			canvas.getByText("The observations, problems and feedback that this answer links to"),
+			canvas.getByText("The checks, problems and feedback that this answer links to"),
 		).toBeVisible();
 		await expect(canvas.getByText("One repository")).toBeVisible();
 		await expect(canvas.getByText("2 files")).toBeVisible();
@@ -57,8 +57,8 @@ export const Sources = meta.story({
 			refs: [
 				{ kind: "GOAL", available: true },
 				{ kind: "WORK_ITEM", available: true },
-				{ kind: "OBSERVATION", available: true },
-				{ kind: "OBSERVATION", available: true },
+				{ kind: "CHECK", available: true },
+				{ kind: "CHECK", available: true },
 				{ kind: "PROBLEM", available: true },
 			],
 			read: [{ kind: "FILES", count: 1 }],
@@ -72,8 +72,8 @@ export const Sources = meta.story({
 		await expect(items.map((item) => item.textContent)).toStrictEqual([
 			"Your goal",
 			"A version of your work",
-			"An observation of your work",
-			"An observation of your work",
+			"A check of your work",
+			"A check of your work",
 			"A problem in your work",
 		]);
 		await expect(within(sources).getByRole("link", { name: "Your goal" })).toHaveAttribute(
@@ -91,7 +91,7 @@ export const SourcesNoLongerAvailable = meta.story({
 			cited: false,
 			refs: [
 				{ kind: "GOAL", available: false },
-				{ kind: "OBSERVATION", available: false },
+				{ kind: "CHECK", available: false },
 				{ kind: "PROBLEM", available: true },
 			],
 			read: [],
@@ -103,7 +103,7 @@ export const SourcesNoLongerAvailable = meta.story({
 		const sources = canvas.getByRole("region", { name: "Sources" });
 		await expect(within(sources).getByText("A goal that you have since deleted")).toBeVisible();
 		await expect(
-			within(sources).getByText("An observation of your work, no longer available"),
+			within(sources).getByText("A check of your work, no longer available"),
 		).toBeVisible();
 		await expect(within(sources).getByText("A problem in your work")).toBeVisible();
 		await expect(within(sources).queryByRole("link")).toBeNull();
@@ -256,7 +256,7 @@ export const PhoneWidth = meta.story({
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /What Hephaestus used/u }));
 		await expect(
-			canvas.getByText("The observations, problems and feedback that this answer links to"),
+			canvas.getByText("The checks, problems and feedback that this answer links to"),
 		).toBeVisible();
 		await expectNoPageOverflow();
 	},

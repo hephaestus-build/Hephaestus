@@ -53,6 +53,8 @@ interface EndedVersionRepository extends Repository<ReviewCheck, UUID> {
     @Query(value = "SELECT id FROM review WHERE workspace_id=:ws AND id=:review FOR UPDATE", nativeQuery = true)
     List<UUID> lockReview(long ws, UUID review);
 
-    @Query(value = "SELECT id FROM review_check WHERE workspace_id=:ws AND review_id=:review ORDER BY id", nativeQuery = true)
+    @Query(
+            value = "SELECT id FROM review_check WHERE workspace_id=:ws AND review_id=:review ORDER BY id",
+            nativeQuery = true)
     List<UUID> checkIds(long ws, UUID review);
 }

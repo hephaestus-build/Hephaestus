@@ -26,17 +26,17 @@ const FIGURES: { key: keyof PublicUsageFigures; label: string; definition: strin
 	{
 		key: "workspaces",
 		label: "Workspaces",
-		definition: "Workspaces with at least one observation from a practice review.",
+		definition: "Workspaces with at least one check from a practice review.",
 	},
 	{
 		key: "reviewedPeople",
 		label: "Developers whose work was reviewed",
-		definition: "People with at least one observation on their work, each counted once.",
+		definition: "People with at least one check on their work, each counted once.",
 	},
 	{
 		key: "reviewedWork",
 		label: "Reviewed work",
-		definition: "Work with at least one observation, such as a pull request, each counted once.",
+		definition: "Work with at least one check, such as a pull request, each counted once.",
 	},
 ];
 

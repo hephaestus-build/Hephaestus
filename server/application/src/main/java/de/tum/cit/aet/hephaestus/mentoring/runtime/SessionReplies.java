@@ -3,11 +3,11 @@ package de.tum.cit.aet.hephaestus.mentoring.runtime;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
-/** Sends a Mentor's answer in a direct message of a tool. The end of the action returns to the session as a receipt. */
+/** Sends a personal session's answer in a direct message of a tool. The end of the action returns to the session as a receipt. */
 public interface SessionReplies {
     /**
      * @param message the name of the answer in the session: {@code reply:<number>}, or {@code reply:<person>:<number>}
-     *     when the Mentor of another person took it over
+     *     when the personal session of another person took it over
      * @param key the key that the session wrote before the call. The same key sends once.
      * @param connection the tool's own name for the connection, such as a Slack team
      * @param answers the message that it answers

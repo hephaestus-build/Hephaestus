@@ -9,9 +9,9 @@ import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { precedes } from "@/test/dom";
 
+import { CheckFilters } from "./CheckFilters";
 import { PracticeReviewsLayout } from "./PracticeReviewsLayout";
-import { ResultFilters } from "./ResultFilters";
-import type { ResultsSearch } from "./review-search";
+import type { ChecksSearch } from "./review-search";
 import { ReviewScopeFilters } from "./ReviewScopeFilters";
 import { ReviewSelectionBar } from "./ReviewSelectionBar";
 import { STORY_GROUPS, STORY_PRACTICES } from "./story-scope-sources";
@@ -30,19 +30,19 @@ const meta = preview.meta({
 	decorators: [withStandardPage],
 });
 
-const UNFILTERED: ResultsSearch = { outcome: undefined, severity: undefined };
+const UNFILTERED: ChecksSearch = { outcome: undefined, severity: undefined };
 
-const SCOPED: ResultsSearch = {
+const SCOPED: ChecksSearch = {
 	...UNFILTERED,
 	practiceSlug: [STORY_PRACTICES.options[0]?.value ?? ""],
 	from: "2026-09-01",
 	to: "2026-09-10",
 };
 
-function ResultsTab({ search }: { search: ResultsSearch }) {
+function ResultsTab({ search }: { search: ChecksSearch }) {
 	return (
-		<section aria-label="Practice observations" className="space-y-4">
-			<ResultFilters
+		<section aria-label="Practice checks" className="space-y-4">
+			<CheckFilters
 				search={search}
 				onPatch={fn()}
 				onReset={fn()}
@@ -51,7 +51,7 @@ function ResultsTab({ search }: { search: ResultsSearch }) {
 				practices={STORY_PRACTICES}
 				total={7}
 			/>
-			<p className="text-sm text-muted-foreground">The observations render here.</p>
+			<p className="text-sm text-muted-foreground">The checks render here.</p>
 		</section>
 	);
 }
@@ -85,7 +85,7 @@ export const Default = meta.story({
 		await expect(sections.getAllByRole("link").map((link) => link.textContent)).toEqual([
 			"Overview",
 			"All reviews",
-			"Observations",
+			"Checks",
 			"Problems",
 			"Settings",
 		]);
@@ -99,7 +99,7 @@ export const Default = meta.story({
 
 export const ScopeBelowTheTabs = meta.story({
 	args: { children: <ResultsTab search={UNFILTERED} /> },
-	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews/results" } },
+	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews/checks" } },
 	play: async ({ canvas }) => {
 		const { scope, sections, filters } = layoutOf(canvas);
 		await expect(precedes(sections, scope)).toBe(true);
@@ -116,7 +116,7 @@ export const ScopeBelowTheTabs = meta.story({
 		await expect(within(filters).queryByRole("combobox", { name: /Sort/u })).toBeNull();
 		within(filters).getByRole("combobox", { name: "Outcome" });
 		within(filters).getByRole("combobox", { name: "Severity" });
-		within(filters).getByText("7 observations.");
+		within(filters).getByText("7 checks.");
 		// No scope is set, so there is nothing to clear.
 		await expect(
 			within(scope).queryByRole("button", { name: "Clear scope" }),
@@ -130,7 +130,7 @@ export const ScopeBelowTheTabs = meta.story({
  */
 export const ScopeAndTracking = meta.story({
 	args: { children: <ResultsTab search={SCOPED} />, selection: TRACKING },
-	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews/results" } },
+	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews/checks" } },
 	play: async ({ canvas }) => {
 		const { scope, sections, filters } = layoutOf(canvas);
 		await expect(precedes(sections, scope)).toBe(true);
@@ -154,7 +154,7 @@ export const ScopeAndTracking = meta.story({
  */
 export const OldestFirstFromTheScope = meta.story({
 	args: { children: <ResultsTab search={{ ...UNFILTERED, order: "OLDEST" }} /> },
-	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews/results" } },
+	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews/checks" } },
 	play: async ({ canvas }) => {
 		const { scope } = layoutOf(canvas);
 		await expect(within(scope).getByRole("combobox", { name: /Sort/u })).toHaveTextContent(
@@ -203,7 +203,7 @@ export const OverviewKeepsTheScope = meta.story({
 
 export const SharedWorkFilter = meta.story({
 	args: { children: <ResultsTab search={{ ...UNFILTERED, itemKind: "scm.pull_request" }} /> },
-	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews/results" } },
+	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews/checks" } },
 	decorators: [
 		(Story) => (
 			<WorkOptionsContext value={kinds}>
@@ -226,7 +226,7 @@ export const Reflow = meta.story({
 	args: { children: <ResultsTab search={SCOPED} />, selection: TRACKING },
 	parameters: {
 		chromatic: { viewports: [320] },
-		router: { initialUrl: "/w/demo/admin/practices/reviews/results" },
+		router: { initialUrl: "/w/demo/admin/practices/reviews/checks" },
 	},
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
@@ -250,7 +250,7 @@ export const CurrentSection = meta.story({
 		);
 		// Overview's address is a prefix of every other section's, so it is the one a fuzzy match would
 		// also mark.
-		for (const name of ["Overview", "All reviews", "Observations", "Settings"]) {
+		for (const name of ["Overview", "All reviews", "Checks", "Settings"]) {
 			await expect(sections.getByRole("link", { name })).not.toHaveAttribute("aria-current");
 		}
 		await expect(sections.queryByRole("tab")).not.toBeInTheDocument();
@@ -265,19 +265,19 @@ export const CurrentSection = meta.story({
 export const TabCounts = meta.story({
 	args: {
 		children: <ResultsTab search={SCOPED} />,
-		counts: { reviews: 1688, results: 13_308, problems: 4210 },
+		counts: { reviews: 1688, checks: 13_308, problems: 4210 },
 	},
-	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews/results" } },
+	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews/checks" } },
 	play: async ({ canvas }) => {
 		const sections = within(canvas.getByRole("navigation", { name: "Reviews" }));
 		await expect(sections.getAllByRole("link").map((link) => link.textContent)).toEqual([
 			"Overview",
 			"All reviews 1,688",
-			"Observations 13,308",
+			"Checks 13,308",
 			"Problems 4,210",
 			"Settings",
 		]);
-		await expect(sections.getByRole("link", { name: "Observations, 13,308" })).toHaveAttribute(
+		await expect(sections.getByRole("link", { name: "Checks, 13,308" })).toHaveAttribute(
 			"aria-current",
 			"page",
 		);
@@ -289,8 +289,8 @@ export const TabCounts = meta.story({
 
 /** The counts arrive after the tabs. A count of up to three digits moves none of them. */
 export const TabCountsLoading = meta.story({
-	args: { counts: { results: 0 } },
-	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews/results" } },
+	args: { counts: { checks: 0 } },
+	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews/checks" } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ args, canvas, mount }) => {
 		await mount();
@@ -304,14 +304,14 @@ export const TabCountsLoading = meta.story({
 			});
 		const sections = within(navigation());
 		sections.getByRole("link", { name: "All reviews" });
-		sections.getByRole("link", { name: "Observations, 0" });
+		sections.getByRole("link", { name: "Checks, 0" });
 		sections.getByRole("link", { name: "Problems" });
 		const loadingBounds = bounds();
 
 		await mount(
-			<PracticeReviewsLayout {...args} counts={{ reviews: 0, results: 308, problems: 42 }} />,
+			<PracticeReviewsLayout {...args} counts={{ reviews: 0, checks: 308, problems: 42 }} />,
 		);
-		within(navigation()).getByRole("link", { name: "Observations, 308" });
+		within(navigation()).getByRole("link", { name: "Checks, 308" });
 		await expect(bounds()).toEqual(loadingBounds);
 		await expectNoPageOverflow();
 	},
@@ -338,11 +338,11 @@ export const FeedbackOfMentoring = meta.story({
 export const TabCountsReflow = meta.story({
 	args: {
 		children: <ResultsTab search={SCOPED} />,
-		counts: { reviews: 1688, results: 13_308, problems: 4210 },
+		counts: { reviews: 1688, checks: 13_308, problems: 4210 },
 	},
 	parameters: {
 		chromatic: { viewports: [320] },
-		router: { initialUrl: "/w/demo/admin/practices/reviews/results" },
+		router: { initialUrl: "/w/demo/admin/practices/reviews/checks" },
 	},
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {

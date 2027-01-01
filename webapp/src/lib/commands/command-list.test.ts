@@ -18,7 +18,7 @@ const member: CommandListInputs = {
 const ADMIN = [
 	"practice-reviews",
 	"all-reviews",
-	"review-observations",
+	"review-checks",
 	"review-problems",
 	"review-settings",
 	"runs",
@@ -135,25 +135,32 @@ describe("commandList", () => {
 		expect(idsIn(commands, "Admin")).toStrictEqual([]);
 		expect(idsIn(commands, "Instance administration")).toStrictEqual([
 			"instance-administration",
-			"instance-workspaces",
 			"github-installations",
 			"instance-failed-events",
-			"users",
-			"person-data",
 			"practice-catalog",
 			"instance-ai-models",
 			"instance-ai-usage",
 			"reports",
 			"research-datasets",
 			"instance-settings",
-			"login-providers",
-			"instance-audit-log",
 			"provider-resource-cleanup",
 		]);
 		expect(linkOf(commands, "github-installations")).toStrictEqual({
 			to: "/admin/github-installations",
 			search: { chromeWorkspace: "acme" },
 		});
+		expect(idsIn(commands, "Organization administration")).toStrictEqual([]);
+	});
+	it("separates organization administration from installation settings", () => {
+		const commands = commandList({ ...member, isOrganizationAdmin: true });
+		expect(idsIn(commands, "Instance administration")).toStrictEqual([]);
+		expect(idsIn(commands, "Organization administration")).toStrictEqual([
+			"users",
+			"person-data",
+			"instance-workspaces",
+			"login-providers",
+			"instance-audit-log",
+		]);
 		expect(linkOf(commands, "users")).toStrictEqual({
 			to: "/admin/users",
 			search: { chromeWorkspace: "acme" },
@@ -228,7 +235,13 @@ describe("commandList", () => {
 	];
 
 	it.each(SEARCH_TERMS)("finds %s by the search term %s", (id, name) => {
-		const commands = commandList({ ...member, isAdmin: true, isOwner: true, isAppAdmin: true });
+		const commands = commandList({
+			...member,
+			isAdmin: true,
+			isOwner: true,
+			isAppAdmin: true,
+			isOrganizationAdmin: true,
+		});
 		const found = commands
 			.filter(({ label, keywords }) =>
 				[label, ...keywords].some((word) => word.toLowerCase() === name.toLowerCase()),
@@ -273,14 +286,24 @@ describe("commandList", () => {
 	});
 
 	it("gives every command its own id", () => {
-		const ids = commandList({ ...member, isAdmin: true, isOwner: true, isAppAdmin: true }).map(
-			(command) => command.id,
-		);
+		const ids = commandList({
+			...member,
+			isAdmin: true,
+			isOwner: true,
+			isAppAdmin: true,
+			isOrganizationAdmin: true,
+		}).map((command) => command.id);
 		expect(new Set(ids).size).toBe(ids.length);
 	});
 
 	it("goes to the pages that members can open with G and a stable letter", () => {
-		const sequences = commandList({ ...member, isAdmin: true, isOwner: true, isAppAdmin: true })
+		const sequences = commandList({
+			...member,
+			isAdmin: true,
+			isOwner: true,
+			isAppAdmin: true,
+			isOrganizationAdmin: true,
+		})
 			.filter((command) => command.shortcut?.keys.length === 2)
 			.map((command) => [command.id, command.shortcut?.keys.join(" ")]);
 		// People learn these letters: changing one is a breaking change for them.
@@ -329,8 +352,14 @@ describe("shortcutSheet", () => {
 	});
 
 	it("gives an admin no more shortcuts than a member", () => {
-		expect(sheetIds({ ...member, isAdmin: true, isOwner: true, isAppAdmin: true })).toStrictEqual(
-			sheetIds(member),
-		);
+		expect(
+			sheetIds({
+				...member,
+				isAdmin: true,
+				isOwner: true,
+				isAppAdmin: true,
+				isOrganizationAdmin: true,
+			}),
+		).toStrictEqual(sheetIds(member));
 	});
 });

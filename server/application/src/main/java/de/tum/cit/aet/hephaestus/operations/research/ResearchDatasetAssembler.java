@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.operations.research;
 
-import de.tum.cit.aet.hephaestus.mentoring.contract.MentorFigures.BasisRow;
-import de.tum.cit.aet.hephaestus.mentoring.contract.MentorFigures.FeedbackRow;
+import de.tum.cit.aet.hephaestus.mentoring.contract.FeedbackFigures.BasisRow;
+import de.tum.cit.aet.hephaestus.mentoring.contract.FeedbackFigures.FeedbackRow;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchPseudonyms.Kind;
 import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch.ShippedDefinition;
-import de.tum.cit.aet.hephaestus.reviews.contract.ResearchChecks.ProblemRow;
 import de.tum.cit.aet.hephaestus.reviews.contract.ResearchChecks.CheckRow;
+import de.tum.cit.aet.hephaestus.reviews.contract.ResearchChecks.ProblemRow;
 import de.tum.cit.aet.hephaestus.reviews.contract.Reviews.ReviewPracticeRow;
 import de.tum.cit.aet.hephaestus.reviews.contract.Reviews.ReviewRow;
 import java.time.Instant;
@@ -250,7 +250,6 @@ final class ResearchDatasetAssembler {
                         check.itemVersionRecorded(),
                         check.outcome(),
                         check.severity(),
-                        check.evidenceVersion(),
                         proof(check),
                         check.coverageRecorded() ? "PRESENT" : "NOT_RECORDED",
                         check.endedAt() == null ? "OPEN" : "ENDED",
@@ -352,7 +351,6 @@ final class ResearchDatasetAssembler {
 
     /** Derived from the identities actually recorded, not from the evidence-version number alone. */
     static String proof(CheckRow check) {
-        if (check.legacyCapture()) return "LEGACY_CAPTURE_CONTRACT_NOT_ESTABLISHED";
         return check.practiceVersionId() != null && check.itemVersionRecorded()
                 ? "VERSION_IDENTITIES_RECORDED"
                 : "VERSION_IDENTITIES_INCOMPLETE";

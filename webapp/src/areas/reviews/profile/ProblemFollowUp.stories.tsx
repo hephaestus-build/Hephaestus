@@ -1,6 +1,6 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
-import type { EvidenceCitation, Problem, ResultDetail, ResultFollowUp } from "@/api/types.gen";
+import type { EvidenceCitation, Problem, CheckDetail, CheckFollowUp } from "@/api/types.gen";
 import { InlineLink } from "@/components/ui/inline-link";
 import { EvidenceReaderContext } from "@/integrations/citations/readers";
 import {
@@ -13,12 +13,12 @@ import {
 	original,
 	revision,
 } from "@/integrations/citations/reviewed-fixtures";
-import { detailResult } from "@/stories/practice-detail-story-mock-data";
+import { detailCheck } from "@/stories/practice-detail-story-mock-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { precedes } from "@/test/dom";
 
 import { ProblemFollowUp } from "./ProblemFollowUp";
-import { ReviewResultDetails, ReviewResultRow } from "./ReviewResultRow";
+import { ReviewCheckDetails, ReviewCheckRow } from "./ReviewCheckRow";
 
 function codeQuote(piece: typeof first, quote: string): EvidenceCitation {
 	return {
@@ -38,7 +38,8 @@ function codeQuote(piece: typeof first, quote: string): EvidenceCitation {
 
 const problem: Problem = {
 	id: problemId,
-	resultId: priorId,
+	findingId: "prior-finding",
+	checkId: priorId,
 	position: 0,
 	key: null,
 	basis: null,
@@ -48,8 +49,8 @@ const problem: Problem = {
 	nextStep: "Include six in the comparison.",
 	citations: [codeQuote(first, "return size > 6 ? 10 : 0;")],
 };
-const later: ResultDetail = {
-	...detailResult,
+const later: CheckDetail = {
+	...detailCheck,
 	id: nextId,
 	reviewId: "c57dbda0-ac8a-41f0-b12a-5528f811a16d",
 	item: { id: "93", kind: first.source.kind, reference: first.source },
@@ -72,7 +73,7 @@ const later: ResultDetail = {
 	},
 };
 const absent = {
-	resultId: nextId,
+	checkId: nextId,
 	priorProblemId: problem.id,
 	comparison: "ABSENT",
 	recordedAt: later.recordedAt,
@@ -81,11 +82,11 @@ const link = {
 	...absent,
 	itemVersion: second.version,
 	reviewedHead: second.version,
-} satisfies ResultFollowUp;
-const earlier: ResultDetail = {
+} satisfies CheckFollowUp;
+const earlier: CheckDetail = {
 	...later,
 	id: priorId,
-	reviewId: detailResult.reviewId,
+	reviewId: detailCheck.reviewId,
 	recordedAt: first.observedAt,
 	reviewedHead: first.version,
 	itemVersion: first.version,
@@ -108,7 +109,7 @@ const meta = preview.meta({
 		docs: {
 			description: {
 				component:
-					"An author opens an observation with a recorded comparison. The examples supply the two authorized observation reads and the exact evidence responses separately. The later outcome comes from that observation.",
+					"An author opens a check with a recorded comparison. The examples supply the two authorized check reads and the exact evidence responses separately. The later outcome comes from that check.",
 			},
 		},
 	},
@@ -117,7 +118,7 @@ const meta = preview.meta({
 		problem,
 		later,
 		link,
-		open: <InlineLink onClick={open}>Open later observation</InlineLink>,
+		open: <InlineLink onClick={open}>Open later check</InlineLink>,
 	},
 	render: (args) => (
 		<EvidenceReaderContext
@@ -128,12 +129,12 @@ const meta = preview.meta({
 			}}
 		>
 			<div className="mx-auto max-w-3xl rounded-xl border">
-				<ReviewResultRow
-					result={args.earlier}
+				<ReviewCheckRow
+					check={args.earlier}
 					details={
-						<ReviewResultDetails
+						<ReviewCheckDetails
 							ownEvidence
-							result={args.earlier}
+							check={args.earlier}
 							followUp={(entry) =>
 								entry.id === args.link.priorProblemId && (
 									<ProblemFollowUp {...args} problem={entry} />
@@ -155,7 +156,7 @@ export const GroupFare = meta.story({
 		await expect(precedes(suggestion, compare)).toBe(true);
 		await userEvent.click(compare);
 		await expect(await canvas.findByText("src/fares.ts:43")).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: "Open later observation" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Open later check" }));
 		await expect(open).toHaveBeenCalledOnce();
 	},
 });
@@ -176,7 +177,7 @@ function instruction(quote: string): EvidenceCitation {
 	};
 }
 const item = { id: "142", kind: original.source.kind, reference: original.source };
-const docLink = { ...absent, itemVersion: revision.version } satisfies ResultFollowUp;
+const docLink = { ...absent, itemVersion: revision.version } satisfies CheckFollowUp;
 const docProblem = {
 	...problem,
 	summary: "The sign instructions give a date for departure only.",
@@ -226,7 +227,7 @@ export const OvernightTrip = meta.story({
 const otherProblem = {
 	...problem,
 	id: "a5fb63f6-3dd7-4e8c-a3a1-f9e2ecbbbe34",
-	resultId: nextId,
+	checkId: nextId,
 	summary: "The discount also applies above the maximum group size.",
 	explanation: "Groups above twenty passengers need a separate fare.",
 	nextStep: "Limit the discount to groups of six to twenty passengers.",
@@ -259,7 +260,7 @@ const changedVersion = "05a154a3d4b8c5c4840be795c94f08ad7b28d1c5";
 const changedProblem = {
 	...problem,
 	id: "b49c743e-adc4-48e8-9471-76b62002ff63",
-	resultId: nextId,
+	checkId: nextId,
 	summary: "The group fare now starts at eight.",
 	citations: [
 		{ ...codeQuote(second, "return size > 7 ? 10 : 0;"), commit: changedVersion, quote: null },
@@ -300,10 +301,10 @@ export const StillNotMet = meta.story({
 });
 
 /** A successful read of a different version cannot fill the link. */
-export const MismatchedObservation = meta.story({
+export const MismatchedCheck = meta.story({
 	args: { later: { ...later, itemVersion: changedVersion, summary: "This is another version." } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText("This is another version.")).toBeNull();
-		await expect(canvas.queryByRole("button", { name: "Open later observation" })).toBeNull();
+		await expect(canvas.queryByRole("button", { name: "Open later check" })).toBeNull();
 	},
 });

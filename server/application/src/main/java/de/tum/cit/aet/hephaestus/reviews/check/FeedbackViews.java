@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.check;
 
-import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.check.trend.WorkResolution;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewBoundCheckDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import java.time.Instant;

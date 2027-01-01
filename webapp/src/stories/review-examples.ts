@@ -1,20 +1,20 @@
-import type { ProfileReview, ResultList, ReviewRef } from "@/api/types.gen";
+import type { ProfileReview, CheckList, ReviewRef } from "@/api/types.gen";
 
-type Observation = Pick<ResultList, "practiceSlug" | "practiceName" | "summary"> & {
+type Check = Pick<CheckList, "practiceSlug" | "practiceName" | "summary"> & {
 	problem?: string;
 };
 
 export function reviewExample(
 	review: ReviewRef,
-	observations: Observation[],
+	checks: Check[],
 	feedback: ProfileReview["feedback"] = [],
 ): ProfileReview {
 	return {
 		review,
 		positionOnWork: 1,
 		totalOnWork: 1,
-		results: observations.map(({ problem, ...observation }, index) => ({
-			...observation,
+		checks: checks.map(({ problem, ...check }, index) => ({
+			...check,
 			id: `10000000-${String(index).padStart(4, "0")}-4000-8000-${review.id.slice(-12)}`,
 			reviewId: review.id,
 			item: review.item,

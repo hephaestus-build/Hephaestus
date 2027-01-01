@@ -29,7 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The feedback plan of a piece of work as its author and the admins of the workspace read it. It has the entries for
- * the work only: what a Mentor tells a person stays between the two.
+ * the work only: what a personal session tells a person stays between the two.
  */
 @Service
 @ConditionalOnServerRole

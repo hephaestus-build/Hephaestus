@@ -15,7 +15,7 @@ const LONG_LABEL_DEF: StatusDef = {
 	label: "Based on earlier reviews, the criteria might have changed",
 	icon: HistoryIcon,
 	badgeVariant: "outline",
-	description: "This standing includes earlier observations.",
+	description: "This standing includes earlier checks.",
 };
 
 /**

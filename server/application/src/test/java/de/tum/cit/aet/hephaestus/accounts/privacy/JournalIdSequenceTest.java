@@ -93,19 +93,6 @@ class JournalIdSequenceTest {
                         Map.of(JournalIdSequence.ACCOUNT, 50L, JournalIdSequence.SLACK_MESSAGE, 900L));
     }
 
-    /** A fact of an earlier release marks the two sequences that the rows of GitLab and GitHub had. */
-    @Test
-    void shouldTakeTheHighestOfTheEarlierAndTheSharedMarkOfAToolRow() {
-        Map<JournalIdSequence, Long> earlier = new EnumMap<>(JournalIdSequence.class);
-        JournalIdSequence.merge(earlier, Map.of("repository", 310L, "repository_to_monitor", 412L));
-        Map<JournalIdSequence, Long> both = new EnumMap<>(earlier);
-        JournalIdSequence.merge(both, Map.of("tool_row", 9_000L));
-        JournalIdSequence.merge(both, Map.of("repository", 311L));
-
-        assertThat(earlier).containsExactlyEntriesOf(Map.of(JournalIdSequence.TOOL_ROW, 412L));
-        assertThat(both).containsExactlyEntriesOf(Map.of(JournalIdSequence.TOOL_ROW, 9_000L));
-    }
-
     @Test
     void shouldRefuseAMarkThatNamesNoKnownSequence() {
         Map<JournalIdSequence, Long> highest = new EnumMap<>(JournalIdSequence.class);

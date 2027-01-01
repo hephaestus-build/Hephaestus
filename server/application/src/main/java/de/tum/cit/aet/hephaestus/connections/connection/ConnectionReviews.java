@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.contract.MemberLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceReviews;
 import java.util.EnumSet;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -25,6 +26,7 @@ class ConnectionReviews {
     private final MemberLocks members;
     private final ConnectionRepository rows;
     private final AuditLog audit;
+    private final WorkspaceReviews settings;
 
     record Permission(long connectionId, boolean enabled) implements ConfigAuditSnapshot {}
 
@@ -37,11 +39,12 @@ class ConnectionReviews {
 
     @Transactional
     public void choose(long workspaceId, long id, long actor, boolean enabled) {
-        if (!workspaces.holdActive(workspaceId)) throw new EntityNotFoundException("Workspace", workspaceId);
+        if (workspaces.lockActive(workspaceId).isEmpty()) throw new EntityNotFoundException("Workspace", workspaceId);
         var row = rows.lockForSettings(workspaceId, id)
                 .filter(connection -> connection.getState() == ConnectionState.ACTIVE)
                 .orElseThrow(() -> new EntityNotFoundException("Connection", id));
         ConnectionAdminService.requireAdmin(members.holdAdmin(workspaceId, actor));
+        settings.enableReviews(workspaceId);
         var allowed = EnumSet.noneOf(Operation.class);
         allowed.addAll(row.getAllowedActions());
         boolean before = allowed.containsAll(COMMENTS);

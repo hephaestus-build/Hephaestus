@@ -136,8 +136,8 @@ export function partName(part: string): string | undefined {
 		case "sticky": {
 			return "Note";
 		}
-		case "result": {
-			return "Observation";
+		case "check": {
+			return "Check";
 		}
 		default: {
 			return undefined;
@@ -147,7 +147,7 @@ export function partName(part: string): string | undefined {
 
 /** The fragment of the page of the work that shows the part. */
 export function partHash(part: string): string {
-	if (part.startsWith("result:")) {
+	if (part.startsWith("check:")) {
 		return "feedback";
 	}
 	const anchor = part.startsWith("comment:") ? `at:COMMENT:${part.slice(8)}` : part;

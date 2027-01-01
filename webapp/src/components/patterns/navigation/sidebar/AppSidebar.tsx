@@ -45,6 +45,7 @@ export interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
 	account: ReactNode;
 	/** The entries of instance administration, in place of the workspace's. The way back replaces the switcher. */
 	area?: ReactNode;
+	areaTitle?: string;
 	isAdmin: boolean;
 	isOwner?: boolean;
 	/** Lists Ask Hephaestus in the main navigation of the active workspace; the container decides from membership and setup. */
@@ -86,6 +87,7 @@ export function AppSidebar({
 	getStarted,
 	account,
 	area,
+	areaTitle = PAGE_LABELS["instance-administration"],
 	...props
 }: AppSidebarProps) {
 	const { isMobile, openMobile, setOpenMobile } = useSidebar();
@@ -124,13 +126,13 @@ export function AppSidebar({
 		const workspaceSlug = activeWorkspace?.workspaceSlug;
 		contextHeader = (
 			<NavContextHeader
-				title={PAGE_LABELS["instance-administration"]}
+				title={areaTitle}
 				backLink={
 					<Link
 						{...(hasText(workspaceSlug)
 							? linkOptions({ to: "/w/$workspaceSlug", params: { workspaceSlug } })
 							: linkOptions({ to: "/" }))}
-						aria-label={`${PAGE_LABELS["instance-administration"]}: back to app`}
+						aria-label={`${areaTitle}: back to app`}
 					/>
 				}
 			/>

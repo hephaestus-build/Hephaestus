@@ -31,7 +31,7 @@ const meta = preview.meta({
 		},
 		version: "Version 4",
 		comparing: true,
-		results: [
+		checks: [
 			{
 				id: "work",
 				reading: "NOW_WRONG",
@@ -89,7 +89,7 @@ export const Compared = meta.story({
 export const AboutPeople = meta.story({
 	args: {
 		practice: "Test the change",
-		results: [
+		checks: [
 			{
 				id: "ada",
 				about: "Author · Ada Lovelace",
@@ -113,7 +113,7 @@ export const AboutPeople = meta.story({
 	},
 });
 
-export const NotRunYet = meta.story({ args: { results: [] } });
+export const NotRunYet = meta.story({ args: { checks: [] } });
 
 export const Conflict = meta.story({
 	args: {

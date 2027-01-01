@@ -25,7 +25,7 @@ class ScmWorkDetailTest extends BaseUnitTest {
 
     @Test
     void shouldReadTheMirrorBeforeItHoldsAConnection() {
-        var item = new ItemRef(4, 41, ScmItemEvents.PULL_REQUEST, 61L, 40L, 9L, "GITHUB");
+        var item = new ItemRef(4, 41, ScmItemEvents.PULL_REQUEST, 9L);
         var reference = mock(ProviderReference.Visible.class);
         String head = "a".repeat(40);
         String base = "b".repeat(40);

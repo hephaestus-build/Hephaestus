@@ -24,7 +24,7 @@ class SlackThreadReviewWatermark implements ReviewedItems {
     @Override
     public void reviewed(ItemRef item, ItemVersion version) {
         if (!ThreadEvents.THREAD.equals(item.kind())) return;
-        Long threadId = item.sourceId();
+        Long threadId = threads.threadId(item);
         if (threadId == null) return;
         threads.findByWorkspaceIdAndId(item.workspaceId(), threadId).ifPresent(thread -> {
             // A turn that arrives after the version check must stay beyond the watermark.

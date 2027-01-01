@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Authorized;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Find;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Matches;
@@ -13,6 +14,9 @@ public interface ItemReaders {
     enum Purpose { WORK, REVIEW, SHARED, PERSONAL, VIEW, CASE }
 
     Authorized bind(long workspaceId, long connectionId, long accountId, Purpose purpose);
+
+    /** The verified event supplies the destination. Reuse this binding to check the reply before delivery. */
+    Authorized shared(long workspaceId, long connectionId, Address destination);
 
     /** Same audience on other active connections. Credentials and subjects are resolved independently. */
     List<Authorized> linked(Authorized source);

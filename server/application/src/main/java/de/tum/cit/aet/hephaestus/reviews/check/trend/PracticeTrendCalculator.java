@@ -12,8 +12,7 @@ final class PracticeTrendCalculator {
 
     private PracticeTrendCalculator() {}
 
-    static PracticeTrend calculatePractice(
-            List<CheckView> practiceChecks, Instant cutoff, TrendProperties properties) {
+    static PracticeTrend calculatePractice(List<CheckView> practiceChecks, Instant cutoff, TrendProperties properties) {
         return calculate(OpportunityBundler.bundle(practiceChecks, cutoff, properties.getBundleSize()), properties);
     }
 

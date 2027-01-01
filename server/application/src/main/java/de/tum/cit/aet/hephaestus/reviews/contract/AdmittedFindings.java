@@ -23,7 +23,6 @@ public interface AdmittedFindings {
 
     /**
      * @param aboutAccountId whom the check is about; null when it is about nobody that Hephaestus knows
-     * @param history whether an upgrade carried the check over from an earlier release
      * @param seen whether that review saw the problem
      * @param statement the words of the review; null when they are gone
      * @param quotes the exact words of the same item that the review rests on, without the values of credentials
@@ -35,7 +34,6 @@ public interface AdmittedFindings {
             long practiceId,
             @Nullable Long aboutAccountId,
             @Nullable String aboutRole,
-            boolean history,
             boolean seen,
             @Nullable String severity,
             @Nullable String statement,

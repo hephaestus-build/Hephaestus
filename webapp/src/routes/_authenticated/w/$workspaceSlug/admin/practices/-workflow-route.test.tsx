@@ -579,7 +579,6 @@ const casesPath = "*/workspaces/acme/practice-trials/cases";
 const comparisons = "*/workspaces/acme/practice-trials/comparisons";
 const saved = {
 	caseRef: "case-1",
-	expected: null,
 	itemId: "52",
 	reference: exampleWireReference({
 		id: "52",

@@ -1,4 +1,4 @@
-import type { CitationSide, ItemRef, OwnItemTrace, ResultList } from "~/api/types.gen";
+import type { CitationSide, ItemRef, OwnItemTrace, CheckList } from "~/api/types.gen";
 import { isolatedList } from "~/lib/isolate-text";
 import type { ExtensionTooOld } from "~/shared/server-version";
 import type { WorkPageView } from "~/shared/work-url";
@@ -94,11 +94,11 @@ export type ReviewContext =
 	| { status: "error"; message: string };
 
 /**
- * One of the reader's own results on the work, as the report lists it: one practice's outcome and,
+ * One of the reader's own checks on the work, as the report lists it: one practice's outcome and,
  * when it is not met, the one line of each problem under it.
  */
-export type ResultRow = Pick<
-	ResultList,
+export type CheckRow = Pick<
+	CheckList,
 	| "id"
 	| "practiceName"
 	| "practiceSlug"
@@ -109,17 +109,17 @@ export type ResultRow = Pick<
 	| "capturedAt"
 	| "recordedAt"
 	| "problems"
-> &
-	/** The outcome and severity in the server's words. A server older than this release sends none. */
-	Partial<Pick<ResultList, "outcomeLabel" | "severityLabel">> & {
-		/** Open for the reason that {@link WorkComment.kind} is. */
-		outcome: string;
-	};
+	| "outcomeLabel"
+	| "severityLabel"
+> & {
+	/** Open for the reason that {@link WorkComment.kind} is. */
+	outcome: string;
+};
 
-export interface ResultPage {
+export interface CheckPage {
 	/** The first page, most severe first. */
-	rows: ResultRow[];
-	/** Every result about the reader's work here; counts over `rows` are exact only up to it. */
+	rows: CheckRow[];
+	/** Every check about the reader's work here; counts over `rows` are exact only up to it. */
 	total: number;
 	fetchedAt: string;
 }

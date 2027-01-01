@@ -264,8 +264,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
     void shouldRollBackTheFactWithItsCause() {
         var id = UUID.randomUUID();
         transactions.executeWithoutResult(status -> {
-            journal.record(
-                    id, PrivacyJournalKind.ENTRY_DELETED, Map.of("workspaceId", 37L, "entryId", UUID.randomUUID()));
+            journal.record(id, PrivacyJournalKind.RECORD_DELETED, Map.of("recordId", UUID.randomUUID()));
             assertThat(count(id)).isOne();
             status.setRollbackOnly();
         });
@@ -280,9 +279,13 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
         var now = Instant.now();
         transactions.executeWithoutResult(status -> {
             journal.record(
-                    entryId, PrivacyJournalKind.MEMBERSHIP_ENDED, Map.of("workspaceId", 357L, "accountId", 659L));
+                    entryId,
+                    PrivacyJournalKind.MEMBERSHIP_ENDED,
+                    Map.of("workspaceId", 357L, "accountId", 659L, "endedBy", "ADMIN"));
             journal.record(
-                    someoneElse, PrivacyJournalKind.MEMBERSHIP_ENDED, Map.of("workspaceId", 357L, "accountId", 660L));
+                    someoneElse,
+                    PrivacyJournalKind.MEMBERSHIP_ENDED,
+                    Map.of("workspaceId", 357L, "accountId", 660L, "endedBy", "ADMIN"));
             journal.record(
                     releaseId,
                     PrivacyJournalKind.RESEARCH_DATASET_RELEASED,
@@ -390,8 +393,8 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
                             357L,
                             "slackTeamId",
                             "T123",
-                            "slackUserId",
-                            "U123",
+                            "slackUserIds",
+                            List.of("U123"),
                             "scope",
                             "MONITORED_CHANNELS",
                             "decidedAt",
@@ -419,7 +422,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRecordTheAcceptedErasureOnceWithItsRequestId() {
         var administrator = new Account("Recovery operator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         var operatorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         var accountId = Objects.requireNonNull(
@@ -470,7 +473,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
                 journal.record(
                         membership,
                         PrivacyJournalKind.MEMBERSHIP_ENDED,
-                        Map.of("accountId", 418L, "workspaceId", 357L));
+                        Map.of("accountId", 418L, "workspaceId", 357L, "endedBy", "ADMIN"));
                 journal.record(
                         release,
                         PrivacyJournalKind.RESEARCH_DATASET_RELEASED,
@@ -504,7 +507,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
                 appender.list,
                 membership,
                 PrivacyJournalKind.MEMBERSHIP_ENDED,
-                Map.of("accountId", 418L, "workspaceId", 357L));
+                Map.of("accountId", 418L, "workspaceId", 357L, "endedBy", "ADMIN"));
         assertLoggedIds(
                 appender.list,
                 release,

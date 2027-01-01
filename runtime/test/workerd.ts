@@ -57,7 +57,7 @@ for (const [name, file] of [
 	["a request without a review", "session-requests"],
 	["a conversation that is too long for the model", "session-context"],
 	["retention of a session", "session-retention"],
-	["one Mentor from two accounts", "session-absorption"],
+	["one personal session from two accounts", "session-absorption"],
 	["the scenarios of sessions that work together", "session-together"],
 ]) {
 	await test(String(name), () => {

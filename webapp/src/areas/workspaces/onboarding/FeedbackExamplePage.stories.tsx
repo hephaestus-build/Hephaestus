@@ -2,7 +2,7 @@ import { expect, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { withStandardPage } from "@/stories/decorators";
 
-import { renderExampleObservation } from "@/stories/feedback-example-observation";
+import { renderExampleCheck } from "@/stories/feedback-example-check";
 import { expectNoPageOverflow, expectTargetSize } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 import { STORY_NOW } from "@/stories/story-clock";
@@ -28,7 +28,7 @@ const meta = preview.meta({
 		view: "card",
 		viewLink: () => <a href="#step" />,
 		leaveLink: <a href="#leave" />,
-		renderObservation: renderExampleObservation,
+		renderCheck: renderExampleCheck,
 	},
 	render: (args) => (
 		<Stateful initial={args.view}>

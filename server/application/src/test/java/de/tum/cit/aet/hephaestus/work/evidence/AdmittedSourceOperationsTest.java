@@ -76,7 +76,7 @@ class AdmittedSourceOperationsTest {
     private static final IntegrationKind TOOL =
             new IntegrationKind("QUILLROOM", IntegrationFamily.DOCUMENTATION, "Quillroom");
     private static final DocumentItemDescriptor DOCUMENT = new DocumentItemDescriptor();
-    private static final ItemRef ITEM = new ItemRef(1, 9, DOCUMENT.kind(), 101L, null, 31L, TOOL.name());
+    private static final ItemRef ITEM = new ItemRef(1, 9, DOCUMENT.kind(), 31L);
     private static final Entry PAGE = new Entry(
             "occurrence",
             "v2",
@@ -107,7 +107,7 @@ class AdmittedSourceOperationsTest {
     @Test
     void shouldReadOnlyTheExactSubmittedVersionAndLoseItWhenTheSenderWithdraws() {
         var access = new Access(1, 7, "review", "review-id", 1, "BOARD");
-        var board = new ItemRef(1, 9, CapturedBoardDescriptor.BOARD, 101L, null);
+        var board = new ItemRef(1, 9, CapturedBoardDescriptor.BOARD, null);
         var version = UUID.randomUUID();
         var fact = new CapturedVersionFacts.Fact(101, board.kind().value(), 7, version, 1, true);
         var facts = mock(CapturedVersionFacts.class);
@@ -130,7 +130,7 @@ class AdmittedSourceOperationsTest {
         when(manifest.submittedKinds()).thenReturn(Set.of(board.kind()));
         when(manifest.reader(board.kind()))
                 .thenReturn(Optional.of(new FigmaReviewReader(facts, contents, mock(BoardReviewGate.class))));
-        when(items.find(1, 9)).thenReturn(Optional.of(new ItemIndexService.IndexedItem(board, false, null, false)));
+        when(items.find(1, 9)).thenReturn(Optional.of(new ItemIndexService.IndexedItem(board, false)));
         when(contents.expiry(1, fact)).thenReturn(Optional.of(NOW.plusSeconds(30)));
         var operations = service(new CapturedBoardDescriptor(), stored, stored, List.of(manifest));
         assertThat(operations.capture(REVIEW, "9", version.toString())).isEmpty();
@@ -195,10 +195,10 @@ class AdmittedSourceOperationsTest {
     void shouldBindAReviewToItsChangeAndRepositoryOnTheSameImport() {
         var tool = IntegrationKind.GITHUB;
         var descriptor = new PullRequestReviewItemDescriptor();
-        var review = new ItemRef(1, 9, descriptor.kind(), 101L, 8L, 31L, tool.name());
-        var change = new ItemRef(1, 8, ScmItemEvents.PULL_REQUEST, 102L, 7L, 31L, tool.name());
-        var repo = new ItemRef(1, 7, ScmItemEvents.REPOSITORY, 103L, null, 31L, tool.name());
-        var sibling = new ItemRef(1, 7, ScmItemEvents.REPOSITORY, 103L, null, 32L, tool.name());
+        var review = new ItemRef(1, 9, descriptor.kind(), 31L);
+        var change = new ItemRef(1, 8, ScmItemEvents.PULL_REQUEST, 31L);
+        var repo = new ItemRef(1, 7, ScmItemEvents.REPOSITORY, 31L);
+        var sibling = new ItemRef(1, 7, ScmItemEvents.REPOSITORY, 32L);
         var snapshot = new ItemSnapshot(
                 review,
                 new ItemVersion("v2", null),
@@ -218,8 +218,8 @@ class AdmittedSourceOperationsTest {
                 descriptor.evidence().recordSource(),
                 null,
                 List.of());
-        when(items.find(1, 8)).thenReturn(Optional.of(new ItemIndexService.IndexedItem(change, false, 31L, true)));
-        when(items.find(1, 7)).thenReturn(Optional.of(new ItemIndexService.IndexedItem(repo, false, 31L, true)));
+        when(items.find(1, 8)).thenReturn(Optional.of(new ItemIndexService.IndexedItem(change, false)));
+        when(items.find(1, 7)).thenReturn(Optional.of(new ItemIndexService.IndexedItem(repo, false)));
         var operations =
                 imported(descriptor, tool, snapshot, new Section("record", "complete", List.of(entry), List.of()));
         var keys = operations.capture(REVIEW, "9", null).orElseThrow().dependencies();
@@ -231,8 +231,8 @@ class AdmittedSourceOperationsTest {
                         SourceDependencies.connection(1, 31, tool.name()));
         assertThat(operations.permits(RUN, "9", "v2", keys)).isTrue();
         when(items.find(1, 7))
-                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(sibling, false, 32L, true)))
-                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(repo, true, 31L, true)))
+                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(sibling, false)))
+                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(repo, true)))
                 .thenReturn(Optional.empty());
         assertThat(operations.permits(RUN, "9", "v2", keys)).isFalse();
         assertThat(operations.permits(RUN, "9", "v2", keys)).isFalse();
@@ -262,13 +262,13 @@ class AdmittedSourceOperationsTest {
     void shouldNeverRedirectAnUnboundOrRemovedDocumentToASiblingTool() {
         var operations = documents();
         var snapshot = operations.capture(REVIEW, "9", null).orElseThrow();
-        var other = new ItemRef(1, 9, DOCUMENT.kind(), 101L, null, 32L, IntegrationKind.OUTLINE.name());
-        var unbound = new ItemRef(1, 9, DOCUMENT.kind(), 101L, null);
-        var foreign = new ItemRef(2, 9, DOCUMENT.kind(), 101L, null, 31L, TOOL.name());
+        var other = new ItemRef(1, 9, DOCUMENT.kind(), 32L);
+        var unbound = new ItemRef(1, 9, DOCUMENT.kind(), null);
+        var foreign = new ItemRef(2, 9, DOCUMENT.kind(), 31L);
         when(items.find(1, 9))
-                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(other, false, 32L, true)))
-                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(unbound, false, null, false)))
-                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(foreign, false, 31L, true)));
+                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(other, false)))
+                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(unbound, false)))
+                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(foreign, false)));
         for (int attempt = 0; attempt < 3; attempt++)
             assertThat(operations.permits(RUN, "9", "v2", snapshot.dependencies()))
                     .isFalse();
@@ -311,7 +311,7 @@ class AdmittedSourceOperationsTest {
         assertThat(operations.capture(REVIEW, "9", "old")).isEmpty();
         when(source.pin(ITEM, null)).thenReturn(pinned(32));
         assertThat(operations.capture(REVIEW, "9", null)).isEmpty();
-        when(items.find(1, 9)).thenReturn(Optional.of(new ItemIndexService.IndexedItem(ITEM, true, 31L, true)));
+        when(items.find(1, 9)).thenReturn(Optional.of(new ItemIndexService.IndexedItem(ITEM, true)));
         assertThat(operations.capture(REVIEW, "9", null)).isEmpty();
         verify(reader, never()).read(any(), any());
     }
@@ -494,7 +494,7 @@ class AdmittedSourceOperationsTest {
         var item = pin.item();
         when(members.mayServe(any())).thenReturn(ALLOWED);
         when(items.find(item.workspaceId(), item.itemId()))
-                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(item, false, item.connectionId(), true)));
+                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(item, false)));
         when(connections.tools())
                 .thenReturn(Map.of(
                         tool.path(), new Connections.Tool(true, tool.family().name(), tool.displayName())));

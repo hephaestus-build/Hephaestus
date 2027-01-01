@@ -19,7 +19,7 @@ export const FEEDBACK_CHECK_FACT_LABELS = {
 	modelAllowed: "The person allows AI",
 	deliveryEnabled: "Feedback is on for the person",
 	evidenceAllowed: "Evidence may be shown",
-	incorrectBasis: "Rests on an observation marked incorrect",
+	incorrectBasis: "Rests on a check marked incorrect",
 	currentVersion: "Reviewed version is current",
 	approvalCurrent: "Approval still current",
 	writeStarted: "Sending started",

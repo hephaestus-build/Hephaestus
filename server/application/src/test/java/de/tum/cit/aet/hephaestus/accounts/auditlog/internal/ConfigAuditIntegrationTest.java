@@ -449,25 +449,6 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     @WithAdminUser
-    void aFilterOnACurrentTypeAlsoFindsRowsStoredUnderItsEarlierName() {
-        Workspace workspace = setupWorkspace("audit-old-name");
-        patchPracticeReview(workspace, scope("SELECTED"));
-        Long renamed = Objects.requireNonNull(jdbcTemplate.queryForObject(
-                "SELECT id FROM config_audit_event WHERE workspace_id = ? AND entity_type = 'PRACTICE_REVIEW_SETTINGS'",
-                Long.class,
-                workspace.getId()));
-        jdbcTemplate.update("UPDATE config_audit_event SET entity_type = 'AGENT_BINDING' WHERE id = ?", renamed);
-        // A row of an unrelated type in the same workspace, which no filter below may return.
-        createConnection(workspace, "primary");
-
-        assertFilterReturns(workspace, uri -> uri.queryParam("entityType", "MODEL_ASSIGNMENT"), renamed);
-        assertFilterReturns(workspace, uri -> uri.queryParam("entityType", "AGENT_BINDING"), renamed);
-        assertFilterReturns(workspace, uri -> uri.queryParam("entityType", "AGENT_CONFIG"));
-        assertFilterReturns(workspace, uri -> uri.queryParam("entityType", "PRACTICE_REVIEW_SETTINGS"));
-    }
-
-    @Test
-    @WithAdminUser
     void repeatingAFilterParameterWidensItRatherThanReplacingIt() {
         Workspace workspace = setupWorkspace("audit-multi");
         patchPracticeReview(workspace, scope("SELECTED"));

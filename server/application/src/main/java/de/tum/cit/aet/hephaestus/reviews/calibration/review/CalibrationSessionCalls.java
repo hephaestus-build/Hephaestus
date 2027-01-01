@@ -32,7 +32,7 @@ class CalibrationSessionCalls {
 
     void event(CalibrationSession row, String kind, @Nullable String text, UUID key) {
         var body = json.createObjectNode();
-        body.putObject("to").put("kind", "calibration").put("id", row.getId().toString());
+        body.putObject("to").put("kind", "case").put("id", row.getId().toString());
         body.putObject("cause")
                 .put("id", key.toString())
                 .put("source", "admin")
@@ -52,7 +52,7 @@ class CalibrationSessionCalls {
 
     Inspected inspect(CalibrationSession row) {
         var body = json.createObjectNode().put("after", 0);
-        body.putObject("owner").put("kind", "calibration").put("id", row.getId().toString());
+        body.putObject("owner").put("kind", "case").put("id", row.getId().toString());
         var response = post("inspect", row, row.getId().toString(), body);
         return new Inspected(
                 response.required("state").asString(),

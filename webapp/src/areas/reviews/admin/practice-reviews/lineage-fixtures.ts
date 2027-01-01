@@ -2,7 +2,7 @@ import type {
 	ItemRef,
 	ProblemSummary,
 	ReviewBoundFeedback,
-	ReviewBoundResult,
+	ReviewBoundCheck,
 	ReviewLineage,
 	ReviewLineageEdge,
 	ReviewLineageNode,
@@ -17,7 +17,7 @@ import {
 	problemIdOf,
 	reviewFeedback,
 	reviewRefOf,
-	reviewResults,
+	reviewChecks,
 	reviews,
 } from "./fixtures";
 
@@ -45,7 +45,7 @@ const node = (
 	kind,
 	item: null,
 	review: null,
-	result: null,
+	check: null,
 	problem: null,
 	feedback: null,
 	...fields,
@@ -53,8 +53,7 @@ const node = (
 
 export const lineageItemNode = (item: ItemRef) => node("ITEM", item.id, { item });
 export const lineageReviewNode = (review: ReviewRef) => node("REVIEW", review.id, { review });
-export const lineageResultNode = (result: ReviewBoundResult) =>
-	node("RESULT", result.id, { result });
+export const lineageResultNode = (check: ReviewBoundCheck) => node("CHECK", check.id, { check });
 export const lineageProblemNode = (problem: ProblemSummary) =>
 	node("PROBLEM", problem.id, { problem });
 export const lineageFeedbackNode = (feedback: ReviewBoundFeedback) =>
@@ -68,8 +67,8 @@ export function lineageEdge(
 	return { from, to, relation };
 }
 
-export interface LineageResultSpec {
-	result: ReviewBoundResult;
+export interface LineageCheckSpec {
+	check: ReviewBoundCheck;
 	problems?: ProblemSummary[];
 }
 
@@ -82,7 +81,7 @@ export interface StoryLineageSpec {
 	root: { kind: LineageKind; id: string };
 	item: ItemRef;
 	reviews: ReviewRef[];
-	results: LineageResultSpec[];
+	checks: LineageCheckSpec[];
 	feedback: LineageFeedbackSpec[];
 }
 
@@ -95,11 +94,11 @@ export function storyLineage(spec: StoryLineageSpec): ReviewLineage {
 		nodes.set(reviewNode.id, reviewNode);
 		edges.push(lineageEdge(itemKey, reviewNode.id, LINEAGE_RELATION.reviewedBy));
 	}
-	for (const { result, problems = [] } of spec.results) {
-		const resultNode = lineageResultNode(result);
+	for (const { check, problems = [] } of spec.checks) {
+		const resultNode = lineageResultNode(check);
 		nodes.set(resultNode.id, resultNode);
 		edges.push(
-			lineageEdge(lineageKey("REVIEW", result.reviewId), resultNode.id, LINEAGE_RELATION.recorded),
+			lineageEdge(lineageKey("REVIEW", check.reviewId), resultNode.id, LINEAGE_RELATION.recorded),
 		);
 		for (const problem of problems) {
 			const problemNode = lineageProblemNode(problem);
@@ -110,9 +109,9 @@ export function storyLineage(spec: StoryLineageSpec): ReviewLineage {
 	for (const { feedback, basis } of spec.feedback) {
 		const feedbackNode = lineageFeedbackNode(feedback);
 		nodes.set(feedbackNode.id, feedbackNode);
-		for (const resultId of basis) {
+		for (const checkId of basis) {
 			edges.push(
-				lineageEdge(lineageKey("RESULT", resultId), feedbackNode.id, LINEAGE_RELATION.basis),
+				lineageEdge(lineageKey("CHECK", checkId), feedbackNode.id, LINEAGE_RELATION.basis),
 			);
 		}
 	}
@@ -145,14 +144,14 @@ function reviewIdsFor(kind: LineageKind, id: string): string[] {
 		case "REVIEW": {
 			return [id];
 		}
-		case "RESULT": {
-			return reviewResults.filter((result) => result.id === id).map((result) => result.reviewId);
+		case "CHECK": {
+			return reviewChecks.filter((check) => check.id === id).map((check) => check.reviewId);
 		}
 		case "PROBLEM": {
 			return [problemDetail(id).reviewId];
 		}
 		case "FEEDBACK": {
-			return [...new Set(feedbackDetail(id).basis.map((entry) => entry.result.reviewId))];
+			return [...new Set(feedbackDetail(id).basis.map((entry) => entry.check.reviewId))];
 		}
 	}
 }
@@ -170,12 +169,12 @@ export function reviewLineage(kind: LineageKind, id: string): ReviewLineage {
 		root: { kind, id },
 		item,
 		reviews: held.map(reviewRefOf),
-		results: reviewResults
-			.filter((result) => reviewIds.has(result.reviewId))
-			.map((result) => ({ result: boundResultOf(result), problems: result.problems })),
+		checks: reviewChecks
+			.filter((check) => reviewIds.has(check.reviewId))
+			.map((check) => ({ check: boundResultOf(check), problems: check.problems })),
 		feedback: feedback.map((entry) => ({
 			feedback: boundFeedback(entry.id),
-			basis: feedbackDetail(entry.id).basis.map((basis) => basis.resultId),
+			basis: feedbackDetail(entry.id).basis.map((basis) => basis.checkId),
 		})),
 	});
 }
@@ -204,7 +203,7 @@ export const LINEAGE_FEEDBACK = {
 	markedIncorrect: "eeeeeeee-3333-3333-3333-333333333333",
 } as const;
 
-export const lineageResultFocus: ReviewLineage = reviewLineage("RESULT", LINEAGE_RESULT.cache404);
+export const lineageResultFocus: ReviewLineage = reviewLineage("CHECK", LINEAGE_RESULT.cache404);
 
 export const lineageProblemFocus: ReviewLineage = reviewLineage(
 	"PROBLEM",
@@ -238,8 +237,8 @@ export const wholeReviewManyFeedback: ReviewLineage = (() => {
 		});
 		return {
 			node: feedbackNode,
-			edges: basis.map((resultId) =>
-				lineageEdge(lineageKey("RESULT", resultId), feedbackNode.id, LINEAGE_RELATION.basis),
+			edges: basis.map((checkId) =>
+				lineageEdge(lineageKey("CHECK", checkId), feedbackNode.id, LINEAGE_RELATION.basis),
 			),
 		};
 	});

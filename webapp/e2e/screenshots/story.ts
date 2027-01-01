@@ -3,7 +3,7 @@
  * An area that needs more answers than `workspace.ts` gives adds them in `areas/<area>.ts`, from these
  * facts, which it imports as `#screenshot-story`. Its handlers go before the ones of `workspace.ts`, because the first match answers.
  */
-import type { FeedbackStopReason, ItemRef, ResultOutcome } from "@/api/types.gen";
+import type { FeedbackStopReason, ItemRef, CheckOutcome } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 import { ITEM_KIND } from "@/lib/item-kinds";
 
@@ -482,7 +482,7 @@ function reviewsOf(work: readonly [CourseWork, ...CourseWork[]], days: number[],
 const newestFirst = (left: { createdAt: string }, right: { createdAt: string }) =>
 	right.createdAt.localeCompare(left.createdAt);
 
-function courseOutcome(index: number, practice: number): ResultOutcome {
+function courseOutcome(index: number, practice: number): CheckOutcome {
 	const spot = (index * 3 + practice) % 10;
 	if ((practice === 6 && spot < 7) || spot === 8) {
 		return "DOES_NOT_APPLY";
@@ -493,15 +493,15 @@ function courseOutcome(index: number, practice: number): ResultOutcome {
 	return spot < 3 ? "NOT_MET" : "MET";
 }
 
-function observationsOf(
+function checksOf(
 	reviews: ReturnType<typeof reviewsOf>,
 	practices: readonly CoursePractice[],
 	first = 0,
 ) {
-	return reviews.flatMap((review, order) => observationsOfReview(review, practices, first + order));
+	return reviews.flatMap((review, order) => checksOfReview(review, practices, first + order));
 }
 
-function observationsOfReview(
+function checksOfReview(
 	review: ReturnType<typeof reviewsOf>[number],
 	practices: readonly CoursePractice[],
 	index: number,
@@ -541,7 +541,7 @@ const withholdingReasons = [
 	"ITEM_MERGED",
 	"FEEDBACK_OFF",
 	"WORK_CHANGED",
-	"RESULT_MARKED_INCORRECT",
+	"CHECK_MARKED_INCORRECT",
 ] as const;
 
 function courseFeedbackState(index: number) {
@@ -576,12 +576,12 @@ function courseStopReason(
 		: null;
 }
 
-type CourseObservation = ReturnType<typeof observationsOf>[number];
+type CourseCheck = ReturnType<typeof checksOf>[number];
 
-const judged = ({ outcome }: CourseObservation) => outcome === "MET" || outcome === "NOT_MET";
+const judged = ({ outcome }: CourseCheck) => outcome === "MET" || outcome === "NOT_MET";
 
-function pullRequestFeedback(observations: readonly CourseObservation[]) {
-	return observations.filter(judged).flatMap((observation, index) => {
+function pullRequestFeedback(checks: readonly CourseCheck[]) {
+	return checks.filter(judged).flatMap((check, index) => {
 		if (index % 5 === 4) {
 			return [];
 		}
@@ -595,18 +595,18 @@ function pullRequestFeedback(observations: readonly CourseObservation[]) {
 		return [
 			{
 				id: courseId(4, index),
-				reviewId: observation.reviewId,
-				resultId: observation.id,
-				createdAt: observation.recordedAt,
+				reviewId: check.reviewId,
+				checkId: check.id,
+				createdAt: check.recordedAt,
 				deliveredAt:
 					state === "DELIVERED" || (state === "UNCONFIRMED" && index % 2 === 0)
-						? observation.recordedAt
+						? check.recordedAt
 						: null,
 				destination,
 				state,
 				stopReason,
 				body:
-					observation.problem?.summary ??
+					check.problem?.summary ??
 					"The evidence shows how this change follows the practice.",
 			} as const,
 		];
@@ -615,28 +615,28 @@ function pullRequestFeedback(observations: readonly CourseObservation[]) {
 
 /**
  * Hephaestus posts nothing on an issue, in a channel or in a document. A review of a document ends with
- * its results, and the feedback on a board stands in the Figma plugin, for everyone who opens it there.
+ * its checks, and the feedback on a board stands in the Figma plugin, for everyone who opens it there.
  */
-function otherFeedback(observations: readonly CourseObservation[], first: number) {
-	return observations
+function otherFeedback(checks: readonly CourseCheck[], first: number) {
+	return checks
 		.filter(judged)
 		.filter(
 			({ practice }) =>
 				practice.itemKind === ITEM_KIND.issue || practice.itemKind === ITEM_KIND.thread,
 		)
-		.map((observation, position) => {
+		.map((check, position) => {
 			const withheld = position % 4 === 3;
 			return {
 				id: courseId(4, first + position),
-				reviewId: observation.reviewId,
-				resultId: observation.id,
-				createdAt: observation.recordedAt,
-				deliveredAt: withheld ? null : observation.recordedAt,
+				reviewId: check.reviewId,
+				checkId: check.id,
+				createdAt: check.recordedAt,
+				deliveredAt: withheld ? null : check.recordedAt,
 				destination: position % 3 === 0 ? "CONVERSATION" : "PRACTICE_PAGE",
 				state: withheld ? "WITHHELD" : "DELIVERED",
 				stopReason: withheld ? "WORK_CHANGED" : null,
 				body:
-					observation.problem?.summary ?? "The evidence shows how this work follows the practice.",
+					check.problem?.summary ?? "The evidence shows how this work follows the practice.",
 			} as const;
 		});
 }
@@ -645,7 +645,7 @@ const pullRequestReviews = reviewsOf(pullRequestWork, [
 	...recentReviewDays,
 	...previousReviewDays,
 ]).toSorted(newestFirst);
-const pullRequestObservations = observationsOf(pullRequestReviews, pullRequestPractices);
+const pullRequestChecks = checksOf(pullRequestReviews, pullRequestPractices);
 
 /** The first number of the reviews of other work in Orbit Labs; pull requests stay below it. */
 const OTHER = 100;
@@ -654,7 +654,7 @@ const otherReviews = reviewsOf(
 	[1, 1, 2, 3, 4, 5, 8, 8, 10, 13, 15, 18, 22, 27, 32, 35, 39, 43, 47, 55],
 	OTHER,
 ).toSorted(newestFirst);
-const otherObservations = observationsOf(otherReviews, otherPractices, OTHER);
+const otherChecks = checksOf(otherReviews, otherPractices, OTHER);
 
 const byRecordedAt = (left: { recordedAt: string }, right: { recordedAt: string }) =>
 	right.recordedAt.localeCompare(left.recordedAt);
@@ -668,10 +668,10 @@ export const orbitCourse = {
 	practices: coursePractices,
 	work: [...pullRequestWork, ...otherWork],
 	reviews: [...pullRequestReviews, ...otherReviews].toSorted(newestFirst),
-	observations: [...pullRequestObservations, ...otherObservations].toSorted(byRecordedAt),
+	checks: [...pullRequestChecks, ...otherChecks].toSorted(byRecordedAt),
 	feedback: [
-		...pullRequestFeedback(pullRequestObservations),
-		...otherFeedback(otherObservations, 1000),
+		...pullRequestFeedback(pullRequestChecks),
+		...otherFeedback(otherChecks, 1000),
 	].toSorted(newestFirst),
 	models: { review: "GPT-4o mini", chat: "GPT-4o mini", sharedCapUsd: 100 },
 };
@@ -695,7 +695,7 @@ export const harbourCourse = {
 	practices: [pullRequestPractices[0]],
 	work: [harbourWork],
 	reviews: [harbourReview],
-	observations: [
+	checks: [
 		{
 			id: courseId(2, 1000),
 			reviewId: harbourReview.id,
@@ -722,7 +722,7 @@ function courseOfOneKind(
 		[1, 2, 2, 4, 6, 7, 9, 13, 16, 21, 26, 33, 38, 45, 52],
 		first,
 	).toSorted(newestFirst);
-	const observations = observationsOf(reviews, practices, first);
+	const checks = checksOf(reviews, practices, first);
 	return {
 		...workspace,
 		people: [story.people.theo, ...new Map(work.map(({ person }) => [person.id, person])).values()],
@@ -730,8 +730,8 @@ function courseOfOneKind(
 		practices,
 		work,
 		reviews,
-		observations,
-		feedback: otherFeedback(observations, first * 10),
+		checks,
+		feedback: otherFeedback(checks, first * 10),
 	};
 }
 
@@ -753,7 +753,7 @@ export const studioCourse = courseOfOneKind(
 	2000,
 );
 
-/** Only documents, from Outline. Its reviews end with results, not with feedback. */
+/** Only documents, from Outline. Its reviews end with checks, not with feedback. */
 export const seminarCourse = courseOfOneKind(
 	story.workspaces.seminar,
 	[

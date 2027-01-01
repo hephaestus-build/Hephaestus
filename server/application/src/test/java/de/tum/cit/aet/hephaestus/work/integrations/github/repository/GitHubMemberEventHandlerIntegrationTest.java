@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubAccessReader;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContextFactory;
+import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHRepositoryPermission;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.GitHubReaderRemovals;
@@ -325,13 +326,13 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
         assertThat(storedCollaborator())
                 .get()
                 .extracting(RepositoryCollaborator::getPermission)
-                .isEqualTo(RepositoryCollaborator.Permission.WRITE);
+                .isEqualTo(GHRepositoryPermission.WRITE.name());
 
         assertThat(delivery.handleAfterTheResume(handler(sourceWrites))).isEqualTo("DONE");
         assertThat(storedCollaborator())
                 .get()
                 .extracting(RepositoryCollaborator::getPermission)
-                .isEqualTo(RepositoryCollaborator.Permission.READ);
+                .isEqualTo(GHRepositoryPermission.READ.name());
     }
 
     @Test
@@ -350,13 +351,13 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
         assertThat(storedCollaborator())
                 .get()
                 .extracting(RepositoryCollaborator::getPermission)
-                .isEqualTo(RepositoryCollaborator.Permission.WRITE);
+                .isEqualTo(GHRepositoryPermission.WRITE.name());
 
         assertThat(delivery.handleAgain(handler(sourceWrites))).isEqualTo("DONE");
         assertThat(storedCollaborator())
                 .get()
                 .extracting(RepositoryCollaborator::getPermission)
-                .isEqualTo(RepositoryCollaborator.Permission.READ);
+                .isEqualTo(GHRepositoryPermission.READ.name());
     }
 
     @Test
@@ -378,7 +379,7 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
         assertThat(storedCollaborator())
                 .get()
                 .extracting(RepositoryCollaborator::getPermission)
-                .isEqualTo(RepositoryCollaborator.Permission.ADMIN);
+                .isEqualTo(GHRepositoryPermission.ADMIN.name());
     }
 
     @Test
@@ -486,7 +487,7 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
         assertThat(storedCollaborator())
                 .get()
                 .extracting(RepositoryCollaborator::getPermission)
-                .isEqualTo(RepositoryCollaborator.Permission.MAINTAIN);
+                .isEqualTo(GHRepositoryPermission.MAINTAIN.name());
     }
 
     @Test

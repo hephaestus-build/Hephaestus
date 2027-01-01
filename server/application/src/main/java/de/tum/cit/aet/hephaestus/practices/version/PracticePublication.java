@@ -39,9 +39,7 @@ public class PracticePublication {
     /** Where the admin decided. */
     public enum Channel {
         WEB,
-        MCP,
-        /** Nobody decided: the upgrade to workflows replaced a script of the catalog. */
-        UPGRADE
+        MCP
     }
 
     @Id

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.auditlog.internal.web;
 
-import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
+import de.tum.cit.aet.hephaestus.accounts.access.RequireOrganizationAdmin;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntryViewDTO;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditFilterParams;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditQuery;
@@ -26,7 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/admin/config-audit")
 @Tag(name = "Admin")
-@RequireInstanceAdmin
+@RequireOrganizationAdmin
 @RequiredArgsConstructor
 public class AdminConfigAuditController {
 

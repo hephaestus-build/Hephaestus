@@ -27,7 +27,7 @@ interface Words {
 }
 // What the model sees in one request, as the script needs it.
 export interface View {
-	mentor: boolean;
+	personal: boolean;
 	// The input of the turn: what a person wrote, what arrived, what the turn already did.
 	input: string;
 	// What a person wrote, if this turn answers a person.
@@ -108,7 +108,7 @@ export class World extends AsyncDisposableStack {
 	readonly ends: string[] = [];
 	// Why nothing was decided about news that no turn reads again by itself.
 	readonly unfinished: string[] = [];
-	// The goals that the Mentors made, beside the one that the person has.
+	// The goals that the personal sessions made, beside the one that the person has.
 	// What Java says about the item that a question names. An item without an entry stands as it was.
 	readonly subjects = new Map<string, SubjectNow>();
 	readonly goals: { id: string; words: string; startedBy: string; state: string }[] = [];
@@ -363,7 +363,7 @@ export class World extends AsyncDisposableStack {
 		);
 		const direct = raw.includes("in a direct message of another tool");
 		const view: View = {
-			mentor: direct || raw.includes("You are this person's Mentor"),
+			personal: direct || raw.includes("This conversation is private: only this person reads it."),
 			input: input.text,
 			asked: /^The person wrote:\n(?<text>[^\n]*)/mu.exec(input.text)?.groups?.text,
 			now: now.text,
@@ -372,10 +372,10 @@ export class World extends AsyncDisposableStack {
 				.flatMap(({ role, text }) => (role === "tool" ? [text] : [])),
 			raw,
 		};
-		// The rows of now name the session: a Mentor's profile and a shared session's item. A direct
+		// The rows of now name the session: a personal session's profile and a shared session's item. A direct
 		// message holds neither, so there the call to Java before the request names it.
 		let owner = `session:shared:${String(/On item:(?<id>[^\s:]+)/u.exec(now.text)?.groups?.id)}`;
-		if (view.mentor) {
+		if (view.personal) {
 			const sender = this.calls.findLast((one) => one.op === "dispatch")?.owner;
 			owner = String(direct ? sender : /session:personal:\d+\/\d+/u.exec(raw)?.[0]);
 		}
@@ -642,10 +642,10 @@ export class World extends AsyncDisposableStack {
 		}
 		return all;
 	}
-	mentor(person: string): Address {
+	personal(person: string): Address {
 		return `personal:${this.workspace}/${person}`;
 	}
-	// A person writes to their Mentor in the app.
+	// A person writes to Hephaestus in the app.
 	async say(
 		person: string,
 		text: string,
@@ -653,11 +653,11 @@ export class World extends AsyncDisposableStack {
 		at = new Date().toISOString(),
 	) {
 		return this.post(
-			this.mentor(person),
+			this.personal(person),
 			"event",
 			key,
 			{
-				to: this.mentor(person),
+				to: this.personal(person),
 				at,
 				cause: { source: "person", id: person, at, root: key },
 				body: {
@@ -693,7 +693,7 @@ export class World extends AsyncDisposableStack {
 			.object({ content: z.array(z.object({ sender: z.string(), text: z.string() })) })
 			.parse(
 				await this.inspect(
-					this.mentor(person),
+					this.personal(person),
 					{ op: "entries", conversation: "main", size: 100 },
 					person,
 				),

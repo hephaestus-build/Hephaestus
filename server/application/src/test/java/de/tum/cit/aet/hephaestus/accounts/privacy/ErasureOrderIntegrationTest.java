@@ -48,7 +48,7 @@ class ErasureOrderIntegrationTest extends BaseIntegrationTest {
                 .containsExactlyElementsOf(recorded("erasure-order.txt"));
         // A copied identity authorizes reads of the review item until every store that uses it has finished.
         assertThat(registry.stores())
-                .filteredOn(store -> store.owner().owner() == Owner.MENTOR)
+                .filteredOn(store -> store.owner().owner() == Owner.MENTORING)
                 .extracting(PersonDataRegistry.Store::store)
                 .endsWith("review_item_copied_identity");
     }

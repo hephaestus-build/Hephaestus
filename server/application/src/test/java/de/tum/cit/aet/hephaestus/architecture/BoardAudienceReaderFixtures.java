@@ -28,7 +28,8 @@ final class BoardAudienceReaderFixtures {
 
         /** A guarded piece beside an unguarded one. */
         @Query(
-                value = "SELECT r.* FROM review_check r WHERE " + BoardAudience.CHECK + " UNION SELECT r.* FROM review_check r",
+                value = "SELECT r.* FROM review_check r WHERE " + BoardAudience.CHECK
+                        + " UNION SELECT r.* FROM review_check r",
                 nativeQuery = true)
         List<ReviewCheck> besideAUnion();
 

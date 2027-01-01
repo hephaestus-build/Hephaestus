@@ -384,7 +384,7 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
         assertThat(reviews()).containsExactly(started(asker, stored.versionId()));
     }
 
-    /** The Mentor's reads for one person have no rule about boards, because a board review has nobody to be about. */
+    /** Hephaestus's reads for one person have no rule about boards, because a board review has nobody to be about. */
     @Test
     void shouldFreezeNoPersonInTheAssignmentOfABoardReview() {
         var stored =
@@ -863,7 +863,8 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
 
         assertThat(rows.versions(workspace())).isZero();
         assertThat(rows.boards(workspace())).isZero();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM review_check WHERE workspace_id = ?", Long.class, workspace()))
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM review_check WHERE workspace_id = ?", Long.class, workspace()))
                 .isZero();
     }
 
