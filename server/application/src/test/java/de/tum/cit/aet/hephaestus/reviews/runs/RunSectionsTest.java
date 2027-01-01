@@ -72,7 +72,7 @@ class RunSectionsTest {
         var scanner = new ClassPathScanningCandidateComponentProvider(false);
         scanner.addIncludeFilter(new AssignableTypeFilter(SourceSections.class));
         var owners = new ArrayList<SourceSections>();
-        for (var owner : scanner.findCandidateComponents("de.tum.cit.aet.hephaestus.context.entities.items"))
+        for (var owner : scanner.findCandidateComponents("de.tum.cit.aet.hephaestus.context"))
             owners.add((SourceSections) BeanUtils.instantiateClass(Class.forName(owner.getBeanClassName())));
         var shipped = new RunSections(owners);
         var missing = new TreeMap<String, List<String>>();

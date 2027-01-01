@@ -20,7 +20,7 @@ public final class ReviewDescriptors {
         try (var context = new AnnotationConfigApplicationContext()) {
             var scanner = new ClassPathBeanDefinitionScanner(context, false);
             scanner.addIncludeFilter(new AssignableTypeFilter(ItemDescriptor.class));
-            scanner.scan("de.tum.cit.aet.hephaestus.context.entities.items");
+            scanner.scan("de.tum.cit.aet.hephaestus.context");
             context.register(ItemDescriptorRegistry.class);
             context.refresh();
             return context.getBean(ItemDescriptorRegistry.class);

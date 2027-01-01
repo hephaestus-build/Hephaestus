@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.context.commands.action.ActionKind;
 import de.tum.cit.aet.hephaestus.context.commands.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.context.commands.contract.Messages;
 import de.tum.cit.aet.hephaestus.context.commands.declared.DeclaredActions;
-import de.tum.cit.aet.hephaestus.context.commands.integrations.scm.WorkComments;
 import de.tum.cit.aet.hephaestus.context.commands.spi.CommentBatch;
 import de.tum.cit.aet.hephaestus.context.commands.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.context.commands.spi.CopyUpdateReceipt;
@@ -30,6 +29,7 @@ import de.tum.cit.aet.hephaestus.context.commands.spi.SummaryCommentWriter;
 import de.tum.cit.aet.hephaestus.context.commands.spi.SummaryReceipt;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabMergeRequestDescriptor;
+import de.tum.cit.aet.hephaestus.context.integrations.scm.WorkComments;
 import de.tum.cit.aet.hephaestus.mentoring.board.BoardFeedbackStore;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.BoardFeedbackDoor;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.Feedback;
@@ -87,11 +87,12 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
             // The feedback of a board: its shared session decides, and nothing else reaches the store. So the end of a
             // review alone can write none.
             new Door(BoardFeedbackDoor.class.getName(), Set.of("write", "leave"), Set.of(DELIVERY + "WorkDoor")),
-            new Door(BoardFeedbackStore.class.getName(), Set.of("write"), Set.of(MENTOR + "runtime.BoardFeedbackDesk")),
+            new Door(
+                    BoardFeedbackStore.class.getName(), Set.of("write"), Set.of(MENTOR + "sessions.BoardFeedbackDesk")),
             new Door(
                     BoardFeedbackPort.class.getName(),
                     Set.of("delivered"),
-                    Set.of(MENTOR + "runtime.BoardFeedbackDesk")),
+                    Set.of(MENTOR + "sessions.BoardFeedbackDesk")),
             new Door(
                     DELIVERY + "FeedbackSendQueue",
                     Set.of("queue", "follow"),
@@ -121,7 +122,7 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
                     Set.of("sendEphemeralForWorkspace", "sendEphemeralForTeam"),
                     Set.of()));
 
-    private static final String PROVIDER_ACTIONS = BASE_PACKAGE + ".context.commands.integrations.";
+    private static final String PROVIDER_ACTIONS = BASE_PACKAGE + ".context.integrations.";
 
     /**
      * The constant that holds each outbox action kind that posts learner-visible text, with the stored name of the
@@ -141,12 +142,12 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
             "REVIEW_COMMAND_REPLY",
             Set.of(
                     DELIVERY_ADAPTER + "ReviewCommandReplyAdapter",
-                    PROVIDER_ACTIONS + "github.GitHubActions",
-                    PROVIDER_ACTIONS + "gitlab.GitLabActions"),
+                    PROVIDER_ACTIONS + "github.commands.GitHubActions",
+                    PROVIDER_ACTIONS + "gitlab.commands.GitLabActions"),
             "SLACK_NOTICE",
             Set.of(
                     CORE_ACTION + "SlackMessageAdapter",
-                    PROVIDER_ACTIONS + "slack.SlackActions",
+                    PROVIDER_ACTIONS + "slack.commands.SlackActions",
                     SLACK + "conversation.SlackNoticeActions",
                     SLACK + "conversation.SlackMessageContent",
                     SLACK + "conversation.SlackMessageConfiguration",
@@ -154,7 +155,7 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
             "SLACK_REMOVE",
             Set.of(
                     CORE_ACTION + "SlackMessageAdapter",
-                    PROVIDER_ACTIONS + "slack.SlackActions",
+                    PROVIDER_ACTIONS + "slack.commands.SlackActions",
                     SLACK + "conversation.SlackMessageContent",
                     SLACK + "conversation.SlackMessageConfiguration",
                     SLACK + "conversation.SlackReplyRemovals"));
