@@ -216,6 +216,17 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
             assertInvokerViews(table);
             return;
         }
+        if (table.equals("artifact")) {
+            // After workspace deletion the bucket cleanup can still finish a row with no metadata or object key.
+            String policy =
+                    "((workspace_id = required_workspace()) OR (((state)::text = ANY ((ARRAY['deleted'::character"
+                            + " varying, 'expired'::character varying])::text[])) AND (metadata IS NULL) AND (object_key IS NULL)"
+                            + " AND (workspace_id = (NULLIF(current_setting('hephaestus.owner_workspace'::text, true),"
+                            + " ''::text))::bigint)))";
+            assertPolicies(table, List.of(new Policy("*", policy, policy)));
+            assertInvokerViews(table);
+            return;
+        }
         if (table.equals("session")) {
             // A person who left a workspace still exports and erases the session that they have there.
             String policy = "((" + WORKSPACE_POLICY + " AND (current_owner_board() IS NULL)) OR " + OWNER_POLICY + ")";
