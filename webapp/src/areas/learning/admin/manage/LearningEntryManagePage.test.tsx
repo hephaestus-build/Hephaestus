@@ -4,6 +4,7 @@ import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { hoursBefore } from "@/stories/story-clock";
+import { deferred } from "@/test/async";
 import { renderWithRouter } from "@/test/router-harness";
 
 import { EntryTextEditor } from "./EntryTextEditor";
@@ -20,6 +21,12 @@ type Props = LearningEntryManagePageProps;
 const withDraft = entryByKey("keep-each-commit-to-one-logical-change");
 const ready = (content: DraftContent, entry = withDraft) =>
 	({ status: "ready", entry, content }) as const;
+/** The same practice after another admin saved its draft. */
+const savedAgain = {
+	...withDraft,
+	draft: { revision: 4, updatedAt: hoursBefore(1), updatedBy: null },
+};
+const savedFirst = { reason: "CHANGED", updatedBy: null, updatedAt: null } as const;
 
 function pageProps(overrides: Partial<Props> = {}): Props {
 	return {
@@ -35,7 +42,7 @@ function pageProps(overrides: Partial<Props> = {}): Props {
 		refusal: null,
 		releaseLink: <Link to="/" />,
 		onSaveDraft: vi.fn(async () => true),
-		onPublish: vi.fn(async () => true),
+		onPublish: vi.fn(async () => "PUBLISHED" as const),
 		onDiscardDraft: vi.fn(async () => true),
 		onSaveOver: vi.fn(async () => true),
 		onLoadLatest: vi.fn(async () => true),
@@ -103,7 +110,7 @@ describe("LearningEntryManagePage keeps the text of the admin", () => {
 
 	it("keeps the text when the read after a conflict fails", async () => {
 		const props = await renderPage({
-			conflict: { reason: "CHANGED", updatedBy: null, updatedAt: null },
+			conflict: savedFirst,
 			onLoadLatest: vi.fn(async () => false),
 		});
 		await write(summaryField(), "My summary.");
@@ -149,12 +156,8 @@ describe("LearningEntryManagePage keeps the text of the admin", () => {
 	it("sends the revision that the admin read, also after a refresh brought a newer draft", async () => {
 		const props = await renderPage();
 		await write(summaryField(), "My summary.");
-		const newer = {
-			...withDraft,
-			draft: { revision: 4, updatedAt: hoursBefore(1), updatedBy: null },
-		};
 		await act(async () =>
-			route.change({ state: ready({ ...practiceText, summary: "Theirs." }, newer) }),
+			route.change({ state: ready({ ...practiceText, summary: "Theirs." }, savedAgain) }),
 		);
 		expect(summaryField().value).toBe("My summary.");
 
@@ -163,6 +166,87 @@ describe("LearningEntryManagePage keeps the text of the admin", () => {
 		expect(props.onSaveDraft).toHaveBeenCalledWith({
 			content: { ...practiceText, summary: "My summary." },
 			expectedRevision: 3,
+		});
+	});
+
+	it("discards the draft that the admin asked about, also after a refresh brought a newer one", async () => {
+		const props = await renderPage();
+		await press(button("Discard draft"));
+		const question = within(await screen.findByRole("alertdialog"));
+		await act(async () => route.change({ state: ready(practiceText, savedAgain) }));
+
+		await press(question.getByRole("button", { name: "Discard draft" }));
+
+		expect(props.onDiscardDraft).toHaveBeenCalledWith(3);
+	});
+
+	it("writes on from the draft that a refused publication saved", async () => {
+		const mine = { ...practiceText, summary: "My summary." };
+		const props = await renderPage({
+			onPublish: vi.fn(async () => {
+				route.change({
+					state: ready(mine, savedAgain),
+					refusal: { write: "PUBLISH", reason: "The page has HTML in line 12." },
+				});
+				return "SAVED" as const;
+			}),
+		});
+		await write(summaryField(), mine.summary);
+		await press(button("Publish"));
+		expect(screen.queryByText("You have changes that are not saved.")).toBeNull();
+		expect(summaryField().value).toBe(mine.summary);
+
+		await write(summaryField(), "My second summary.");
+		await press(button("Save draft"));
+
+		expect(props.onSaveDraft).toHaveBeenCalledWith({
+			content: { ...practiceText, summary: "My second summary." },
+			expectedRevision: 4,
+		});
+	});
+
+	it("keeps the text and asks before leaving when a later read fails", async () => {
+		await renderPage();
+		await write(summaryField(), "My summary.");
+
+		await act(async () =>
+			route.change({
+				state: {
+					...ready(practiceText),
+					refreshFailure: { error: { status: 500 }, pending: false, onRetry: vi.fn() },
+				},
+			}),
+		);
+
+		screen.getByText("We could not refresh this text");
+		expect(summaryField().value).toBe("My summary.");
+		await leave();
+		await expect(leaveQuestion()).resolves.toBeInstanceOf(HTMLElement);
+	});
+
+	it("takes no second answer to a conflict while it reads theirs", async () => {
+		const read = deferred<boolean>();
+		const props = await renderPage({
+			conflict: savedFirst,
+			onLoadLatest: vi.fn(async () => read.promise),
+		});
+		await write(summaryField(), "My summary.");
+		await press(button("Load theirs"));
+
+		await press(button("Load theirs"));
+		await press(button("Save mine"));
+
+		expect(props.onLoadLatest).toHaveBeenCalledOnce();
+		expect(props.onSaveOver).not.toHaveBeenCalled();
+		expect(summaryField().matches(":disabled")).toBe(true);
+
+		await act(async () => read.resolve(false));
+		expect(summaryField().value).toBe("My summary.");
+		await press(button("Save mine"));
+
+		expect(props.onSaveOver).toHaveBeenCalledExactlyOnceWith({
+			...practiceText,
+			summary: "My summary.",
 		});
 	});
 });
@@ -187,6 +271,14 @@ describe("LearningEntryManagePage checks a publication", () => {
 		[
 			"the description of a new line, by reference",
 			"![Describe the picture][steps]\n\n[steps]: split-order.svg",
+		],
+		[
+			"the description of a new line in its second place",
+			"![Three steps in order](split-order.svg)\n\n![Describe the picture](split-order.svg)",
+		],
+		[
+			"no description in its second place",
+			"![Three steps in order](split-order.svg)\n\n![](split-order.svg)",
 		],
 	])("refuses a picture with %s", async (_case, page) => {
 		const onPublish = await publish(page);

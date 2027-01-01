@@ -3,7 +3,7 @@ import { Library, MoreHorizontal } from "lucide-react";
 import { type ReactElement, type ReactNode, useId, useState } from "react";
 import { flushSync } from "react-dom";
 
-import { figureDescription } from "@/areas/learning/material/admin/practice-guidance-draft";
+import { figureDescriptions } from "@/areas/learning/material/admin/practice-guidance-draft";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { focusFormError, type FormError } from "@/components/patterns/forms/form-error";
@@ -36,6 +36,7 @@ import { accountName } from "@/domain/people/account-name";
 import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import type { PanelState } from "@/lib/panel-state";
 import { andList, hasText } from "@/lib/text";
+import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
 import { EntryCheckedBy, type EntryCheckedByProps } from "./EntryCheckedBy";
 import {
@@ -65,6 +66,8 @@ export interface EntryTextWrite {
 	expectedRevision: number | null;
 }
 
+export type PublishAnswer = "PUBLISHED" | "SAVED" | "REFUSED";
+
 /** What the admin changed and what the change started from. The page holds none while it shows the server's text. */
 interface TextEdit {
 	revision: number | null;
@@ -75,10 +78,17 @@ interface TextEdit {
 export interface LearningEntryManagePageProps {
 	/** The way back to the list. */
 	back: ReactNode;
+	/**
+	 * `error` shows no text, so it also ends what the admin wrote. Give it only when there is nothing
+	 * to show: the first read failed, or the server refused it. A later read that fails without such an
+	 * answer stays `ready` with `refreshFailure` (`lastReadState`).
+	 */
 	state: PanelState<{
 		entry: ManagedEntry;
 		/** The draft if the entry has one. Otherwise the text that is published. */
 		content: DraftContent;
+		/** Set when the latest read failed, so `entry` and `content` are the last known ones. */
+		refreshFailure?: RefreshFailure;
 	}>;
 	versions: EntryVersionListProps["state"];
 	/** Not read for an entry that was never published and that nothing names: its section does not show. */
@@ -103,9 +113,16 @@ export interface LearningEntryManagePageProps {
 	 * what `state` holds, so answer only after `state` has the server's text.
 	 */
 	onSaveDraft: (write: EntryTextWrite) => Promise<boolean>;
-	/** Saves the text if it has `changes`, then shows it to members. Answers whether it is published. */
-	onPublish: (write: EntryTextWrite & { changes: boolean }) => Promise<boolean>;
-	/** Runs after the admin said yes. Answers whether the draft is gone. */
+	/**
+	 * Saves the text if it has `changes`, then shows it to members. `SAVED`: the server took the draft
+	 * and then refused the publication. On `PUBLISHED` and on `SAVED` the page drops the admin's text,
+	 * as after `onSaveDraft`.
+	 */
+	onPublish: (write: EntryTextWrite & { changes: boolean }) => Promise<PublishAnswer>;
+	/**
+	 * Runs after the admin said yes, with the draft that the page showed when the admin asked.
+	 * Answers whether the draft is gone.
+	 */
 	onDiscardDraft: (expectedRevision: number) => Promise<boolean>;
 	/** After a conflict: saves this text over what the server has now. Answers whether it is saved. */
 	onSaveOver: (content: DraftContent) => Promise<boolean>;
@@ -161,7 +178,7 @@ export function LearningEntryManagePage({
 			</PageLayout>
 		);
 	}
-	const { entry, content } = state;
+	const { entry, content, refreshFailure } = state;
 	return (
 		<PageLayout width="focused">
 			<EntryText
@@ -169,6 +186,7 @@ export function LearningEntryManagePage({
 				back={back}
 				entry={entry}
 				content={content}
+				refreshFailure={refreshFailure}
 				versionPending={pendingVersion !== null}
 				{...page}
 			/>
@@ -189,6 +207,7 @@ function EntryText({
 	back,
 	entry,
 	content,
+	refreshFailure,
 	competencies,
 	pending,
 	versionPending,
@@ -209,6 +228,7 @@ function EntryText({
 > & {
 	entry: ManagedEntry;
 	content: DraftContent;
+	refreshFailure: RefreshFailure | undefined;
 	versionPending: boolean;
 }) {
 	const id = useId();
@@ -218,7 +238,9 @@ function EntryText({
 	const [view, setView] = useState<EntryPageView>("write");
 	// The count remounts the summary, so a second refused press announces the same problems again.
 	const [refused, setRefused] = useState(NOT_REFUSED);
-	const [discarding, setDiscarding] = useState(false);
+	// The draft that the admin asked to discard. A refresh behind the question must not change it.
+	const [discarding, setDiscarding] = useState<number | null>(null);
+	const [loadingLatest, setLoadingLatest] = useState(false);
 	const [choosing, setChoosing] = useState(false);
 	// Each of these buttons leaves the page when its write succeeds.
 	const keepFocusAfterSaveOver = useFocusOnLeave(headingId);
@@ -230,7 +252,7 @@ function EntryText({
 	// A refresh can bring a newer draft while the admin writes. The text belongs to the draft that
 	// the admin read, so the server can refuse it instead of replacing the newer one.
 	const readRevision = edit === null ? (entry.draft?.revision ?? null) : edit.revision;
-	const busy = pending !== null || versionPending;
+	const busy = pending !== null || versionPending || loadingLatest;
 	const unsavedChanges = useUnsavedChanges({
 		isDirty,
 		// The default says "Your draft": here a draft is what the server already holds.
@@ -270,6 +292,10 @@ function EntryText({
 		void settle(write());
 	};
 	const written = { content: shown, expectedRevision: readRevision };
+	const loadLatest = async () => {
+		setLoadingLatest(true);
+		await settle(onLoadLatest()).finally(() => setLoadingLatest(false));
+	};
 
 	return (
 		<>
@@ -353,9 +379,10 @@ function EntryText({
 											type="button"
 											variant="outline"
 											size="sm"
+											pending={loadingLatest}
 											disabled={busy}
 											onClick={() => {
-												void settle(onLoadLatest());
+												void loadLatest();
 											}}
 										>
 											{conflict.reason === "CHANGED" ? "Load theirs" : "Load the published text"}
@@ -364,8 +391,8 @@ function EntryText({
 								</AlertDescription>
 							</Alert>
 						)}
-						{conflict === null && refusal !== null && (
-							<Alert variant="destructive" className="mb-3">
+						{refusal !== null && (
+							<Alert variant="destructive" className={conflict === null ? "mb-3" : "mt-3"}>
 								<AlertTitle>
 									{refusal.write === "PUBLISH"
 										? "This text is not published"
@@ -396,7 +423,7 @@ function EntryText({
 										variant="quiet"
 										pending={pending === "DISCARD"}
 										disabled={busy}
-										onClick={() => setDiscarding(true)}
+										onClick={() => setDiscarding(readRevision)}
 									>
 										Discard draft
 									</Button>
@@ -415,7 +442,10 @@ function EntryText({
 									disabled={busy || !(isDirty || readRevision !== null)}
 									data-agent-confirm="Publish this text. Members see it at once."
 									onClick={() =>
-										send("publish", async () => onPublish({ ...written, changes: isDirty }))
+										send("publish", async () => {
+											const answer = await onPublish({ ...written, changes: isDirty });
+											return answer !== "REFUSED";
+										})
 									}
 								>
 									Publish
@@ -424,8 +454,11 @@ function EntryText({
 						</div>
 					)}
 				</StickyBar>
+				{refreshFailure !== undefined && (
+					<QueryErrorAlert title="We could not refresh this text" {...refreshFailure} />
+				)}
 				<FormErrorSummary key={refused.count} errors={shownProblems} />
-				<fieldset disabled={pending !== null} className="contents">
+				<fieldset disabled={pending !== null || loadingLatest} className="contents">
 					<EntryTextEditor
 						id={id}
 						value={shown}
@@ -441,14 +474,14 @@ function EntryText({
 				</fieldset>
 			</form>
 			<ConfirmDialog
-				subject={discarding && readRevision !== null ? { name: entry.name, readRevision } : null}
+				subject={discarding === null ? null : { name: entry.name, revision: discarding }}
 				title={({ name }) => `Discard the draft of ${name}?`}
 				description="The draft is deleted, with the changes that you did not save. The published text stays as it is."
 				confirmLabel="Discard draft"
 				onConfirm={(draft) => {
-					void settle(onDiscardDraft(draft.readRevision));
+					void settle(onDiscardDraft(draft.revision));
 				}}
-				onClose={() => setDiscarding(false)}
+				onClose={() => setDiscarding(null)}
 			/>
 			<MaterialCompetenciesDialog
 				material={entry}
@@ -496,17 +529,24 @@ function publishProblems(
 				message: "Write the page. Only a competency can have none.",
 				missing: "a page",
 			},
-		// The description as Markdown reads it: text in a code example is no picture line.
+		// The descriptions as Markdown reads them: text in a code example is no picture line.
 		...content.pictures.map(({ fileName }): TextProblem | false => {
-			const description = figureDescription(page, fileName);
-			if (description === undefined) {
+			const descriptions = figureDescriptions(page, fileName);
+			if (descriptions.length === 0) {
 				return {
 					...inPage,
 					message: `Show ${fileName} in the page with a description, or remove it.`,
 					missing: `a place in the page for ${fileName}`,
 				};
 			}
-			if (description === PICTURE_PLACEHOLDER) {
+			if (descriptions.includes("")) {
+				return {
+					...inPage,
+					message: `Say what ${fileName} shows in each place where the page shows it.`,
+					missing: `a description of ${fileName}`,
+				};
+			}
+			if (descriptions.includes(PICTURE_PLACEHOLDER)) {
 				return {
 					...inPage,
 					message: `Replace “${PICTURE_PLACEHOLDER}” with what ${fileName} shows.`,
@@ -514,7 +554,7 @@ function publishProblems(
 				};
 			}
 			return (
-				description.length > MAX_PICTURE_DESCRIPTION_LENGTH && {
+				descriptions.some(({ length }) => length > MAX_PICTURE_DESCRIPTION_LENGTH) && {
 					...inPage,
 					message: `Shorten the description of ${fileName} to ${MAX_PICTURE_DESCRIPTION_LENGTH} characters.`,
 					missing: `a shorter description of ${fileName}`,

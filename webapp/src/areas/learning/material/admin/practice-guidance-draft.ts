@@ -159,9 +159,17 @@ export function withoutFigure(markdown: string, source: string): string {
 	return lines.join("\n");
 }
 
-/** What the first rendered image says the figure shows, for inline and reference image syntax. */
+/**
+ * What each rendered image of the figure says it shows, in the order of the text, for inline and
+ * reference image syntax. An image without a description gives "".
+ */
+export function figureDescriptions(markdown: string, source: string): string[] {
+	return figureImages(markdown, source).map((image) => image.alt?.trim() ?? "");
+}
+
+/** What the first rendered image says the figure shows. */
 export function figureDescription(markdown: string, source: string): string | undefined {
-	const description = figureImages(markdown, source)[0]?.alt?.trim();
+	const [description] = figureDescriptions(markdown, source);
 	return description === undefined || description.length === 0 ? undefined : description;
 }
 

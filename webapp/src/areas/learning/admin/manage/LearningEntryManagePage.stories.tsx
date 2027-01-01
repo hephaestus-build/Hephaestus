@@ -46,7 +46,7 @@ const meta = preview.meta({
 		refusal: null,
 		releaseLink: <a href="?page=release" />,
 		onSaveDraft: fn(async () => true),
-		onPublish: fn(async () => true),
+		onPublish: fn(async () => "PUBLISHED" as const),
 		onDiscardDraft: fn(async () => true),
 		onSaveOver: fn(async () => true),
 		onLoadLatest: fn(async () => true),
@@ -235,6 +235,46 @@ export const RefusedByTheServer = meta.story({
 	},
 });
 
+/**
+ * The server refused the text that the admin saved over another admin's draft. The reason stands
+ * with the two ways out, and the text stays for the correction.
+ */
+export const RefusedAfterAConflict = meta.story({
+	args: {
+		conflict: { reason: "CHANGED", updatedBy: otherAdmin, updatedAt: minutesBefore(5) },
+		refusal: { write: "SAVE", reason: "The page has HTML in line 12. Write it in Markdown." },
+	},
+	play: async ({ canvas }) => {
+		const alert = canvas.getByText("This draft is not saved").closest("[data-slot=alert]");
+		await expect(alert).toHaveTextContent("The page has HTML in line 12. Write it in Markdown.");
+		await expect(canvas.getByRole("button", { name: "Save mine" })).toBeEnabled();
+		await expect(canvas.getByRole("button", { name: "Load theirs" })).toBeEnabled();
+		await expect(canvas.getByRole("textbox", { name: "Page" })).toBeEnabled();
+	},
+});
+
+const onRefresh = fn();
+
+/** A later read failed. The page keeps the last text that it read, and says that it can be old. */
+export const RefreshFailed = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			entry: withDraft,
+			content: practiceText,
+			refreshFailure: { error: { status: 500 }, pending: false, onRetry: onRefresh },
+		},
+	},
+	play: async ({ canvas }) => {
+		const alert = canvas.getByText("We could not refresh this text").closest("[data-slot=alert]");
+		await expect(alert).toBeVisible();
+		await expect(canvas.getByRole("textbox", { name: "Name" })).toHaveValue(practiceText.name);
+
+		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
+		await expect(onRefresh).toHaveBeenCalledOnce();
+	},
+});
+
 const theirs: DraftContent = { ...practiceText, summary: "Grace wrote this summary." };
 
 type SaveAnswer =
@@ -304,6 +344,12 @@ function DraftHost({
 			}}
 			onLoadLatest={async () => {
 				void props.onLoadLatest();
+				if (conflict?.reason === "GONE") {
+					// The other admin published the draft, so the server holds no draft now.
+					setServer(({ entry }) => ({ entry: { ...entry, draft: null }, content: theirs }));
+					setConflict(null);
+					return true;
+				}
 				return take(theirs);
 			}}
 		/>
@@ -400,6 +446,9 @@ export const LoadThePublishedText = meta.story({
 			await expect(summary).toHaveValue("Grace wrote this summary.");
 		});
 		await expect(canvas.queryByText("This draft is no longer there")).toBeNull();
+		await expect(canvas.getByText("Members see this text.")).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Publish" })).toBeDisabled();
+		await expect(canvas.queryByRole("button", { name: "Discard draft" })).toBeNull();
 	},
 });
 
