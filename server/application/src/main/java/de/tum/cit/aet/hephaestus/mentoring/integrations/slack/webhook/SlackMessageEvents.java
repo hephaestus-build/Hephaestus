@@ -67,6 +67,16 @@ public final class SlackMessageEvents implements Integration.Listen<SlackMessage
     }
 
     @Override
+    public Observation.DirectInput direct(Delivery verified, Observation message) {
+        if (!(verified instanceof Direct direct) || !translate(direct).contains(message))
+            throw new IllegalArgumentException("The delivery does not contain this direct message");
+        if (message.kind() == Kind.MESSAGE_REMOVED) return new Observation.DirectInput("", false);
+        var source = SlackChannelEvents.message(direct.event());
+        return new Observation.DirectInput(
+                source.path("text").asString(""), source.path("has_files").asBoolean(false));
+    }
+
+    @Override
     public Set<Kind> reports() {
         return Set.of(Kind.MESSAGE_ADDED, Kind.MESSAGE_EDITED, Kind.MESSAGE_REMOVED);
     }

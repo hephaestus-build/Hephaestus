@@ -84,13 +84,16 @@ class SlackMessageEventsTest extends BaseUnitTest {
         var direct = new Direct(event, "UHEPH");
         var message = events.translate(direct).getFirst();
         assertThat(message.item()).isNull();
+        var input = events.direct(direct, message);
+        assertThat(input.text()).isEqualTo("What did I ask earlier?");
+        assertThat(input.toString()).doesNotContain(input.text());
         assertThat(message.thread()).contains("D1");
         assertThat(message.version()).contains(MESSAGE);
         assertThat(message.message()).contains(MESSAGE);
         assertThat(EventRouter.decide(observed(message), facts(true, true)))
                 .singleElement()
                 .satisfies(route -> {
-                    assertThat(route.to()).isEqualTo(Destination.DIRECT);
+                    assertThat(route.to()).isEqualTo(Destination.PERSONAL);
                     assertThat(route.account()).contains(7L);
                     assertThat(route.effect()).isEqualTo(Effect.TURN);
                 });
