@@ -3,6 +3,7 @@ import { InfoIcon } from "lucide-react";
 import { useId, useState } from "react";
 
 import { PageBackLink } from "@/components/patterns/details/PageBack";
+import { StepIndicator } from "@/components/patterns/forms/StepIndicator";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -13,7 +14,6 @@ import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import type { PanelState } from "@/lib/panel-state";
 
 import { workspaceDetailsSchema, type WorkspaceDetailsData } from "./schemas";
-import { StepIndicator } from "./StepIndicator";
 import { WorkspaceDetailsFields } from "./WorkspaceDetailsFields";
 
 /** The steps that create a workspace. The first one is this page, the others belong to the workspace. */

@@ -1,6 +1,7 @@
 import type { Dispatch } from "react";
 
 import type { GitLabGroup, GitLabProject, GitLabTokenValidationRequest } from "@/api/types.gen";
+import { StepIndicator } from "@/components/patterns/forms/StepIndicator";
 import { AlertRegion } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
@@ -11,7 +12,6 @@ import type { PagedChoices } from "./PagedChoiceList";
 import { ProjectScopeField } from "./ProjectScopeField";
 import { ProjectsStep } from "./ProjectsStep";
 import { NoGroupsFound, SelectGroupStep } from "./SelectGroupStep";
-import { StepIndicator } from "./StepIndicator";
 import {
 	hasProjectChoice,
 	type WizardAction,
