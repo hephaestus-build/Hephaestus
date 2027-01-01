@@ -7,7 +7,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationRows;
 import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions.Source;
 import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionActions;
@@ -31,7 +30,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.notebook.Note;
 import de.tum.cit.aet.hephaestus.connections.integrations.notebook.NotebookProvider;
 import de.tum.cit.aet.hephaestus.connections.integrations.notebook.NotebookProvider.Message;
 import de.tum.cit.aet.hephaestus.connections.integrations.notebook.NotebookProvider.Write;
-import de.tum.cit.aet.hephaestus.connections.integrations.notebook.NotebookTables;
 import java.net.URI;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -45,7 +43,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 @Tag("unit")
@@ -57,8 +54,7 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
     private static final Location COMMENT = new Location("comment", "paragraph");
     private static final Instant AT = Instant.parse("2026-01-01T00:00:00Z");
     private final ObjectMapper mapper = new ObjectMapper();
-    private final NotebookProvider provider = new NotebookProvider(
-            new HashMap<>(), new NotebookTables(new IntegrationRows(mock(NamedParameterJdbcTemplate.class), mapper)));
+    private final NotebookProvider provider = new NotebookProvider(new HashMap<>());
     private final Map<String, Location> remote = new HashMap<>();
     private final List<Object> events = new ArrayList<>();
     private final AgentActionRepository rows = mock(AgentActionRepository.class);
@@ -237,7 +233,7 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
         open();
         var request = new AccessRule.Request("read", Set.of("body"));
         var reads = new ItemReads<>(this, provider, provider);
-        var links = new ItemLinks(NotebookProvider.ORIGIN, provider, reads);
+        var links = new ItemLinks<>(NotebookProvider.ORIGIN, provider, reads);
         var target = new ItemContent.Target("7", Optional.of("v1"), Optional.of("paragraph"));
         var url = links.link(request, target).orElseThrow();
         assertThat(links.resolve(request, url)).contains(target);
@@ -333,12 +329,7 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
         var integration = provider.integration();
         var constructor = Integration.class.getConstructors()[0];
         assertThatThrownBy(() -> constructor.newInstance(
-                        integration.connect(),
-                        integration.read(),
-                        null,
-                        integration.listen(),
-                        integration.actions(),
-                        integration.personalData()))
+                        integration.connect(), integration.read(), null, integration.listen(), integration.actions()))
                 .hasRootCauseMessage("An integration must supply its access rule");
     }
 

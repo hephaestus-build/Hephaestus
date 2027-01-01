@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.Beare
 import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook.OutlineWebhookSigningSecret;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -123,7 +124,9 @@ class OutlineInboundDeliveryIntegrationTest extends InboundDeliveryContract {
         document.setConnectionId(Objects.requireNonNull(connection.getId()));
         document.setDocumentId("document-1");
         document.setCollectionId("collection-1");
-        long row = Objects.requireNonNull(documents.saveAndFlush(document).getId());
+        long row = Objects.requireNonNull(databaseTestUtils
+                .saveInWorkspace(connection.getWorkspaceId(), documents, document)
+                .getId());
         return new Change() {
             @Override
             public Delivery delivery(int version, String id) {
@@ -145,14 +148,20 @@ class OutlineInboundDeliveryIntegrationTest extends InboundDeliveryContract {
 
             @Override
             public @Nullable String stored() {
-                var archivedAt = documents.findById(row).orElseThrow().getArchivedAt();
+                var archivedAt = documents
+                        .findByWorkspaceIdAndId(connection.getWorkspaceId(), row)
+                        .orElseThrow()
+                        .getArchivedAt();
                 return archivedAt == null ? null : archivedAt.toString();
             }
 
             @Override
             public void undo() {
-                jdbc.update(
-                        "UPDATE outline.document SET archived_at = NULL, outline_updated_at = NULL WHERE id = ?", row);
+                PostgreSQLTestContainer.ownerJdbc()
+                        .update(
+                                "UPDATE outline.document SET archived_at = NULL, outline_updated_at = NULL WHERE workspace_id = ? AND id = ?",
+                                connection.getWorkspaceId(),
+                                row);
             }
         };
     }

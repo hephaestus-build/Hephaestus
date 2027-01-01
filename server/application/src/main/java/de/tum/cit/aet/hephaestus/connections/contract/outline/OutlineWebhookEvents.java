@@ -1,0 +1,128 @@
+package de.tum.cit.aet.hephaestus.connections.contract.outline;
+
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
+import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Actor;
+import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Address;
+import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Kind;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Stream;
+import tools.jackson.databind.JsonNode;
+
+public final class OutlineWebhookEvents implements Integration.Listen<OutlineWebhookEvents.Delivery> {
+    private static final List<String> DOCUMENTS = List.of(
+            "documents.create",
+            "documents.publish",
+            "documents.unpublish",
+            "documents.update",
+            "documents.title_change",
+            "documents.archive",
+            "documents.unarchive",
+            "documents.restore",
+            "documents.delete",
+            "documents.permanent_delete",
+            "documents.move");
+    private static final List<String> COLLECTIONS =
+            List.of("collections.create", "collections.update", "collections.delete");
+    private static final List<String> COMMENTS = List.of("comments.create", "comments.update", "comments.delete");
+
+    // The payload id of a membership change can be the user or group, not the document.
+    private static final List<String> ACCESS = List.of(
+            "documents.add_user",
+            "documents.remove_user",
+            "documents.add_group",
+            "documents.remove_group",
+            "collections.add_user",
+            "collections.remove_user",
+            "collections.add_group",
+            "collections.remove_group",
+            "groups.update",
+            "groups.delete",
+            "groups.add_user",
+            "groups.remove_user",
+            "shares.create",
+            "shares.update",
+            "shares.revoke");
+
+    public static final List<String> SUBSCRIBED_EVENTS = Stream.of(DOCUMENTS, COLLECTIONS, COMMENTS, ACCESS)
+            .flatMap(List::stream)
+            .toList();
+
+    public static boolean changesAccess(String event) {
+        return ACCESS.contains(event);
+    }
+
+    /** The verified inbox keeps no author or comment body. Resolve the writer and parent on the selected document. */
+    public record Delivery(JsonNode event, long itemId, Actor actor, Optional<String> subject, boolean replyToUs) {
+        public Delivery {
+            if (itemId < 1) throw new IllegalArgumentException("Expected a Work item");
+        }
+    }
+
+    @Override
+    public Set<Kind> reports() {
+        return Set.of(
+                Kind.OPENED, Kind.VERSION, Kind.STATE, Kind.MESSAGE_ADDED, Kind.MESSAGE_EDITED, Kind.MESSAGE_REMOVED);
+    }
+
+    @Override
+    public List<Observation> translate(Delivery delivery) {
+        var root = delivery.event();
+        String event = root.path("event").asString("");
+        var payload = root.path("payload");
+        var model = payload.path("model");
+        var id = reference(payload.path("id"));
+        if (id.isEmpty()) return List.of();
+        boolean comment = COMMENTS.contains(event);
+        if (!comment && !DOCUMENTS.contains(event)) return List.of();
+        var document = comment ? reference(model.path("documentId")) : id;
+        if (document.isEmpty()) return List.of();
+        var kind = switch (event) {
+            case "documents.publish" -> Kind.OPENED;
+            case "documents.update", "documents.title_change" -> Kind.VERSION;
+            case "comments.create" -> Kind.MESSAGE_ADDED;
+            case "comments.update" -> Kind.MESSAGE_EDITED;
+            case "comments.delete" -> Kind.MESSAGE_REMOVED;
+            default -> Kind.STATE;
+        };
+        var message = comment ? id : Optional.<String>empty();
+        var parent = comment ? reference(model.path("parentCommentId")) : Optional.<String>empty();
+        var revision = model.path("revision");
+        var version =
+                !comment && revision.isIntegralNumber() && revision.canConvertToLong() && revision.longValue() >= 0
+                        ? Optional.of(revision.asString())
+                        : Optional.<String>empty();
+        return List.of(new Observation(
+                kind,
+                Long.toString(delivery.itemId()),
+                event,
+                version,
+                parent.or(() -> message),
+                message,
+                parent,
+                delivery.actor(),
+                delivery.subject(),
+                time(root.path("createdAt")),
+                parent.isPresent() && delivery.replyToUs() ? Address.REPLY_TO_US : Address.SHARED));
+    }
+
+    private static Optional<String> reference(JsonNode value) {
+        return value.isString()
+                        && !value.asString().isBlank()
+                        && value.asString().length() <= 64
+                ? Optional.of(value.asString())
+                : Optional.empty();
+    }
+
+    private static Optional<Instant> time(JsonNode value) {
+        try {
+            return Optional.of(Instant.parse(value.asString("")));
+        } catch (DateTimeParseException absent) {
+            return Optional.empty();
+        }
+    }
+}

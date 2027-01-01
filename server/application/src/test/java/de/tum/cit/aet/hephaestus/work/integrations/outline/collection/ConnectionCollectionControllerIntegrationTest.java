@@ -44,7 +44,6 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.resource.VisibilityClass;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
@@ -144,11 +143,11 @@ class ConnectionCollectionControllerIntegrationTest extends AbstractWorkspaceInt
         collection.setWorkspaceId(workspace.getId());
         collection.setConnectionId(connectionId);
         collection.setCollectionId("handbook");
-        collectionRepository.saveAndFlush(collection);
+        databaseTestUtils.saveInWorkspace(workspace.getId(), collectionRepository, collection);
         readSetup(workspace).expectBody().jsonPath("$.open").isEqualTo(true);
         collection.setDocumentsSyncedAt(Instant.now());
         collection.setSyncStatus(OutlineCollection.SyncStatus.COMPLETE);
-        collectionRepository.saveAndFlush(collection);
+        databaseTestUtils.saveInWorkspace(workspace.getId(), collectionRepository, collection);
         readSetup(workspace).expectBody().jsonPath("$.open").isEqualTo(false);
         readSetup(other).expectBody().jsonPath("$.open").isEqualTo(true);
         connectActivitySource(workspace, ensureGitHubProvider());
@@ -351,7 +350,7 @@ class ConnectionCollectionControllerIntegrationTest extends AbstractWorkspaceInt
 
         var stored = registeredCollection();
         stored.setLastSyncError("Could not read the document Salary plan");
-        collectionRepository.saveAndFlush(stored);
+        databaseTestUtils.saveInWorkspace(workspace.getId(), collectionRepository, stored);
         var failed = listRequest()
                 .expectStatus()
                 .isOk()
@@ -375,12 +374,12 @@ class ConnectionCollectionControllerIntegrationTest extends AbstractWorkspaceInt
                 .isEqualTo("paused")
                 .jsonPath("$.can")
                 .isEqualTo(List.of("resume", "end"));
-        assertThat(registeredCollection().getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.UNPROVEN);
+        assertThat(registeredCollection().getPermission()).isNull();
         pauseRequest(COLLECTION_ID, true).expectStatus().isOk().expectBody(Void.class);
 
         pauseRequest(COLLECTION_ID, false).expectStatus().isOk().expectBody(Void.class);
         var stored = registeredCollection();
-        assertThat(stored.getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.UNPROVEN);
+        assertThat(stored.getPermission()).isNull();
         assertThat(stored.getState()).isEqualTo(MirrorState.ENABLED);
         // The sync that the resume asked for has run, so it saw the committed row.
         assertThat(stored.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
@@ -430,7 +429,7 @@ class ConnectionCollectionControllerIntegrationTest extends AbstractWorkspaceInt
 
         includeRequest(COLLECTION_ID).expectStatus().isOk().expectBody(Void.class);
         assertThat(version()).isNotEqualTo(first);
-        assertThat(registeredCollection().getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.UNPROVEN);
+        assertThat(registeredCollection().getPermission()).isNull();
         endRequest(COLLECTION_ID, first).expectStatus().isEqualTo(409).expectBody(Void.class);
         assertThat(registeredCollection().getState()).isEqualTo(MirrorState.ENABLED);
     }
@@ -534,8 +533,8 @@ class ConnectionCollectionControllerIntegrationTest extends AbstractWorkspaceInt
         tombstoned.setContentHash(null);
         tombstoned.setCreatedBySubject(null);
         tombstoned.setUpdatedBySubject(null);
-        tombstoned.setCollaboratorSubjects(null);
-        documentRepository.save(tombstoned);
+        tombstoned.getCollaboratorSubjects().clear();
+        databaseTestUtils.saveInWorkspace(workspace.getId(), documentRepository, tombstoned);
 
         ConnectionSyncStatusDTO status = syncStatusRequest()
                 .expectStatus()
@@ -571,7 +570,7 @@ class ConnectionCollectionControllerIntegrationTest extends AbstractWorkspaceInt
                 .orElseThrow();
         stored.setSyncStatus(SyncStatus.PENDING);
         stored.setLastSyncError("Outline /api/documents.export failed (HTTP 500)");
-        collectionRepository.save(stored);
+        databaseTestUtils.saveInWorkspace(workspace.getId(), collectionRepository, stored);
 
         ConnectionSyncStatusDTO withPending = syncStatusRequest()
                 .expectStatus()
@@ -683,9 +682,9 @@ class ConnectionCollectionControllerIntegrationTest extends AbstractWorkspaceInt
     private void seedOpenCollection() {
         seedCollection(MirrorState.ENABLED, SyncStatus.COMPLETE);
         var registered = registeredCollection();
-        registered.recordTeamAccess(registered.selection(), collectionRepository.databaseNow(), "read");
-        collectionRepository.saveAndFlush(registered);
-        assertThat(registeredCollection().getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.PROVIDER_TEAM);
+        registered.recordAccess(registered.selection(), collectionRepository.databaseNow(), "read");
+        databaseTestUtils.saveInWorkspace(workspace.getId(), collectionRepository, registered);
+        assertThat(registeredCollection().getPermission()).isEqualTo("read");
     }
 
     private void seedCollection(MirrorState state, SyncStatus syncStatus) {
@@ -700,7 +699,7 @@ class ConnectionCollectionControllerIntegrationTest extends AbstractWorkspaceInt
         collection.setName("Design");
         collection.setState(state);
         collection.setSyncStatus(syncStatus);
-        collectionRepository.save(collection);
+        databaseTestUtils.saveInWorkspace(workspace.getId(), collectionRepository, collection);
     }
 
     private OutlineDocument seedDocument(String documentId) {
@@ -715,6 +714,6 @@ class ConnectionCollectionControllerIntegrationTest extends AbstractWorkspaceInt
         document.setDocumentId(documentId);
         document.setTitle(documentId);
         document.setBodyMarkdown("# " + documentId);
-        return documentRepository.save(document);
+        return databaseTestUtils.saveInWorkspace(workspace.getId(), documentRepository, document);
     }
 }

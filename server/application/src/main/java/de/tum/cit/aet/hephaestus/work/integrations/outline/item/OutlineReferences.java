@@ -41,15 +41,14 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true")
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class OutlineReferences implements ItemReferenceSource.Local, EvidenceReader.Local {
+public class OutlineReferences implements ItemReferenceSource.Local {
     private final Outline sources;
     private final OutlineDocumentRepository documents;
     private final OutlineReaders viewers;
     private final ItemOrigins.References words;
     private final OutlineActivityService activities;
 
-    @Override
-    public boolean supports(ItemKind kind) {
+    boolean supports(ItemKind kind) {
         return DocumentEvents.DOCUMENT.equals(kind);
     }
 
@@ -115,19 +114,21 @@ public class OutlineReferences implements ItemReferenceSource.Local, EvidenceRea
                 var state = row.getArchived() == null
                         ? new ProviderReference.State("ACTIVE", "Active", row.getUpdated())
                         : new ProviderReference.State("ARCHIVED", "Archived", row.getArchived());
-                var place = new ProviderReference.VisiblePlace(
-                        "AVAILABLE",
-                        Long.toString(row.getRegistration()),
-                        "collection",
-                        origin,
-                        new ProviderReference.Noun("collection", "collections"),
-                        null,
-                        row.getCollection(),
-                        null,
-                        null,
-                        null,
-                        null,
-                        null);
+                var place = row.getVisibleCollection() == null
+                        ? null
+                        : new ProviderReference.VisiblePlace(
+                                "AVAILABLE",
+                                Long.toString(row.getVisibleCollection()),
+                                "collection",
+                                origin,
+                                new ProviderReference.Noun("collection", "collections"),
+                                null,
+                                row.getCollection(),
+                                null,
+                                null,
+                                null,
+                                null,
+                                null);
                 var reference = new ProviderReference.Visible(
                         "AVAILABLE",
                         id.toString(),
@@ -205,8 +206,7 @@ public class OutlineReferences implements ItemReferenceSource.Local, EvidenceRea
         return List.copyOf(levels.values());
     }
 
-    @Override
-    public EvidencePiece read(Request request) {
+    EvidencePiece readPassage(EvidenceReader.Request request) {
         var item = request.item();
         var citation = request.citation();
         Long mirrorId = item.sourceId();

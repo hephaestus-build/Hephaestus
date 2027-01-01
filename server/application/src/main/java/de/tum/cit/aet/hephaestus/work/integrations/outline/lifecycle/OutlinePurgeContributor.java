@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.outline.lifecycle;
 
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineMembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeContributor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -14,11 +15,13 @@ public class OutlinePurgeContributor implements WorkspacePurgeContributor {
 
     private final OutlineDocumentRepository outlineDocumentRepository;
     private final OutlineCollectionRepository outlineCollectionRepository;
+    private final OutlineMembershipRepository memberships;
 
     @Override
     public void deleteWorkspaceData(Long workspaceId) {
         // The registrations before the documents, as a mirror write shares one before it writes a document.
         outlineCollectionRepository.lockWorkspaceForRemoval(workspaceId);
+        memberships.deleteWorkspace(workspaceId);
         outlineDocumentRepository.deleteByWorkspaceId(workspaceId);
         outlineCollectionRepository.deleteByWorkspaceId(workspaceId);
     }

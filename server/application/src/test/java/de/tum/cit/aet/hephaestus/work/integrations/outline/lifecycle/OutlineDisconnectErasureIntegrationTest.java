@@ -40,7 +40,6 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRequests;
-import de.tum.cit.aet.hephaestus.workspaces.resource.VisibilityClass;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -146,7 +145,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         collection.setName("Handbook");
         collection.setState(OutlineCollection.MirrorState.ENABLED);
         collection.setSyncStatus(OutlineCollection.SyncStatus.COMPLETE);
-        collections.saveAndFlush(collection);
+        databaseTestUtils.saveInWorkspace(workspaceId, collections, collection);
     }
 
     private String registration() {
@@ -279,8 +278,8 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         var collection = collections
                 .findByWorkspaceIdAndConnectionIdAndCollectionId(workspaceId, connection.getId(), COLLECTION)
                 .orElseThrow();
-        collection.recordTeamAccess(collection.selection(), collections.databaseNow(), "read");
-        collections.saveAndFlush(collection);
+        collection.recordAccess(collection.selection(), collections.databaseNow(), "read");
+        databaseTestUtils.saveInWorkspace(workspaceId, collections, collection);
         ReviewCheck onDocument = checkOn(document("handbook"));
         schemaOwner.execute("CREATE FUNCTION " + BLOCK
                 + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'disconnect blocked'; END $$");
@@ -296,8 +295,8 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(collections.findByWorkspaceIdAndConnectionId(workspaceId, connection.getId()))
                 .singleElement()
                 .satisfies(kept -> {
-                    assertThat(kept.getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.UNPROVEN);
-                    assertThat(kept.getReaders().getReadersSyncedAt()).isNull();
+                    assertThat(kept.getPermission()).isNull();
+                    assertThat(kept.getReadersSyncedAt()).isNull();
                 });
         assertThat(facts()).containsExactly("CONNECTION_REMOVED");
         assertThatThrownBy(() -> ConnectionFixtures.connect(connectionLifecycle, reloaded()))
@@ -391,9 +390,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<OutlineDocument> storedDocuments() {
-        return documents.findAll().stream()
-                .filter(document -> document.getWorkspaceId() == workspaceId)
-                .toList();
+        return documents.findByWorkspaceId(workspaceId);
     }
 
     private long document(String title) {
@@ -408,7 +405,9 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         document.setCollectionId(COLLECTION);
         document.setTitle(title);
         document.setBodyMarkdown("The " + title + " document.");
-        return documents.saveAndFlush(document).getId();
+        return databaseTestUtils
+                .saveInWorkspace(workspaceId, documents, document)
+                .getId();
     }
 
     private ReviewCheck checkOn(long documentId) {

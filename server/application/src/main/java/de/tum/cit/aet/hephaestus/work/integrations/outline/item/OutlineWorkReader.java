@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.integrations.outline.item;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery.LinkedAccount;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Noun;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Origin;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Visible;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
@@ -11,10 +13,14 @@ import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineReaders;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollectionRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository.DocumentAccess;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository.Comment;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository.Occurrence;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.item.OutlineAccess.Access;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.item.OutlineAccess.Authors;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.item.OutlineDocumentDTO.OutlineCommentDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.item.OutlineDocumentDTO.OutlineRevisionDTO;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
@@ -23,9 +29,12 @@ import de.tum.cit.aet.hephaestus.work.spi.PlaceReader;
 import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader;
 import de.tum.cit.aet.hephaestus.work.spi.WorkActivityReader;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkSources;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -51,9 +60,13 @@ class OutlineWorkReader implements SourceActivityReader, WorkSources, PlaceReade
     private final Outline sources;
     private final OutlineReaders viewers;
     private final OutlineWorkRepository documents;
+    private final OutlineDocumentRepository permissions;
     private final OutlineCollectionRepository collections;
     private final OutlineAccess reading;
     private final OutlineShelves shelves;
+    private final Clock clock;
+
+    private final OutlineMembershipRepository listings;
 
     /** The order of the rows of one connection, so that the entries of several connections make one page. */
     private static final Comparator<Entry> NEWEST_FIRST = Comparator.comparing(
@@ -82,6 +95,13 @@ class OutlineWorkReader implements SourceActivityReader, WorkSources, PlaceReade
         var top = PlaceReader.key(IntegrationKind.OUTLINE, "workspace", server.connectionId());
         var result = new ArrayList<Place>();
         var read = new ArrayList<Coverage>();
+        var groups = new LinkedHashMap<String, String>();
+        var ids = shown.stream().map(c -> Long.valueOf(c.reference().id())).toList();
+        var listed = new HashSet<Long>();
+        for (var group : listings.groups(server, ids, access.reader().now())) {
+            listed.add(group.collection());
+            if (group.id() != null && group.name() != null) groups.put(group.id(), group.name());
+        }
         for (var collection : shown) {
             var coverage = new Coverage(null, collection.updatedAt(), collection.complete(), null);
             read.add(coverage);
@@ -95,10 +115,90 @@ class OutlineWorkReader implements SourceActivityReader, WorkSources, PlaceReade
                     collection.reference(),
                     List.of(origin),
                     coverage,
-                    false));
+                    listed.contains(Long.valueOf(collection.reference().id()))));
         }
+        // Only a group that a collection of the reader names. Outline shows such a group to who can open the
+        // collection.
+        groups.forEach((id, name) -> result.add(new Place(
+                groupKey(server, id),
+                top,
+                "GROUP",
+                new Visible(
+                        "AVAILABLE",
+                        id,
+                        "docs.group",
+                        origin,
+                        new Noun("group", "groups"),
+                        null,
+                        name,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null),
+                List.of(origin),
+                null,
+                true)));
         result.addFirst(
                 new Place(top, null, "WORKSPACE", origin.tool(null, false), List.of(origin), Coverage.of(read), false));
+        return result;
+    }
+
+    private static String groupKey(Server server, String group) {
+        return PlaceReader.key(IntegrationKind.OUTLINE, "group", server.connectionId(), group);
+    }
+
+    @Override
+    public List<Member> members(long workspaceId, Collection<Place> places) {
+        return members(workspaceId, places, null);
+    }
+
+    @Override
+    public List<Member> ownMemberships(long workspaceId, Collection<Place> places, long accountId) {
+        return members(workspaceId, places, accountId);
+    }
+
+    /**
+     * The stored lists name only people who linked their Outline account. Somebody whose link ended since the list has
+     * no account here any more and is left out. The members of a group are the same in each collection that names it.
+     */
+    private List<Member> members(long workspaceId, Collection<Place> places, @Nullable Long only) {
+        var keys = places.stream().map(Place::key).collect(Collectors.toSet());
+        var now = clock.instant();
+        var result = new ArrayList<Member>();
+        for (var server : reading.servers(workspaceId).toList()) {
+            var origin = OutlineAccess.origin(server);
+            var ids = places.stream()
+                    .filter(place -> "COLLECTION".equals(place.kind())
+                            && place.connections().contains(origin))
+                    .map(place -> Long.valueOf(place.reference().id()))
+                    .toList();
+            var listed = listings.members(server, ids, now);
+            var accounts = viewers.links(
+                    server,
+                    listed.stream()
+                            .map(OutlineMembershipRepository.Member::subject)
+                            .collect(Collectors.toSet()));
+            var inGroup = new HashSet<List<String>>();
+            for (var entry : listed) {
+                var collection = PlaceReader.key(IntegrationKind.OUTLINE, "collection", entry.collection());
+                var link = accounts.get(entry.subject());
+                if (link == null || (only != null && only != link.accountId())) continue;
+                var person = person(origin, entry.subject(), null, link);
+                String group = entry.group() == null ? null : groupKey(server, entry.group());
+                if (keys.contains(collection))
+                    result.add(new Member(
+                            collection,
+                            person,
+                            entry.permission(),
+                            group == null ? MembershipOrigin.DIRECT : MembershipOrigin.INVITED,
+                            group,
+                            null));
+                if (group != null && keys.contains(group) && inGroup.add(List.of(group, entry.subject())))
+                    result.add(new Member(group, person, null, MembershipOrigin.DIRECT, null, null));
+            }
+        }
         return result;
     }
 
@@ -115,14 +215,20 @@ class OutlineWorkReader implements SourceActivityReader, WorkSources, PlaceReade
             if (row.creator() != null && !row.creator().isBlank()) names.putIfAbsent(row.creator(), row.creatorName());
             if (row.actor() != null) names.putIfAbsent(row.actor(), row.actorName());
         }
-        var accounts = viewers.accounts(access.server(), names.keySet());
+        var links = viewers.links(access.server(), names.keySet());
         return names.entrySet().stream()
-                .map(person -> new Person(
-                        PlaceReader.key(IntegrationKind.OUTLINE, "account", person.getKey()),
-                        access.origin().person(person.getKey(), null, person.getValue(), null),
-                        false,
-                        accounts.get(person.getKey())))
+                .map(entry -> person(access.origin(), entry.getKey(), entry.getValue(), links.get(entry.getKey())))
                 .toList();
+    }
+
+    /** Two connections can name one link. Two servers can use the same subject for different people. */
+    private static Person person(Origin origin, String subject, @Nullable String name, @Nullable LinkedAccount link) {
+        var id = Authors.id(origin, subject, link);
+        return new Person(
+                PlaceReader.key(IntegrationKind.OUTLINE, "account", id),
+                origin.person(id, null, name, null),
+                false,
+                link == null ? null : link.accountId());
     }
 
     @Override
@@ -145,13 +251,14 @@ class OutlineWorkReader implements SourceActivityReader, WorkSources, PlaceReade
     private List<Entry> activity(Access access, Query query) {
         var grouped = reading.rows(access, 0, query).stream()
                 .collect(Collectors.groupingBy(Occurrence::itemId, LinkedHashMap::new, Collectors.toList()));
+        var authors = reading.authors(access, grouped.values().stream().flatMap(List::stream));
         return grouped.values().stream()
                 .map(rows -> {
                     var first = rows.getFirst();
                     var entry = new Entry(
                             access.item(first),
-                            access.author(first),
-                            access.history(rows),
+                            authors.author(first),
+                            authors.history(rows),
                             Long.toString(first.revision()));
                     var last = entry.occurrences().getFirst();
                     return "REVISED".equals(last.kind()) && last.actor() != null && !query.daily()
@@ -188,7 +295,7 @@ class OutlineWorkReader implements SourceActivityReader, WorkSources, PlaceReade
                 0,
                 new Query(
                         workspaceId, accountId, new TimeRange(from, to), false, null, null, OutlineAccess.EVERYTHING));
-        var accounts = viewers.accounts(
+        var accounts = viewers.links(
                 access.server(),
                 rows.stream().flatMap(row -> Stream.ofNullable(row.actor())).collect(Collectors.toSet()));
         return new Found(
@@ -204,15 +311,9 @@ class OutlineWorkReader implements SourceActivityReader, WorkSources, PlaceReade
     }
 
     /** Null for a publication: Outline does not say who clicked Publish. */
-    private static @Nullable Person person(Access access, Occurrence row, Map<String, Long> accounts) {
+    private static @Nullable Person person(Access access, Occurrence row, Map<String, LinkedAccount> accounts) {
         var actor = row.actor();
-        return actor == null
-                ? null
-                : new Person(
-                        PlaceReader.key(IntegrationKind.OUTLINE, "account", actor),
-                        access.origin().person(actor, null, row.actorName(), null),
-                        false,
-                        accounts.get(actor));
+        return actor == null ? null : person(access.origin(), actor, row.actorName(), accounts.get(actor));
     }
 
     /** Rechecks this exact document, collection and revision, and shows only parts whose authors permit it. */
@@ -240,17 +341,18 @@ class OutlineWorkReader implements SourceActivityReader, WorkSources, PlaceReade
         if (!access.item(first).equals(item)
                 || !revision.equals(Long.toString(first.revision()))
                 || !place.id().equals(Long.toString(first.registration()))) return Optional.empty();
+        var authors = reading.authors(access, rows.stream());
         return documents
                 .content(item.workspaceId(), access.server(), access.reader(), item.itemId(), first)
                 .map(content -> new OutlineDocumentDTO(
                         content.body(),
-                        access.author(first),
+                        authors.author(first),
                         first.published(),
                         content.icon(),
                         content.color(),
                         comments(access, first),
-                        revisions(access, rows),
-                        access.history(rows)));
+                        revisions(authors, rows),
+                        authors.history(rows)));
     }
 
     private List<OutlineCommentDTO> comments(Access access, Occurrence first) {
@@ -271,33 +373,33 @@ class OutlineWorkReader implements SourceActivityReader, WorkSources, PlaceReade
                 .filter(c -> c.parent() == null)
                 .map(Comment::id)
                 .collect(Collectors.toSet());
-        var origin = access.origin();
+        var authors = new Authors(access.origin(), viewers.links(server, permitted));
         return visible.stream()
                 .filter(c -> c.parent() == null || roots.contains(c.parent()))
                 .map(c -> new OutlineCommentDTO(
                         c.id(),
                         c.parent(),
-                        origin.person(c.author(), null, null, null),
+                        authors.reference(c.author(), null),
                         c.created(),
                         c.updated(),
                         EvidenceReader.plain(c.body()),
                         c.anchor() == null ? null : EvidenceReader.plain(c.anchor()),
                         c.resolved(),
-                        c.resolver() == null ? null : origin.person(c.resolver(), null, null, null)))
+                        c.resolver() == null ? null : authors.reference(c.resolver(), null)))
                 .toList();
     }
 
-    private static List<OutlineRevisionDTO> revisions(Access access, List<Occurrence> rows) {
+    private static List<OutlineRevisionDTO> revisions(Authors authors, List<Occurrence> rows) {
         return rows.stream()
                 .filter(row -> "REVISED".equals(row.kind()) && !row.eventId().isBlank())
                 .map(row -> new OutlineRevisionDTO(
                         row.eventId(),
-                        access.origin().person(Objects.requireNonNull(row.actor()), null, row.actorName(), null),
+                        authors.reference(Objects.requireNonNull(row.actor()), row.actorName()),
                         row.occurred()))
                 .toList();
     }
 
-    record Target(Outline.Access grant, String subject, String document, long registration, long version) {}
+    record Target(Outline.Access grant, DocumentAccess access, long registration) {}
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Optional<Target> comparison(long workspace, long account, long item, UUID from, UUID to) {
@@ -316,14 +418,14 @@ class OutlineWorkReader implements SourceActivityReader, WorkSources, PlaceReade
                 .collect(Collectors.toSet());
         if (!ids.contains(from.toString()) || !ids.contains(to.toString())) return Optional.empty();
         var first = rows.getFirst();
-        return documents
-                .content(workspace, access.server(), access.reader(), item, first)
-                .flatMap(content -> sources.access(workspace, access.server().connectionId())
+        return permissions
+                .documentAccess(workspace, access.server(), access.reader(), first.documentId(), false)
+                .filter(row -> row.version() == first.version() && row.revision() == first.revision())
+                .flatMap(row -> sources.access(workspace, access.server().connectionId())
                         .filter(grant -> grant.grant().credentialGeneration()
                                         == access.reader().credential()
                                 && grant.grant().lifecycleGeneration()
                                         == access.reader().lifecycle())
-                        .map(grant -> new Target(
-                                grant, content.subject(), content.nativeId(), first.registration(), first.version())));
+                        .map(grant -> new Target(grant, row, first.registration())));
     }
 }

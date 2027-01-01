@@ -356,7 +356,7 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
                 projected.bodyMarkdown(),
                 mapper.writeValueAsBytes(metadata),
                 doc.getOutlineUpdatedAt(),
-                SourceAbsenceReason.CONTENT_EVICTED);
+                SourceAbsenceReason.REVIEW_VERSION_UNAVAILABLE);
     }
 
     private static CaptureContribution withheld(SourceAbsenceReason reason) {

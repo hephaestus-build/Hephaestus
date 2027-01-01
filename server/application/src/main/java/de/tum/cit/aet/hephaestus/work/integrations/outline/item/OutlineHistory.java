@@ -5,10 +5,12 @@ import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Abs
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Compared;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Comparison;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Failed;
+import de.tum.cit.aet.hephaestus.connections.integrations.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.platform.errors.DeferredUntilException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.item.OutlineDocumentController.OutlineComparisonDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.item.OutlineWorkReader.Target;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.sync.OutlineDocumentUsers;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
 import java.util.Optional;
 import java.util.UUID;
@@ -36,7 +38,12 @@ class OutlineHistory implements OutlineDocumentController.History {
         var asked = target.get();
         Compared answer;
         try {
-            answer = content.compare(asked.grant(), asked.subject(), asked.document(), from, to);
+            if (OutlineDocumentUsers.verified(content, asked.grant(), asked.access())
+                    .filter(user -> !user.guest())
+                    .isEmpty()) return Optional.empty();
+            answer = content.compare(asked.grant(), asked.access().document(), from, to);
+        } catch (OutlineApiException failure) {
+            return Optional.empty();
         } catch (DeferredUntilException limited) {
             if (lost(target, workspaceId, reader, itemId, from, to)) return Optional.empty();
             throw limited;

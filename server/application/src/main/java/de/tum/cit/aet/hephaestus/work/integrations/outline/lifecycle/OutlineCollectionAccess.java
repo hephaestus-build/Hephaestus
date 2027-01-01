@@ -4,8 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestoredEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemChangedEvent;
-import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollectionRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineMembershipRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.Ordered;
@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class OutlineCollectionAccess {
     private final OutlineCollectionRepository collections;
+    private final OutlineMembershipRepository memberships;
 
     /** Includes a replacement key on an active connection. */
     @EventListener
@@ -46,6 +47,9 @@ class OutlineCollectionAccess {
         if (!IntegrationKind.OUTLINE.equals(kind)) return;
         collections
                 .findLockedByWorkspaceIdAndConnectionIdOrderByIdAsc(workspaceId, connectionId)
-                .forEach(OutlineCollection::withdrawTeamAccess);
+                .forEach(collection -> {
+                    memberships.delete(collection);
+                    collection.revokeAccess();
+                });
     }
 }

@@ -52,8 +52,8 @@ class WorkspaceCreationControllerTest {
     }
 
     @Test
-    void shouldCreateWorkspaceWhenAdminUsesAdminOnlyPolicy() {
-        authenticate(List.of(SecurityUtils.APP_ADMIN_AUTHORITY));
+    void shouldCreateWorkspaceWhenOrganizationAdminUsesAdminOnlyPolicy() {
+        authenticate(List.of(SecurityUtils.ORGANIZATION_ADMIN_AUTHORITY));
         var request = new CreateWorkspaceRequestDTO("test-workspace", "Test Workspace");
         var dto = mock(WorkspaceDTO.class);
         when(workspaceCreation.create(request)).thenReturn(11L);

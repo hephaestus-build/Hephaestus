@@ -45,6 +45,7 @@ class BoundClients implements ConnectionClients {
             long server,
             URI origin,
             String team,
+            long revision,
             ConnectionVersion version,
             Set<Operation> operations,
             Optional<CredentialBundle> credential) {
@@ -78,6 +79,7 @@ class BoundClients implements ConnectionClients {
                     server,
                     origin,
                     team,
+                    connection.getVersion(),
                     version,
                     Set.copyOf(connection.getAllowedActions()),
                     credential);
@@ -101,6 +103,7 @@ class BoundClients implements ConnectionClients {
                                     grant.kind(),
                                     grant.version().lifecycle(),
                                     grant.version().credential())
+                            .filter(v -> v == grant.revision())
                             .isEmpty()) throw new SecurityException("The connection grant changed");
         });
     }
@@ -134,15 +137,21 @@ class BoundClients implements ConnectionClients {
                 return identity;
             }
 
+            private void authorize() {
+                check(grant);
+                if (!identity.equals(transport.principal()))
+                    throw new SecurityException("The connection principal changed");
+            }
+
             @Override
             public <Q, R> R read(Read<Q, R> operation, Q input) {
-                check(grant);
+                authorize();
                 return transport.read(operation, input);
             }
 
             @Override
             public <Q, R> R change(Change<Q, R> operation, Q input) {
-                check(grant);
+                authorize();
                 return transport.change(operation, input);
             }
         };

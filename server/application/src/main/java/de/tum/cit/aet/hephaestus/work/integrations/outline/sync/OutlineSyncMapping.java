@@ -91,10 +91,7 @@ final class OutlineSyncMapping {
         doc.setUpdatedBySubject(
                 meta.updatedBy() == null ? null : meta.updatedBy().id());
         doc.setUpdatedByName(meta.updatedBy() == null ? null : meta.updatedBy().name());
-        doc.setCollaboratorSubjects(
-                meta.collaboratorIds() == null || meta.collaboratorIds().isEmpty()
-                        ? null
-                        : List.copyOf(meta.collaboratorIds()));
+        doc.setCollaboratorSubjects(meta.collaboratorIds() == null ? List.of() : meta.collaboratorIds());
     }
 
     /** Truncates a value to at most {@code maxLen} characters; {@code null} passes through unchanged. */

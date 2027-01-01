@@ -67,7 +67,9 @@ public abstract class IntegrationEvents<E> implements EventHandler {
         if (!principal.integration().equals(tool()) || !client.receiver().equals(receiver))
             throw new SecurityException("Wrong receiving connection");
         var current = observations.stream()
-                .map(value -> integration.current(client, value.item(), value.thread()))
+                .map(value -> value.address() == Observation.Address.DIRECT
+                        ? Optional.<State>empty()
+                        : integration.current(client, Objects.requireNonNull(value.item()), value.thread()))
                 .toList();
         boolean late = steps.isTooLateToRespond();
         transactions.executeWithoutResult(ignored -> {

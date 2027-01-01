@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRoleHold;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRoleHold.HeldRole;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AdminPasskeyAccess;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
@@ -37,8 +36,8 @@ public class NewWorkspacesAdapter implements NewWorkspaces {
             throw new AccessForbiddenException("This account cannot create a workspace. Sign in again.");
         }
         if (settings.creationPolicy() == WorkspaceProperties.CreationPolicy.ADMIN_ONLY
-                && roles.hold(owner) != HeldRole.INSTANCE_ADMIN) {
-            throw new AccessForbiddenException("An instance admin must create workspaces on this deployment.");
+                && !roles.holdOrganizationAdmin(owner)) {
+            throw new AccessForbiddenException("Only an organization admin can create workspaces here.");
         }
         return creation.createForAccount(slug, name, null, null, owner).getId();
     }

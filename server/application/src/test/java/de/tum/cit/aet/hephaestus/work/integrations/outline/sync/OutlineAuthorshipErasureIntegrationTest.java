@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonRemovals;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -18,7 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.integrations.outline.adapter.IntegrationOutlinePersonDataCatalog;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.adapter.OutlineData;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
@@ -82,10 +83,13 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
     private PersonRemovals removals;
 
     @Autowired
-    private IntegrationOutlinePersonDataCatalog catalog;
+    private OutlineData catalog;
 
     @Autowired
     private TransactionTemplate transactions;
+
+    @Autowired
+    private OwnerScope owners;
 
     private Workspace workspace;
     private Connection connection;
@@ -106,7 +110,7 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
         collection.setCollectionId(COLLECTION);
         collection.setState(OutlineCollection.MirrorState.ENABLED);
         collection.setSyncStatus(OutlineCollection.SyncStatus.PENDING);
-        collections.saveAndFlush(collection);
+        databaseTestUtils.saveInWorkspace(workspace.getId(), collections, collection);
         providerId = Objects.requireNonNull(providers
                 .findByTypeAndServerUrl(IdentityProviderType.OUTLINE, SERVER)
                 .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, SERVER)))
@@ -144,7 +148,7 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
         String colleague = other();
         OutlineDocument row = export(other(), "Ada", other(), "Grace", List.of(erased, colleague));
 
-        assertThat(row.getCollaboratorSubjects()).containsExactly(colleague);
+        assertThat(row.getCollaboratorSubjects()).containsExactlyInAnyOrder(colleague);
         assertTeamWords(row);
     }
 
@@ -164,7 +168,7 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
         OutlineDocument row = export(creator, "Ada", null, null, List.of(creator));
 
         assertThat(row.getCreatedBySubject()).isEqualTo(creator);
-        assertThat(row.getCollaboratorSubjects()).containsExactly(creator);
+        assertThat(row.getCollaboratorSubjects()).containsExactlyInAnyOrder(creator);
         assertThat(row.getTitle()).isEqualTo("Release guide");
         assertThat(row.getBodyMarkdown()).isEqualTo("Tag the release, then publish it.");
         assertThat(row.getContentHash()).isEqualTo("hash");
@@ -253,7 +257,10 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
                 doc -> {
                     if (erasedOnce.compareAndSet(false, true)) {
                         // Another transaction erases the row after this one read it.
-                        CompletableFuture.runAsync(() -> store.erase(store.select(person), person))
+                        CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
+                                    owners.ofPerson(person.accountId(), person.identities());
+                                    store.erase(store.select(person), person);
+                                }))
                                 .join();
                     }
                     doc.setArchivedAt(archivedAt);
@@ -323,7 +330,7 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
                     doc.setCreatedByName(creatorName);
                     doc.setUpdatedBySubject(editor);
                     doc.setUpdatedByName(editorName);
-                    doc.setCollaboratorSubjects(collaborators.isEmpty() ? null : collaborators);
+                    doc.setCollaboratorSubjects(collaborators);
                 },
                 EventSteps.untracked());
         return documents

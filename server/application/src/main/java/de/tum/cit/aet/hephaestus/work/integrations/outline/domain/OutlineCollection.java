@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.outline.domain;
 
-import de.tum.cit.aet.hephaestus.workspaces.resource.ResourceReaders;
 import jakarta.persistence.Column;
-import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -13,6 +11,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
 import java.time.Instant;
+import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -120,15 +119,21 @@ public class OutlineCollection {
     @Column(name = "documents_synced_at")
     private @Nullable Instant documentsSyncedAt;
 
-    /** Who on the provider can see this resource, as far as Hephaestus has proven it. */
-    @Embedded
+    @Column(name = "permission", length = 16)
     @Setter(AccessLevel.NONE)
-    private ResourceReaders readers = new ResourceReaders();
+    private @Nullable String permission;
 
-    /** The key owner who could list the stamped documents in this generation. */
-    @Column(name = "reader_subject", length = 64)
+    @Column(name = "memberships_synced_at")
+    private @Nullable Instant membershipsSyncedAt;
+
+    @Column(name = "readers_synced_at")
     @Setter(AccessLevel.NONE)
-    private @Nullable String readerSubject;
+    private @Nullable Instant readersSyncedAt;
+
+    @Column(name = "proof_generation", nullable = false)
+    @ColumnDefault("0")
+    @Setter(AccessLevel.NONE)
+    private long proofGeneration;
 
     @Column(name = "reader_lifecycle")
     @Setter(AccessLevel.NONE)
@@ -138,19 +143,12 @@ public class OutlineCollection {
     @Setter(AccessLevel.NONE)
     private @Nullable Long readerCredential;
 
-    public boolean confirmReader(Selection observed, String subject, long lifecycle, long credential) {
-        if (!isEnabled()
-                || !selection().equals(observed)
-                || readers.getReadersSyncedAt() == null
-                || subject.isBlank()
-                || subject.length() > 64) return false;
-        // A pending collection can finish under a later grant. It cannot inherit documents listed by the old one.
+    public boolean confirmAccess(Selection observed, long lifecycle, long credential) {
+        if (!isEnabled() || archivedAt != null || !selection().equals(observed) || readersSyncedAt == null)
+            return false;
         if (readerLifecycle != null
-                && (!subject.equals(readerSubject)
-                        || readerLifecycle != lifecycle
-                        || readerCredential == null
-                        || readerCredential != credential)) return false;
-        readerSubject = subject;
+                && (readerLifecycle != lifecycle || readerCredential == null || readerCredential != credential))
+            return false;
         readerLifecycle = lifecycle;
         readerCredential = credential;
         return true;
@@ -185,33 +183,39 @@ public class OutlineCollection {
     }
 
     public void setState(MirrorState state) {
-        if (this.state != state) withdrawTeamAccess();
+        if (this.state != state) revokeAccess();
         this.state = state;
     }
 
-    public void withdrawTeamAccess() {
-        readerSubject = null;
-        readers.withdrawTeamAccess();
+    public void revokeAccess() {
+        proofGeneration++;
+        readersSyncedAt = null;
+        permission = null;
+        membershipsSyncedAt = null;
+        readerLifecycle = null;
+        readerCredential = null;
     }
 
-    /** Removing and selecting the same collection again creates a new registration with its own generation. */
+    /** Re-selecting a collection creates a new registration even if the native ID is unchanged. */
     public record Selection(long registrationId, String collectionId, long generation) {}
 
     public Selection selection() {
-        return new Selection(id, collectionId, readers.getProofGeneration());
+        return new Selection(id, collectionId, proofGeneration);
     }
 
-    /** A complete catalog gives no permission for a hidden, archived or deleted collection. */
-    public void recordTeamAccess(Selection selection, Instant requestedAt, @Nullable String permission) {
-        if (!isEnabled() || selection.registrationId() != id || !collectionId.equals(selection.collectionId())) return;
-        if ("read".equals(permission) || "read_write".equals(permission)) {
-            if (readers.confirmedOpenToTeam(selection.generation(), requestedAt)) {
-                readerSubject = null;
-                readerLifecycle = null;
-                readerCredential = null;
-            }
-        } else {
-            withdrawTeamAccess();
+    public boolean acceptsCatalog(Selection observed, Instant requestedAt) {
+        return selection().equals(observed) && (readersSyncedAt == null || !readersSyncedAt.isAfter(requestedAt));
+    }
+
+    /** Private collections also have readers. A missing, archived or deleted collection has none. */
+    public void recordAccess(Selection observed, Instant requestedAt, @Nullable String permission) {
+        if (!isEnabled() || !acceptsCatalog(observed, requestedAt) || archivedAt != null) return;
+        if (permission != null && !"read".equals(permission) && !"read_write".equals(permission)) {
+            revokeAccess();
+            return;
         }
+        if (!Objects.equals(this.permission, permission)) revokeAccess();
+        this.permission = permission;
+        readersSyncedAt = requestedAt;
     }
 }

@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationEvents;
+import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Destination;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Effect;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Facts;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Route;
@@ -19,6 +20,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewTriggers;
 import de.tum.cit.aet.hephaestus.work.api.ObservedItems;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -53,18 +55,32 @@ class IntegrationRouting implements IntegrationEvents.Routing {
         long workspace = receiver.workspaceId();
         var fact = source.event();
 
-        long item = Long.parseLong(fact.item());
-        var kind = items.hold(identity, item);
-        if (kind.isEmpty() || current.isEmpty() || source.cause().run().isPresent())
-            return new Facts(false, false, true, false, false, false, false, Optional.empty(), Set.of(), Set.of());
         var account = fact.subject()
                 .flatMap(subject -> accounts.resolveActiveAccountId(
                         identity.server(), subject, identity.team().isEmpty() ? null : identity.team()))
                 .filter(person -> members.activeRole(workspace, person).isPresent());
-        var findings = fact.parent()
-                .map(message -> actions.findings(workspace, receiver.connectionId(), fact.item(), message))
-                .orElse(Set.of());
         boolean own = fact.subject().filter(identity.account()::equals).isPresent();
+        if (fact.address() == Observation.Address.DIRECT) {
+            return new Facts(
+                    true,
+                    source.cause().run().isEmpty() && account.isPresent(),
+                    silent.isSilentModeEngaged(),
+                    false,
+                    true,
+                    own,
+                    false,
+                    account,
+                    Set.of(),
+                    Set.of());
+        }
+        String id = Objects.requireNonNull(fact.item());
+        long item = Long.parseLong(id);
+        var kind = items.hold(identity, item);
+        if (kind.isEmpty() || current.isEmpty() || source.cause().run().isPresent())
+            return new Facts(false, false, true, false, false, false, false, Optional.empty(), Set.of(), Set.of());
+        var findings = fact.parent()
+                .map(message -> actions.findings(workspace, receiver.connectionId(), id, message))
+                .orElse(Set.of());
         return new Facts(
                 fact.version().map(current.orElseThrow().version()::equals).orElse(true),
                 true,
@@ -84,7 +100,17 @@ class IntegrationRouting implements IntegrationEvents.Routing {
         var cause = source.cause();
         var receiver = cause.receiver();
         long ws = receiver.workspaceId();
-        long item = Long.parseLong(source.event().item());
+        if (route.to() == Destination.DIRECT) {
+            var session = new Observation.DirectSession(
+                    ws,
+                    receiver.connectionId(),
+                    route.account().orElseThrow(),
+                    source.event().thread().orElseThrow());
+            events.publishEvent(new Observation.DirectMessage(
+                    session, cause, source.event().message().orElseThrow(), route.effect() == Effect.TURN));
+            return;
+        }
+        long item = Long.parseLong(Objects.requireNonNull(source.event().item()));
         switch (route.to()) {
             case PERSONAL -> {
                 if (route.effect() == Effect.TURN)

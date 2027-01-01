@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.outline.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredCollectionErasures;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.collection.OutlineCollectionAdminService;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentErasure;
 import org.springframework.stereotype.Component;
@@ -8,7 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Erasure recovery erases a restored Outline collection again, as the admin's erase
- * ({@link de.tum.cit.aet.hephaestus.work.integrations.outline.collection.OutlineCollectionAdminService#delete}) did. It
+ * ({@link OutlineCollectionAdminService#delete}) did. It
  * reads the repositories directly: the admin service exists only while Outline is turned on, and a restore can hold a
  * collection from a time when it was on.
  */

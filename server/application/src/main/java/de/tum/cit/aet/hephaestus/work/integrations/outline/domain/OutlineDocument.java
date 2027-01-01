@@ -1,36 +1,35 @@
 package de.tum.cit.aet.hephaestus.work.integrations.outline.domain;
 
-import jakarta.persistence.Basic;
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
 import java.time.Instant;
-import java.util.List;
+import java.util.Collection;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.annotations.Fetch;
+import org.hibernate.annotations.FetchMode;
 import org.hibernate.annotations.UpdateTimestamp;
-import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 
 /**
  * A local copy of one Outline document. Workspace-scoped and tied to the {@code connectionId} of the install it
  * came from. The mirror is what the agent reads — a sandbox run never calls Outline.
- *
- * <p>{@code bodyMarkdown} is {@code null} in two states that both render as a placeholder rather than a missing
- * file: removed upstream ({@code deletedAt}) and size-cap evicted ({@code bodyEvictedAt}). An evicted row keeps
- * its {@code contentHash}, so the body returns only when upstream actually changes — never in an
- * evict-re-export thrash loop.
  */
 @Entity
 @Table(
@@ -105,21 +104,6 @@ public class OutlineDocument {
     @Column(name = "outline_revision")
     private @Nullable Long outlineRevision;
 
-    // OutlineActivityQueries reads and updates these pages separately from the document body.
-    @Basic(fetch = FetchType.LAZY)
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "outline_comments", columnDefinition = "jsonb", insertable = false, updatable = false)
-    @Getter(AccessLevel.NONE)
-    @Setter(AccessLevel.NONE)
-    private @Nullable String outlineComments;
-
-    @Basic(fetch = FetchType.LAZY)
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "outline_revisions", columnDefinition = "jsonb", insertable = false, updatable = false)
-    @Getter(AccessLevel.NONE)
-    @Setter(AccessLevel.NONE)
-    private @Nullable String outlineRevisions;
-
     @Column(name = "published_at")
     private @Nullable Instant publishedAt;
 
@@ -131,14 +115,25 @@ public class OutlineDocument {
     @Column(name = "outline_created_at")
     private @Nullable Instant outlineCreatedAt;
 
-    /**
-     * Outline user ids (UUIDs) of everyone who edited the document ({@code Document.collaboratorIds})
-     * — the middle editors the creator/last-editor pair misses. Same lazy-join, PII posture as
-     * {@link #createdBySubject}; {@code null} (never an empty array) when upstream reports none.
-     */
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "collaborator_subjects", columnDefinition = "jsonb")
-    private @Nullable List<String> collaboratorSubjects;
+    /** Middle editors also control consent. A set keeps the ids of unchanged people through a sync. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(
+            schema = "outline",
+            name = "document_collaborator",
+            joinColumns = {
+                @JoinColumn(name = "workspace_id", referencedColumnName = "workspace_id"),
+                @JoinColumn(name = "connection_id", referencedColumnName = "connection_id"),
+                @JoinColumn(name = "document_id", referencedColumnName = "id")
+            })
+    @Column(name = "collaborator_subject", length = 64, nullable = false)
+    @Fetch(FetchMode.SUBSELECT)
+    @Setter(AccessLevel.NONE)
+    private Set<String> collaboratorSubjects = new LinkedHashSet<>();
+
+    public void setCollaboratorSubjects(Collection<String> subjects) {
+        collaboratorSubjects.retainAll(subjects);
+        collaboratorSubjects.addAll(subjects);
+    }
 
     /**
      * Outline user id (UUID) of the document's creator — authorship substrate. Subjects join
@@ -177,16 +172,9 @@ public class OutlineDocument {
     @Column(name = "archived_at")
     private @Nullable Instant archivedAt;
 
-    /** When the document body was last exported from Outline into the mirror; drives least-recently-exported eviction. */
+    /** When the document body was last exported from Outline into the mirror. */
     @Column(name = "last_materialized_at")
     private @Nullable Instant lastMaterializedAt;
-
-    /**
-     * Set when the size cap evicted the body ({@code bodyMarkdown} nulled, {@code contentHash} kept),
-     * cleared when a sync re-exports the body. Distinguishes "evicted" from "tombstoned" explicitly.
-     */
-    @Column(name = "body_evicted_at")
-    private @Nullable Instant bodyEvictedAt;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

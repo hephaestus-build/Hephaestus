@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery.LinkedAccount;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -38,8 +39,8 @@ class AccountIdentityQueryServiceTest extends BaseUnitTest {
 
     @Test
     void shouldProveTheExactActiveOwnerForEachSubjectIndependently() {
-        var one = new IdentityRepository.ActiveOwner("one", 7L);
-        var two = new IdentityRepository.ActiveOwner("two", 8L);
+        var one = new IdentityRepository.ActiveOwner("one", 7L, 70L);
+        var two = new IdentityRepository.ActiveOwner("two", 8L, 80L);
         when(identities.findEnabledOwners(3L, List.of("one", "two", "missing"), "team", Account.Status.ACTIVE))
                 .thenReturn(List.of(two, one));
         when(identities.findEnabledOwners(3L, List.of("one"), "team", Account.Status.ACTIVE))
@@ -51,6 +52,21 @@ class AccountIdentityQueryServiceTest extends BaseUnitTest {
         assertThat(query.resolveActiveAccountId(3L, "one", "other")).isEmpty();
         assertThat(query.resolveActiveAccountId(4L, "one", "team")).isEmpty();
         assertThat(query.resolveActiveAccountId(3L, " ", "team")).isEmpty();
+    }
+
+    @Test
+    void shouldKeepTheExactAccountAndHoldOnlyItsLinkOnTheSelectedTeam() {
+        var subjects = List.of("one", "missing");
+        var one = new IdentityRepository.ActiveOwner("one", 7L, 70L);
+        when(identities.findEnabledOwners(3L, subjects, "team", Account.Status.ACTIVE))
+                .thenReturn(List.of(one));
+        when(identities.holdActiveLinks(3L, subjects, "team")).thenReturn(List.of(one));
+
+        assertThat(query.activeLinks(3L, subjects, "team")).hasSize(1).containsEntry("one", new LinkedAccount(70, 7));
+        assertThat(query.holdActiveLinks(3L, subjects, "team")).hasSize(1).containsEntry("one", 70L);
+        assertThat(query.activeLinks(4L, subjects, "team")).isEmpty();
+        assertThat(query.holdActiveLinks(3L, subjects, "other")).isEmpty();
+        assertThat(GitProviderRegistry.linkReferenceId(70)).isEqualTo("identity:70");
     }
 
     private static Identity link(long id, long providerId, String teamId) {
