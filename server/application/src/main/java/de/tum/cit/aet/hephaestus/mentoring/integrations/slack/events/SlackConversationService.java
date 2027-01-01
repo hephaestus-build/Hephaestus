@@ -25,7 +25,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 /**
- * Checks whether a direct message can enter a personal conversation. Refusals and support replies use fixed notices.
+ * Checks whether a direct message can enter a private conversation. Refusals and support replies use fixed notices.
  */
 @Service
 @ConditionalOnServerRole

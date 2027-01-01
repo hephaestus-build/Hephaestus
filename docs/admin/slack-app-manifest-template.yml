@@ -1,6 +1,6 @@
 display_information:
   name: Hephaestus
-  description: Hephaestus is an AI mentor. Ask about your team's practices in Slack. Direct messages continue your personal conversation in Hephaestus.
+  description: Hephaestus is an AI mentor. Ask about your team's practices in Slack. Direct messages continue your private conversation in Hephaestus.
 
 features:
   app_home:
@@ -8,7 +8,7 @@ features:
     messages_tab_enabled: true
     messages_tab_read_only_enabled: false
   agent_view:
-    agent_description: Hephaestus is an AI mentor. Ask about your team's ways of working here. Direct messages continue your personal conversation in Hephaestus.
+    agent_description: Hephaestus is an AI mentor. Ask about your team's ways of working here. Direct messages continue your private conversation in Hephaestus.
     suggested_prompts:
       - title: Team practices
         message: Which practices does our team follow?

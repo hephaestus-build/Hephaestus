@@ -120,7 +120,7 @@ public record Observation(
         public DirectMessage {
             if (accountId <= 0 || source.event().address() != Address.DIRECT)
                 throw new IllegalArgumentException(
-                        "Only a linked person's direct message belongs in a personal conversation");
+                        "Only a linked person's direct message belongs in a private conversation");
         }
     }
 

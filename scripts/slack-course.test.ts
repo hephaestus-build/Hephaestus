@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { recordSlack, SlackCourseModel } from "./slack-course.ts";
 
-void test("the model opens the decision for each question and finds it again in the personal conversation", () => {
+void test("the model opens the decision for each question and finds it again in the private conversation", () => {
 	const model = new SlackCourseModel();
 	function answer(content: string, name = "open", role = "user") {
 		return model.answer({

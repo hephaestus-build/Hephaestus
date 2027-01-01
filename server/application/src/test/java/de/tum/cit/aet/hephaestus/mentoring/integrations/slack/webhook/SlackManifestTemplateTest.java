@@ -63,7 +63,7 @@ class SlackManifestTemplateTest extends BaseUnitTest {
         assertThat(manifest)
                 .contains("  description: Hephaestus is an AI mentor. Ask about your team's practices in Slack.")
                 .contains("    agent_description: Hephaestus is an AI mentor. Ask about your team's ways of working")
-                .contains("Direct messages continue your personal conversation in Hephaestus.")
+                .contains("Direct messages continue your private conversation in Hephaestus.")
                 .doesNotContainIgnoringCase("assistant");
     }
 

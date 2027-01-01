@@ -647,7 +647,7 @@ console.log("ok a stopped answer holds up nothing");
 console.log("ok a direct message, a closed history and erasure");
 
 {
-	// A linked account uses one personal conversation across the app and direct messages.
+	// A linked account uses one private conversation across the app and direct messages.
 	const noor = world.personal("6");
 	const surface = { kind: "tool", place: crypto.randomUUID(), conversation: crypto.randomUUID() };
 	const write = async (nativeId: string, text: string, more: object = {}) =>
@@ -798,7 +798,7 @@ console.log("ok a direct message, a closed history and erasure");
 	assert.ok(await stands());
 	world.script = script;
 }
-console.log("ok one personal conversation across the app and direct messages");
+console.log("ok one private conversation across the app and direct messages");
 
 // A tool is disconnected. What the person wrote there goes, with each answer that could have read
 // it. What they wrote in the app stays, and a later connection starts anew.

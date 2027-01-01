@@ -266,7 +266,7 @@ public class ConversationMessagesController {
 
     @RateLimitExempt(reason = PersonalSessionOperations.STARTS_NO_MODEL)
     @DeleteMapping
-    @RecentSignInExempt(reason = "Removes a personal conversation")
+    @RecentSignInExempt(reason = "Removes a private conversation")
     public ResponseEntity<Void> deleteConversation(
             WorkspaceContext workspace, @RequestParam(defaultValue = "main") String conversation) {
         operations.change(
