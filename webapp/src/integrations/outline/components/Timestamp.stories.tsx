@@ -1,6 +1,6 @@
 import preview from "#.storybook/preview";
-import { Surface } from "@/integrations/outline/components/Surface";
 import { examples } from "@/integrations/outline/foundations/component-fixtures";
+import { PartStage } from "@/integrations/outline/foundations/PartStage";
 import { minutesBefore } from "@/stories/story-clock";
 import { Timestamp } from "./Timestamp";
 
@@ -9,9 +9,9 @@ const meta = preview.meta({
 	args: examples.Timestamp,
 	decorators: [
 		(Story) => (
-			<Surface register="native">
+			<PartStage name="Timestamp">
 				<Story />
-			</Surface>
+			</PartStage>
 		),
 	],
 });
