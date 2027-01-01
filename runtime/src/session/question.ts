@@ -1,10 +1,11 @@
 import {
 	defineDoc,
+	defineExtension,
 	defineTask,
 	defineTool,
 	LiveDoc,
 	SubmissionSettled,
-	type Conversation,
+	type Harness,
 	type TaskId,
 	type EntryId,
 	type Tx,
@@ -22,7 +23,7 @@ import { results, readWork, workTools } from "./reads.ts";
 import { RefusedError } from "./refused.ts";
 import { character, report } from "./tools.ts";
 
-export const instructions = `${character}
+const instructions = `${character}
 Answer the person in the current thread with your final text. Use the supplied item reference directly. Check earlier feedback before you answer. Never report success without a receipt. To leave the question unanswered, call end and give the reason.`;
 
 interface Question {
@@ -222,8 +223,9 @@ export function questions(java: Java) {
 				return { status: "terminal", outcome: { status: "aborted" } };
 			}, ctx),
 	});
-	return {
-		confirm,
+	const extension = defineExtension({
+		name: "questions",
+		tasks: [confirm],
 		tools: [
 			...workTools(async (op, input, api) => {
 				const active = await api.commit(async (tx) => activeQuestion(tx, api.conversationId), cx);
@@ -237,7 +239,10 @@ export function questions(java: Java) {
 				execute: async () => report("The turn ended.", true),
 			}),
 		],
-		async admit(room: Conversation, event: Envelope) {
+	});
+	return {
+		extension,
+		async admit(session: Harness, event: Envelope) {
 			const { body, cause, to } = event;
 			if (
 				body.kind !== "wake" ||
@@ -256,6 +261,14 @@ export function questions(java: Java) {
 			const { item, message, thread, version, seen } = body;
 			const input = { turn: crypto.randomUUID(), cause, item, message, thread, version, seen };
 			const digest = await sha(JSON.stringify(event));
+			const room = await session.root(cx, {
+				agent: {
+					model: { provider: "gw", modelId: "question" },
+					instructions,
+					extensions: [extension],
+					maxTurns: 4,
+				},
+			});
 			return room.commit(async (tx) => {
 				const state = await tx.doc(admissions, room.id);
 				const old = state.requests[cause.id];

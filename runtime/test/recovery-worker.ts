@@ -1,10 +1,16 @@
-import { createRegistry, defineExtension, type Harness } from "@earendil-works/pi-durable";
+import {
+	createRegistry,
+	defineExtension,
+	defineTool,
+	type Harness,
+} from "@earendil-works/pi-durable";
+import { obj } from "@earendil-works/pi-schema";
 import { DurableObject } from "cloudflare:workers";
 import { z } from "zod";
 import { metered } from "#src/session-model.ts";
 import { cx, openSession, sessionModels } from "#src/session/index.ts";
 import { Java } from "#src/session/java.ts";
-import { activeQuestion, instructions, questions } from "#src/session/question.ts";
+import { activeQuestion, questions } from "#src/session/question.ts";
 import { envelope } from "#src/session/wire.ts";
 import { sha, type Env as Runtime } from "#src/transport.ts";
 import { modelStream } from "./model-stream.ts";
@@ -27,17 +33,27 @@ export class Room extends DurableObject<Env> {
 		super(state, env);
 		void state.blockConcurrencyWhile(async () => {
 			await this.arm();
-			const models = sessionModels("session", async (request, key) => {
+			const models = sessionModels("question", async (request, key) => {
 				const root = await this.session.root(cx);
 				const { cause, turn } = await root.commit(async (tx) => activeQuestion(tx, root.id), cx);
 				return metered(env, state.storage, this.java.binding, key, cause, turn)(request);
 			});
 			const registry = createRegistry();
+			registry.install(this.question.extension);
 			registry.install(
 				defineExtension({
-					name: "recovery",
-					tools: this.question.tools,
-					tasks: [this.question.confirm],
+					name: "other",
+					tools: [
+						defineTool({
+							name: "reply",
+							description: "Reply in a separate conversation.",
+							parameters: obj({}),
+							replay: "safe",
+							execute: async () => {
+								throw new Error("Unexpected reply tool");
+							},
+						}),
+					],
 				}),
 			);
 			this.session = await openSession(state.storage, {
@@ -69,14 +85,11 @@ export class Room extends DurableObject<Env> {
 	}
 	async admit(content: string) {
 		await this.arm();
-		const room = await this.session.root(cx, {
-			agent: { model: { provider: "gw", modelId: "session" }, instructions, maxTurns: 4 },
-		});
 		const parsed = envelope.safeParse(JSON.parse(content));
 		if (!parsed.success) {
 			return "invalid";
 		}
-		const result = await this.question.admit(room, parsed.data);
+		const result = await this.question.admit(this.session, parsed.data);
 		this.session.resume();
 		return result;
 	}
@@ -97,9 +110,20 @@ const call = z.object({
 });
 const ok = (value: object) => Response.json({ ok: true, value });
 function answer(raw: string) {
-	const { messages } = z
-		.object({ messages: z.array(z.object({ role: z.string(), content: z.unknown() })) })
+	const { messages, tools } = z
+		.object({
+			messages: z.array(z.object({ role: z.string(), content: z.unknown() })),
+			tools: z.array(z.object({ function: z.object({ name: z.string() }) })),
+		})
 		.parse(JSON.parse(raw));
+	if (
+		tools
+			.map((tool) => tool.function.name)
+			.toSorted()
+			.join(",") !== "end,find,follow,open,search"
+	) {
+		throw new Error("Wrong tools for an addressed question");
+	}
 	const latest = messages.findLast((m) => m.role === "user");
 	const content = JSON.stringify(latest);
 	if (content.includes("No answer needed.")) {
