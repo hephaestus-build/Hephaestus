@@ -145,8 +145,9 @@ public class FigmaFileController {
             @RequestParam(required = false) @Pattern(regexp = "[A-Za-z0-9_-]{1,128}") @Nullable String version) {
         if (part.equals("frame") && (member == null || !member.matches("[0-9]{1,20}:[0-9]{1,20}")))
             throw new InvalidInputException("Choose a frame in this file.");
-        if (member != null && !part.equals("frame") && !(part.equals("comments") && member.matches("[0-9]{1,30}")))
-            throw new InvalidInputException("Choose a frame or a comment thread.");
+        if (member != null && !part.equals("frame")
+                && !((part.equals("comments") || part.equals("versions")) && member.matches("[0-9]{1,30}")))
+            throw new InvalidInputException("Choose a frame, a comment thread or a version.");
         long numericId;
         try {
             numericId = Long.parseLong(itemId);

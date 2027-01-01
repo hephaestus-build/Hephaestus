@@ -208,6 +208,16 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                             """;
                     case "/v1/files/abc123/comments" ->
                         comments(request.method().name());
+                    case "/v1/files/abc123/versions" -> {
+                        if (uri.getQuery() == null) yield """
+                                {"versions":[{"id":"41","user":{"id":"writer","handle":"Writer"},"created_at":"2027-01-01T10:00:00Z"}],
+                                "pagination":{"next_page":"https://api.figma.com/v1/files/abc123/versions?before=41"}}
+                                """;
+                        assertThat(uri.getQuery()).isEqualTo("before=41");
+                        yield """
+                                {"versions":[{"id":"40","user":{"id":"writer","handle":"Writer"},"created_at":"2026-12-31T10:00:00Z"}]}
+                                """;
+                    }
                     case "/v1/files/abc123" -> """
                         {"version":"41","document":{"type":"DOCUMENT","id":"0:0","children":[
                           {"id":"1:2","type":"CANVAS","name":"Checkout","children":[{"type":"FRAME","name":"Pay","id":"6:7"}]}]}}
@@ -393,6 +403,13 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(frame.at("/image/mimeType").asString()).isEqualTo("image/png");
         assertThat(frame.at("/image/data").asString()).isEqualTo(FigmaCourseTest.PNG);
         assertThat(frame.at("/image/sha256").asString()).hasSize(64);
+        String history = files + "/" + item + "?part=versions";
+        var recent = get(history, member);
+        assertThat(recent.at("/parts/0/place").asString()).isEqualTo("41");
+        assertThat(recent.path("gap").asString()).isEqualTo("INCOMPLETE");
+        var earlier = get(history + "&member=41", member);
+        assertThat(earlier.at("/parts/0/place").asString()).isEqualTo("40");
+        assertThat(earlier.hasNonNull("gap")).isFalse();
         checkPersonalAndCase(workspace.getId(), connection, item, admin, member);
         var link = URI.create("https://www.figma.com/design/abc123/Payment?node-id=6-7");
 

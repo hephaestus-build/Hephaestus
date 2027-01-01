@@ -80,7 +80,7 @@ record FigmaRead(FigmaFiles files, ConnectionClients clients, FigmaSync refresh,
                                 "comments",
                                 "All comments or one thread by its root comment ID.",
                                 "versions",
-                                "Recent versions with their IDs and dates."),
+                                "Versions with their IDs and dates. Use the last ID as member for earlier versions."),
                         Map.of(
                                 "frames",
                                 "Frames and sections on a page.",
@@ -248,7 +248,7 @@ record FigmaRead(FigmaFiles files, ConnectionClients clients, FigmaSync refresh,
                             .map(member -> all.discussion(file.item(), member))
                             .orElseGet(() -> all.content(file.item()));
                 }
-                case "versions" -> versions(client, file);
+                case "versions" -> versions(client, file, address.member());
                 default -> Gap.UNSUPPORTED;
             };
             if (result instanceof Content content
@@ -289,8 +289,8 @@ record FigmaRead(FigmaFiles files, ConnectionClients clients, FigmaSync refresh,
         }
     }
 
-    private static Content versions(ConnectionClient client, Selected file) {
-        var response = client.send(FigmaApi.VERSIONS, file.key());
+    private static Content versions(ConnectionClient client, Selected file, Optional<String> before) {
+        var response = client.send(FigmaApi.VERSIONS, new FigmaApi.Versions(file.key(), before));
         var versions = response.path("versions");
         if (!versions.isArray()) throw new Failure(FigmaApi.Reason.UNAVAILABLE);
         var parts = new ArrayList<ItemContent.Part>();

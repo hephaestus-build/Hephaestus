@@ -18,7 +18,7 @@ public final class FigmaApi {
     public static final Read<Node, JsonNode> NODE = new Read<>("figma.node");
     public static final Read<Node, byte[]> IMAGE = new Read<>("figma.image");
     public static final Read<String, JsonNode> COMMENTS = new Read<>("figma.comments");
-    public static final Read<String, JsonNode> VERSIONS = new Read<>("figma.versions");
+    public static final Read<Versions, JsonNode> VERSIONS = new Read<>("figma.versions");
     public static final Read<String, JsonNode> FILES = new Read<>("figma.folder.files");
     public static final Read<String, JsonNode> META = new Read<>("figma.metadata");
     public static final Read<SyncRun.FullPageRequest, SyncRun.Page<List<FigmaCatalog.File>>> LIST =
@@ -47,6 +47,14 @@ public final class FigmaApi {
     public static String nodeId(String id) {
         if (!isNodeId(id)) throw new IllegalArgumentException("Invalid Figma node ID");
         return id;
+    }
+
+    public record Versions(String file, Optional<String> before) {
+        public Versions {
+            key(file);
+            if (before.isPresent() && !before.orElseThrow().matches("[0-9]{1,30}"))
+                throw new IllegalArgumentException("Invalid Figma version");
+        }
     }
 
     public record Revision(String file, String version) {

@@ -136,7 +136,7 @@ final class FigmaEvents implements EventHandler {
         var version = Optional.of(file.version());
         if (notice.comment().isEmpty()) {
             if (notice.event().equals("FILE_DELETE")) return Optional.empty();
-            var history = client.send(FigmaApi.VERSIONS, file.key()).path("versions");
+            var history = client.send(FigmaApi.VERSIONS, new FigmaApi.Versions(file.key(), Optional.empty())).path("versions");
             if (!history.isArray()) throw new FigmaApi.Failure(FigmaApi.Reason.UNAVAILABLE);
             var authors = history.valueStream()
                     .filter(entry -> file.version().equals(text(entry, "id")))
