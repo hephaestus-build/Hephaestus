@@ -7089,8 +7089,12 @@ CREATE VIEW public.member_view WITH (security_invoker='true') AS
     hidden,
     joined_at,
     (left_at IS NULL) AS is_current,
-    (joined_at IS NOT NULL) AS has_joined
+    (joined_at IS NOT NULL) AS has_joined,
+    review_selected
    FROM public.membership;
+
+REVOKE ALL ON public.member_view FROM hephaestus_app;
+GRANT SELECT ON public.member_view TO hephaestus_app;
 
 COMMENT ON VIEW public.member_view IS 'The membership records of each workspace. Workspaces owns it. A new statement of another module reads it instead of the table membership. It includes people who left and contributors who never joined, so each statement names its workspace and chooses its rows. It gives no access decision and no lock.';
 

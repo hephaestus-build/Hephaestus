@@ -3,12 +3,10 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeDeliveryStatus;
-import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -69,12 +67,12 @@ public interface FeedbackBasisRepository extends JpaRepository<TextSource, UUID>
 
     @Query(value = """
         SELECT s.delivery_status AS deliveryStatus,s.pause_count AS pauseCount,
-          r.repositories AS repositoryScope,r.people AS peopleScope,m.review_selected AS selected,m.left_at AS leftAt,
+          r.repositories AS repositoryScope,r.people AS peopleScope,m.review_selected AS selected,NOT m.is_current AS departed,
           a.refuses_ai AS refusesAi,a.feedback_delivery_enabled AS deliveryEnabled
-        FROM workspace w JOIN membership m ON m.workspace_id=w.id JOIN account_view a ON a.account_id=m.account_id
-          CROSS JOIN LATERAL public.workspace_feedback_sending(w.id) s
-          CROSS JOIN LATERAL public.workspace_review_scope(w.id) r
-        WHERE w.id=:workspaceId AND a.account_id=:developerId
+        FROM public.member_view m JOIN account_view a ON a.account_id=m.account_id
+          CROSS JOIN LATERAL public.workspace_feedback_sending(m.workspace_id) s
+          CROSS JOIN LATERAL public.workspace_review_scope(m.workspace_id) r
+        WHERE m.workspace_id=:workspaceId AND a.account_id=:developerId
         """, nativeQuery = true)
     Optional<PolicyRow> policy(@Param("workspaceId") long workspaceId, @Param("developerId") long developerId);
 
@@ -89,8 +87,7 @@ public interface FeedbackBasisRepository extends JpaRepository<TextSource, UUID>
 
         boolean getSelected();
 
-        @Nullable
-        Instant getLeftAt();
+        boolean getDeparted();
 
         boolean getRefusesAi();
 

@@ -30,6 +30,19 @@ class PublishedViewsDatabaseTest {
         assertThat(column(second, "SELECT id FROM workspace_directory")).containsExactly("978101");
         assertReadOnly(first, "workspace_directory");
 
+        execute(first, """
+                INSERT INTO account(id,display_name,status) VALUES (978003,'First','ACTIVE');
+                INSERT INTO membership(workspace_id,account_id,review_selected) VALUES (978001,978003,true)
+                """);
+        execute(second, """
+                INSERT INTO account(id,display_name,status) VALUES (978103,'Second','ACTIVE');
+                INSERT INTO membership(workspace_id,account_id,review_selected) VALUES (978101,978103,false)
+                """);
+        String members = "SELECT concat_ws('|',workspace_id,review_selected) FROM member_view";
+        assertThat(column(first, members)).containsExactly("978001|t");
+        assertThat(column(second, members)).containsExactly("978101|f");
+        assertReadOnly(first, "member_view");
+
         String items = "SELECT id FROM current_item";
         assertThat(column(first, items)).containsExactly("978006");
         assertThat(column(second, items)).isEmpty();
