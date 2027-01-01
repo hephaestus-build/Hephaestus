@@ -683,7 +683,15 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/connections/{connectionId}/token",
+		"operation": "GET /workspaces/{workspaceSlug}/connections/{connectionId}/check",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/connections/{connectionId}/actions",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /workspaces/{workspaceSlug}/connections/{connectionId}/actions",
 		"access": "internal"
 	},
 	{

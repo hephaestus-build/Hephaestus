@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.platform.web.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTriggers;
 import java.time.Instant;
 import java.util.List;
@@ -52,8 +53,10 @@ class ConnectionReviewsTest {
     private final WorkspaceFeatures features = new WorkspaceFeatures();
     private final WorkspaceRepository work = mock();
     private final Integration<?, ?, ?, ?> provider = mock();
-    private final ConnectionReviews reviews = new ConnectionReviews(
-            workspaces, members, rows, audit, new WorkspaceSettingsService(work, mock()), List.of(provider));
+    private final ConnectionPermissions permissions =
+            new ConnectionPermissions(workspaces, members, rows, audit, List.of(provider));
+    private final ConnectionReviews reviews =
+            new ConnectionReviews(permissions, new WorkspaceSettingsService(work, mock()));
     private final Connection connection = spy(new Connection());
 
     ConnectionReviewsTest() {
@@ -96,22 +99,22 @@ class ConnectionReviewsTest {
         assertThat(connection.getAllowedActions())
                 .containsExactlyInAnyOrder(Operation.COMMENT, Operation.REPLY, Operation.REACT);
         assertThat(reviews.enabled(1, 2)).isTrue();
-        connection.allowActions(Set.of(Operation.COMMENT, Operation.EDIT, Operation.DIRECT_MESSAGE));
+        connection.allowActions(Set.of(Operation.REACT, Operation.EDIT));
         assertThat(reviews.enabled(1, 2)).isFalse();
         reviews.choose(1, 2, 3, false);
-        assertThat(connection.getAllowedActions()).containsExactly(Operation.DIRECT_MESSAGE);
+        assertThat(connection.getAllowedActions()).isEmpty();
     }
 
     @Test
     void anIntegrationWithoutCommentActionsCannotGrantThem() {
         when(members.holdAdmin(1, 3)).thenReturn(true);
         when(provider.actions()).thenReturn(List.of());
-        connection.allowActions(Set.of(Operation.COMMENT, Operation.DIRECT_MESSAGE));
+        connection.allowActions(Set.of(Operation.COMMENT));
         assertThat(reviews.enabled(1, 2)).isFalse();
         assertThatThrownBy(() -> reviews.choose(1, 2, 3, true)).isInstanceOf(AccessForbiddenException.class);
         verifyNoInteractions(audit);
         reviews.choose(1, 2, 3, false);
-        assertThat(connection.getAllowedActions()).containsExactly(Operation.DIRECT_MESSAGE);
+        assertThat(connection.getAllowedActions()).isEmpty();
     }
 
     @ParameterizedTest
@@ -158,31 +161,43 @@ class ConnectionReviewsTest {
     }
 
     @Test
-    void enablesSupportedCommentAndThreadActionsAndPreservesUnrelatedChoices() {
-        connection.allowActions(Set.of(Operation.DIRECT_MESSAGE));
+    void shouldAllowExactlyTheChosenActionsAndRecordEachChangeOnce() {
         when(members.holdAdmin(1, 3)).thenReturn(true);
-        assertThat(reviews.enabled(1, 2)).isFalse();
-        reviews.choose(1, 2, 3, true);
-        assertThat(reviews.enabled(1, 2)).isTrue();
-        assertThat(connection.getAllowedActions())
-                .containsExactlyInAnyOrder(
+        assertThat(permissions.list(1, 2))
+                .containsOnlyKeys(
                         Operation.COMMENT,
                         Operation.REPLY,
                         Operation.REACT,
                         Operation.EDIT,
                         Operation.RESOLVE,
-                        Operation.REOPEN,
-                        Operation.DIRECT_MESSAGE);
-        reviews.choose(1, 2, 3, true);
-        reviews.choose(1, 2, 3, false);
-        assertThat(connection.getAllowedActions()).containsExactly(Operation.DIRECT_MESSAGE);
+                        Operation.REOPEN)
+                .doesNotContainValue(true);
+        permissions.choose(1, 2, 3, Set.of(Operation.REPLY));
+        permissions.choose(1, 2, 3, Set.of(Operation.REPLY));
+        assertThat(permissions.list(1, 2)).containsEntry(Operation.REPLY, true).containsEntry(Operation.COMMENT, false);
+        assertThat(reviews.enabled(1, 2)).isTrue();
+        permissions.choose(1, 2, 3, Set.of());
+        assertThat(permissions.list(1, 2)).doesNotContainValue(true);
         verify(audit, times(2)).record(any(ConfigAuditEntry.class));
+    }
+
+    @Test
+    void shouldRefuseAnActionThatTheToolDoesNotDeclareOrThatAPersonDecides() {
+        when(members.holdAdmin(1, 3)).thenReturn(true);
+        for (var action : List.of(Operation.ANNOUNCE, Operation.DIRECT_MESSAGE))
+            assertThatThrownBy(() -> permissions.choose(1, 2, 3, Set.of(Operation.REPLY, action)))
+                    .isInstanceOf(InvalidInputException.class);
+        assertThat(connection.getAllowedActions()).isEmpty();
+        verifyNoInteractions(audit);
     }
 
     @Test
     void losingTheRoleOrCrossingWorkspacesChangesNothing() {
         assertThatThrownBy(() -> reviews.choose(1, 2, 3, true)).isInstanceOf(AccessForbiddenException.class);
         assertThatThrownBy(() -> reviews.choose(2, 2, 3, true)).isInstanceOf(EntityNotFoundException.class);
+        assertThatThrownBy(() -> permissions.choose(1, 2, 3, Set.of(Operation.REPLY)))
+                .isInstanceOf(AccessForbiddenException.class);
+        assertThatThrownBy(() -> permissions.list(2, 2)).isInstanceOf(EntityNotFoundException.class);
         assertThatThrownBy(() -> reviews.enabled(2, 2)).isInstanceOf(EntityNotFoundException.class);
         assertThat(connection.getAllowedActions()).isEmpty();
         verifyNoInteractions(audit);

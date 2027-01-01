@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.context.connections.integrations;
 
 import de.tum.cit.aet.hephaestus.context.connections.integrations.AccessRule.AccessParameters;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.ConnectionClient;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.net.URI;
 import java.util.List;
 import java.util.Objects;
@@ -85,6 +86,7 @@ public record Integration<T, P, E, A extends AccessParameters>(
     }
 
     @NamedInterface(name = "integrations", propagate = false)
+    @Schema(name = "ConnectionActionType", description = "Something that Hephaestus can do in a connected tool")
     public enum Operation {
         COMMENT(ActionInput.Comment.class),
         REPLY(ActionInput.Reply.class),
