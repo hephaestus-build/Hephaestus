@@ -84,6 +84,7 @@ public class FigmaFileController {
             @Nullable FigmaImageDTO image) {}
 
     @GetMapping
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @Operation(operationId = "listFigmaFiles", summary = "Find Figma files and FigJam boards by name")
     public ResponseEntity<CursorPageDTO<AdmittedWorkItemDTO>> list(
             WorkspaceContext workspace,

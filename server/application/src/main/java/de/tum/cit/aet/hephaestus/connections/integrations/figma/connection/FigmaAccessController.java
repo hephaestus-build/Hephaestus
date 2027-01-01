@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.integrations.figma.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
+import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
@@ -38,7 +39,7 @@ public class FigmaAccessController {
     public record FigmaAuthorizationDTO(@NonNull URI url) {
         @Override
         public String toString() {
-            return "Figma authorization";
+            return "FigmaAuthorizationDTO";
         }
     }
 
@@ -47,7 +48,7 @@ public class FigmaAccessController {
             @NotBlank @Size(max = 64) String state) {
         @Override
         public String toString() {
-            return "Figma authorization result";
+            return "FigmaReturnDTO";
         }
     }
 
@@ -85,6 +86,7 @@ public class FigmaAccessController {
     }
 
     @DeleteMapping
+    @RecentSignInExempt(reason = "A member can withdraw only their own access and can authorize Figma again.")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(
             operationId = "revokeFigmaAccess",
