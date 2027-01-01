@@ -350,7 +350,9 @@ If someone deletes a message in Slack, Hephaestus still erases the stored text o
 If someone deletes a channel in Slack, it erases what it stored of the channel.
 Hephaestus also erases what it stored of an issue, a comment or a repository that someone deletes in GitHub.
 
-If someone deletes a document or a collection in Outline, Hephaestus still erases the text it stored. The notice from Outline must show that the document is deleted and when it last changed. If it does not, Hephaestus erases the text only after the workspace resumes.
+Hephaestus still acts on [deletion notices from Outline](/admin/data-retention#documents-deleted-in-outline).
+It erases the stored title, text and authors of a deleted document.
+If a notice needs a check in Outline, the check waits until the workspace resumes.
 
 If someone [removes the app in Slack](./integrations#disconnect-an-integration), Hephaestus erases its Slack data 7 days later.
 A workspace is suspended when an admin suspends it through the API.
