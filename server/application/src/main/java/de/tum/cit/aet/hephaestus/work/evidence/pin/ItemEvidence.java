@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders.Purpose;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Authorized;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Content;
@@ -88,7 +89,7 @@ class ItemEvidence implements WorkReads {
         }
     }
 
-    record Body(ItemContent content, Optional<Gap> gap, List<PersonIdentity> writers) {}
+    record Body(ItemContent content, Optional<Gap> gap, List<PersonIdentity> writers, Optional<Image> image) {}
 
     private static String identity(Authorized reader, Address address, String visibility) {
         return new CanonicalDigest()
@@ -127,7 +128,19 @@ class ItemEvidence implements WorkReads {
             var writers = content.writers().stream()
                     .sorted(Comparator.comparing(SourceDependencies::writer))
                     .toList();
-            var body = JSON.writeValueAsString(new Body(content.value(), content.gap(), writers));
+            Optional<Image> image = Optional.empty();
+            var gap = content.gap();
+            if (content.value().parts().stream().anyMatch(part -> part.kind() == ItemContent.Kind.IMAGE)) {
+                if (exact.member().isPresent() && content.value().parts().size() == 1) {
+                    var fetched = reader.image(exact);
+                    if (fetched instanceof Gap refused) return new Unread(refused);
+                    var bytes = ((ItemParts.Image) fetched).bytes();
+                    if (bytes.length > ItemParts.MAX_IMAGE_BYTES) return new Unread(Gap.TOO_LARGE);
+                    image = EvidenceImage.decode(bytes);
+                    if (image.isEmpty()) return new Unread(Gap.UNSUPPORTED);
+                } else gap = Optional.of(Gap.INCOMPLETE);
+            }
+            var body = JSON.writeValueAsString(new Body(content.value(), gap, writers, image));
             if (body.getBytes(StandardCharsets.UTF_8).length > ObjectKey.CAPACITY) return new Unread(Gap.TOO_LARGE);
             var dependencies = new TreeSet<String>();
             dependencies.add(
@@ -139,6 +152,7 @@ class ItemEvidence implements WorkReads {
                     reader.workspaceId(),
                     id,
                     body,
+                    image.isEmpty(),
                     List.copyOf(dependencies),
                     List.of(),
                     () -> visibility.equals(reader.visibility(exact)));
@@ -184,7 +198,7 @@ class ItemEvidence implements WorkReads {
                 authority(read),
                 JSON.valueToTree(new Occurrence(reader.connectionId(), address, targets)),
                 read.owner() == Owner.WORK ? reader.connectionId() : null);
-        return new Opened(reference, body.content(), body.gap(), body.writers());
+        return new Opened(reference, body.content(), body.gap(), body.image(), body.writers());
     }
 
     @Override

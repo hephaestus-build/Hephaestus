@@ -295,6 +295,12 @@ public class WorkTools {
             } while (start < text.length());
         }
         if (offset > 0 && offset >= position) return gap(Gap.UNSUPPORTED);
+        if (offset == 0)
+            opened.image()
+                    .ifPresent(image -> answer.putObject("image")
+                            .put("mimeType", image.mimeType())
+                            .put("data", java.util.Base64.getEncoder().encodeToString(image.data()))
+                            .put("sha256", image.sha256()));
         opened.gap().ifPresent(reason -> answer.put("gap", lower(reason)));
         return answer;
     }

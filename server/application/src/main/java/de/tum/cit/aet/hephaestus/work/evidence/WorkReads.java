@@ -47,11 +47,38 @@ public interface WorkReads {
 
     record Unread(Gap reason) implements Result {}
 
+    @SuppressWarnings("ArrayRecordComponent") // Copy the bytes in and out and compare image contents.
+    record Image(String mimeType, byte[] data, String sha256) {
+        public Image {
+            data = data.clone();
+        }
+
+        @Override
+        public byte[] data() {
+            return data.clone();
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Image that
+                    && mimeType.equals(that.mimeType)
+                    && sha256.equals(that.sha256)
+                    && java.util.Arrays.equals(data, that.data);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(mimeType, sha256);
+        }
+    }
+
     record Opened(
             Reference reference,
             ItemContent content,
             Optional<Gap> gap,
-            @JsonIgnore List<PersonIdentity> writers) implements Result {
+            Optional<Image> image,
+            @JsonIgnore List<PersonIdentity> writers)
+            implements Result {
         public Opened {
             writers = List.copyOf(writers);
         }
@@ -61,6 +88,7 @@ public interface WorkReads {
                     && content.parts().stream()
                             .anyMatch(part -> part.place().equals(place)
                                     && part.kind() != ItemContent.Kind.UNREADABLE
+                                    && part.kind() != ItemContent.Kind.IMAGE
                                     && part.content().contains(quote));
         }
     }
