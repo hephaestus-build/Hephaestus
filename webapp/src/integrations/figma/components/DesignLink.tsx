@@ -32,10 +32,13 @@ export function DesignLink({ href, children, pending, unavailable, onOpen }: Pro
 						event.ctrlKey ||
 						event.shiftKey ||
 						event.altKey
-					)
+					) {
 						return;
+					}
 					event.preventDefault();
-					if (!pending) onOpen();
+					if (!pending) {
+						onOpen();
+					}
 				}}
 			>
 				{children}

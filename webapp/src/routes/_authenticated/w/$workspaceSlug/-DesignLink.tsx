@@ -40,8 +40,9 @@ function OpenDesign({
 				target.part !== "frame" ||
 				!target.place ||
 				!target.version
-			)
+			) {
 				throw new Error("Missing frame");
+			}
 			return target;
 		},
 	});
@@ -57,7 +58,7 @@ function OpenDesign({
 							to: "/w/$workspaceSlug/work/items/$itemId",
 							params: { workspaceSlug, itemId: target.itemId },
 							search: { type: target.kind },
-							hash: "frame:" + target.place + "@" + target.version,
+							hash: `frame:${target.place}@${target.version}`,
 						});
 					},
 				})

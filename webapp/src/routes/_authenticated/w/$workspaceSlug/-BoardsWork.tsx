@@ -42,7 +42,7 @@ export default function BoardsWork({ workspaceSlug, search, frame }: ToolWorkPro
 	);
 	const [name, setName] = useState("");
 	const [offset, setOffset] = useState(0);
-	const filter = { name: project ? "folder:" + project : name, offset };
+	const filter = { name: project ? `folder:${project}` : name, offset };
 	const includeFiles = enabled && (!search.type?.length || search.type.includes("figma.file"));
 	const includeBoards =
 		enabled &&
@@ -85,7 +85,9 @@ export default function BoardsWork({ workspaceSlug, search, frame }: ToolWorkPro
 					const id = /^\d{1,30}$/.test(value) ? value : undefined;
 					setName(id ? "" : value);
 					setOffset(0);
-					if (id !== project) void setSearch({ project: id ? [id] : undefined });
+					if (id !== project) {
+						setSearch({ project: id ? [id] : undefined });
+					}
 				}}
 			>
 				<Input
@@ -107,7 +109,9 @@ export default function BoardsWork({ workspaceSlug, search, frame }: ToolWorkPro
 						onClick={() => {
 							setName("");
 							setOffset(0);
-							if (project) void setSearch({ project: undefined });
+							if (project) {
+								setSearch({ project: undefined });
+							}
 						}}
 					>
 						Clear
@@ -129,7 +133,7 @@ export default function BoardsWork({ workspaceSlug, search, frame }: ToolWorkPro
 							key={origin.sourceKey}
 							workspaceSlug={workspaceSlug}
 							connectionId={Number(origin.sourceKey)}
-							onChange={() => files.refetch()}
+							onChange={async () => files.refetch()}
 						/>
 					))}
 				<BoardTable
@@ -141,7 +145,7 @@ export default function BoardsWork({ workspaceSlug, search, frame }: ToolWorkPro
 									incomplete,
 									previous:
 										filter.offset > 0 ? () => setOffset(Math.max(0, offset - SIZE)) : undefined,
-									next: nextOffset !== undefined ? () => setOffset(nextOffset) : undefined,
+									next: nextOffset === undefined ? undefined : () => setOffset(nextOffset),
 								}))
 							: undefined
 					}

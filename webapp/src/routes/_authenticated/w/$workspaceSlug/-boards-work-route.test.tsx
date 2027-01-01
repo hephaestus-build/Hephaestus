@@ -243,10 +243,10 @@ it.each([
 		}),
 	);
 	if (anchor.startsWith("frame:")) {
-		renderRouteAtWithRouter("/w/acme/work/items/93?type=figma.file#" + anchor);
+		renderRouteAtWithRouter(`/w/acme/work/items/93?type=figma.file#${anchor}`);
 	} else {
 		const links: (string | null)[] = [];
-		const reference = pullRequestDetail.work.reference;
+		const { reference } = pullRequestDetail.work;
 		server.use(
 			http.get("*/workspaces", () =>
 				HttpResponse.json([workspaceListItem("acme", { linkHosts: ["www.figma.com"] })]),
@@ -283,7 +283,7 @@ it.each([
 		);
 	}
 	const picture = await screen.findByRole("img", { name: "FRAME Pay" }, ROUTE_RENDER_WAIT);
-	expect(picture.getAttribute("src")).toBe("data:image/png;base64," + png);
+	expect(picture.getAttribute("src")).toBe(`data:image/png;base64,${png}`);
 	expect(opens.at(-1)?.get("member")).toBe("6:7");
 	expect(opens.at(-1)?.get("version")).toBe(revision);
 	screen.getByText("TEXT Save card");

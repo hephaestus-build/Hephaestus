@@ -43,7 +43,7 @@ export function FilePage({
 	const Heading = level === 2 ? "h1" : "h2";
 	const label =
 		node && version && version !== file.work.revision
-			? (query.data?.parts.find((entry) => entry.place === node)?.content.trim() ?? "Frame " + node)
+			? (query.data?.parts.find((entry) => entry.place === node)?.content.trim() ?? `Frame ${node}`)
 			: node
 				? (file.parts.find((entry) => entry.place === node)?.content.trim() ?? `Frame ${node}`)
 				: reference.title;
@@ -75,7 +75,7 @@ export function FilePage({
 			</div>
 			<FileContent
 				partLink={
-					partLink && ((place) => partLink("frame:" + place + (version ? "@" + version : "")))
+					partLink && ((place) => partLink(`frame:${place}${version ? "@" + version : ""}`))
 				}
 				state={
 					initial

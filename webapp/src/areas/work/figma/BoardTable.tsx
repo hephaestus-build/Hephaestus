@@ -47,7 +47,9 @@ export function BoardTable({ state, itemLink, files }: BoardTableProps) {
 		) : state.status === "error" ? (
 			<QueryErrorAlert title="We could not load the boards" {...state} />
 		) : null;
-	if (pending && !files) return pending;
+	if (pending && !files) {
+		return pending;
+	}
 	const { boards, total, refreshFailure, ...more } =
 		state.status === "ready"
 			? state

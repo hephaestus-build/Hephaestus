@@ -11,10 +11,12 @@ export const readFile: OwnItemRead = async (path, signal) => {
 		history: [],
 		partLabel: (anchor) => {
 			const frame = linkedFrame(anchor);
-			if (!frame) return null;
+			if (!frame) {
+				return null;
+			}
 			return (
 				data.parts.find((part) => part.place === frame.node)?.content.trim() ??
-				"Frame " + frame.node
+				`Frame ${frame.node}`
 			);
 		},
 		detail: () => ({

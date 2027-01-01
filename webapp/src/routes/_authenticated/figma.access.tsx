@@ -5,7 +5,9 @@ import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/_authenticated/figma/access")({
 	beforeLoad: async ({ location, preload }) => {
-		if (preload || typeof window === "undefined") return;
+		if (preload || typeof window === "undefined") {
+			return;
+		}
 		const params = new URLSearchParams(location.searchStr);
 		const state = params.get("state");
 		const code = params.get("code");
@@ -15,7 +17,9 @@ export const Route = createFileRoute("/_authenticated/figma/access")({
 			throw redirect({ to: "/", replace: true });
 		}
 		try {
-			if (!code || code.length > 4096) throw new Error("Missing Figma authorization.");
+			if (!code || code.length > 4096) {
+				throw new Error("Missing Figma authorization.");
+			}
 			await finishFigmaAccess({ path, body: { state, code }, throwOnError: true });
 			toast.success("Figma authorized. Paste a file link to confirm your access.");
 		} catch {

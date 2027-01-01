@@ -25,14 +25,16 @@ export function FigmaAccess({
 					authorizeAccess(data.url, path);
 					break;
 				}
-				case "confirm":
+				case "confirm": {
 					await confirmFigmaFile({ path, body: { fileKey: change.fileKey }, throwOnError: true });
 					toast.success("You can open this file for 15 minutes.");
 					break;
-				case "revoke":
+				}
+				case "revoke": {
 					await revokeFigmaAccess({ path, throwOnError: true });
 					toast.success("Removed your Figma access and confirmations.");
 					break;
+				}
 			}
 		},
 		onSettled: async () => {

@@ -47,7 +47,9 @@ export function FileSelection({ check, onCheck, onChange, onInclude }: Props) {
 			onSubmit={(event) => {
 				event.preventDefault();
 				setSubmitted(true);
-				if (scope && !pending) onCheck(scope);
+				if (scope && !pending) {
+					onCheck(scope);
+				}
 			}}
 		>
 			<FieldGroup>
@@ -105,8 +107,8 @@ export function FileSelection({ check, onCheck, onChange, onInclude }: Props) {
 										disabled={result.saving}
 									>
 										<Field orientation="horizontal">
-											<RadioGroupItem id={id + "-workspace"} value="workspace" />
-											<FieldLabel htmlFor={id + "-workspace"}>
+											<RadioGroupItem id={`${id}-workspace`} value="workspace" />
+											<FieldLabel htmlFor={`${id}-workspace`}>
 												Everyone in this workspace
 											</FieldLabel>
 										</Field>
@@ -115,8 +117,8 @@ export function FileSelection({ check, onCheck, onChange, onInclude }: Props) {
 											Hephaestus can use them in shared Reviews.
 										</FieldDescription>
 										<Field orientation="horizontal">
-											<RadioGroupItem id={id + "-members"} value="members" />
-											<FieldLabel htmlFor={id + "-members"}>
+											<RadioGroupItem id={`${id}-members`} value="members" />
+											<FieldLabel htmlFor={`${id}-members`}>
 												Only members with confirmed Figma access
 											</FieldLabel>
 										</Field>
