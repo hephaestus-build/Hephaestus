@@ -378,11 +378,11 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
     private PersonDataRequest pauseAfterStore(UUID requestId, String store) {
         var shipping = mock(PrivacyJournalShipping.class);
         when(shipping.erasurePending(requestId))
-                .thenAnswer(ignored -> Boolean.TRUE.equals(jdbc.queryForObject(
+                .thenAnswer(ignored -> fixtureSql.read(rows -> Boolean.TRUE.equals(rows.queryForObject(
                         "SELECT jsonb_exists(completed_json::jsonb, ?) FROM person_data_request WHERE id=?",
                         Boolean.class,
                         store,
-                        requestId)));
+                        requestId))));
         erasure(shipping, beans.getBean(AccountDeletion.class)).run(requestId);
 
         var paused = personData.get(requestId).request();
