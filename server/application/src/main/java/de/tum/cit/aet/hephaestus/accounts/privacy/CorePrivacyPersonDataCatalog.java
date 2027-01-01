@@ -108,7 +108,8 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                         mapper,
                         "auth_rate_limit_bucket",
                         "auth_rate_limit_bucket",
-                        "split_part(t.id,':',2)='acct' AND split_part(t.id,':',3)=CAST(:account AS text)",
+                        // A bucket can start with its organization, so only the end of the key is fixed.
+                        "right(t.id, length(':acct:' || CAST(:account AS text))) = ':acct:' || CAST(:account AS text)",
                         "id,expires_at",
                         "id",
                         ""),

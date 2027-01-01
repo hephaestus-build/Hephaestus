@@ -14,6 +14,7 @@ import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
@@ -24,6 +25,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExportRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.ExportGenerationWorker;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwtRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.AuthRateLimitFilter;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -1016,10 +1018,13 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 + " VALUES (?,'privacy',?,now(),?,'{}')";
         decisions.update(action, workspace.getId(), 1, targetId);
         decisions.update(action, workspace.getId(), 2, otherId);
-        List<String> targetBuckets = List.of("review-request:acct:" + targetId, "export:acct:" + targetId);
+        String exportBucket = AuthRateLimitFilter.accountKey(RateLimit.EXPORT, Long.toString(targetId));
+        assertThat(exportBucket).as("the filter names the organization first").startsWith("org:");
+        List<String> targetBuckets = List.of(exportBucket, "host-pairing-code:acct:" + targetId);
         List<String> keptBuckets = List.of(
-                "review-request:acct:" + otherId,
-                "review-request:acct:" + targetId + "0",
+                AuthRateLimitFilter.accountKey(RateLimit.EXPORT, Long.toString(otherId)),
+                AuthRateLimitFilter.accountKey(RateLimit.EXPORT, targetId + "0"),
+                AuthRateLimitFilter.accountKey(RateLimit.EXPORT, "1" + targetId),
                 "review-request:ip:192.0.2.7");
         for (String bucket :
                 Stream.concat(targetBuckets.stream(), keptBuckets.stream()).toList())

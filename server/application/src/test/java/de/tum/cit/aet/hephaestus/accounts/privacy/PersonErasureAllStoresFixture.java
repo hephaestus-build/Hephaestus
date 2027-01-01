@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.AuthRateLimitFilter;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -109,7 +111,7 @@ final class PersonErasureAllStoresFixture {
         long workspace = person.workspace();
         Timestamp now = Timestamp.from(Instant.now());
         Timestamp later = Timestamp.from(Instant.now().plusSeconds(86400));
-        row("auth_rate_limit_bucket", "id", "login:acct:" + account + ":1");
+        row("auth_rate_limit_bucket", "id", AuthRateLimitFilter.accountKey(RateLimit.EXPORT, Long.toString(account)));
         row(
                 "identity_restriction",
                 "server_id",
