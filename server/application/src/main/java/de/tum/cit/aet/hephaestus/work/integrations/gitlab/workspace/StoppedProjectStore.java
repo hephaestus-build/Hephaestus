@@ -17,8 +17,8 @@ import org.springframework.transaction.annotation.Transactional;
  * the server. Each change joins the caller's transaction, which holds the row of the connection first, so that a stop,
  * an add, a discovery and a removal of kept work wait for each other.
  *
- * <p>Row security shows a stop only to its workspace. Each method binds that workspace itself, so a caller that forgot to
- * bind it never reads "nothing is stopped".
+ * <p>Row security shows a stop only to its workspace. The request or the job binds that workspace before its transaction.
+ * PostgreSQL refuses the statement of a caller without one, so that caller never reads "nothing is stopped".
  */
 @Component
 @RequiredArgsConstructor

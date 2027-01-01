@@ -414,11 +414,9 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog.Conversatio
                                 "id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,revision,about_account_id,about_role,outcome,summary,explanation,warrants,example_note,facts,recorded_at,replaced_at",
                                 "id,workspace_id",
                                 "") {
-                            /**
-                             * Each row also names the account that the check is about. The admission of an erasure
-                             * expires the ready exports of these accounts: account_export_erasure_admitted() reads
-                             * them from the frozen selection.
-                             */
+                            // Each row also names the account that the check is about. The admission of an erasure
+                            // expires the ready exports of these accounts: account_export_erasure_admitted() reads
+                            // them from the frozen selection.
                             @Override
                             public PersonDataSelection select(PersonScope scope) {
                                 var selected = super.select(scope);
