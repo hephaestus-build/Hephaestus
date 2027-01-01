@@ -1,9 +1,9 @@
-package de.tum.cit.aet.hephaestus.accounts.organization;
+package de.tum.cit.aet.hephaestus.connections.integrations.calls.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider.ProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -16,7 +16,7 @@ import org.springframework.mock.env.MockEnvironment;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.server.ResponseStatusException;
 
-class FirstAdminLookupTest extends BaseUnitTest {
+class ScmPublicProfilesTest extends BaseUnitTest {
     @Test
     void shouldShowOnlyAnExactUsernameWithItsStableSubject() throws Exception {
         try (var server = new MockWebServer()) {
@@ -26,7 +26,7 @@ class FirstAdminLookupTest extends BaseUnitTest {
             server.enqueue(json("""
                     {"id":42,"login":"Ada","name":"Ada Example","avatar_url":"https://avatars.example.org/42"}
                     """));
-            var result = users.lookup(ProviderType.GITHUB, base, "ada");
+            var result = users.lookup(IdentityProviderType.GITHUB, base, "ada");
             assertThat(result.subject()).isEqualTo("42");
             assertThat(result.username()).isEqualTo("Ada");
             assertThat(result.name()).isEqualTo("Ada Example");
@@ -35,13 +35,13 @@ class FirstAdminLookupTest extends BaseUnitTest {
             server.enqueue(json("""
                     [{"id":43,"username":"ada","avatar_url":"javascript:invalid"}]
                     """));
-            var user = users.lookup(ProviderType.GITLAB, base, "ada");
+            var user = users.lookup(IdentityProviderType.GITLAB, base, "ada");
             assertThat(user.subject()).isEqualTo("43");
             assertThat(user.avatarUrl()).isNull();
             var request = server.takeRequest().getUrl();
             assertThat(request.encodedPath()).isEqualTo("/api/v4/users");
             assertThat(request.queryParameter("username")).isEqualTo("ada");
-            assertThat(FirstAdminLookup.endpoint(ProviderType.GITHUB, "https://github.com", "ada")
+            assertThat(ScmPublicProfiles.endpoint(IdentityProviderType.GITHUB, "https://github.com", "ada")
                             .toString())
                     .isEqualTo("https://api.github.com/users/ada");
         }
@@ -59,18 +59,18 @@ class FirstAdminLookupTest extends BaseUnitTest {
                     "[{\"username\":\"ada\"}]",
                     "[{\"id\":42,\"username\":\"ada\"},{\"id\":43,\"username\":\"ada\"}]")) {
                 server.enqueue(json(body));
-                assertThatThrownBy(() -> users.lookup(ProviderType.GITLAB, base, "ada"))
+                assertThatThrownBy(() -> users.lookup(IdentityProviderType.GITLAB, base, "ada"))
                         .isInstanceOf(ResponseStatusException.class);
             }
             server.enqueue(new MockResponse.Builder()
                     .code(302)
                     .addHeader("Location", base + "/elsewhere")
                     .build());
-            assertThatThrownBy(() -> users.lookup(ProviderType.GITHUB, base, "ada"))
+            assertThatThrownBy(() -> users.lookup(IdentityProviderType.GITHUB, base, "ada"))
                     .isInstanceOf(ResponseStatusException.class);
-            assertThatThrownBy(() -> users.lookup(ProviderType.OIDC, base, "ada"))
+            assertThatThrownBy(() -> users.lookup(IdentityProviderType.OIDC, base, "ada"))
                     .isInstanceOf(ResponseStatusException.class);
-            assertThatThrownBy(() -> users.lookup(ProviderType.GITHUB, base, "../ada"))
+            assertThatThrownBy(() -> users.lookup(IdentityProviderType.GITHUB, base, "../ada"))
                     .isInstanceOf(ResponseStatusException.class);
             assertThat(server.getRequestCount()).isEqualTo(5);
         }
@@ -83,10 +83,10 @@ class FirstAdminLookupTest extends BaseUnitTest {
                 .build();
     }
 
-    private static FirstAdminLookup users(String origin) {
+    private static ScmPublicProfiles users(String origin) {
         var environment = new MockEnvironment().withProperty("hephaestus.e2e.scm-origin", origin);
         environment.setActiveProfiles("e2e");
-        return new FirstAdminLookup(
+        return new ScmPublicProfiles(
                 new ScmServerEndpointPolicy(environment, new ScmEgressProperties(List.of())), WebClient.builder());
     }
 }

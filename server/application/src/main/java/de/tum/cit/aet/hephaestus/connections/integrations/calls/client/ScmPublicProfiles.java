@@ -1,11 +1,11 @@
-package de.tum.cit.aet.hephaestus.accounts.organization;
+package de.tum.cit.aet.hephaestus.connections.integrations.calls.client;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider.ProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.PublicProfileLookup;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import java.net.URI;
 import java.time.Duration;
-import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -16,22 +16,17 @@ import tools.jackson.databind.JsonNode;
 
 @Component
 @ConditionalOnServerRole
-class FirstAdminLookup {
+class ScmPublicProfiles implements PublicProfileLookup {
     private final ScmServerEndpointPolicy servers;
     private final WebClient http;
 
-    FirstAdminLookup(ScmServerEndpointPolicy servers, WebClient.Builder clients) {
+    ScmPublicProfiles(ScmServerEndpointPolicy servers, WebClient.Builder clients) {
         this.servers = servers;
         this.http = clients.clone().clientConnector(servers.connector()).build();
     }
 
-    record FirstAdminCandidateDTO(
-            @NonNull String subject,
-            @NonNull String username,
-            @Nullable String name,
-            @Nullable String avatarUrl) {}
-
-    FirstAdminCandidateDTO lookup(ProviderType type, String baseUrl, String username) {
+    @Override
+    public Profile lookup(IdentityProviderType type, String baseUrl, String username) {
         String base = baseUrl.strip().replaceAll("/+$", "");
         servers.validate(base);
         var uri = endpoint(type, base, username);
@@ -52,26 +47,26 @@ class FirstAdminLookup {
                     failure);
         }
         if (response == null) throw missingUser(null);
-        if (type == ProviderType.GITLAB) {
+        if (type == IdentityProviderType.GITLAB) {
             if (!response.isArray() || response.size() != 1) throw missingUser(null);
             response = response.path(0);
         }
         var id = response.path("id");
-        var login = response.path(type == ProviderType.GITHUB ? "login" : "username")
+        var login = response.path(type == IdentityProviderType.GITHUB ? "login" : "username")
                 .asString("");
         if (!id.isIntegralNumber()
                 || !id.canConvertToLong()
                 || id.longValue() <= 0
                 || !username.equalsIgnoreCase(login)) throw missingUser(null);
         String name = response.path("name").asString("");
-        return new FirstAdminCandidateDTO(
+        return new Profile(
                 Long.toString(id.longValue()),
                 login,
                 name.isBlank() ? null : name,
                 avatar(response.path("avatar_url").asString("")));
     }
 
-    static URI endpoint(ProviderType type, String base, String username) {
+    static URI endpoint(IdentityProviderType type, String base, String username) {
         if (!username.matches("[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,254}"))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a username without the server address.");
         return switch (type) {
