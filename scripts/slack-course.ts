@@ -261,7 +261,11 @@ export function recordSlack(port: number) {
 		);
 		callback.searchParams.set("code", "link");
 		const linked = await redirect(callback);
-		assert.equal(linked.pathname, "/settings");
+		assert.equal(
+			linked.pathname,
+			"/settings",
+			`Slack link failed (${linked.searchParams.get("code") ?? "no reason"})`,
+		);
 		const identities = asArray(await owner.json("GET", "/user/identities"), "identities");
 		assert.ok(
 			identities.some((value) => {
