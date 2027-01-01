@@ -52,5 +52,12 @@ public interface AccountIdentityQuery {
     /** The same active-account check for multiple subjects of one provider and team. Absent keys prove nothing. */
     Map<String, Long> resolveActiveAccountIds(Long providerId, Collection<String> subjects, @Nullable String teamId);
 
+    record LinkedAccount(long identityId, long accountId) {}
+
+    Map<String, LinkedAccount> activeLinks(long providerId, Collection<String> subjects, String teamId);
+
+    /** Holds the active links until the caller commits its dependent rows. Keys are native subjects, values are link IDs. */
+    Map<String, Long> holdActiveLinks(long providerId, Collection<String> subjects, String teamId);
+
     record IdentityView(Long identityId, Long providerId, String providerUserKey, String providerTeamId) {}
 }

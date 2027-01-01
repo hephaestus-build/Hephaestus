@@ -52,7 +52,7 @@ const adminUrls = Object.values(newRouter().routesById)
 	.filter((fullPath) => fullPath.startsWith("/admin/"));
 
 function appRoleHandler(appRole: "APP_ADMIN" | "APP_USER") {
-	return http.get("*/user", () => HttpResponse.json({ ...currentUser, appRole }));
+	return http.get("*/user", () => HttpResponse.json({ ...currentUser, appRole, roles: [] }));
 }
 
 function mockAppRole(appRole: "APP_ADMIN" | "APP_USER") {
@@ -79,8 +79,19 @@ describe("instance-admin route gate", () => {
 		await expect(land(url)).resolves.toBe("/");
 	});
 
-	it("admits an APP_ADMIN", async () => {
+	it("keeps an instance admin out of organization administration", async () => {
 		mockAppRole("APP_ADMIN");
+		await expect(land("/admin/users")).resolves.toBe("/");
+		await expect(land("/admin/models")).resolves.toBe("/admin/models");
+	});
+	it("admits the organization admin only to organization pages", async () => {
+		server.use(
+			http.get("*/user", () =>
+				HttpResponse.json({ ...currentUser, appRole: "USER", roles: ["organization_admin"] }),
+			),
+		);
+		await expect(land("/admin/login-providers")).resolves.toBe("/admin/login-providers");
+		await expect(land("/admin/settings")).resolves.toBe("/");
 		await expect(land("/admin/users")).resolves.toBe("/admin/users");
 	});
 });

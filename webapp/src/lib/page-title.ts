@@ -17,6 +17,10 @@ export function instanceAdminHead(page: string) {
 	return () => ({ meta: [{ title: pageTitle(page, "Instance administration") }] });
 }
 
+export function organizationAdminHead(page: string) {
+	return () => ({ meta: [{ title: pageTitle(page, "Organization administration") }] });
+}
+
 export function workspaceAdminHead(page: string) {
 	return () => ({ meta: [{ title: pageTitle(page, "Admin") }] });
 }

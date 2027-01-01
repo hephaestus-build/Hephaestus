@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyOutcome;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationOwned;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -28,7 +29,7 @@ import org.jspecify.annotations.Nullable;
                         columnNames = {"request_id", "locator"}))
 @Getter
 @Setter
-public class PersonDataReplyDeletion {
+public class PersonDataReplyDeletion extends OrganizationOwned {
     @Id
     private UUID id = UUID.randomUUID();
 

@@ -2,10 +2,11 @@ package de.tum.cit.aet.hephaestus.accounts.operator;
 
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIssuanceHolds;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRoleHold;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.errors.PreconditionFailedException;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -22,10 +23,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class OperatorStatementService implements OperatorStatementQuery {
     private final OperatorStatementRepository repository;
-    private final AccountIssuanceHolds accounts;
+    private final AccountRoleHold accounts;
     private final AuditLog audit;
 
-    OperatorStatementService(OperatorStatementRepository repository, AccountIssuanceHolds accounts, AuditLog audit) {
+    OperatorStatementService(OperatorStatementRepository repository, AccountRoleHold accounts, AuditLog audit) {
         this.repository = repository;
         this.accounts = accounts;
         this.audit = audit;
@@ -51,7 +52,9 @@ class OperatorStatementService implements OperatorStatementQuery {
     }
 
     private OperatorStatementState read() {
-        return repository.findState().orElse(OperatorStatementState.WITHOUT_ROW);
+        return repository
+                .findState(OrganizationContext.current().orElseThrow().id())
+                .orElse(OperatorStatementState.WITHOUT_ROW);
     }
 
     @Transactional
@@ -102,8 +105,8 @@ class OperatorStatementService implements OperatorStatementQuery {
      * refuses the change unless the account is still active.
      */
     private void lockActingAdmin() {
-        if (!accounts.holdActiveAccount(CurrentAccount.requireId())) {
-            throw new AccessDeniedException("The acting account is no longer active");
+        if (!accounts.holdOrganizationAdmin(CurrentAccount.requireId())) {
+            throw new AccessDeniedException("The acting account is no longer an organization admin");
         }
     }
 

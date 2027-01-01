@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.event.RoleChangedEvent;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -75,7 +76,10 @@ public class AccountBootstrapService {
      */
     @Transactional
     public void bootstrapFirstAdmin(Long accountId, String presentedToken) {
-        if (!enabled()) {
+        if (!enabled()
+                || !OrganizationContext.current()
+                        .map(OrganizationContext::first)
+                        .orElse(false)) {
             // Invisible when disabled — do not reveal the endpoint exists.
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
@@ -86,7 +90,7 @@ public class AccountBootstrapService {
         // The account precedes the bootstrap lock, as it does during an allowlisted sign-in.
         accountRepository.lockStatusForUpdate(accountId);
         boolean hadAdministrator = accountRepository.lockBootstrapAndCheckAdministratorHistory();
-        int promoted = accountRepository.promoteToFirstAdminIfNoneExists(accountId);
+        int promoted = accountRepository.promoteToFirstAdminIfNoneExists(accountId, !hadAdministrator);
         if (promoted == 0) {
             // Either an APP_ADMIN already exists (self-disabled) or this account is already one.
             throw new ResponseStatusException(

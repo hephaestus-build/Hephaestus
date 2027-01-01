@@ -57,8 +57,6 @@ class NativeHibernateJsonPersistenceIntegrationTest extends BaseIntegrationTest 
                         null,
                         null,
                         null,
-                        null,
-                        null,
                         TEXT,
                         false),
                 995501L,

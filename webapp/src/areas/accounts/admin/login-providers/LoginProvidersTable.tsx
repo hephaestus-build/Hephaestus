@@ -21,7 +21,6 @@ import {
 	AlertDialogHeader,
 	AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
@@ -68,6 +67,10 @@ interface LoginProvidersTableProps {
 
 const SKELETON_COLUMNS = ["w-40", "w-20", "w-60", "w-9", null];
 
+function deploymentSignIn(provider: LoginProviderView) {
+	return provider.seededFromEnv && provider.use === "SIGN_IN";
+}
+
 /** Copy the redirect URI when you register a provider. Before disabling or deleting it, check how many accounts would lose their only sign-in method. */
 export function LoginProvidersTable({
 	providers,
@@ -84,7 +87,8 @@ export function LoginProvidersTable({
 }: LoginProvidersTableProps) {
 	// One dialog of each kind for the whole table, driven by the row it targets, not one per row.
 	const target = providers.find(
-		(provider) => provider.registrationId === confirming?.registrationId,
+		(provider) =>
+			provider.registrationId === confirming?.registrationId && !deploymentSignIn(provider),
 	);
 	const deleting = confirming?.removal === "delete" ? target : undefined;
 	const disabling = confirming?.removal === "disable" ? target : undefined;
@@ -152,14 +156,7 @@ export function LoginProvidersTable({
 										className="max-w-64 min-w-40 align-middle font-normal wrap-anywhere"
 									>
 										<div className="font-medium">{provider.displayName}</div>
-										<div className="text-xs text-muted-foreground">
-											{provider.registrationId}
-											{provider.seededFromEnv === true && (
-												<Badge variant="outline" className="ms-2 align-middle">
-													Seeded
-												</Badge>
-											)}
-										</div>
+										<div className="text-xs text-muted-foreground">{provider.registrationId}</div>
 										<div className="text-xs text-muted-foreground">{provider.baseUrl}</div>
 									</TableHead>
 									<TableCell label="Type">
@@ -185,46 +182,60 @@ export function LoginProvidersTable({
 										</InputGroup>
 									</TableCell>
 									<TableCell label="Enabled">
-										<div className="flex items-center gap-2">
-											<Switch
-												checked={provider.enabled}
-												pending={toggling}
-												disabled={pending.changes.has(provider.registrationId)}
+										{deploymentSignIn(provider) ? (
+											provider.enabled ? (
+												"Yes"
+											) : (
+												"No"
+											)
+										) : (
+											<div className="flex items-center gap-2">
+												<Switch
+													checked={provider.enabled}
+													pending={toggling}
+													disabled={pending.changes.has(provider.registrationId)}
 
-												aria-label={provider.displayName}
-												data-agent-confirm={
-													provider.use === "SIGN_IN"
-														? `Turns sign-in with ${provider.displayName} on or off for everyone.`
-														: `Turns new account connections with ${provider.displayName} on or off for everyone.`
-												}
-												// The switch shows the saved value, so it refuses the change and asks for it instead.
-												onCheckedChange={(checked, details) => {
-													details.cancel();
-													if (checked) {
-														onToggleEnabled(provider, true);
-													} else {
-														onConfirmingChange({
-															registrationId: provider.registrationId,
-															removal: "disable",
-														});
+													aria-label={provider.displayName}
+													data-agent-confirm={
+														provider.use === "SIGN_IN"
+															? `Turns sign-in with ${provider.displayName} on or off for everyone.`
+															: `Turns new account connections with ${provider.displayName} on or off for everyone.`
 													}
-												}}
-											/>
-										</div>
+													// The switch shows the saved value, so it refuses the change and asks for it instead.
+													onCheckedChange={(checked, details) => {
+														details.cancel();
+														if (checked) {
+															onToggleEnabled(provider, true);
+														} else {
+															onConfirmingChange({
+																registrationId: provider.registrationId,
+																removal: "disable",
+															});
+														}
+													}}
+												/>
+											</div>
+										)}
 									</TableCell>
 									<TableCell actions>
-										<EditDeleteActions
-											name={provider.displayName}
-											disabled={busy}
-											deleteRef={keepFocusOnPage}
-											onEdit={() => onEdit(provider)}
-											onDelete={() =>
-												onConfirmingChange({
-													registrationId: provider.registrationId,
-													removal: "delete",
-												})
-											}
-										/>
+										{deploymentSignIn(provider) ? (
+											<span className="text-sm text-muted-foreground">
+												Managed by the installation
+											</span>
+										) : (
+											<EditDeleteActions
+												name={provider.displayName}
+												disabled={busy}
+												deleteRef={keepFocusOnPage}
+												onEdit={() => onEdit(provider)}
+												onDelete={() =>
+													onConfirmingChange({
+														registrationId: provider.registrationId,
+														removal: "delete",
+													})
+												}
+											/>
+										)}
 									</TableCell>
 								</TableRow>
 							);
@@ -270,8 +281,9 @@ export function LoginProvidersTable({
 							{deleting?.use === "SIGN_IN"
 								? "People who sign in with this provider will need another way to sign in."
 								: "People can no longer connect accounts with this provider."}{" "}
-							No accounts are deleted. If the server configuration still lists the provider,
-							restarting the server can add and enable it again. To keep it off, disable it instead.
+							No accounts are deleted.
+							{deleting?.seededFromEnv &&
+								" If the server configuration still lists the provider, restarting the server can add and enable it again. To keep it off, disable it instead."}
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					{showAccounts && (

@@ -404,6 +404,26 @@ export const HelpBetweenReleases = meta.story({
 	},
 });
 
+export const OrganizationAdministration = meta.story({
+	args: { reader: "member", isOrganizationAdmin: true },
+	parameters: { router: { initialUrl: "/admin/users" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "People" })).toHaveAttribute(
+			"aria-current",
+			"page",
+		);
+		await expect(canvas.getByRole("link", { name: "Settings" })).toHaveAttribute(
+			"href",
+			expect.stringContaining("/admin/login-providers"),
+		);
+		await expect(canvas.queryByRole("link", { name: "Overview" })).not.toBeInTheDocument();
+		const menu = await openAccountMenu(canvas);
+		await expect(menu.getByRole("menuitem", { name: "Organization administration" })).toBeVisible();
+		await expect(
+			menu.queryByRole("menuitem", { name: "Instance administration" }),
+		).not.toBeInTheDocument();
+	},
+});
 export const InstanceAdministration = meta.story({
 	args: { reader: "admin", isAppAdmin: true, waitingReports: 3 },
 	parameters: { router: { initialUrl: "/admin/feedback" } },

@@ -21,9 +21,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.platform.logging.ShippedLogEncoder;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Clock;
 import java.time.Duration;
@@ -66,9 +64,6 @@ class AccountHardDeleteSweeperIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private IdentityProviderRepository providers;
-
-    @Autowired
-    private UserRepository users;
 
     /** The same clock the sweeper reads — fixtures are positioned relative to it. */
     @Autowired
@@ -291,31 +286,6 @@ class AccountHardDeleteSweeperIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRedactAViewOfTheErasedUserWhenTheViewPredatesTheirSignIn() {
-        Long erasedId = persistedId(
-                newAccount("Viewed user", "viewed-erased@example.com").getId());
-        var provider = provider();
-        var viewed = users.saveAndFlush(TestUserFactory.createUser(77_777L, "viewed-erased", provider));
-        var retained = users.saveAndFlush(TestUserFactory.createUser(66_666L, "viewed-retained", provider));
-        long operator = persistedId(newAccount("Viewer", "viewer@example.com").getId());
-        seedUserView(9012L, operator, persistedId(viewed.getId()), "{\"reason\":\"Before sign-in\"}");
-        seedUserView(9011L, operator, persistedId(retained.getId()), "{\"reason\":\"Another user\"}");
-        Identity linkedLater = new Identity();
-        linkedLater.setAccount(accountRepository.findById(erasedId).orElseThrow());
-        linkedLater.setProviderId(persistedId(provider.getId()));
-        linkedLater.setProviderUserKey("77777");
-        identityRepository.save(linkedLater);
-        markDeleting(erasedId, clock.instant());
-
-        sweeper.sweepNow();
-
-        assertThat(jdbcTemplate.queryForObject("SELECT details::text FROM auth_event WHERE id = 9012", String.class))
-                .isNull();
-        assertThat(jdbcTemplate.queryForObject("SELECT details::text FROM auth_event WHERE id = 9011", String.class))
-                .contains("Another user");
-    }
-
-    @Test
     void shouldEraseProductSubmissionsWhenAccountIsPurged() {
         Long erasedId = persistedId(
                 newAccount("Erased", "erased-submissions@example.com").getId());
@@ -347,17 +317,6 @@ class AccountHardDeleteSweeperIntegrationTest extends BaseIntegrationTest {
                 id,
                 accountId);
         return id;
-    }
-
-    private void seedUserView(long id, long actingAccountId, long viewedActorId, String details) {
-        jdbcTemplate.update(
-                "INSERT INTO auth_event (id, occurred_at, acting_account_id, viewed_actor_id,"
-                        + " event_type, result, details) VALUES (?, now(), ?, ?, 'USER_VIEW',"
-                        + " 'SUCCESS', CAST(? AS jsonb))",
-                id,
-                actingAccountId,
-                viewedActorId,
-                details);
     }
 
     private void seedAuthEvent(

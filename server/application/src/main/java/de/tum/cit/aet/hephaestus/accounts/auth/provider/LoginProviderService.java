@@ -37,7 +37,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
-// Environment configuration seeds missing providers only; it must not overwrite later administrator changes.
+// Only the deployment controls the sign-in method that can grant instance authority.
 @ConditionalOnServerRole
 @Service
 @WorkspaceAgnostic("An organization controls its own sign-in methods")
@@ -208,6 +208,8 @@ public class LoginProviderService implements SystemSecretOwner {
                 .findByRegistrationIdForUpdate(registrationId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "The login provider was not found: " + registrationId));
+        if (provider.isSeededFromEnv() && provider.getType().signsIn())
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The installation controls this sign-in method.");
         if (provider.getApp().getType() != null
                 && (patch.clientId() != null || patch.clientSecret() != null || patch.scopes() != null)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the instance admin can change this app.");
@@ -281,6 +283,8 @@ public class LoginProviderService implements SystemSecretOwner {
                 .findByRegistrationIdForUpdate(registrationId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "The login provider was not found: " + registrationId));
+        if (provider.isSeededFromEnv() && provider.getType().signsIn())
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The installation controls this sign-in method.");
         if (provider.isEnabled()) {
             requireNotLastEnabled(registrationId, "delete");
         }
@@ -337,6 +341,15 @@ public class LoginProviderService implements SystemSecretOwner {
         // Sorted by registration id for deterministic seeding when two entries collide on (type,
         // baseUrl).
         Set<String> seededInstances = new HashSet<>();
+        long methods = authProperties.loginProviders().entrySet().stream()
+                .filter(entry -> entry.getValue() != null
+                        && entry.getValue().configured()
+                        && entry.getValue().type().signsIn()
+                        && entry.getValue().type().operatorPinned() == registrationCache.isPinnedSlot(entry.getKey()))
+                .count();
+        if (methods > 1)
+            throw new IllegalStateException(
+                    "Configure one sign-in method for the installation. Add the others in the organization.");
         new TreeMap<>(authProperties.loginProviders()).forEach((registrationId, seed) -> {
             if (seed == null) {
                 return;

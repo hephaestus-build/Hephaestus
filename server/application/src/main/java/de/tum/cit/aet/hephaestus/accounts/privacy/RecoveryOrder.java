@@ -9,7 +9,6 @@ import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.CONNECTION_REMOVED;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.CONSENT_WITHDRAWN;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.CONVERSATION_DELETED;
-import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.ENTRY_DELETED;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.LOGIN_PROVIDER_DELETED;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.MEMBERSHIP_ENDED;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.NAMESPACE_ERASED;
@@ -25,10 +24,6 @@ import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.SLACK_MESSAGE_CHANGED;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.SLACK_PARTICIPANT_WITHDRAWN;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.SLACK_REPLIES_SETTLED;
-import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.TEAM_MEMBER_REMOVED;
-import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.TEAM_REMOVED;
-import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.TEAM_VERSION_WITHDRAWN;
-import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.TEAM_WORK_END_CHANGED;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.WORKSPACE_DELETION_REQUESTED;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.WORKSPACE_PURGED;
 
@@ -61,16 +56,9 @@ final class RecoveryOrder {
             WORKSPACE_PURGED,
             WORKSPACE_DELETION_REQUESTED,
             COLLECTION_ERASED,
-            // The upgrade deleted the old conversations, also in a restored database, so this has no step of its own.
-            ENTRY_DELETED,
             CONVERSATION_DELETED,
             RECORD_DELETED,
             MEMBERSHIP_ENDED,
-            // The upgrade deleted team projects, also in a restored database, so these have no step of their own.
-            TEAM_VERSION_WITHDRAWN,
-            TEAM_REMOVED,
-            TEAM_MEMBER_REMOVED,
-            TEAM_WORK_END_CHANGED,
             SLACK_CHANNEL_ERASED,
             SLACK_MESSAGE_CHANGED,
             SLACK_PARTICIPANT_WITHDRAWN,
@@ -145,11 +133,9 @@ final class RecoveryOrder {
         return (String) Objects.requireNonNull(fact.refs().get(name));
     }
 
-    /** The Slack users that a withdrawal lists. A fact that an earlier release recorded names one. */
     static List<String> slackUserIds(Replay withdrawal) {
-        if (withdrawal.refs().get("slackUserIds") instanceof List<?> listed)
-            return listed.stream().map(String.class::cast).toList();
-        return List.of(text(withdrawal, "slackUserId"));
+        return ((List<?>) Objects.requireNonNull(withdrawal.refs().get("slackUserIds")))
+                .stream().map(String.class::cast).toList();
     }
 
     static List<Long> connectionIds(Replay namespace) {
@@ -170,7 +156,7 @@ final class RecoveryOrder {
                 .stream().map(PersonDataRecovery.NativeIdentity.class::cast).toList();
     }
 
-    /** The identities of the person whom a fact about an account names. A fact of an earlier release names none. */
+    /** The identities of the person whom a fact about an account names. An account can have no linked identities. */
     static List<PersonDataRecovery.NativeIdentity> linkedIdentities(Replay fact) {
         return PrivacyJournalReferences.namesPerson(fact.kind(), fact.refs())
                         && fact.refs().get("identities") instanceof List<?> linked

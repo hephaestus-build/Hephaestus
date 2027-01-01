@@ -24,7 +24,7 @@ export const currentUser: CurrentUserView = {
 	avatarUrl: "https://avatars.githubusercontent.com/u/583231?v=4",
 	profileUrl: "https://github.com/octocat",
 	appRole: "APP_ADMIN",
-	roles: ["ROLE_USER", "ROLE_ADMIN"],
+	roles: ["app_admin", "organization_admin"],
 	status: "ACTIVE",
 	// Uppercase to match the server, which serializes GitProviderType.name() (GITHUB/GITLAB).
 	identityProvider: "GITHUB",

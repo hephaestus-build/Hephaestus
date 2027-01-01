@@ -106,7 +106,7 @@ final class PersonErasureAllStoresFixture {
                 "provider_team_id",
                 "",
                 "kind",
-                "HIDE_PUBLIC");
+                "ERASED");
         row(
                 "person_data_request",
                 "administrator_account_id",
@@ -143,13 +143,9 @@ final class PersonErasureAllStoresFixture {
                 account,
                 "acting_account_id",
                 account,
-                "viewed_account_id",
-                account,
-                "viewed_actor_id",
-                person.user(),
                 "event_type",
                 "LOGIN",
-                "review_check",
+                "result",
                 "SUCCESS",
                 "user_agent",
                 CANARY,
