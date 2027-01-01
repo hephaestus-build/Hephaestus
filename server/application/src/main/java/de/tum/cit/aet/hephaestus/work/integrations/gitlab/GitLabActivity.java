@@ -107,15 +107,12 @@ class GitLabActivity {
 
     private Optional<Snapshot> admitted(Access access, ItemRef item, String revision) {
         Long connection = item.connectionId();
-        Long source = item.sourceId();
         long workspace = item.workspaceId();
         if (connection == null
-                || source == null
                 || access.workspaceId() != workspace
                 || !IntegrationKind.GITLAB.name().equals(item.sourceTool())
                 || !access.isForItsPerson()
-                || !(item.kind().equals(ScmItemEvents.PULL_REQUEST)
-                        || item.kind().equals(ScmItemEvents.ISSUE))) return Optional.empty();
+                || !(item.kind().isChange() || item.kind().isIssue())) return Optional.empty();
         var active = connections
                 .findActive(workspace, connection)
                 .filter(row -> row.connectionId() == connection && row.kind().equals(IntegrationKind.GITLAB))
@@ -125,7 +122,6 @@ class GitLabActivity {
                         workspace,
                         item.itemId(),
                         connection,
-                        source,
                         item.kind().value())
                 .orElse(null);
         if (origin == null
@@ -134,7 +130,8 @@ class GitLabActivity {
                         .filter(provider -> provider.type() == IdentityProviderType.GITLAB
                                 && ScmOrigin.same(provider.serverUrl(), active.origin()))
                         .isEmpty()) return Optional.empty();
-        boolean issue = item.kind().equals(ScmItemEvents.ISSUE);
+        long source = origin.workId();
+        boolean issue = item.kind().isIssue();
         var grant = readers.proof(
                         workspace,
                         connection,

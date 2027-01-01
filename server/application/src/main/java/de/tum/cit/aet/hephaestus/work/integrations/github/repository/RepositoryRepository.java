@@ -206,12 +206,25 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
         """)
     boolean isMonitored(@Param("workspaceId") long workspaceId, @Param("repositoryId") long repositoryId);
 
-    /** The sources this workspace holds as active repository items, including stopped GitLab projects. */
-    @Query(value = """
-        SELECT i.source_id FROM item i WHERE i.workspace_id=:workspaceId AND i.kind='scm.repository'
-          AND i.parent_id IS NULL AND i.source_id IS NOT NULL AND i.removed_at IS NULL ORDER BY i.source_id
-        """, nativeQuery = true)
-    List<Long> findIndexedRepositoryIds(@Param("workspaceId") long workspaceId);
+    @NativeQuery("""
+            SELECT r.id FROM github.repository r JOIN item i ON i.server_id=r.provider_id
+              AND i.native_id=CAST(r.native_id AS text) AND i.kind='github.repository'
+            JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
+            WHERE i.workspace_id=:workspaceId AND c.connection_id=:connectionId AND i.id=:itemId
+              AND i.removed_at IS NULL AND c.parent_item_id IS NULL
+            """)
+    Optional<Long> selected(long workspaceId,long connectionId,long itemId);
+
+    @NativeQuery("""
+            SELECT w.id FROM item i JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
+            JOIN (SELECT id,provider_id,native_id,'github.issue' AS kind FROM github.issue WHERE deleted_at IS NULL
+                  UNION ALL SELECT id,provider_id,native_id,'github.pull_request' FROM github.pull_request WHERE deleted_at IS NULL
+                  UNION ALL SELECT id,provider_id,native_id,'github.pull_request_review' FROM github.review) w
+            ON w.kind=i.kind AND w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
+            WHERE i.workspace_id=:workspaceId AND i.id=:itemId AND c.connection_id=:connectionId
+              AND i.kind=:kind AND i.removed_at IS NULL
+            """)
+    Optional<Long> workId(long workspaceId,long connectionId,long itemId,String kind);
 
     /**
      * Whether the workspace connects the repository through this connection.

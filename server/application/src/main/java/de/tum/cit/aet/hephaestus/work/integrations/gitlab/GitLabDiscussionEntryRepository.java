@@ -66,8 +66,10 @@ interface GitLabDiscussionEntryRepository extends Repository<Note, Long> {
                 AND (n.new_path IS NOT NULL OR n.old_path IS NOT NULL)
             UNION ALL
             SELECT 'LINKED_ISSUE',i.id FROM target t JOIN gitlab.issue i ON i.provider_id=t.provider_id
-                JOIN item repository ON repository.workspace_id=:workspaceId AND repository.kind='scm.repository'
-                    AND repository.source_id=i.project_id AND repository.removed_at IS NULL
+                JOIN gitlab.project place ON place.id=i.project_id AND place.provider_id=i.provider_id
+            JOIN item repository ON repository.workspace_id=:workspaceId AND repository.kind='gitlab.project'
+                AND repository.server_id=place.provider_id AND repository.native_id=CAST(place.native_id AS text)
+                AND repository.removed_at IS NULL
             WHERE i.id=ANY(CAST(:#{#requested.linkedIssues()} AS bigint[])) AND i.deleted_at IS NULL AND NOT i.confidential
             """)
     List<Row> findPresent(

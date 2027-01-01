@@ -50,11 +50,11 @@ class GitLabPendingItemVersion {
     private void resolve(ItemEventVersionRequested request) {
         long workspaceId = request.workspaceId();
         var item = items.find(workspaceId, request.itemId()).orElse(null);
-        if (item == null || item.removed() || !item.ref().kind().equals(ScmItemEvents.PULL_REQUEST)) return;
+        if (item == null || item.removed() || !item.ref().kind().isChange()) return;
         Long connection = item.ref().connectionId();
         if (connection == null
                 || !IdentityProviderType.GITLAB.name().equals(item.ref().sourceTool())) return;
-        Long sourceId = item.ref().sourceId();
+        Long sourceId = mergeRequests.selected(workspaceId,connection,request.itemId()).orElse(null);
         if (sourceId == null
                 || events.unresolved(workspaceId, request.itemId()).stream()
                         .noneMatch(event -> event.id().equals(request.eventId()))) return;
