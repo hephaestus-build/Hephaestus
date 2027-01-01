@@ -10,6 +10,7 @@ import {
 	undecided,
 	replyId,
 	type End,
+	type Turn,
 } from "#src/session/conversations.ts";
 import { Memory } from "#src/session/memory.ts";
 import { opens } from "#src/session/readers.ts";
@@ -1059,4 +1060,87 @@ await test("a conversation hears what it lost until it reads it again", () => {
 	conversations.unsure(conversations.uncompared("next", "main", false), false);
 	assert.deepEqual(conversations.lost("main"), ["43", "44"]);
 	assert.deepEqual(conversations.lost("other"), ["43"]);
+});
+
+const inMain = (conversations: Conversations, nativeId: string, surface: Surface) => {
+	const cause = { source: "person", id: "7", at: new Date().toISOString() } as const;
+	const message = {
+		conversation: "main",
+		surface,
+		sender: "7",
+		nativeId,
+		revision: "1",
+		at: cause.at,
+		text: nativeId,
+		attachments: [],
+	} as const;
+	conversations.apply({ at: cause.at, cause, body: { kind: "said", message } }, nativeId);
+	const turn = conversations.pending().at(-1);
+	assert.ok(turn);
+	return turn;
+};
+const privateChat = {
+	kind: "tool",
+	place: crypto.randomUUID(),
+	conversation: crypto.randomUUID(),
+} as const;
+const heardBy = (conversations: Conversations, turn: Turn) =>
+	conversations
+		.unheard(turn)
+		.filter((m) => m.position <= turn.position)
+		.map((m) => m.text);
+await test("the app hears each direct message once, also one that arrives while it answers", () => {
+	const conversations = new Conversations(store(), "personal:17/7", standing);
+	const first = inMain(conversations, "app 1", app);
+	conversations.rests(first, [], true);
+	const direct = inMain(conversations, "direct 1", privateChat);
+	conversations.rests(direct, [], true);
+	conversations.finish(first, confirmed("a"), "Answer in the app");
+	conversations.finish(direct, confirmed("b"), "Answer in the tool");
+	const second = inMain(conversations, "app 2", app);
+	assert.deepEqual(heardBy(conversations, second), ["direct 1", "Answer in the tool"]);
+	conversations.rests(second, conversations.unheard(second), false);
+	// The same turn runs again.
+	assert.deepEqual(heardBy(conversations, second), ["direct 1", "Answer in the tool"]);
+	// It ends without words, so the next answer rests on what it heard.
+	conversations.finish(second, { state: "quiet", reason: "Nothing to say" });
+	const third = inMain(conversations, "app 3", app);
+	assert.deepEqual(heardBy(conversations, third), []);
+	conversations.rests(third, [], false);
+	conversations.finish(third, confirmed("c"), "Answer after it");
+	conversations.apply(
+		{
+			at: new Date().toISOString(),
+			cause: { source: "person", id: "7", at: new Date().toISOString() },
+			body: {
+				kind: "edited",
+				surface: privateChat,
+				nativeId: "direct 1",
+				revision: "2",
+				text: null,
+			},
+		},
+		"deleted",
+	);
+	assert.deepEqual(
+		conversations.messages("main").map((m) => m.text),
+		["app 1", "", "Answer in the app", "app 2", "app 3"],
+	);
+});
+await test("a direct message leaves the news to the app", () => {
+	const conversations = new Conversations(store(), "personal:17/7", standing);
+	wake(conversations);
+	const direct = inMain(conversations, "direct", privateChat);
+	conversations.begin(direct, conversations.woken, { items: [] });
+	conversations.finish(direct, confirmed("a"), "Answer");
+	assert.ok(conversations.wake());
+});
+await test("a turn keeps no copy of the profile", () => {
+	const conversations = new Conversations(store(), "personal:17/7", standing);
+	const turn = inMain(conversations, "direct", privateChat);
+	conversations.call(turn, "profile", "key", {});
+	conversations.answer(turn, "key", { goals: [{ words: "Learn to test" }], preferences: [] });
+	assert.equal(conversations.turn(turn.position)?.calls[0]?.result, "Saved");
+	conversations.answer(turn, "key", { refused: "denied" });
+	assert.deepEqual(conversations.turn(turn.position)?.calls[0]?.result, { refused: "denied" });
 });

@@ -115,7 +115,7 @@ The **copy on the work** is the copy that Hephaestus posts on the pull request o
 | Where can I ask about a Check? | Ask Hephaestus in your private conversation. |
 | Can my conversation change the copy on my work? | Only through a command that you confirm on a card, after a preview. The command never carries your reasons. |
 | What if the model is down? | The review can finish without feedback. A missing reply tells you nothing about the quality of the work. |
-| Can my manager see this? | No admin can open your conversation. The operator of the servers can read what they hold, and Hephaestus says so. A Slack owner can export direct messages. So Slack answers use your goals and notes only if you choose the **Full** detail level. That level is not built. |
+| Can my manager see this? | No admin can open your conversation. The operator of the servers can read what they hold, and Hephaestus says so. A Slack owner can export direct messages. So an answer there uses only your feedback preferences and the earlier direct messages (ADR 0157). |
 
 ### From the seal to the person
 
@@ -316,7 +316,7 @@ This walk shows each decision that Sam makes and each wait.
 | Tuesday | Extension | The result shows the cited line and one next step. Only Sam sees it. A card offers once to check drafts automatically. Sam accepts. |
 | Tuesday | GitHub | The review of the pull request seals. The composer posts the copy on the work with one Major problem. It holds nothing private about Sam. |
 | Tuesday | Ask Hephaestus | One message from Hephaestus explains two Minor problems and links them to Sam's goal. One notification follows. |
-| Wednesday | Slack | Sam read the export notice and chose the **Full** Slack detail level. So the answer to a direct message can use Sam's goal and every help setting. At **Notice** it uses only language and answer length. |
+| Wednesday | Slack | Sam asks in a direct message. The answer follows Sam's feedback preferences. It uses no goal, no note and nothing that Sam said in the app. |
 | Thursday | Item card | Sam selects **Disagree** with a reason on a wrong detail. The acknowledgement comes at once. |
 | Friday | Ask Hephaestus | At 16:00 a notice says that the weekly reflection is due. Sam opens it, and Hephaestus names one change in the week's work and asks one question. |
 | Sunday | Our work | Sam sees the goal, the check-ins and where help stepped back. Under **What Hephaestus keeps in mind**, Sam forgets one wrong item. |
@@ -359,7 +359,7 @@ Three rules hold in every place:
 
 - **The answer goes where the question was asked** (ADR 0158). A question can start work that ends later, and the answer goes back to that place.
 - **Nothing typed in the app goes to Slack.** Slack shows no count or hint of app-only entries, only a fixed **Open in app** link (ADR 0123). A card reaches Slack one way, by revision.
-- **Personal context never enters a place that other people read.** A Slack channel is such a place. The design has one exception, in a Slack direct message. A person chooses the **Full** detail level after the export notice (ADR 0123 decision 5). The answer can then also use their goals, noted records and other help settings. The level is not built. Proposed ADR 0161 would replace the two levels with a grant.
+- **Personal context never enters a place that other people read.** A Slack channel is such a place. In a Slack direct message, the session gets only the feedback preferences and the earlier direct messages (ADR 0157). The **Full** detail level (ADR 0123 decision 5) would let a person allow more. It is not built. Proposed ADR 0161 would replace it with a grant.
 
 ## What a person meets
 

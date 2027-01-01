@@ -376,7 +376,7 @@ This update states the rules, and changes decision 6 for the goal.
 
 - **A profile of rows.** The learning goals, the feedback preferences and the person's own note are rows of the account (`mentor/memory/MentorProfiles.java`). They have no workspace. The Mentor of each workspace reads them, so the choice of one workspace in the update of 2026-12-24 ends.
 - **No personal goal and no check-in.** The tables `personal_goal` and `mentor_check_in` end with their routes and their export fields. The upgrade copies the words of a goal to the profile. It deletes the saved check-ins.
-- **No profile in Slack.** An answer in a Slack direct message still gets none of it. `runtime/test/session-door.ts` covers this.
+- **Only the feedback preferences in Slack.** An answer in a Slack direct message gets no goal, no note and nothing that was said in the app. The owner of a Slack workspace can export direct messages. The app reads what was said in Slack. `runtime/test/session-door.ts` covers this.
 - **A question names work, not a page.** It carries the address of the item and of the part, and no name of a page. **What Hephaestus used** therefore has no line about the page. The question shows the work that it is about.
 
 ## Update — 2027-01-01: A feedback preference also shapes what Hephaestus writes on shared work

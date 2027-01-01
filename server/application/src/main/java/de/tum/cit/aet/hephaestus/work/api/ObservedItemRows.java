@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.api;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.WorkReferences;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.Locale;
@@ -19,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 class ObservedItemRows implements ObservedItems {
     private final JdbcClient jdbc;
     private final ItemDescriptorRegistry descriptors;
+    private final WorkReferences references;
 
     private record Native(ItemKind kind, String id, long server) {}
 
@@ -41,6 +44,20 @@ class ObservedItemRows implements ObservedItems {
                 .flatMap(descriptor -> descriptor.sharedPlace(item.id()))
                 .map(name -> workspaceId + "/" + item.server() + "/" + name)
                 .orElseGet(() -> Long.toString(itemId));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public String noun(long workspaceId, long itemId) {
+        var kind = item(workspaceId, itemId).kind();
+        return selected(workspaceId, itemId)
+                .map(tool -> references
+                        .noun(IntegrationKind.fromName(tool.provider()), kind)
+                        .one())
+                .or(() -> descriptors
+                        .descriptorFor(kind)
+                        .map(descriptor -> descriptor.words().name().one()))
+                .orElse("work");
     }
 
     @Override

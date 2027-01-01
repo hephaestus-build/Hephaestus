@@ -660,7 +660,7 @@ console.log("ok a stopped answer holds up nothing");
 console.log("ok a direct message, a closed history and erasure");
 
 {
-	// A linked account uses one private conversation across the app and direct messages.
+	// The app shows what was said in direct messages. A direct message knows nothing of the app.
 	const noor = world.personal("6");
 	const surface = { kind: "tool", place: crypto.randomUUID(), conversation: crypto.randomUUID() };
 	const write = async (nativeId: string, text: string, more: object = {}) =>
@@ -686,6 +686,17 @@ console.log("ok a direct message, a closed history and erasure");
 		],
 		"In the tool": [
 			{ name: "history", arguments: { request: '{"op":"search","query":"app"}' } },
+			{
+				name: "history",
+				arguments: {
+					request:
+						'{"op":"messages","conversation":"main","message":"noor-1","before":1,"after":1}',
+				},
+			},
+			{
+				name: "note",
+				arguments: { id: "n", text: "Noor likes short answers", about: [], sources: [] },
+			},
 			{ name: "practices", arguments: {} },
 		],
 	};
@@ -709,7 +720,7 @@ console.log("ok a direct message, a closed history and erasure");
 		.content.find((row) => row.text === "You said: In the tool");
 	assert.deepEqual(sent?.links, []);
 	const direct = world.prompts.slice(before).map(({ raw }) => raw);
-	assert.equal(direct.length, 3);
+	assert.equal(direct.length, 5);
 	for (const raw of direct) {
 		assert.match(raw, /"name":"practices","description"/u);
 		for (const tool of [
@@ -725,31 +736,34 @@ console.log("ok a direct message, a closed history and erasure");
 		]) {
 			assert.ok(raw.includes(`"name":"${tool}","description"`), tool);
 		}
-		for (const text of ["In the app", "the audit", "Goal of", "Ask one question"]) {
-			assert.ok(raw.includes(text), text);
-		}
+		assert.match(raw, /Ask one question/u);
+		assert.match(raw, /https:\/\/hephaestus\.test\/w\/acme\/conversation/u);
+		assert.doesNotMatch(raw, /In the app|the audit|Goal of|I lead the payments/u);
 	}
-	const [found, practices] = told.at(-1) ?? [];
-	assert.match(found ?? "", /noor-1/u);
+	const [found, read, , practices] = told.at(-1) ?? [];
+	assert.match(found ?? "", /"matches":\[\]/u);
+	assert.match(read ?? "", /"coverage":"unavailable"/u);
 	assert.match(practices ?? "", /Payments uses these practices:\n- p1: Errors are handled/u);
 	// The app reads what was said in the tool, once.
 	await accepted(write("noor-2", "And in the app again"));
 	await replies(3);
 	const both = world.prompts.at(-1)?.raw ?? "";
 	assert.match(both, /Goal of/u);
+	// A note from a direct message replaces none of the app.
 	assert.match(both, /the audit/u);
+	assert.match(both, /likes short answers/u);
 	assert.equal(both.split("You said: In the tool").length, 2);
 	await accepted(write("noor-3", "Once more"));
 	await replies(4);
 	assert.equal(world.prompts.at(-1)?.raw.split("You said: In the tool").length, 2);
-	// A second direct message goes on with the most recent app message.
+	// A second direct message goes on with the first one only.
 	await accepted(
 		write("ts-7", "Again in the tool", { surface: { ...surface, place: randomUUID() } }),
 	);
 	await replies(5);
 	const second = world.prompts.at(-1)?.raw ?? "";
 	assert.match(second, /In the tool/u);
-	assert.match(second, /Once more/u);
+	assert.doesNotMatch(second, /Once more|in the app again|the audit|Goal of/u);
 	// Its deletion in the tool takes back every answer that could have read it.
 	await accepted(
 		world.post(
@@ -766,7 +780,7 @@ console.log("ok a direct message, a closed history and erasure");
 		),
 	);
 	assert.deepEqual(await world.answers("6"), ["You said: In the app"]);
-	// The next direct message finds the deleted words nowhere, but can still see the app.
+	// The next direct message finds the deleted words nowhere, and still nothing of the app.
 	const looked: string[][] = [];
 	world.script = (view, owner) => {
 		if (view.asked !== "What is left?") {
@@ -787,12 +801,11 @@ console.log("ok a direct message, a closed history and erasure");
 	const after = world.prompts.slice(deleted).map(({ raw }) => raw);
 	assert.equal(after.length, 3);
 	for (const raw of after) {
-		assert.doesNotMatch(raw, /In the tool|You said: Again/u);
-		assert.match(raw, /In the app/u);
+		assert.doesNotMatch(raw, /In the tool|You said: Again|In the app|the audit/u);
 	}
 	const [matches, around] = looked.at(-1) ?? [];
 	assert.match(matches ?? "", /ts-7/u);
-	assert.match(matches ?? "", /noor-1/u);
+	assert.doesNotMatch(matches ?? "", /noor-/u);
 	assert.match(around ?? "", /Again in the tool/u);
 	// A message that reads no work survives removal of a work source.
 	const stands = async () => {
@@ -811,7 +824,7 @@ console.log("ok a direct message, a closed history and erasure");
 	assert.ok(await stands());
 	world.script = script;
 }
-console.log("ok one private conversation across the app and direct messages");
+console.log("ok the app reads direct messages, and a direct message reads nothing of the app");
 
 // A tool is disconnected. What the person wrote there goes, with each answer that could have read
 // it. What they wrote in the app stays, and a later connection starts anew.

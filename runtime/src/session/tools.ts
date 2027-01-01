@@ -416,7 +416,10 @@ export function shared(desk: Desk) {
 					// What the note says can be gone meanwhile.
 					placed(desk, api);
 				}
-				const name = a.id ?? api.callId;
+				const asked = a.id ?? api.callId;
+				// A direct message sees no notes, so it replaces only one that was written there.
+				const name =
+					conversations.direct(turn) && !asked.startsWith("tool:") ? `tool:${asked}` : asked;
 				const note = storage.transactionSync(() => {
 					const old = conversations.memory.get(name);
 					if (old && old.by !== "session") {
@@ -458,7 +461,11 @@ export function shared(desk: Desk) {
 			replay: "safe",
 			execute: async (a, api) => {
 				const { turn, room } = placed(desk, api);
-				const page = conversations.history(history.parse(JSON.parse(a.request)), room);
+				const page = conversations.history(
+					history.parse(JSON.parse(a.request)),
+					room,
+					conversations.direct(turn),
+				);
 				storage.transactionSync(() => {
 					conversations.timeline.used(turn, "CONVERSATION_SEARCH", page.coverage !== "unavailable");
 					if (page.op === "messages") {
@@ -487,7 +494,9 @@ export function shared(desk: Desk) {
 			conversations.timeline.used(turn, "FILES", result.state === "opened");
 			desk.showed.set(api.callId, shownItems(input, result));
 			if (result.state === "opened") {
-				storage.transactionSync(() => conversations.tell(result.told ?? [], turn.room));
+				storage.transactionSync(() =>
+					conversations.tell(result.told ?? [], conversations.transcriptOf(turn)),
+				);
 			}
 			return result;
 		}),

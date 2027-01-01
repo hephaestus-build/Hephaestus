@@ -255,7 +255,10 @@ export interface Java extends WorkCalls {
 		{ found: boolean; text: string }
 	>;
 	// The person's own rows. They go with the person to every workspace.
-	profile: Pair<{ owner: Durable; key?: string; change?: ProfileChange }, Profile>;
+	profile: Pair<
+		{ owner: Durable; key?: string; change?: ProfileChange },
+		Profile & { app: string }
+	>;
 	// One operation of the database for sessions that work together, under the key that
 	// the session wrote before the call.
 	together: {

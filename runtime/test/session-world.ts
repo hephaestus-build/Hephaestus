@@ -322,6 +322,7 @@ export class World extends AsyncDisposableStack {
 			],
 			preferences: [{ on: "always", words: "Ask one question before you explain" }],
 			note: { text: "I lead the payments work.", revision: 1 },
+			app: "https://hephaestus.test/w/acme/conversation",
 		};
 	}
 	private java(owner: string, op: string, key: string, body: Record<string, unknown>): unknown {

@@ -80,10 +80,10 @@ class PersonalCallbacks implements SessionCallbacks {
     }
 
     private JsonNode profile(Binding b, SessionCalls.Caller caller, JsonNode body) {
-        if (!body.has("change")) return calls.held(caller, go -> profiles.read(b.account()));
+        if (!body.has("change")) return calls.held(caller, go -> profiles.read(b.workspace(), b.account()));
         return Objects.requireNonNull(transactions.execute(status -> {
             // The write fence of the person comes before the member's rows. A refusal below takes the change back.
-            var saved = profiles.change(b.account(), SessionCalls.text(body, "key"), body.path("change"));
+            var saved = profiles.change(b.workspace(), b.account(), SessionCalls.text(body, "key"), body.path("change"));
             hold(b);
             return saved;
         }));

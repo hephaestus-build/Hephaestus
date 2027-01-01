@@ -346,7 +346,7 @@ class Together implements TogetherCalls {
                 && !text.isBlank()
                 && request.path("startMessage").isBoolean()
                 && request.path("startMessage").asBoolean())
-            delivery.startMessage(workspaceId, person, receipt, text, at);
+            delivery.startMessage(workspaceId, person, receipt, itemId, at);
         events.publishEvent(new SessionDecided(workspaceId, itemId, personal, person));
         return json.createObjectNode().put("n", spoken.n());
     }

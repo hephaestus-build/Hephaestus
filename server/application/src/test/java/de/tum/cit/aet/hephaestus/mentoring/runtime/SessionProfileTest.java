@@ -9,21 +9,26 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationAddress;
 import de.tum.cit.aet.hephaestus.mentoring.memory.FeedbackPreferenceOnItem;
 import de.tum.cit.aet.hephaestus.mentoring.memory.ProfileDTO;
 import de.tum.cit.aet.hephaestus.mentoring.memory.ProfileDTO.FeedbackPreferenceDTO;
 import de.tum.cit.aet.hephaestus.mentoring.memory.ProfileDTO.OwnNoteDTO;
 import de.tum.cit.aet.hephaestus.mentoring.memory.Profiles;
 import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
 import java.time.Clock;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -35,7 +40,15 @@ class SessionProfileTest {
     private final JsonMapper json = new JsonMapper();
     private final Profiles profiles = mock(Profiles.class);
     private final Members members = mock(Members.class);
-    private final SessionProfile profile = new SessionProfile(profiles, members, Clock.systemUTC());
+    private final Workspaces workspaces = mock(Workspaces.class);
+    private final SessionProfile profile = new SessionProfile(
+            profiles, members, Clock.systemUTC(), new ConversationAddress(workspaces, slug -> "https://heph.example/w/" + slug));
+
+    @BeforeEach
+    void workspace() {
+        when(workspaces.find(11))
+                .thenReturn(Optional.of(new WorkspaceFacts(11, "acme", "Acme", false, WorkspaceFacts.State.ACTIVE)));
+    }
 
     private record Preference(long getAccountId, @Nullable String getPractice, String getWords)
             implements FeedbackPreferenceOnItem {}
@@ -94,31 +107,32 @@ class SessionProfileTest {
                                 new FeedbackPreferenceDTO(UUID.randomUUID(), null, null, "Short replies"),
                                 new FeedbackPreferenceDTO(UUID.randomUUID(), "practice", "3", "With an example")),
                         new OwnNoteDTO(UUID.randomUUID(), 2, "I am new to Java")));
-        assertThat(json.readTree(profile.read(7).toString())).isEqualTo(json.readTree("""
+        assertThat(json.readTree(profile.read(11, 7).toString())).isEqualTo(json.readTree("""
                 {"goals":[],
                  "preferences":[{"words":"Short replies","on":"always"},
                                 {"words":"With an example","on":{"kind":"practice","id":"3"}}],
-                 "note":{"text":"I am new to Java","revision":2}}
+                 "note":{"text":"I am new to Java","revision":2},
+                 "app":"https://heph.example/w/acme/conversation"}
                 """));
     }
 
     @Test
     void shouldChangeOnlyWhatTheMentorMayWrite() {
         when(profiles.forSession(7)).thenReturn(new ProfileDTO(List.of(), List.of(), null));
-        profile.change(7, "key", json.readTree("""
+        profile.change(11, 7, "key", json.readTree("""
                 {"op":"goal","goal":{"words":"Write smaller tests","state":"active"}}
                 """));
         verify(profiles).saveGoalFromSession(7, null, "key", "Write smaller tests", "active");
         var goal = UUID.randomUUID();
-        profile.change(7, "key", json.readTree("""
+        profile.change(11, 7, "key", json.readTree("""
                 {"op":"goal","goal":{"id":"%s","words":"Write smaller tests","state":"reached"}}
                 """.formatted(goal)));
         verify(profiles).saveGoalFromSession(7, goal, "key", "Write smaller tests", "reached");
-        profile.change(7, "key", json.readTree("""
+        profile.change(11, 7, "key", json.readTree("""
                 {"op":"preference","preference":{"words":"Short","on":"always"}}
                 """));
         verify(profiles).savePreferenceFromSession(7, null, null, "key", "Short");
-        profile.change(7, "key", json.readTree("""
+        profile.change(11, 7, "key", json.readTree("""
                 {"op":"preference","preference":{"words":"","on":{"kind":"practice","id":"3"}},"remove":true}
                 """));
         verify(profiles).removePreferenceFromSession(7, "practice", "3");
@@ -136,7 +150,7 @@ class SessionProfileTest {
                 "{\"op\":\"preference\",\"preference\":{\"words\":\"Short\",\"on\":\"sometimes\"}}"
             })
     void shouldRefuseAnyOtherChange(String change) {
-        assertThatThrownBy(() -> profile.change(7, "key", json.readTree(change)))
+        assertThatThrownBy(() -> profile.change(11, 7, "key", json.readTree(change)))
                 .isInstanceOf(IllegalArgumentException.class);
         verify(profiles, never()).saveGoalFromSession(anyLong(), any(), any(), any(), any());
         verify(profiles, never()).savePreferenceFromSession(anyLong(), any(), any(), any(), any());

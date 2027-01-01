@@ -66,6 +66,7 @@ export const profile = z.strictObject({
 		}),
 	),
 	note: z.strictObject({ text: z.string(), revision: z.int().positive() }).optional(),
+	app: z.url(),
 });
 export const offers = z.strictObject({
 	offers: z.array(

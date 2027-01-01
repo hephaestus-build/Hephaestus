@@ -63,7 +63,7 @@ interface Wait {
 }
 // Raised when the stored shape or the texts below change. A session then opens its
 // conversations again from its memory.
-const form = 3;
+const form = 4;
 const model = z.strictObject({
 	id,
 	digest: id,
@@ -144,6 +144,11 @@ const onlyOwnItem = new Set(["leave", "another_look"]);
 const personalInputs = new Set(["said", "edited", "stop", "conversation", "mark", "note"]);
 const lines = (title: string, rows: readonly string[]) =>
 	rows.length === 0 ? [] : [`${title}\n${rows.map((row) => `- ${row}`).join("\n")}`];
+// What the session reads in place of most of the profile when the person wrote in a tool.
+const directText = (app: string) =>
+	`The person wrote in the private chat of another tool, and your answer goes there. So you do not see their learning goals, what they wrote about themselves, your notes or what was said in the app. If an answer needs one of these, say that they can ask you in Hephaestus: ${app}
+Hephaestus can have sent them a message in that chat that says only that it has feedback for them. If they answer that message, say that the feedback is in Hephaestus and give this link. Never say in the chat what the feedback is, also when look shows that something was told in private.
+You can still save a goal or a preference.`;
 // The person's own rows, as Hephaestus reads them.
 const profileText = ({ goals, preferences, note }: Profile) =>
 	[
@@ -166,10 +171,16 @@ const profileText = ({ goals, preferences, note }: Profile) =>
 	].join("\n\n");
 
 // What the kind reads for each request: the shared session its item, the personal session the person's profile.
-async function rowsOf(turn: Turn, java: Java) {
+async function rowsOf(turn: Turn, java: Java, direct: boolean) {
 	if (java.person !== undefined) {
 		// The profile of a person is no look at work.
-		return { text: profileText(await java.call("profile", {}, profile)), items: [] };
+		const all = await java.call("profile", {}, profile);
+		return {
+			text: direct
+				? `${directText(all.app)}\n\n${profileText({ goals: [], preferences: all.preferences })}`
+				: profileText(all),
+			items: [],
+		};
 	}
 	const { kind, subject } = parts(java.address);
 	const picture = await java.together("look", `now:${turn.id}:${String(turn.transcript)}`, {
@@ -1185,12 +1196,13 @@ export class Session extends Erasable<Env> {
 		const { conversations } = this;
 
 		const room = conversations.room(turn.room) ?? conversations.standing;
-		const all = await conversations.memory.select(room.readers, async (of) =>
-			java.opens(room.readers, of),
-		);
+		const direct = conversations.direct(turn);
+		const all = direct
+			? []
+			: await conversations.memory.select(room.readers, async (of) => java.opens(room.readers, of));
 		const notes = all.filter((note) => conversations.sure(note));
 		const unsure = all.filter((note) => !conversations.sure(note));
-		const rows = await rowsOf(turn, java);
+		const rows = await rowsOf(turn, java, direct);
 		if (!rows) {
 			// Acknowledge only what this turn saw. A newer revision has its own wake.
 			this.ctx.storage.transactionSync(() =>
@@ -1214,7 +1226,7 @@ export class Session extends Erasable<Env> {
 		return [
 			"Now. This replaces every earlier copy.",
 			rows.text,
-			...lostText(conversations.lost(turn.room)),
+			...lostText(conversations.lost(conversations.transcriptOf(turn))),
 			...(unsure.length === 0
 				? []
 				: [
@@ -1240,7 +1252,7 @@ export class Session extends Erasable<Env> {
 	}
 	private async transcript(harness: Harness, turn: Turn, java: Java) {
 		const { kv } = this.ctx.storage;
-		const key = `pi:room:${turn.room}`;
+		const key = `pi:room:${this.conversations.transcriptOf(turn)}`;
 		const stored = kv.get<ConversationId>(key);
 		const opened = await conversation(
 			harness,
@@ -1258,12 +1270,12 @@ export class Session extends Erasable<Env> {
 		const { conversations } = this;
 
 		const earlier: Posted[] = [];
-		const opens = storage.kv.get(`pi:room:${turn.room}`) === undefined;
-		if (!opens) {
-			return { earlier, opens };
-		}
+		const opens = storage.kv.get(`pi:room:${conversations.transcriptOf(turn)}`) === undefined;
 		let size = 0;
-		for (const message of conversations.messages(turn.room).toReversed()) {
+		for (const message of (opens
+			? conversations.visible(turn)
+			: conversations.unheard(turn)
+		).toReversed()) {
 			if (
 				message.position > turn.position ||
 				message.turnId === turn.id ||
@@ -1277,7 +1289,7 @@ export class Session extends Erasable<Env> {
 			}
 			earlier.unshift(message);
 		}
-		const head = conversations.head(turn.room);
+		const head = opens ? conversations.head(turn.room) : undefined;
 		if (head) {
 			earlier.unshift(head);
 		}
@@ -1290,12 +1302,11 @@ export class Session extends Erasable<Env> {
 		const { conversations } = this;
 
 		const { woken } = conversations;
-		const inbox =
-			turn.room === conversations.standing.id
-				? await java.together("inbox", `inbox:${turn.id}:${String(turn.transcript)}`, {
-						session: java.address,
-					})
-				: undefined;
+		const inbox = conversations.reads(turn)
+			? await java.together("inbox", `inbox:${turn.id}:${String(turn.transcript)}`, {
+					session: java.address,
+				})
+			: undefined;
 		const { asked } = turn;
 		const now =
 			asked?.about === undefined
@@ -1325,7 +1336,7 @@ export class Session extends Erasable<Env> {
 			...(earlier.length === 0
 				? []
 				: [
-						`Earlier in this conversation:\n${earlier
+						`${opens ? "Earlier in this conversation" : "Said in a direct message since your last turn here"}:\n${earlier
 							.map(
 								(message) =>
 									`- ${message.at} ${message.sender === self ? "You" : "The person"}: ${quote(message.text)}${
@@ -1633,7 +1644,14 @@ export class Session extends Erasable<Env> {
 			try {
 				// In the app nobody asks inside a tool.
 				const own = java.person === undefined ? parts(java.address).subject : undefined;
-				if (!(await this.fresh(java, { turn: turn.id, room: turn.room, own, notes: true }))) {
+				if (
+					!(await this.fresh(java, {
+						turn: turn.id,
+						room: conversations.transcriptOf(turn),
+						own,
+						notes: !conversations.direct(turn),
+					}))
+				) {
 					return;
 				}
 				await repeat(this.desk(java), turn);

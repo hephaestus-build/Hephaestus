@@ -12,6 +12,9 @@ public interface ObservedItems {
     /** The name of the place where people talk about this item: its own ID, or the name that its items share. */
     String place(long workspaceId, long itemId);
 
+    /** What the tool calls this kind of work, such as "pull request". */
+    String noun(long workspaceId, long itemId);
+
     boolean onItem(long workspaceId, long itemId, String thread);
 
     Optional<Selected> selected(long workspaceId, long itemId);

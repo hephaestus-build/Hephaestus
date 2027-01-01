@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.runtime;
 
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationAddress;
 import de.tum.cit.aet.hephaestus.mentoring.memory.ProfileDTO;
 import de.tum.cit.aet.hephaestus.mentoring.memory.Profiles;
 import de.tum.cit.aet.hephaestus.mentoring.together.People;
@@ -29,12 +30,13 @@ class SessionProfile {
     private final Profiles profiles;
     private final Members members;
     private final Clock clock;
+    private final ConversationAddress conversation;
 
-    JsonNode read(long account) {
-        return shape(profiles.forSession(account));
+    JsonNode read(long workspace, long account) {
+        return shape(profiles.forSession(account)).put("app", conversation.of(workspace));
     }
 
-    JsonNode change(long account, String key, JsonNode change) {
+    JsonNode change(long workspace, long account, String key, JsonNode change) {
         switch (text(change, "op")) {
             case "goal" -> {
                 var goal = change.path("goal");
@@ -53,7 +55,7 @@ class SessionProfile {
             // Only the person writes their own note.
             default -> throw new IllegalArgumentException("unsupported");
         }
-        return read(account);
+        return read(workspace, account);
     }
 
     /**
@@ -87,7 +89,7 @@ class SessionProfile {
         return value.asString();
     }
 
-    private static JsonNode shape(ProfileDTO profile) {
+    private static ObjectNode shape(ProfileDTO profile) {
         var result = JsonNodeFactory.instance.objectNode();
         var goals = result.putArray("goals");
         for (var goal : profile.goals())

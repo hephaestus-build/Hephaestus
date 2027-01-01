@@ -103,6 +103,12 @@ export interface Turn {
 	// The model heard once that it would end without a word about the plan entries that it holds.
 	holds?: true;
 }
+// How far a transcript has read its conversation. `since`: where its present turn began to read.
+interface Reading {
+	turn: string;
+	since: number;
+	upTo: number;
+}
 // What the unread news up to the wake `upTo` cost, over every turn that read it: requests to the
 // model, time, and turns that failed. News that arrives later has a count of its own.
 interface Cost {
@@ -426,8 +432,12 @@ export class Conversations {
 		this.kv.put(key("pending:", position), turn);
 		return turn;
 	}
+	// Whether the turn reads the inbox. The app shows its news, so a direct message leaves it there.
+	reads(turn: Turn) {
+		return turn.room === this.standing.id && !this.direct(turn);
+	}
 	begin(turn: Turn, woken: number, seen: Seen, news: Together["inbox"]["response"]["news"] = []) {
-		if (turn.room === this.standing.id) {
+		if (this.reads(turn)) {
 			this.claim(turn, woken);
 		}
 		turn.seen = seen;
@@ -478,7 +488,11 @@ export class Conversations {
 	answer(turn: Turn, callKey: string, result: unknown, late?: true) {
 		const call = turn.calls.find((one) => one.key === callKey);
 		if (call) {
-			call.result = result;
+			// The profile is read for each request. A copy here would bring goals and the note to a direct message.
+			call.result =
+				call.op === "profile" && !z.object({ refused: z.string() }).safeParse(result).success
+					? "Saved"
+					: result;
 			call.late = late;
 			this.save(turn);
 		}
@@ -559,13 +573,39 @@ export class Conversations {
 		if (turn) {
 			turn.copied = both(turn.copied, copied);
 			this.save(turn);
-			const name = `pi:copied:${turn.room}`;
+			const name = `pi:copied:${this.transcriptOf(turn)}`;
 			this.kv.put(name, both(this.kv.get<Copied>(name), turn.copied));
 		}
 	}
 	// What the words of this turn can hold a copy of.
 	copied(turn: Turn) {
-		return this.kv.get<Copied>(`pi:copied:${turn.room}`);
+		return this.kv.get<Copied>(`pi:copied:${this.transcriptOf(turn)}`);
+	}
+	// The person wrote in the private chat of a tool. Whoever runs that tool can read the answer, so the turn knows
+	// only what was said there.
+	direct({ asked }: Turn) {
+		return asked?.surface.kind === "tool" && this.address.startsWith("personal:");
+	}
+	// The name of the transcript that the turn works on. Direct messages have one of their own.
+	transcriptOf(turn: Turn) {
+		return this.direct(turn) ? `${turn.room}:tool` : turn.room;
+	}
+	// The messages of its conversation that this turn may know.
+	visible(turn: Turn) {
+		const direct = this.direct(turn);
+		return this.messages(turn.room).filter((m) => !direct || m.surface.kind === "tool");
+	}
+	// What a transcript that goes on has not heard: the direct messages since its last turn. The same turn hears the
+	// same again. The transcript of the direct messages misses nothing that it may know.
+	unheard(turn: Turn) {
+		const since = this.reading(turn)?.since;
+		return since === undefined || this.direct(turn)
+			? []
+			: this.messages(turn.room).filter((m) => m.surface.kind === "tool" && m.position > since);
+	}
+	private reading(turn: Turn) {
+		const last = this.kv.get<Reading>(`pi:reading:${this.transcriptOf(turn)}`);
+		return last && { ...last, since: last.turn === turn.id ? last.since : last.upTo };
 	}
 	turn(position: number) {
 		return this.kv.get<Turn>(key("pending:", position));
@@ -693,13 +733,25 @@ export class Conversations {
 	// What an answer rests on: its question and what the model could read. A transcript that
 	// goes on holds everything before it, and the answer before this one already rests on that.
 	rests(turn: Turn, given: readonly Posted[], fresh: boolean) {
-		const room = this.messages(turn.room);
-		const last = room.findLastIndex((m) => m.sender === self);
+		const room = this.visible(turn);
+		const direct = this.direct(turn);
+		const last = room.findLast(
+			(m) => m.sender === self && (direct || m.surface.kind === "app") && m.turnId !== turn.id,
+		);
+		// A direct message can arrive while the turn of that answer runs.
+		const from = room.findIndex(
+			(m) => m === last || (last !== undefined && m.turnId === last.turnId),
+		);
 		this.observe(turn, [
 			...given,
-			...(fresh ? [] : room.slice(Math.max(0, last))),
+			...(fresh ? [] : room.slice(Math.max(0, from))),
 			...room.filter((m) => m.turnId === turn.id),
 		]);
+		this.kv.put(`pi:reading:${this.transcriptOf(turn)}`, {
+			turn: turn.id,
+			since: this.reading(turn)?.since ?? 0,
+			upTo: turn.position,
+		} satisfies Reading);
 	}
 	observe(turn: Turn, messages: readonly Said[]) {
 		const name = `pi:uses:${turn.position}`;
@@ -748,11 +800,12 @@ export class Conversations {
 			: undefined;
 	}
 	// A conversation finds only what all its readers may open, regardless of where the person wrote.
-	history(query: History, from: Conversation): HistoryPage {
+	history(query: History, from: Conversation, direct = false): HistoryPage {
 		const permitted = this.rooms().filter((r) => opens(from.readers, r.readers) === "yes");
 		const requested = query.op === "messages" ? [query.conversation] : query.conversations;
 		const scope = permitted.filter((r) => !requested || requested.includes(r.id)).map((r) => r.id);
-		const shown = (m: Posted) => scope.includes(m.conversation);
+		const shown = (m: Posted) =>
+			scope.includes(m.conversation) && (!direct || m.surface.kind === "tool");
 		const omitted = requested?.filter((id) => !scope.includes(id)) ?? [];
 		const meta = {
 			scope,

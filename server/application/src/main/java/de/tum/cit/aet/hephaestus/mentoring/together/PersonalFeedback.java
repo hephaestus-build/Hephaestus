@@ -18,7 +18,8 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class PersonalFeedback {
     public interface Delivery {
-        void startMessage(long workspace, long account, UUID receipt, String text, Instant at);
+        /** Tells the person in a tool that the app has feedback on this item. The feedback itself stays in the app. */
+        void startMessage(long workspace, long account, UUID receipt, long item, Instant at);
     }
 
     private final Members members;

@@ -22,7 +22,7 @@ export function SlackDirectMessagesField({
 		<>
 			<SettingSwitch
 				label={`Hephaestus can message me first in ${slackWorkspaceName}`}
-				description="Hephaestus can reply to your Slack messages even when this is off."
+				description="When a review has private feedback for you, Hephaestus tells you in Slack. The message says only the kind of work and links to your conversation here. Hephaestus can reply to your Slack messages even when this is off."
 				checked={allowed}
 				disabled={!allowed && !canAllow}
 				pending={pending}

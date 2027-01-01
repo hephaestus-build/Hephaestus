@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.adapter.SlackDirec
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackDirectMessageGrants;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackDataEraser;
+import de.tum.cit.aet.hephaestus.mentoring.memory.Profiles;
 import de.tum.cit.aet.hephaestus.mentoring.together.PersonalFeedback;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.RequestReference;
@@ -48,6 +49,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceAddress;
 import java.lang.reflect.RecordComponent;
 import java.time.Instant;
 import java.util.Arrays;
@@ -109,6 +111,12 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
 
     @Autowired
     private PersonalFeedback.Delivery delivery;
+
+    @Autowired
+    private Profiles profiles;
+
+    @Autowired
+    private WorkspaceAddress addresses;
 
     @Autowired
     private MembershipService memberships;
@@ -181,26 +189,58 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
     void shouldQueueTheConfirmedReviewOnceOnlyWhileTheOwnerWantsDirectMessages() {
         var receipt = UUID.randomUUID();
         var now = Instant.now();
+        long item = pullRequest();
         String firstMessages = """
                 SELECT count(*) FROM agent_action
                 WHERE subject_account_id=? AND workspace_id=? AND kind='INTEGRATION'
                     AND payload->'source'->>'action'='slack.direct'
                     AND payload->'target'->>'subject'='UOWNER'
                 """;
-        delivery.startMessage(workspace.getId(), account, receipt, "Review the example.", now);
+        delivery.startMessage(workspace.getId(), account, receipt, item, now);
         assertThat(count(firstMessages)).isZero();
 
         directMessage.grant(
                 workspace.getId(),
                 account,
                 preferences.forWorkspace(account, workspace.getWorkspaceSlug()).bindingRevision());
-        delivery.startMessage(workspace.getId(), account, receipt, "Review the example.", now);
-        delivery.startMessage(workspace.getId(), account, receipt, "Review the example.", now);
+        delivery.startMessage(workspace.getId(), account, receipt, item, now);
+        delivery.startMessage(workspace.getId(), account, receipt, item, now);
         assertThat(count(firstMessages)).isOne();
 
         directMessage.revoke(workspace.getId(), account);
-        delivery.startMessage(workspace.getId(), account, UUID.randomUUID(), "Another review.", now);
+        delivery.startMessage(workspace.getId(), account, UUID.randomUUID(), item, now);
         assertThat(count(firstMessages)).isOne();
+    }
+
+    /** An owner of the Slack workspace can export the message, perhaps without access to the repository. */
+    @Test
+    void shouldSendOnlyTheFixedTextWhenThePersonHasAGoalAndANote() {
+        profiles.saveGoalFromSession(account, null, "goal", "Learn to handle errors", "active");
+        jdbc.update(
+                "INSERT INTO own_note(id,account_id,text,revision) VALUES (?,?,?,1)",
+                UUID.randomUUID(),
+                account,
+                "I lead the payments work");
+        directMessage.grant(
+                workspace.getId(),
+                account,
+                preferences.forWorkspace(account, workspace.getWorkspaceSlug()).bindingRevision());
+        var receipt = UUID.randomUUID();
+        delivery.startMessage(workspace.getId(), account, receipt, pullRequest(), Instant.now());
+        assertThat(jdbc.queryForObject("""
+                SELECT payload->'target'->>'text' FROM agent_action
+                WHERE subject_account_id=? AND workspace_id=? AND payload->'source'->>'action'='slack.direct'
+                """, String.class, account, workspace.getId()))
+                .isEqualTo("I have feedback for you on a pull request. Read it in Hephaestus: "
+                        + addresses.of(workspace.getWorkspaceSlug()) + "/conversation?entry=" + receipt);
+    }
+
+    private long pullRequest() {
+        return Objects.requireNonNull(jdbc.queryForObject("""
+                INSERT INTO item(workspace_id,kind,server_id,source_tool,native_id)
+                SELECT ?, 'github.pull_request', min(id), 'GITHUB', ? FROM integration_server WHERE type='GITHUB'
+                RETURNING id
+                """, Long.class, workspace.getId(), Long.toString(TEAMS.incrementAndGet())));
     }
 
     @Test
@@ -407,7 +447,7 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
             assertThat(grants.find(second.getId(), account)).contains(otherGrant);
         }
 
-        delivery.startMessage(workspace.getId(), account, UUID.randomUUID(), "Review the example.", Instant.now());
+        delivery.startMessage(workspace.getId(), account, UUID.randomUUID(), pullRequest(), Instant.now());
         assertThat(count("""
                 SELECT count(*) FROM agent_action
                 WHERE subject_account_id=? AND workspace_id=? AND kind='INTEGRATION'

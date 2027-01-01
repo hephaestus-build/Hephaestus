@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
 import de.tum.cit.aet.hephaestus.connections.integrations.MessageId;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Cause;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationAddress;
 import de.tum.cit.aet.hephaestus.mentoring.provenance.ProvenanceRecord;
 import de.tum.cit.aet.hephaestus.mentoring.provenance.ProvenanceSigner;
 import de.tum.cit.aet.hephaestus.mentoring.together.Answer;
@@ -61,9 +62,15 @@ class SessionComments implements PersonalFeedback.Delivery {
     private final ProvenanceSigner provenance;
     private final Clock clock;
     private final WorkTools tools;
+    private final ConversationAddress conversation;
 
     @Override
-    public void startMessage(long workspace, long account, UUID receipt, String text, Instant at) {
+    public void startMessage(long workspace, long account, UUID receipt, long item, Instant at) {
+        // An owner of the tool can export direct messages. So this names no work and holds no word of the session.
+        String noun = items.noun(workspace, item);
+        String article = "aeiou".indexOf(noun.charAt(0)) < 0 ? "a" : "an";
+        String text = "I have feedback for you on %s %s. Read it in Hephaestus: %s"
+                .formatted(article, noun, conversation.of(workspace, receipt));
         actions.startMessage(workspace, account, receipt, text, at);
     }
 

@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -23,6 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionCli
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Transport;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationAddress;
 import de.tum.cit.aet.hephaestus.mentoring.provenance.ProvenanceSigner;
 import de.tum.cit.aet.hephaestus.mentoring.together.Answer;
 import de.tum.cit.aet.hephaestus.mentoring.together.EntryKey;
@@ -61,8 +63,9 @@ class SessionCommentsTest {
     private final ProvenanceSigner signer = mock();
     private final ConnectionClients clients = mock();
     private final SessionDeliveries deliveries = mock();
+    private final ConversationAddress conversation = mock();
     private final SessionComments comments = new SessionComments(
-            actions, clients, items, sends, points, reviews, deliveries, signer, Clock.systemUTC(), mock());
+            actions, clients, items, sends, points, reviews, deliveries, signer, Clock.systemUTC(), mock(), conversation);
     private final Principal owner = new Principal(1, 2, 3, "notebook", "team", "bot");
     private final Integration.State seen =
             new Integration.State(new ProviderVersion("head"), "readers", "last", "open");
@@ -79,6 +82,24 @@ class SessionCommentsTest {
             "Corrected answer.",
             List.of(),
             Map.of());
+
+    @Test
+    void shouldTellInAToolOnlyThatTheAppHasFeedback() {
+        var receipt = UUID.randomUUID();
+        when(conversation.of(1, receipt)).thenReturn("https://heph.example/w/acme/conversation?entry=1");
+        when(items.noun(1, 4)).thenReturn("pull request");
+        comments.startMessage(1, 7, receipt, 4, Instant.EPOCH);
+        verify(actions)
+                .startMessage(
+                        1,
+                        7,
+                        receipt,
+                        "I have feedback for you on a pull request. Read it in Hephaestus: https://heph.example/w/acme/conversation?entry=1",
+                        Instant.EPOCH);
+        when(items.noun(1, 4)).thenReturn("issue");
+        comments.startMessage(1, 7, receipt, 4, Instant.EPOCH);
+        verify(actions).startMessage(eq(1L), eq(7L), eq(receipt), startsWith("I have feedback for you on an issue."), any());
+    }
 
     @Test
     void distinguishesTheDeclaredReplyFromACorrectionUsingTheSameProviderCall() {
