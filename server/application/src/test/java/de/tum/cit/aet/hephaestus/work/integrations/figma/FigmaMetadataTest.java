@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.ReviewDescriptors;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaFileRepository.Access;
 import de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaFileRepository.Selected;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -43,7 +44,8 @@ class FigmaMetadataTest {
     void everyOpenedFilePartHasItsOwnDeclaredSourceForFeedback() {
         var source = new FigmaRead(files, clients, mock(), mock());
         var descriptors = ReviewDescriptors.all();
-        for (var part : source.kinds().get("figma.file").parts().keySet()) {
+        var fileKind = Objects.requireNonNull(source.kinds().get("figma.file"));
+        for (var part : fileKind.parts().keySet()) {
             var expected = part.equals("content") ? "design.content" : "design.file." + part;
             assertThat(descriptors.openedSources("figma.file", part)).containsExactly(new SourceKind(expected));
         }
