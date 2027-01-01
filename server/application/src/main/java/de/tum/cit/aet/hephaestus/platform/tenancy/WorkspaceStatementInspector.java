@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.platform.tenancy;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import io.micrometer.core.instrument.Counter;
-import java.io.Serial;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashSet;
@@ -11,13 +10,12 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import org.hibernate.resource.jdbc.spi.StatementInspector;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Hibernate {@link StatementInspector} that asserts every SQL statement against a
+ * Checks that every SQL statement against a
  * workspace-scoped table carries a {@code workspace_id} predicate.
  *
  * <p>Pipeline (cheapest checks first):
@@ -41,16 +39,9 @@ import org.slf4j.LoggerFactory;
  * has no transitive blast radius and is sufficient for the {@code workspace_id} predicate
  * shape we actually care about.
  *
- * <p>Wired via Spring Boot's {@code HibernatePropertiesCustomizer} in
- * {@link TenancyConfiguration}.
+ * <p>{@link WorkspaceConnections} checks statements from Hibernate and JDBC.
  */
-// Hibernate requires Serializable, but this Spring-managed inspector is recreated with each session factory.
-// Its metric registry, reporter and cache must not be serialized or restored as detached service state.
-@SuppressWarnings("serial")
-public class WorkspaceStatementInspector implements StatementInspector {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class WorkspaceStatementInspector {
 
     private static final Logger log = LoggerFactory.getLogger(WorkspaceStatementInspector.class);
 
@@ -257,7 +248,11 @@ public class WorkspaceStatementInspector implements StatementInspector {
         this.parseFailureCounter = parseFailureCounter;
     }
 
-    @Override
+    /** Do not cache a decision before the application has published its workspace tables. */
+    boolean ready() {
+        return !scopedTables.scopedTables().isEmpty();
+    }
+
     public @Nullable String inspect(@Nullable String sql) {
         if (sql == null || sql.isBlank()) return sql;
         if (TenancyBypass.isActive()) return sql;

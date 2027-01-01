@@ -78,6 +78,7 @@ import java.util.Map;
 import java.util.Objects;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.convert.ApplicationConversionService;
@@ -230,7 +231,7 @@ class RuntimeRoleContextIntegrationTest {
             throws SQLException {
         var borrowed = new ArrayList<java.sql.Connection>();
         try {
-            var pool = application.getBean(HikariDataSource.class);
+            var pool = application.getBean("dataSource", DataSource.class).unwrap(HikariDataSource.class);
             assertThat(pool.getMaximumPoolSize()).isEqualTo(maximum);
             assertThat(pool.getMinimumIdle()).isEqualTo(2);
             var pooled = new HashSet<Integer>();
