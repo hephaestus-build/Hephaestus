@@ -16,28 +16,28 @@ import org.springframework.data.jpa.repository.Query;
 public interface IdentityProviderRepository extends JpaRepository<IdentityProvider, Long> {
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup$Provider(
-                p.id, p.type, p.serverUrl)
+                p.id, p.type, p.serverUrl, p.workspaceId)
             FROM IdentityProvider p WHERE p.id = :providerId
             """)
     Optional<IdentityProviderLookup.Provider> findViewById(long providerId);
 
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup$Provider(
-                p.id, p.type, p.serverUrl)
+                p.id, p.type, p.serverUrl, p.workspaceId)
             FROM IdentityProvider p WHERE p.id IN :providerIds
             """)
     List<IdentityProviderLookup.Provider> findViewsByIdIn(Set<Long> providerIds);
 
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup$Provider(
-                p.id, p.type, p.serverUrl)
+                p.id, p.type, p.serverUrl, p.workspaceId)
             FROM IdentityProvider p WHERE p.type = :type AND p.serverUrl = :serverUrl AND p.workspaceId IS NULL
             """)
     Optional<IdentityProviderLookup.Provider> findViewByTypeAndServerUrl(IdentityProviderType type, String serverUrl);
 
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup$Provider(
-                p.id, p.type, p.serverUrl)
+                p.id, p.type, p.serverUrl, p.workspaceId)
             FROM IdentityProvider p WHERE p.type = :type
             """)
     List<IdentityProviderLookup.Provider> findViewsByType(IdentityProviderType type);

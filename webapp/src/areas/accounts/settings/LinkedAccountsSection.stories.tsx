@@ -82,6 +82,7 @@ const slack: IdentityView = {
 
 const githubProvider: IdentityProviderView = {
 	registrationId: "github",
+	baseUrl: "https://github.com",
 	displayName: "GitHub",
 	providerType: "GITHUB",
 	use: "SIGN_IN",
@@ -101,9 +102,7 @@ const lrzGitlabProvider: IdentityProviderView = {
 	baseUrl: "https://gitlab.lrz.de",
 };
 
-// The deployments each identity above is linked to, as the current user reports them. GitHub's
-// source origin is its API host; the account is matched to GitHub by type alone.
-const githubLinked = { type: "GITHUB", serverUrl: "https://api.github.com" };
+const githubLinked = { type: "GITHUB", serverUrl: "https://github.com" };
 const gitlabLinked = { type: "GITLAB", serverUrl: "https://gitlab.com" };
 const outlineLinked = { type: "OUTLINE", serverUrl: "https://outline.acme.test" };
 // An instance can run SEVERAL Outline deployments (unique on type + base URL), so Outline is a LIST
@@ -392,6 +391,38 @@ export const OutlineConnectCTA = meta.story({
 	},
 });
 
+export const WorkspaceGitHub = meta.story({
+	args: {
+		identities: [{ ...github, use: "LINK_ONLY" }],
+		linkedProviders: [],
+		providers: [githubProvider],
+	},
+	play: async ({ canvas, args }) => {
+		await expect(canvas.getByText(/You can’t use it to sign in/u)).toBeVisible();
+		await expect(canvas.queryByText(/Last sign-in/u)).not.toBeInTheDocument();
+		await userEvent.click(canvas.getByRole("button", { name: "Connect GitHub" }));
+		await expect(args.onLink).toHaveBeenCalledWith("github");
+	},
+});
+
+export const GitHubEnterprise = meta.story({
+	args: {
+		providers: [
+			githubProvider,
+			{
+				...githubProvider,
+				registrationId: "engineering",
+				baseUrl: "https://github.engineering.test",
+				displayName: "Engineering GitHub",
+			},
+		],
+	},
+	play: async ({ canvas, args }) => {
+		await expect(canvas.queryByRole("button", { name: "Connect GitHub" })).not.toBeInTheDocument();
+		await userEvent.click(canvas.getByRole("button", { name: "Connect Engineering GitHub" }));
+		await expect(args.onLink).toHaveBeenCalledWith("engineering");
+	},
+});
 /** Connecting GitLab.com leaves the LRZ GitLab instance available. */
 export const AnotherGitLabInstance = meta.story({
 	args: { providers: [githubProvider, gitlabProvider, lrzGitlabProvider] },
