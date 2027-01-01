@@ -179,6 +179,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(waiting.getWaitingFor()).isEqualTo(PersonDataRequest.WaitingFor.SLACK_REPLY_DELETION);
         var ask = removal(asked);
         assertThat(ask)
+                .containsEntry("kind", "SLACK_REMOVE")
                 .containsEntry("wanted", "GONE")
                 .containsEntry("subject_account_id", null)
                 .containsEntry("native_recipient", null)
@@ -694,7 +695,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(stopped.getState()).isEqualTo(PersonDataRequest.State.FAILED);
         assertThat(stopped.getFailureCode()).isEqualTo("EXTERNAL_COPIES_REQUIRE_REMOVAL");
         assertThat(fixtureRows.queryForObject(
-                        "SELECT count(*) FROM agent_action WHERE idempotency_key=?", Long.class, postKey(asked)))
+                        "SELECT count(*) FROM agent_action WHERE idempotency_key=?", Long.class, removalKey(asked)))
                 .isZero();
     }
 
@@ -712,7 +713,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         UUID request = previewId();
         personData.requestErasure(request, administrator, false, false);
         personData.run(request);
-        answerLane(postKey(failed));
+        answerLane(removalKey(failed));
         replyDeletions.remove(request);
 
         personData.runRecovery(request, new PersonDataReplyDeletions.Evidence(resolution, Set.of()));
@@ -750,12 +751,12 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         return resolved;
     }
 
-    /** The action of a reply, which holds its post or its removal. */
+    /** The removal action for this reply. */
     private Map<String, @Nullable Object> removal(Asked asked) {
         return fixtureRows.queryForMap(
-                "SELECT state,wanted,wanted_revision,subject_account_id,native_recipient,expires_at,"
+                "SELECT kind,state,wanted,wanted_revision,subject_account_id,native_recipient,expires_at,"
                         + "payload->>'erased' AS erased FROM agent_action WHERE idempotency_key=?",
-                postKey(asked));
+                removalKey(asked));
     }
 
     /**
@@ -1426,7 +1427,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .isZero();
     }
 
-    private static String postKey(Asked asked) {
+    private static String removalKey(Asked asked) {
         return "slack_reply:" + asked.question();
     }
 
@@ -1452,11 +1453,11 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         return personData.preview(administrator, developer, List.of()).request().getId();
     }
 
-    /** The administrator's erasure request through the instance console's route. */
+    /** The organization admin confirms the erasure through the same route as the console. */
     private WebTestClient.ResponseSpec erase(UUID request, Map<String, Boolean> body) {
         return client.post()
                 .uri("/admin/person-data/{id}/erase", request)
-                .headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + administrator))
+                .headers(headers -> headers.setBearerAuth("mock-jwt-organization-admin-" + administrator))
                 .bodyValue(body)
                 .exchange();
     }
@@ -1509,7 +1510,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     /** The last time of a removal passes, and the outbox ends it. */
     private void expire(Asked asked, UUID request) {
-        String key = postKey(asked);
+        String key = removalKey(asked);
         fixtureRows.update("UPDATE agent_action SET expires_at=now()-interval '1 second' WHERE idempotency_key=?", key);
         await().atMost(Duration.ofSeconds(30)).until(() -> {
             ActionTestSupport.due(jdbc, key);
