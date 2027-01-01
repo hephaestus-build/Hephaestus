@@ -16,7 +16,11 @@ import { asDate, formatDate, formatDayTime } from "@/lib/dates";
 import { useNow } from "@/lib/hooks/use-now";
 import { hasText } from "@/lib/text";
 
-import { SettingsEmpty, SettingsGroup, SettingsRow } from "./SettingsGroup";
+import {
+	SettingsEmpty,
+	SettingsGroup,
+	SettingsRow,
+} from "@/areas/accounts/account/settings/SettingsGroup";
 
 const OS_TOKENS: readonly (readonly [RegExp, string])[] = [
 	[/Windows/u, "Windows"],
