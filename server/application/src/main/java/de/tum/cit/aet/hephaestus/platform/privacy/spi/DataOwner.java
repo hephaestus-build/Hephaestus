@@ -18,6 +18,7 @@ public interface DataOwner {
         PRACTICES,
         WORK,
         DELIVERY,
+        NOTIFICATIONS,
         AI,
         CONNECTIONS,
         WORKSPACES,

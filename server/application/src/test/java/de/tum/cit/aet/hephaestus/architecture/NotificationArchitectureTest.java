@@ -2,9 +2,13 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noMethods;
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
+import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaEnumConstant;
+import de.tum.cit.aet.hephaestus.architecture.Borders.Use;
+import java.io.IOException;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.event.EventListener;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -17,6 +21,17 @@ class NotificationArchitectureTest extends HephaestusArchitectureTest {
 
     private static final String DURABLE_LISTENERS_ONLY = "a plain listener loses the notification when the send fails; "
             + "only @ApplicationModuleListener records the attempt in event_publication and is redelivered";
+
+    @Test
+    void shouldKeepSubscriptionsIndependentOfDeliveryAndOfTheModuleThatRequestsMail() throws IOException {
+        var parts = ServerParts.read();
+        var subscriptions = BASE_PACKAGE + ".notifications.subscriptions.NotificationSubscriptionService";
+        var transport = BASE_PACKAGE + ".notifications.delivery.email.Emails";
+        var caller = BASE_PACKAGE + ".context.commands.adapter.DeliveryDataOwner";
+        assertThat(parts.refuses(new Use(subscriptions, transport))).isTrue();
+        assertThat(parts.refuses(new Use(caller, subscriptions))).isTrue();
+        assertThat(parts.refuses(new Use(transport, subscriptions))).isFalse();
+    }
 
     @Test
     void shouldNotUsePlainEventListeners() {

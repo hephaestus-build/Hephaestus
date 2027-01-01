@@ -127,7 +127,7 @@ WORK item_event_on_behalf_of
 WORK item_event_change
 WORK item_event_evidence
 WORK item_event_requester
-DELIVERY notification_subscription
+NOTIFICATIONS notification_subscription
 PRACTICES practice_version
 WORK sync_job
 PRACTICES practice_version_publication
