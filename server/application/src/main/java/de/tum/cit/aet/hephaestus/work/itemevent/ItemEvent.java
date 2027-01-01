@@ -7,7 +7,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
-import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
@@ -34,8 +33,7 @@ import tools.jackson.databind.JsonNode;
             @UniqueConstraint(
                     name = "uk_item_event_source",
                     columnNames = {"workspace_id", "item_id", "name", "source_key"})
-        },
-        indexes = {@Index(name = "idx_item_event_evidence_expiry", columnList = "evidence_expires_at")})
+        })
 @Getter
 @Setter
 @NoArgsConstructor
@@ -103,19 +101,11 @@ public class ItemEvent {
     /**
      * The source's own record of the occasion, retained with it before admission so a later change to the work cannot
      * replace it. Opaque to core apart from the {@code participants} it indexes for erasure. Null when the source
-     * retains nothing; a statement of why it keeps no record when none could be kept, after its expiry, after the
+     * retains nothing; a statement of why it keeps no record when none could be kept, after the
      * item left the source, and once a copied person is erased.
      */
     @Nullable
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "evidence", columnDefinition = "jsonb")
     private JsonNode evidence;
-
-    /**
-     * Fixed when the evidence is recorded; the evidence and every copy made from it are unusable after it. It names no
-     * person, so it stays after the record is removed and still bounds those copies. Null when no record was kept.
-     */
-    @Nullable
-    @Column(name = "evidence_expires_at")
-    private Instant evidenceExpiresAt;
 }

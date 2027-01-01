@@ -166,7 +166,7 @@ class RunOutcomesTest {
         var judgment = json.readTree("""
             {"outcome":"NOT_MET","summary":"Two problems","findings":[
              {"kind":"missing","statement":"No reference","severity":"MINOR","scope":"record",
-              "expected":"issue reference","search":{"query":{"mode":"issueReference"}},"quotes":[]},
+              "expected":"issue reference","search":{"query":{"op":"follow","relation":"issues"}},"quotes":[]},
              {"kind":"observed","statement":"An unrelated issue","severity":"MAJOR",
               "quotes":[{"source":"a","revision":"r1","from":1,"to":1,"quote":"exact"}]}]}
             """);
@@ -177,7 +177,7 @@ class RunOutcomesTest {
         assertThat(basis.path("type").asString()).isEqualTo("state");
         assertThat(basis.at("/search/consulted/0").asString()).isEqualTo(source.value());
         assertThat(basis.at("/search/lookedFor").asString()).isEqualTo("issue reference");
-        assertThat(basis.at("/search/boundary").asString()).isEqualTo("Pull request title, description and branch");
+        assertThat(basis.at("/search/boundary").asString()).isEqualTo("Issues linked from the record");
         assertThat(json.valueToTree(check.problems().getLast().basis()).has("search"))
                 .isFalse();
     }
@@ -226,6 +226,12 @@ class RunOutcomesTest {
         "record:complete commits:partial,     commits",
         "commits:complete,                    record",
         "record:complete commits:complete,    ''",
+        "record:complete commits:complete:search, commits",
+        "record:complete commits:complete:follow, commits",
+        "record:complete commits:complete:find, commits",
+        "record:complete commits:complete:member, commits",
+        "record:complete commits:complete:other, commits",
+        "record:complete commits:complete:cursor, commits",
     })
     void shouldNameEachNeededSectionThatNoStepReadWhole(String reads, String unread) {
         var core = new SourceKind("scm.pull-request.core");
@@ -248,7 +254,17 @@ class RunOutcomesTest {
         var receipts = body.putArray("coverage").addObject().putArray("receipts");
         for (var read : reads.split(" ", -1)) {
             var parts = read.split(":", -1);
-            receipts.addObject().put("scope", parts[0]).put("status", parts[1]);
+            var receipt = receipts.addObject().put("scope", parts[0]).put("status", parts[1]);
+            receipt.putObject("pin").put("work", "7");
+            var query = receipt.putObject("query").put("op", "open").put("item", "7").put("part", parts[0]);
+            if (parts.length > 2) {
+                switch (parts[2]) {
+                    case "other" -> query.put("item", "8");
+                    case "cursor" -> receipt.put("cursor", "next");
+                    case "member" -> query.put("member", "file");
+                    default -> query.put("op", parts[2]);
+                }
+            }
         }
 
         assertThat(String.join(
@@ -292,7 +308,7 @@ class RunOutcomesTest {
     void shouldStoreNoResultOnceItsReviewIsStoppedOrItsRunEnded(boolean stopped) {
         var locked = selected();
         if (stopped) review.requestCancel();
-        else run.record(1, true, Instant.EPOCH);
+        else run.record(1, "finished", Instant.EPOCH);
 
         assertThatThrownBy(() -> outcomes.close(locked, answer(), evidence)).hasMessage("stale");
 

@@ -270,35 +270,33 @@ export const ColumnCountMatchesHeader = meta.story({
 	},
 });
 
-// A user view recorded before the feature was removed still names the account it read.
-export const UnclaimedAccountView = meta.story({
+export const OrganizationRoleChanged = meta.story({
 	args: {
 		state: loaded([
 			{
 				id: 20,
 				occurredAt: daysBefore(2),
-				eventType: "USER_VIEW",
+				eventType: "ORGANIZATION_ROLE_CHANGED",
 				result: "SUCCESS",
-				elevatedViaInstanceAdmin: true,
+				elevatedViaInstanceAdmin: false,
 				accountId: 7,
-				viewedAccountId: 99,
-				workspaceId: 12,
 				account: { id: 7, displayName: "Grace Hopper" },
-				details:
-					'{"phase":"AUTHORIZED","reason":"Investigate missing feedback","surface":"practices"}',
+				actingAccountId: 42,
+				details: '{"organizationAdmin":true}',
 			},
 		]),
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText("High-risk event:");
-		await expect(canvas.getByText("Elevated")).toBeVisible();
-		await expect(
+		await userEvent.click(
 			canvas.getByRole("button", {
-				name: "View details for User view (removed), Grace Hopper, event #20",
+				name: "View details for Organization role changed, Grace Hopper, event #20",
 			}),
-		).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: /^View details for/u }));
-		await expectSettledVisible(await screen.findByText("Viewed account"));
-		screen.getByText("#99");
+		);
+		const detail = within(await screen.findByRole("dialog", { name: "Organization role changed" }));
+		await expectSettledVisible(detail.getByText("Raw data"));
+		await expect(detail.getByText("Raw data").nextElementSibling).toHaveTextContent(
+			'"organizationAdmin": true',
+		);
 	},
 });

@@ -5,7 +5,7 @@ import { fixture, met, outcomes } from "./bundled-workflow-fixture.ts";
 
 const run = fixture("published-decisions-name-the-alternatives");
 const primary = {
-	kind: "docs.document",
+	kind: "document",
 	name: "document.json",
 	value: { title: "Choose storage" },
 };

@@ -1,13 +1,13 @@
 ---
 format: hephaestus.practice/1
 name: Break large work into trackable subtasks
-kind: scm.issue
+kind: issue
 group: issue-traceability-and-lifecycle
 reviewOn:
   events:
-    - scm.issue.closed
-    - scm.issue.opened
-    - scm.issue.updated
+    - closed
+    - opened
+    - new_version
   state: {}
 about: AUTHOR
 reads:

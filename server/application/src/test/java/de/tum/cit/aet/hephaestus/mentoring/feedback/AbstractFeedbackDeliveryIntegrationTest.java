@@ -175,7 +175,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         supportingCheck = negativeCheck();
         feedbackId = FeedbackIds.onWork(workspace.getId(), reviewId, developerId);
         target = new CommentTarget(
-                new CommentTarget.Item(workspace.getId(), itemId, "scm.pull_request"),
+                new CommentTarget.Item(workspace.getId(), itemId, "github.pull_request"),
                 new WorkspaceConnectionRef(IntegrationKind.GITHUB, workspace.getId(), "https://example.test", 1L),
                 new CommentTarget.Version("v1", null));
         provider = new Provider();

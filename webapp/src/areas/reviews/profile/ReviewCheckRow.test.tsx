@@ -186,7 +186,7 @@ describe("ReviewCheckRow", () => {
 		renderOpen({ check: { ...check, currentness: "SUPERSEDED" } });
 
 		expect(
-			screen.getAllByText(/cannot tell whether this check is current/u).length,
+			screen.getAllByText(/cannot tell whether this Check is current/u).length,
 		).toBeGreaterThan(0);
 	});
 

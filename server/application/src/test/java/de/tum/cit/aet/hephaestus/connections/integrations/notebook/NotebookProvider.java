@@ -117,7 +117,7 @@ public record NotebookProvider(Map<String, Note> stored)
                         new Act<>(
                                 Operation.EDIT,
                                 new ActionHandler.Edit<>(
-                                        "edit", Message.class, Absence.INCONCLUSIVE, new Post(EDIT), comment),
+                                        "edit", Message.class, Absence.INCONCLUSIVE, new Post(EDIT), Set.of(comment)),
                                 Set.of(EDIT),
                                 Set.of(),
                                 new Usage<>("Correct your own comment.", NotebookProvider::message)),
@@ -280,7 +280,7 @@ public record NotebookProvider(Map<String, Note> stored)
                         "document",
                         "Read the note before quoting it.",
                         "Filter by a substring of the note ID, for example 12.",
-                        Map.of("body", "Read the note text by paragraph."),
+                        Map.of("body", "Read the note text by paragraph.", "book", "Read the notebook name."),
                         Map.of("mentions", "Follow references between notes.")));
     }
 
@@ -292,16 +292,30 @@ public record NotebookProvider(Map<String, Note> stored)
     }
 
     @Override
+    public Optional<String> sharedPart(String kind) {
+        return kind.equals("note") ? Optional.of("body") : Optional.empty();
+    }
+
+    @Override
     public boolean workspaceVisible(ItemAccess<Visibility> access, Address address) {
         return visibility(access, address).isPresent();
     }
 
     @Override
     public Answer open(ItemAccess<Visibility> access, Address address) {
-        var item = get(access, address.item()).orElseThrow();
+        var item = part(get(access, address.item()).orElseThrow(), address.part());
         var writer = new PersonIdentity(
                 1, Objects.requireNonNull(stored.get(address.item())).author(), null);
         return new Content(item, Set.of(writer), Optional.empty());
+    }
+
+    private ItemContent part(ItemContent item, String name) {
+        if (!name.equals("book")) return item;
+        var book = Objects.requireNonNull(stored.get(item.item())).book();
+        return new ItemContent(
+                item.item(),
+                item.version(),
+                List.of(new ItemContent.Part("book", ItemContent.Kind.TEXT, book, List.of())));
     }
 
     @Override
@@ -337,12 +351,13 @@ public record NotebookProvider(Map<String, Note> stored)
     @Override
     public Candidates query(ItemAccess<Visibility> access, Query query) {
         var page = query.page();
+        var name = query instanceof Search search ? search.root().part() : "body";
         var matches = list(access, 0, stored.size()).stream()
                 .filter(item -> switch (query) {
                     case Find find -> item.item().contains(find.filter());
                     case Search search ->
                         item.item().equals(search.root().item())
-                                && item.parts().getFirst().content().contains(search.text());
+                                && part(item, name).parts().getFirst().content().contains(search.text());
                     case Follow follow -> {
                         var root = get(access, follow.root().item()).orElseThrow();
                         yield follow.incoming() ? mentions(item, root) : mentions(root, item);
@@ -350,7 +365,7 @@ public record NotebookProvider(Map<String, Note> stored)
                 })
                 .skip(page.offset())
                 .limit(page.limit() + 1L)
-                .map(item -> new Address("note", item.item(), "body", Optional.empty(), Optional.of(item.version())))
+                .map(item -> new Address("note", item.item(), name, Optional.empty(), Optional.of(item.version())))
                 .toList();
         var next = next(page, matches.size());
         var version = query instanceof Search search && next.isEmpty() && page.offset() == 0

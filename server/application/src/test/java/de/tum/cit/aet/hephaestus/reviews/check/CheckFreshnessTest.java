@@ -62,7 +62,7 @@ class CheckFreshnessTest {
     private final ProductItemQuery items = mock(ProductItemQuery.class);
     private final CheckRepository checks = mock(CheckRepository.class);
     private final CheckFreshness freshness = new CheckFreshness(practices, items, checks);
-    private final ItemRef item = new ItemRef(1, 7, new ItemKind("scm.pull_request"), null);
+    private final ItemRef item = new ItemRef(1, 7, new ItemKind("github.pull_request"), null);
 
     @Test
     void shouldReadEachSubmittedVersionWhenResultsOfTheSameBoardShareARead() {

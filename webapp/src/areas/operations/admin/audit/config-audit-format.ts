@@ -7,17 +7,6 @@ type EntityType = NonNullable<ConfigAuditEntryView["entityType"]>;
 export type Action = NonNullable<ConfigAuditEntryView["action"]>;
 type ActorKind = NonNullable<ConfigAuditEntryView["actorKind"]>;
 
-/** The trail is append-only, so a row keeps the spelling it was written under: entity types that no
- * longer exist under these names must still read as the thing they describe. */
-const RENAMED_ENTITY_TYPE_LABELS = {
-	AGENT_BINDING: "Model assignment",
-	AGENT_CONFIG: "AI configuration",
-	AI_CONFIG_BINDING: "Model assignment",
-	PRACTICE_ACTIVE: "Practice review participation",
-	WORKSPACE_LLM_BUDGET: "Shared-model AI budget",
-	WORKSPACE_BYO_LLM_BUDGET: "Own-provider AI cap",
-} satisfies Partial<Record<EntityType, string>>;
-
 export const ENTITY_TYPE_LABELS: Record<EntityType, string> = {
 	PROVIDER_RESOURCE_RELEASE: "Provider resource cleanup release",
 	PRACTICE_REVIEW_SETTINGS: "Review settings",
@@ -26,9 +15,6 @@ export const ENTITY_TYPE_LABELS: Record<EntityType, string> = {
 	ACTIVITY_AUTOMATION: "Activity automation",
 	WORKSPACE_FEATURES: "Feature flags",
 	MENTORING_PLAN: "Mentoring plan",
-	TEAM_PROJECT: "Team project",
-	TEAM_WORK_RETENTION: "Team work end",
-	TEAM_PROJECT_WORK_END: "Team project work end",
 	WORKSPACE_SUPPORT_RESOURCES: "Support resources",
 	PROJECT_SELECTION: "Followed GitLab projects",
 	MEMBER_CONNECTION: "People who join from a connection",
@@ -40,7 +26,6 @@ export const ENTITY_TYPE_LABELS: Record<EntityType, string> = {
 	PRACTICE_USAGE: "Practice review participation",
 	PRACTICE_DEFINITION: "Practice",
 	PRACTICE_GROUP: "Practice group",
-	PRACTICE_REPOSITORY: "Practice repository",
 	CATALOG_PRACTICE: "Catalog practice",
 	CATALOG_GROUP: "Catalog group",
 	WORKSPACE_INSTANCE_LLM_BUDGET: "Shared-model AI budget",
@@ -50,7 +35,6 @@ export const ENTITY_TYPE_LABELS: Record<EntityType, string> = {
 	WORKSPACE_LLM_CONNECTION: "Workspace AI provider",
 	WORKSPACE_LLM_MODEL: "Workspace model",
 	FEEDBACK_DELIVERY_RECHECK: "Feedback delivery check",
-	...RENAMED_ENTITY_TYPE_LABELS,
 };
 
 export const ACTION_LABELS: Record<Action, string> = {

@@ -49,7 +49,7 @@ export const StoppedAfterUpdate = meta.story({
 			...workflow,
 			current: {
 				title: "Version 3 · Practice script",
-				itemKind: "scm.pull_request",
+				itemKind: "change",
 				description: "",
 				testState: "NOT_NEEDED",
 				blockedReason:
@@ -115,7 +115,7 @@ export const Manual = meta.story({
 			previous: undefined,
 			current: {
 				title: "Version 2 · Manual review",
-				itemKind: "scm.pull_request",
+				itemKind: "change",
 				description: "Team leads check the demo because it needs a device.",
 				testState: "NOT_NEEDED",
 			},
@@ -134,7 +134,7 @@ export const GuideOnly = meta.story({
 			previous: undefined,
 			current: {
 				title: "Version 1 · Guide",
-				itemKind: "scm.pull_request",
+				itemKind: "change",
 				description: "This practice has no check.",
 				testState: "NOT_NEEDED",
 			},

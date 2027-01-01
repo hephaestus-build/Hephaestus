@@ -20,16 +20,30 @@ public sealed interface ActionInput {
     }
 
     @NamedInterface(name = "integrations", propagate = false)
-    record Comment(Address address, Optional<String> place, String text) implements ActionInput {}
+    record Comment(Address address, Optional<String> place, String text, Optional<String> provenance)
+            implements ActionInput {
+        public Comment(Address address, Optional<String> place, String text) {
+            this(address, place, text, Optional.empty());
+        }
+    }
 
     @NamedInterface(name = "integrations", propagate = false)
-    record Reply(Address address, String text) implements ActionInput {}
+    record Reply(Address address, String text, Optional<String> provenance) implements ActionInput {
+        public Reply(Address address, String text) {
+            this(address, text, Optional.empty());
+        }
+    }
 
     @NamedInterface(name = "integrations", propagate = false)
     record React(Address address, Location message, String emoji) implements ActionInput {}
 
     @NamedInterface(name = "integrations", propagate = false)
-    record Edit(Address address, String originalKey, Location message, String text) implements ActionInput {}
+    record Edit(Address address, String originalKey, Location message, String text, Optional<String> provenance)
+            implements ActionInput {
+        public Edit(Address address, String originalKey, Location message, String text) {
+            this(address, originalKey, message, text, Optional.empty());
+        }
+    }
     /** Resolve removal with the binding of the original delivery, including a reaction. */
     @NamedInterface(name = "integrations", propagate = false)
     record Remove(Address address, String originalKey) implements ActionInput {}

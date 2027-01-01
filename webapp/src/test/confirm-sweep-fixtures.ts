@@ -381,6 +381,7 @@ export const accountHandlers = [
 			...linkedIdentities,
 			{
 				id: 3,
+				serverId: 14,
 				providerType: "SLACK",
 				use: "LINK_ONLY",
 				reference: exampleWireReference({
@@ -866,7 +867,7 @@ function runtimeHandlers() {
 				rows: [],
 			}),
 		),
-		http.get(`*/workspaces/${WORKSPACE}/mentor/activity`, () =>
+		http.get(`*/workspaces/${WORKSPACE}/activity`, () =>
 			HttpResponse.json({
 				content: [
 					{

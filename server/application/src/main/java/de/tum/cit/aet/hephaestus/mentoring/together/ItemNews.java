@@ -9,7 +9,9 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.io.Serializable;
+import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -23,10 +25,14 @@ import org.jspecify.annotations.Nullable;
 @Immutable
 @Table(
         name = "item_news",
-        uniqueConstraints =
-                @UniqueConstraint(
-                        name = "uk_item_news_id",
-                        columnNames = {"item_id", "news_id"}))
+        uniqueConstraints = {
+            @UniqueConstraint(
+                    name = "uk_item_news_delivery",
+                    columnNames = {"workspace_id", "delivery_id"}),
+            @UniqueConstraint(
+                    name = "uk_item_news_id",
+                    columnNames = {"item_id", "news_id"})
+        })
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 class ItemNews {
@@ -59,6 +65,19 @@ class ItemNews {
     /** The session that caused it. News never stops its own author. */
     @Column(name = "by_session", columnDefinition = "TEXT")
     private @Nullable String by;
+
+    private @Nullable UUID deliveryId;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    private SessionDeliveries.@Nullable Input delivery;
+
+    private @Nullable Instant decidedAt;
+
+    void route(UUID deliveryId, SessionDeliveries.Input delivery) {
+        this.deliveryId = deliveryId;
+        this.delivery = delivery;
+    }
 
     ItemNews(
             long workspaceId,

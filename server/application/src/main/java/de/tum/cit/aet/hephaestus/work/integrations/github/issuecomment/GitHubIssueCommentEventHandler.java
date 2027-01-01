@@ -6,6 +6,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubDeliveries;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubWaitingEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
@@ -38,11 +40,13 @@ import org.springframework.stereotype.Component;
  * @see GitHubIssueCommentProcessor#storeDelivery
  */
 @Component
+@ConditionalOnServerRole
 public class GitHubIssueCommentEventHandler extends WorkEventHandling<GitHubIssueCommentEventDTO> {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubIssueCommentEventHandler.class);
 
     private final ProcessingContextFactory contextFactory;
+    private final GitHubDeliveries deliveries;
     private final GitHubIssueProcessor issueProcessor;
     private final GitHubIssueCommentProcessor commentProcessor;
     private final PullRequestRepository pullRequests;
@@ -55,8 +59,9 @@ public class GitHubIssueCommentEventHandler extends WorkEventHandling<GitHubIssu
             GitHubIssueCommentProcessor commentProcessor,
             PullRequestRepository pullRequests,
             ApplicationEventPublisher events,
-            GitHubWaitingEvents waitingEvents) {
+            GitHubWaitingEvents waitingEvents,GitHubDeliveries deliveries) {
         this.contextFactory = contextFactory;
+        this.deliveries=deliveries;
         this.issueProcessor = issueProcessor;
         this.commentProcessor = commentProcessor;
         this.pullRequests = pullRequests;
@@ -82,7 +87,8 @@ public class GitHubIssueCommentEventHandler extends WorkEventHandling<GitHubIssu
     @Override
     protected void handlePayload(Event delivery, GitHubIssueCommentEventDTO event, EventSteps attempt) {
         event.deletedItem().ifPresent(item -> waitingEvents.end(delivery, item, attempt));
-        writeOnce(attempt, () -> handleEvent(delivery, event, attempt));
+        refresh(attempt, () -> handleEvent(delivery, event, attempt));
+        deliveries.issue(delivery,event,attempt);
     }
 
     private void handleEvent(Event delivery, GitHubIssueCommentEventDTO event, EventSteps attempt) {

@@ -142,7 +142,7 @@ class DeterministicGroupGuidanceComposerTest {
                 null,
                 null,
                 CheckOutcome.NOT_MET,
-                new ItemRefDTO("1", "scm.pull_request", null, null, ProviderReference.UNAVAILABLE),
+                new ItemRefDTO("1", "github.pull_request", null, null, ProviderReference.UNAVAILABLE),
                 ReviewOrigin.EVENT);
     }
 }

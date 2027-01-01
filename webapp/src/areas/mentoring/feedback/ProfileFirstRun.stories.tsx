@@ -12,11 +12,7 @@ import { ProfileFirstRun } from "./ProfileFirstRun";
 
 const READY: MemberReviewReadiness = {
 	blocker: null,
-	events: [
-		"scm.pull_request.opened",
-		"scm.pull_request.ready",
-		"scm.pull_request_review.submitted",
-	],
+	events: ["change.opened", "change.ready_for_review", "review.submitted"],
 };
 
 const blocked = (blocker: MemberReviewReadiness["blocker"]): MemberReviewReadiness => ({
@@ -241,7 +237,8 @@ export const GitLabWork = meta.story({
 						key: "gitlab.merge_request",
 						statuses: [],
 						provider: "GITLAB",
-						kind: "scm.pull_request",
+						kind: "gitlab.merge_request",
+						practiceKind: "change",
 						group: "Code changes",
 						events: [],
 						roles: [],

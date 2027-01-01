@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogLock;
 import de.tum.cit.aet.hephaestus.practices.contract.PinnedWorkflow;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.util.List;
 import java.util.Map;
@@ -39,7 +39,7 @@ public class WorkflowVersionService {
 
     /** What a practice of this kind can choose: each fitting check of the newest version of each package. */
     @Transactional
-    public List<PinnedWorkflow> choices(long workspaceId, ItemKind kind) {
+    public List<PinnedWorkflow> choices(long workspaceId, PracticeKind kind) {
         owners.ofWorkspaceJob(workspaceId);
         return stored.fitting(rows.newest(workspaceId), kind);
     }

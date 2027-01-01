@@ -97,11 +97,6 @@ export function AdminAuditEventDetailSheet({
 								</DescriptionListRow>
 							)}
 							<DescriptionListRow label="Acting account">{actor ?? "—"}</DescriptionListRow>
-							{event.viewedAccountId != null && (
-								<DescriptionListRow label="Viewed account">
-									#{event.viewedAccountId}
-								</DescriptionListRow>
-							)}
 							<DescriptionListRow label="Workspace">
 								{event.workspaceId == null ? "—" : workspaceLabel(event.workspaceId, workspaceName)}
 							</DescriptionListRow>

@@ -130,7 +130,7 @@ class DeveloperPracticeStandingsAdapterTest {
 
     private CheckView view(long item, ReviewOrigin origin) {
         Instant at = now.minus(Duration.ofDays(10 - item));
-        var view = ReviewTestData.view(item, UUID.randomUUID(), at, new ItemKind("scm.pull_request"), CheckOutcome.MET);
+        var view = ReviewTestData.view(item, UUID.randomUUID(), at, new ItemKind("github.pull_request"), CheckOutcome.MET);
         var review = Review.builder()
                 .id(view.review().getId())
                 .workspaceId(1)

@@ -1,13 +1,13 @@
 ---
 format: hephaestus.practice/1
 name: Keep the test suite honest
-kind: scm.pull_request
+kind: change
 group: testing-discipline
 reviewOn:
   events:
-    - scm.pull_request.opened
-    - scm.pull_request.ready
-    - scm.pull_request.synchronized
+    - opened
+    - ready_for_review
+    - new_version
   state: {}
 appliesWhen:
   anyOf:

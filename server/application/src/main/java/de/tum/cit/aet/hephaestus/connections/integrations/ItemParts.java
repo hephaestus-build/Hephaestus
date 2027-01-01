@@ -59,14 +59,27 @@ public interface ItemParts<A extends AccessParameters> {
         Answer open(Address address);
     }
 
+    /** Independent parts, such as comments on a commit, fix their own version when first opened. */
     @NamedInterface(name = "integrations", propagate = false)
     record Kind(
             String common,
             String instructions,
             String filterHelp,
             Map<String, String> parts,
-            Map<String, String> relations) {
+            Map<String, String> relations,
+            Set<String> independentVersions) {
+        public Kind(
+                String common,
+                String instructions,
+                String filterHelp,
+                Map<String, String> parts,
+                Map<String, String> relations) {
+            this(common, instructions, filterHelp, parts, relations, Set.of());
+        }
+
         public Kind {
+            independentVersions = Set.copyOf(independentVersions);
+            if (!parts.keySet().containsAll(independentVersions)) throw new IllegalArgumentException("Undeclared part");
             parts = Map.copyOf(parts);
             relations = Map.copyOf(relations);
             if (common.isBlank()
@@ -207,6 +220,17 @@ public interface ItemParts<A extends AccessParameters> {
 
     /** Stable identifier of the exact permitted projection. Empty means this reader cannot open the part. */
     Optional<String> visibility(ItemAccess<A> access, Address address);
+
+    /** Ordinary destination for shared sessions. It must use the current item version returned by Read.get. */
+    default Optional<String> sharedPart(String kind) {
+        return Optional.empty();
+    }
+
+    /** True for a part or member with a narrower audience than the item, such as an internal note.
+     * A collection containing such members must exclude them or mark the collection restricted too. */
+    default boolean restricted(ItemAccess<A> access, Address address) {
+        return false;
+    }
 
     /** A system or shared read must not follow a link to a narrower audience. */
     default boolean workspaceVisible(ItemAccess<A> access, Address address) {

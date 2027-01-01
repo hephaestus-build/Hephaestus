@@ -48,7 +48,7 @@ class ReviewScheduleBatchOpenerTest extends BaseUnitTest {
         schedule = ReviewSchedule.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(1)
-                .kind("scm.pull_request")
+                .kind("github.pull_request")
                 .cadence(ReviewCadence.DAILY)
                 .lookbackDays(1)
                 .createdAt(now)
@@ -87,7 +87,7 @@ class ReviewScheduleBatchOpenerTest extends BaseUnitTest {
 
     @Test
     void emptyScopeAdvancesCadenceWithoutCreatingABatch() {
-        when(scope.select(1, "scm.pull_request", now.minus(Duration.ofDays(1)), now, 101))
+        when(scope.select(1, "github.pull_request", now.minus(Duration.ofDays(1)), now, 101))
                 .thenReturn(List.of());
         assertThat(opener.openDueRun(schedule.getId(), now)).isEqualTo(ReviewScheduleOutcome.SKIPPED_EMPTY_SCOPE);
         assertThat(schedule.getLastRunAt()).isEqualTo(now);
@@ -96,7 +96,7 @@ class ReviewScheduleBatchOpenerTest extends BaseUnitTest {
 
     @Test
     void selectedTargetsAreFrozenWithScheduleOrigin() {
-        when(scope.select(1, "scm.pull_request", now.minus(Duration.ofDays(1)), now, 101))
+        when(scope.select(1, "github.pull_request", now.minus(Duration.ofDays(1)), now, 101))
                 .thenReturn(List.of(4L, 8L));
         assertThat(opener.openDueRun(schedule.getId(), now)).isEqualTo(ReviewScheduleOutcome.OPENED);
         var captured = ArgumentCaptor.forClass(ReviewBatch.class);

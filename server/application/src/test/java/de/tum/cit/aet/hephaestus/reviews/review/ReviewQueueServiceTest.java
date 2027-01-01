@@ -82,13 +82,13 @@ class ReviewQueueServiceTest extends BaseUnitTest {
     private static ItemRefDTO item() {
         return new ItemRefDTO(
                 "5",
-                "scm.pull_request",
+                "github.pull_request",
                 null,
                 null,
                 new ProviderReference.Visible(
                         "AVAILABLE",
                         "5",
-                        "scm.pull_request",
+                        "github.pull_request",
                         ProviderReference.Origin.connection(1L, IntegrationKind.GITHUB, null),
                         new ProviderReference.Noun("work", "work"),
                         "#5",
@@ -101,7 +101,7 @@ class ReviewQueueServiceTest extends BaseUnitTest {
                         new ProviderReference.VisiblePlace(
                                 "AVAILABLE",
                                 "10",
-                                "scm.repository",
+                                "github.repository",
                                 ProviderReference.Origin.connection(1L, IntegrationKind.GITHUB, null),
                                 new ProviderReference.Noun("repository", "repositories"),
                                 null,

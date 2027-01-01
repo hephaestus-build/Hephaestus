@@ -15,7 +15,7 @@ export const meta = {
 };
 
 async function check(practice: Practice, person: Person | null) {
-	const pr = work.as("scm.pull_request");
+	const pr = work.as("change");
 	const [{ discussion, reviews }, issues, changedFiles] = await Promise.all([
 		pr.discussion(),
 		pr.linkedIssues(),

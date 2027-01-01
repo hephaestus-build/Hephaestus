@@ -1,0 +1,131 @@
+package de.tum.cit.aet.hephaestus.work.integrations.github;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionDispatcher;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests;
+import de.tum.cit.aet.hephaestus.connections.integrations.UnconfirmedAction;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubCalls;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests.Author;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests.Message;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.ResponseEntity;
+
+@Tag("unit")
+class GitHubCommentActionsTest implements Requests.Transport {
+    private final GitHubSubjects subjects = mock();
+    private final GitHubRequests requests = new GitHubRequests();
+    private final List<String> writes = new ArrayList<>();
+    private final List<String> guards = new ArrayList<>();
+    private final Map<String, ActionDispatcher.Recorded> receipts = new HashMap<>();
+    private final ActionDispatcher dispatcher =
+            new ActionDispatcher(new GitHubActions(subjects).actions(), key -> Optional.ofNullable(receipts.get(key)));
+    private final Requests.ConnectionClient client =
+            new Requests.ConnectionClient(new Requests.Receiver(1, 2), this, requests.reads());
+    private final Integration.State current = new Integration.State("head", "readers", "review:7", "open");
+    private final ActionInput.Address thread = new ActionInput.Address("4", Optional.of("7"));
+    private final List<Message> messages = new ArrayList<>(List.of(new Message(7, new Author(11), "Why?", null, null)));
+    private final GitHubCalls.Access github = mock(GitHubCalls.Access.class, call -> {
+        if (call.getMethod().getName().equals("read")) {
+            assertThat(call.getArgument(2, String.class))
+                    .isEqualTo("/repos/org/repo/pulls/12/comments?per_page=100&page={page}");
+            return ResponseEntity.ok(messages.toArray(Message[]::new));
+        }
+        if (!call.getMethod().getName().equals("send")) throw new AssertionError(call.getMethod());
+        call.getArgument(1, ProviderWriteGuard.class).requireAllowed(call.getArgument(2, String.class));
+        var method = call.getArgument(3, HttpMethod.class);
+        writes.add(method + " " + call.getArgument(6, String.class));
+        if (HttpMethod.DELETE.equals(method)) {
+            messages.removeLast();
+            return ResponseEntity.noContent().build();
+        }
+        String text = (String) call.getArgument(4, Map.class).get("body");
+        var result = new Message(8, new Author(5), text, null, 7L);
+        if (HttpMethod.PATCH.equals(method)) messages.removeLast();
+        messages.add(result);
+        return ResponseEntity.ok(result);
+    });
+
+    @Override
+    public Requests.Principal principal() {
+        return new Requests.Principal(1, 2, 3, "github", "", "5");
+    }
+
+    @Override
+    public <Q, R> R read(Requests.Read<Q, R> op, Q request) {
+        return requests.read(github, op, request);
+    }
+
+    @Override
+    public <Q, R> R change(Requests.Change<Q, R> op, Q request) {
+        return requests.change(github, op, request);
+    }
+
+    @BeforeEach
+    void select() {
+        when(subjects.find(1, 2, 4))
+                .thenReturn(Optional.of(new GitHubSubjects.Subject(
+                        4, "node", "org/repo", 12, new ItemKind(ItemKind.GITHUB_PULL_REQUEST))));
+    }
+
+    private UnconfirmedAction<?> action(String name, String key, ActionInput input) {
+        var target = dispatcher.declaration(name).target(input, current);
+        return new UnconfirmedAction<>(principal(), name, key, "marker-" + key, target);
+    }
+
+    @Test
+    void confirmsAReplyByItsMarkerAndEditsAndRemovesOnlyTheSameMessage() {
+        var reply = action("reply", "first", new ActionInput.Reply(thread, "The check failed.", Optional.of("proof")));
+        var posted = (ActionHandler.Performed) dispatcher.perform(reply, client, guards::add);
+        var location = new ActionHandler.Location("review:8", "org/repo#12");
+        assertThat(posted.locations()).containsExactly(location);
+        assertThat(messages.getLast().body()).contains("<!-- hephaestus-provenance:1 proof -->");
+        assertThat(dispatcher.find(reply, client)).isEqualTo(new UnconfirmedAction.Resolution.Confirmed(posted));
+        receipts.put(
+                "first", new ActionDispatcher.Recorded(principal(), "reply", "first", "4", thread.thread(), posted));
+        var other = new ActionHandler.Location("issue:8", "org/repo#12");
+        var wrong = action("edit", "other", new ActionInput.Edit(thread, "first", other, "Unsafe"));
+        assertThatThrownBy(() -> dispatcher.perform(wrong, client, guards::add)).isInstanceOf(SecurityException.class);
+        var correction = action("edit", "second", new ActionInput.Edit(thread, "first", location, "The check passed."));
+        assertThat(dispatcher.perform(correction, client, guards::add)).isEqualTo(posted);
+        assertThat(messages.getLast().body()).startsWith("The check passed.");
+        var remove = action("reply", "first", new ActionInput.Remove(thread, "first"));
+        assertThat(dispatcher.undo(remove, client, guards::add)).isEqualTo(ActionHandler.UndoResult.UNDONE);
+        assertThat(messages).hasSize(1);
+        assertThat(writes)
+                .containsExactly(
+                        "POST /repos/org/repo/pulls/12/comments/7/replies",
+                        "PATCH /repos/org/repo/pulls/comments/8",
+                        "DELETE /repos/org/repo/pulls/comments/8");
+        assertThat(guards).containsExactly("github.reply", "github.edit", "github.remove");
+    }
+
+    @Test
+    void aLostThreadOrARevokedLeaseStopsBeforeSending() {
+        var reply = action("reply", "first", new ActionInput.Reply(thread, "A reply"));
+        assertThatThrownBy(() -> dispatcher.perform(reply, client, operation -> {
+                    throw new SecurityException();
+                }))
+                .isInstanceOf(SecurityException.class);
+        messages.clear();
+        assertThat(dispatcher.perform(reply, client, guards::add)).isEqualTo(ActionHandler.Failure.REFUSED);
+        assertThat(writes).isEmpty();
+    }
+}

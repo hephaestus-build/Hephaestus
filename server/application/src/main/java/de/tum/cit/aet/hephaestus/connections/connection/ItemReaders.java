@@ -22,6 +22,15 @@ public interface ItemReaders {
 
     Authorized bind(long workspaceId, long connectionId, long accountId, Purpose purpose);
 
+    /** Bind a personal query without requiring it to name a starting item. */
+    Authorized personal(long workspaceId, long accountId);
+
+    @NamedInterface(name = "connection", propagate = false)
+    record Destination(Authorized reader, Address address) {}
+
+    /** A shared session starts at the selected item's declared destination. */
+    Destination shared(long workspaceId, long connectionId, String kind, String item);
+
     /** The verified event supplies the destination. Reuse this binding to check the reply before delivery. */
     Authorized shared(long workspaceId, long connectionId, Address destination);
 

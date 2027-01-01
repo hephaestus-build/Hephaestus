@@ -1,11 +1,11 @@
 ---
 format: hephaestus.practice/1
 name: Track the review asks you defer
-kind: scm.pull_request
+kind: change
 group: issue-traceability-and-lifecycle
 reviewOn:
   events:
-    - scm.pull_request.merged
+    - merged
   state: {}
 appliesWhen:
   anyOf:

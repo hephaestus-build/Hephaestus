@@ -33,7 +33,7 @@ const meta = preview.meta({
 		total: slotsTotal(RESULTS),
 		slots: RESULTS,
 		flags: {
-			label: "Checks checked by an admin",
+			label: "Checks reviewed by an admin",
 			slots: [
 				markedIncorrectSlot(practiceReviewOverview.resultsMarkedIncorrect, reviewOverviewScope),
 			],
@@ -62,7 +62,7 @@ export const Results = meta.story({
 		]);
 		// The counts are text: the card it sits in has one link, to the list it counts.
 		await expect(canvas.queryByRole("link")).not.toBeInTheDocument();
-		const flags = within(canvas.getByRole("list", { name: "Checks checked by an admin" }));
+		const flags = within(canvas.getByRole("list", { name: "Checks reviewed by an admin" }));
 		flags.getByText("3", { exact: false });
 	},
 });
@@ -143,7 +143,7 @@ export const NothingCounted = meta.story({
 	args: {
 		total: { count: 0, missing: 0 },
 		slots: resultSlots({ met: 0, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 }),
-		flags: { label: "Checks checked by an admin", slots: [markedIncorrectSlot(0)] },
+		flags: { label: "Checks reviewed by an admin", slots: [markedIncorrectSlot(0)] },
 		delta: "Same as the previous 30 days",
 		children: undefined,
 	},

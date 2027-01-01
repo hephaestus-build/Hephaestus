@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabWorkAnswers.GitL
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabWorkAnswers.GitLabMergeRequestRowDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabWorkAnswers.GitLabWorkLabelDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -56,9 +55,9 @@ class GitLabWorkLists {
         var page = reads.list(workspaceId, act, CHANGES, parameters, paging);
         var ids = ids(page);
         if (ids.isEmpty()) return new CursorPageDTO<>(List.of(), page.next());
-        var found = stored.findListedChanges(workspaceId, new ItemKind(ItemKind.GITLAB_MERGE_REQUEST), ids).stream()
+        var found = stored.findListedChanges(workspaceId, ScmItemEvents.MERGE_REQUEST, ids).stream()
                 .collect(Collectors.toMap(change -> Objects.requireNonNull(change.getId()), Function.identity()));
-        var labels = facts.labels(ScmItemEvents.PULL_REQUEST, ids);
+        var labels = facts.labels(ScmItemEvents.MERGE_REQUEST, ids);
         return new CursorPageDTO<>(
                 page.rows().stream()
                         .map(row -> {
@@ -89,9 +88,9 @@ class GitLabWorkLists {
         var page = reads.list(workspaceId, act, ISSUES, parameters, paging);
         var ids = ids(page);
         if (ids.isEmpty()) return new CursorPageDTO<>(List.of(), page.next());
-        var found = stored.findListedIssues(workspaceId, new ItemKind(ItemKind.GITLAB_WORK_ITEM), ids).stream()
+        var found = stored.findListedIssues(workspaceId, ScmItemEvents.WORK_ITEM, ids).stream()
                 .collect(Collectors.toMap(issue -> Objects.requireNonNull(issue.getId()), Function.identity()));
-        var labels = facts.labels(ScmItemEvents.ISSUE, ids);
+        var labels = facts.labels(ScmItemEvents.WORK_ITEM, ids);
         return new CursorPageDTO<>(
                 page.rows().stream()
                         .map(row -> {

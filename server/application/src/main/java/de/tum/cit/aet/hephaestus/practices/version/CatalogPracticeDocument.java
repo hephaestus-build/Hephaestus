@@ -1,17 +1,17 @@
 package de.tum.cit.aet.hephaestus.practices.version;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 @JsonInclude(JsonInclude.Include.ALWAYS)
 public record CatalogPracticeDocument(
-        ItemKind kind,
+        PracticeKind kind,
         @Nullable String groupSlug,
         PracticeDefinition definition,
         @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable FolderWorkflow workflow) {
-    public CatalogPracticeDocument(ItemKind kind, @Nullable String groupSlug, PracticeDefinition definition) {
+    public CatalogPracticeDocument(PracticeKind kind, @Nullable String groupSlug, PracticeDefinition definition) {
         this(kind, groupSlug, definition, null);
     }
 

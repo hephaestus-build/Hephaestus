@@ -23,14 +23,14 @@ class GitLabStoredSources implements ToolStoredSources {
 
     @Override
     public Optional<Long> numbered(long repositoryId, ItemKind kind, int number) {
-        return kind.equals(ScmItemEvents.PULL_REQUEST)
+        return kind.equals(ScmItemEvents.MERGE_REQUEST)
                 ? rows.findChange(repositoryId, number)
                 : rows.findIssue(repositoryId, number);
     }
 
     @Override
     public List<Long> live(long repositoryId, ItemKind kind) {
-        return kind.equals(ScmItemEvents.PULL_REQUEST)
+        return kind.equals(ScmItemEvents.MERGE_REQUEST)
                 ? rows.findLiveChanges(repositoryId)
                 : rows.findLiveIssues(repositoryId);
     }

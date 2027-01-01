@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.practice.feedbackmode;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.mentoring.settings.FeedbackSettingsFixtures;
@@ -20,7 +21,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -64,7 +64,7 @@ class FeedbackModeReviewIntegrationTest extends AbstractWorkspaceIntegrationTest
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "off-review",
-                new ItemKind("scm.pull_request"),
+                new PracticeKind("change"),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,
@@ -84,7 +84,7 @@ class FeedbackModeReviewIntegrationTest extends AbstractWorkspaceIntegrationTest
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "stopped-review",
-                new ItemKind("scm.pull_request"),
+                new PracticeKind("change"),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,
@@ -113,7 +113,7 @@ class FeedbackModeReviewIntegrationTest extends AbstractWorkspaceIntegrationTest
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "inherited-review",
-                new ItemKind("scm.pull_request"),
+                new PracticeKind("change"),
                 DefinitionTestFixtures.definition(),
                 group.getId(),
                 0,
@@ -151,7 +151,7 @@ class FeedbackModeReviewIntegrationTest extends AbstractWorkspaceIntegrationTest
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "asked-review",
-                new ItemKind("scm.pull_request"),
+                new PracticeKind("change"),
                 DefinitionTestFixtures.definition(),
                 group.getId(),
                 0,

@@ -15,7 +15,7 @@ export const meta = {
 };
 
 async function check(practice: Practice, person: Person | null) {
-	const pr = work.as("scm.pull_request");
+	const pr = work.as("change");
 	const change = pr.record;
 	const linked = await pr.linkedIssues();
 	const series = await pr.commits();

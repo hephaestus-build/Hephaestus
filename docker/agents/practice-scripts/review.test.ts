@@ -118,7 +118,7 @@ async function setup(
 		captureState,
 	);
 	const input: ReviewInput = {
-		kind: "docs.document",
+		kind: "document",
 		name: "Checklist",
 		item: {},
 		trial: false,
@@ -516,7 +516,7 @@ void test("a review stop cannot become a workflow exception or a practice check"
 	const scenario = await setup(
 		t,
 		workflowCode(
-			'try { await agent("Stop"); } catch { await work.as("docs.document").body(); }',
+			'try { await agent("Stop"); } catch { await work.as("document").body(); }',
 			`return ${JSON.stringify(reviewed)};`,
 		),
 	);
@@ -546,7 +546,7 @@ void test("the child denies network, files, foreign imports and nondeterminism",
 			'  if (!blocked) throw new Error("The runtime allowed a forbidden operation.");',
 			"}",
 			'if (globalThis.process !== undefined) throw new Error("The workflow can access the host channel.");',
-			'await work.as("docs.document").body();',
+			'await work.as("document").body();',
 			`return ${JSON.stringify(reviewed)};`,
 		),
 	);
@@ -624,7 +624,7 @@ void test("parts use the capture of every supported kind and split long files by
 		"diff --git a/a b/a\n@@ -1 +1 @@\n-Old\n+New\ndiff --git a/b b/b\n@@ -1 +1 @@\n-Old\n+New";
 	const cases = [
 		{
-			kind: "scm.pull_request",
+			kind: "change",
 			source: "scm.pull-request.diff",
 			path: "context/change.json#/diff",
 			stagedPath: "context/patch.txt",
@@ -633,7 +633,7 @@ void test("parts use the capture of every supported kind and split long files by
 			extra: [],
 		},
 		{
-			kind: "scm.issue",
+			kind: "issue",
 			source: "scm.issue.core",
 			path: "context/metadata.json",
 			text: '{ "body": "Track this task" }',
@@ -641,7 +641,7 @@ void test("parts use the capture of every supported kind and split long files by
 			extra: [],
 		},
 		{
-			kind: "docs.document",
+			kind: "document",
 			source: SOURCE,
 			path: CAPTURED_PATH,
 			text: `# Chapter\n${"A long document line.\n".repeat(1500)}`,
@@ -649,7 +649,7 @@ void test("parts use the capture of every supported kind and split long files by
 			extra: [],
 		},
 		{
-			kind: "chat.thread",
+			kind: "conversation",
 			source: "slack.conversation.thread",
 			path: "inputs/context/conversation_thread.json",
 			text: '{"messages":[{"author":"Sam","text":"Hello"}]}',
@@ -663,7 +663,7 @@ void test("parts use the capture of every supported kind and split long files by
 			],
 		},
 		{
-			kind: "design.board",
+			kind: "design",
 			source: "design.work.elements",
 			path: "inputs/context/snapshot/main.txt",
 			text: "Board\nNote\nSection: Roadmap\nNote",
@@ -680,7 +680,7 @@ void test("parts use the capture of every supported kind and split long files by
 		const scope = capture.scope(
 			[SOURCES.find((source) => source === item.source) ?? SOURCE],
 			item.kind,
-			item.kind === "chat.thread" ? json.parse(JSON.parse(item.text)) : { path: item.path },
+			item.kind === "conversation" ? json.parse(JSON.parse(item.text)) : { path: item.path },
 			contextSize(14_000).part,
 			{},
 		);
@@ -699,10 +699,10 @@ void test("parts use the capture of every supported kind and split long files by
 		const [read] = await scope.reads();
 		assert.ok(read);
 		assert.equal(read.read, read.of, item.kind);
-		if (item.kind === "chat.thread") {
+		if (item.kind === "conversation") {
 			assert.equal(read.of, 1, "one message is one text, also when its copy is a file of its own");
 		}
-		if (item.kind === "docs.document") {
+		if (item.kind === "document") {
 			assert.ok(parts.length > 1);
 			const limited = await scope.parts(undefined, []);
 			assert.deepEqual(limited, []);
@@ -1041,7 +1041,7 @@ void test("workflows can ask for catalog sources only", () => {
 
 void test("a chapter and a document use the same record reader and quote the same line", async (t) => {
 	const workflow = workflowCode(
-		'const document = work.as("docs.document");',
+		'const document = work.as("document");',
 		"const lines = await document.body();",
 		'return { outcome: "MET", reason: document.record.title, evidence: [lines[1].evidence] };',
 	);
@@ -1095,11 +1095,11 @@ void test("typed messages map account ids before logins and never display names"
 	const s = await setup(
 		t,
 		workflowCode(
-			'return work.as("chat.thread").record.messages.map(m=>({person:m.by,outcome:"MET",reason:m.text}));',
+			'return work.as("conversation").record.messages.map(m=>({person:m.by,outcome:"MET",reason:m.text}));',
 		),
 		captured,
 		(input) => {
-			input.kind = "chat.thread";
+			input.kind = "conversation";
 			input.item = thread;
 			input.people = people.map((p, i) => ({
 				...p,

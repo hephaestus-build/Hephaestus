@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
@@ -66,7 +67,7 @@ class ReviewQueueOrderIntegrationTest extends BaseIntegrationTest {
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 scenario.workspace().getId(),
                 slug,
-                scenario.item().getKind(),
+                PracticeKind.of(scenario.item().getKind()),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,

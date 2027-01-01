@@ -133,7 +133,7 @@ class ProfileReviewPaginationTest extends BaseUnitTest {
                         i + 1,
                         UUID.randomUUID(),
                         now.minusSeconds(i),
-                        new ItemKind("scm.pull_request"),
+                        new ItemKind("github.pull_request"),
                         CheckOutcome.MET))
                 .toList();
         var visible = IntStream.range(0, count)

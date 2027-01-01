@@ -180,7 +180,7 @@ ${correction}`;
 		throw new Error("The model did not give an accepted feedback answer.");
 	};
 	const input: ReviewInput = {
-		kind: "scm.pull_request",
+		kind: "change",
 		name: "Synthetic work",
 		item: null,
 		trial: false,

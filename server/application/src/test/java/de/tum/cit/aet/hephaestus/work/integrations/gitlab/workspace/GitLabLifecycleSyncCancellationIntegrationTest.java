@@ -34,7 +34,9 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncProgress;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -83,7 +85,6 @@ import de.tum.cit.aet.hephaestus.work.spi.RecentRepositoryReads;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
-import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.sync.StoredSyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
@@ -97,6 +98,7 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncRequests;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRuns;
+import de.tum.cit.aet.hephaestus.work.sync.SyncTestSchedules;
 import de.tum.cit.aet.hephaestus.work.sync.api.SyncStatusService;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.RecentWindow;
@@ -727,7 +729,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 requests,
                 transactions,
                 new TaskExecutorAdapter(Runnable::run),
-                List.of(runner),
+                SyncTestSchedules.of(connections, Map.of(IntegrationKind.GITLAB, runner)),
                 new SimpleMeterRegistry());
     }
 
@@ -801,7 +803,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         var job = startNewProjectRead(previous);
         assertThat(job.getStatus()).isEqualTo(SyncJobStatus.PENDING);
         assertThat(monitor(first).getRepositorySyncedAt()).isNotNull();
-        assertThat(runner().sourcesWait(workspace.getId(), connection.getId())).isFalse();
+        assertThat(runner().sourcesWait(new Receiver(workspace.getId(), connection.getId()))).isFalse();
 
         server(jobService).tick();
 
@@ -852,7 +854,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         assertThat(partial.getIssuesSyncedAt()).isNotNull();
         assertThat(partial.getMergeRequestsSyncedAt()).isNotNull();
         assertThat(partial.getRepositorySyncedAt()).isNull();
-        assertThat(runner().sourcesWait(workspace.getId(), connection.getId())).isFalse();
+        assertThat(runner().sourcesWait(new Receiver(workspace.getId(), connection.getId()))).isFalse();
 
         server(jobService).tick();
 
@@ -962,7 +964,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         assertThat(recentReads.waitingRepositories(workspaceId, connectionId, IntegrationKind.GITLAB, null))
                 .extracting(SyncTargetProvider.SyncTarget::id)
                 .containsExactlyInAnyOrder(newerMergeRequestMark.getId(), olderMonitor.getId());
-        assertThat(runner().sourcesWait(workspaceId, connectionId)).isFalse();
+        assertThat(runner().sourcesWait(new Receiver(workspaceId, connectionId))).isFalse();
     }
 
     @Test

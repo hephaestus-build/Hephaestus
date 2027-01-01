@@ -17,7 +17,7 @@ public final class ScmVersion {
     public static ItemVersion pullRequest(String base, String head, String title, @Nullable String body) {
         requireObjectId(base);
         requireObjectId(head);
-        return new ItemVersion("scm.pull_request:v1:" + base + ":" + head + ":" + digest(title, body), base);
+        return new ItemVersion("change:v1:" + base + ":" + head + ":" + digest(title, body), base);
     }
 
     /**
@@ -28,7 +28,7 @@ public final class ScmVersion {
     public static String pullRequestFence(
             String head, @Nullable String target, String title, @Nullable String body, @Nullable ItemVersion context) {
         requireObjectId(head);
-        return "scm.pull_request:fence:v1:"
+        return "change:fence:v1:"
                 + digest(head, target, title, body, context == null ? null : context.value());
     }
 
@@ -38,7 +38,7 @@ public final class ScmVersion {
         requireObjectId(head);
         requireObjectId(review.commit());
         return new ItemVersion(
-                "scm.pull_request_review:v1:"
+                "github.pull_request_review:v1:"
                         + base
                         + ":"
                         + head
@@ -65,7 +65,7 @@ public final class ScmVersion {
         String[] fields = version.value().split(":", -1);
         if (fields.length < 2
                 || !fields[1].equals("v1")
-                || !((fields[0].equals(ScmItemEvents.PULL_REQUEST.value()) && fields.length == 5)
+                || !((fields[0].equals("change") && fields.length == 5)
                         || (fields[0].equals(ScmItemEvents.PULL_REQUEST_REVIEW.value()) && fields.length == 6)))
             return Optional.empty();
         try {

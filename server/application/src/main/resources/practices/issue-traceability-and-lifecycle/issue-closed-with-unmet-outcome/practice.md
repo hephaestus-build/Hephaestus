@@ -1,11 +1,11 @@
 ---
 format: hephaestus.practice/1
 name: Confirm the outcome before closing the issue
-kind: scm.issue
+kind: issue
 group: issue-traceability-and-lifecycle
 reviewOn:
   events:
-    - scm.issue.closed
+    - closed
   state: {}
 about: AUTHOR
 reads:

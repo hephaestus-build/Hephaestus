@@ -264,7 +264,7 @@ public class ScmPlaces implements PlaceReader {
                                     source,
                                     key,
                                     source.manifest().placeCodes().repository(),
-                                    ScmItemEvents.REPOSITORY.value(),
+                                    source.kind().name().equals("GITLAB") ? ScmItemEvents.PROJECT.value() : ScmItemEvents.REPOSITORY.value(),
                                     Long.toString(row.id()),
                                     full.substring(full.lastIndexOf('/') + 1),
                                     full,

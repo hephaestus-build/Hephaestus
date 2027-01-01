@@ -16,6 +16,25 @@ import org.springframework.transaction.annotation.Transactional;
 public class ObservedItems {
     private final JdbcTemplate jdbc;
 
+    public record Selected(String provider, Optional<Long> connection) {}
+
+    @Transactional(readOnly = true)
+    public Optional<Selected> selected(long workspaceId, long itemId) {
+        return jdbc
+                .query(
+                        """
+            SELECT source_tool, acting_connection_id FROM item
+            WHERE workspace_id=? AND id=? AND source_tool IS NOT NULL AND removed_at IS NULL
+            """,
+                        (rs, n) -> new Selected(
+                                rs.getString(1).toLowerCase(Locale.ROOT),
+                                Optional.ofNullable(rs.getObject(2, Long.class))),
+                        workspaceId,
+                        itemId)
+                .stream()
+                .findFirst();
+    }
+
     /** Local submissions have no provider. A provider item must have a selected connection. */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<Long> acting(long workspaceId, long itemId) {

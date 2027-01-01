@@ -91,6 +91,7 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
     private final BoardFeedbackDoor boards;
     private final OwnerScope owners;
     private final Clock clock;
+    private final SessionComments comments;
 
     /** The news that a comment asked for a review. */
     static String asked(String tool, String comment) {
@@ -135,6 +136,7 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
     /** An action that needs a part of the tool that the plan does not name, such as a thread, is not offered yet. */
     @Override
     public List<Offer> offers(long workspaceId, long itemId) {
+        if (comments.handles(workspaceId, itemId)) return comments.offers(workspaceId, itemId);
         List<Offer> offers = new ArrayList<>();
         var waiting = boards.waiting(workspaceId, itemId);
         if (waiting != null) offers.addAll(boardOffers(waiting));
@@ -153,7 +155,8 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
                                 .map(input -> new Input(input.name(), input.words(), input.required()))
                                 .toList(),
                         offer.own().stream()
-                                .map(own -> new Own(own.key(), own.name().value(), own.at()))
+                                .map(own -> new Own(
+                                        own.key(), own.name().value(), own.at(), Optional.empty(), Optional.empty()))
                                 .toList()))
                 .forEach(offers::add);
         return offers;
@@ -296,6 +299,17 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
     }
 
     @Override
+    public Optional<Current> current(long workspaceId, long itemId, Optional<String> thread) {
+        return comments.current(workspaceId, itemId, thread);
+    }
+
+    @Override
+    public Optional<Intent> receipt(long workspaceId, long itemId, String key) {
+        return sends.hold(workspaceId, itemId, key)
+                .filter(intent -> Sessions.shared(itemId).equals(intent.by()));
+    }
+
+    @Override
     public void refresh(long workspaceId, long itemId) {
         points.refresh(workspaceId, open(plans.picture(workspaceId, itemId)));
     }
@@ -325,6 +339,8 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
         if (before.isPresent()) return before.get();
         if (action.equals(BOARD_FEEDBACK) || action.equals(NO_BOARD_FEEDBACK))
             return onBoard(workspaceId, itemId, send, action, inputs);
+        if (comments.handles(workspaceId, itemId))
+            return comments.send(workspaceId, itemId, send, action, inputs, model);
         var address = actions.address(workspaceId, itemId).orElse(null);
         if (address == null) return no(workspaceId, itemId, send, "Hephaestus cannot write on this work now");
 
@@ -345,8 +361,8 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
         var _ = plans.hold(workspaceId, itemId);
         before = sends.repeated(workspaceId, itemId, send.key());
         if (before.isPresent()) return before.get();
-        boolean comments = action.equals(COMMENT);
-        String request = comments ? request(workspaceId, itemId, address, send, newest) : null;
+        boolean commenting = action.equals(COMMENT);
+        String request = commenting ? request(workspaceId, itemId, address, send, newest) : null;
         if (send.kind() == Intent.Kind.TELL && send.covers().isEmpty() && request == null)
             return no(
                     workspaceId,
@@ -356,7 +372,7 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
 
         Map<String, String> given = new LinkedHashMap<>(inputs);
         given.keySet().removeAll(SERVER_INPUTS);
-        if (comments) {
+        if (commenting) {
             var place = versions.of(workspaceId, itemId, newest == null ? null : newest.reviewId())
                     .orElse(null);
             if (place == null || place.head() == null)

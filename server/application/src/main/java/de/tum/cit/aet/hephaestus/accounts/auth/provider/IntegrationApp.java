@@ -101,11 +101,11 @@ public class IntegrationApp {
     }
 
     public String clientSecret(SystemSecrets secrets) {
-        return secrets.openText(sealedClientSecret, secretBinding());
+        return secrets.openText(sealedClientSecret, secretBinding(id));
     }
 
     public void replaceClientSecret(String value, SystemSecrets secrets) {
-        this.sealedClientSecret = secrets.sealText(value, secretBinding());
+        this.sealedClientSecret = secrets.sealText(value, secretBinding(id));
     }
 
     boolean resealWithActiveKey(SystemSecrets secrets) {
@@ -114,7 +114,7 @@ public class IntegrationApp {
         return true;
     }
 
-    private SecretBinding secretBinding() {
+    static SecretBinding secretBinding(UUID id) {
         return SecretBinding.of("integration_app.client_secret", id.toString());
     }
 }

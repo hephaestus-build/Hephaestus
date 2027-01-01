@@ -117,6 +117,16 @@ public final class SyncRun<T, P> {
     public record Coverage<T, P>(
             Map<String, Stored> before, Map<ListKey, Read<FullPageRequest, Page<P>>> full, Family<T> family) {}
 
+    /** A waiting pass reads only resources that still need their first successful import. */
+    @NamedInterface(name = "integrations", propagate = false)
+    public enum Pass {
+        FULL,
+        WAITING,
+        BACKFILL
+    }
+
+    private final Pass pass;
+    private final SyncExecutionHandle handle;
     private final Function<String, Coverage<T, P>> coverage;
     private final Map<String, ItemType> itemTypes = new HashMap<>();
 
@@ -124,11 +134,23 @@ public final class SyncRun<T, P> {
             ConnectionClient client,
             ConnectionVersion version,
             Transactions transactions,
+            Pass pass,
+            SyncExecutionHandle handle,
             Function<String, Coverage<T, P>> coverage) {
         this.client = client;
         this.version = version;
         this.transactions = transactions;
+        this.pass = pass;
+        this.handle = handle;
         this.coverage = coverage;
+    }
+
+    public Pass pass() {
+        return pass;
+    }
+
+    public SyncExecutionHandle handle() {
+        return handle;
     }
 
     public ItemType itemType(String name) {
@@ -160,7 +182,9 @@ public final class SyncRun<T, P> {
      */
     public Verification execute(
             IntegrationSync<T, P> integration, Instant at, Function<Candidate, Optional<T>> unchanged) {
+        if (handle.stopsHere()) return new Verification(at, Map.of());
         integration.sync(this);
+        if (handle.stopsHere() || pass != Pass.FULL) return new Verification(at, Map.of());
         var candidates = new ArrayList<Candidate>();
         for (var type : itemTypes.values())
             type.before.forEach((id, row) -> candidates.add(new Candidate(type.name, id, row.revision())));
@@ -168,6 +192,7 @@ public final class SyncRun<T, P> {
         if (candidates.isEmpty()) return new Verification(at, result);
         int start = Math.floorMod(at.hashCode(), candidates.size());
         for (int i = 0; i < Math.min(12, candidates.size()) && result.size() < 3; i++) {
+            if (handle.stopsHere()) break;
             var key = candidates.get((i + start) % candidates.size());
             var expected = transactions.commit(version, () -> unchanged.apply(key));
             if (expected.isEmpty()) continue;
@@ -245,6 +270,7 @@ public final class SyncRun<T, P> {
         }
 
         public List<MissingItem> missing(String container) {
+            if (pass != Pass.FULL || handle.firstRead() || handle.stopsHere()) return List.of();
             var required = listings.values().stream()
                     .filter(l -> l.key.container().equals(container))
                     .toList();

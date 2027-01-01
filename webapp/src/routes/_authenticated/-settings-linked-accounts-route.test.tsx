@@ -40,6 +40,7 @@ function connected(
 	return {
 		identity: {
 			id,
+			serverId: origin.serverId,
 			use,
 			reference: exampleWireReference({
 				kind: "identity",
@@ -61,6 +62,7 @@ const github = connected(
 	1,
 	"The Octocat",
 	{
+		serverId: 11,
 		type: "GITHUB",
 		serverUrl: "https://api.github.com",
 	},
@@ -70,6 +72,7 @@ const publicGitLab = connected(
 	2,
 	"Tux on GitLab.com",
 	{
+		serverId: 12,
 		type: "GITLAB",
 		serverUrl: "https://gitlab.com",
 	},
@@ -79,6 +82,7 @@ const lrzGitLab = connected(
 	3,
 	"Tux at LRZ",
 	{
+		serverId: 13,
 		type: "GITLAB",
 		serverUrl: "https://gitlab.lrz.de",
 	},
@@ -88,6 +92,7 @@ const acmeOutline = connected(
 	4,
 	"Octo at ACME",
 	{
+		serverId: 14,
 		type: "OUTLINE",
 		serverUrl: "https://outline.acme.test",
 	},
@@ -97,6 +102,7 @@ const researchOutline = connected(
 	5,
 	"Octo in Research",
 	{
+		serverId: 15,
 		type: "OUTLINE",
 		serverUrl: "https://docs.research.test",
 	},
@@ -108,6 +114,7 @@ const providers: IdentityProviderView[] = [
 	{
 		registrationId: "github",
 		displayName: "GitHub",
+		serverId: 11,
 		providerType: "GITHUB",
 		use: "SIGN_IN",
 		baseUrl: "https://github.com",
@@ -115,6 +122,7 @@ const providers: IdentityProviderView[] = [
 	{
 		registrationId: "gitlab",
 		displayName: "GitLab",
+		serverId: 12,
 		providerType: "GITLAB",
 		use: "SIGN_IN",
 		baseUrl: "https://gitlab.com",
@@ -122,6 +130,7 @@ const providers: IdentityProviderView[] = [
 	{
 		registrationId: "gitlab-lrz",
 		displayName: "LRZ GitLab",
+		serverId: 13,
 		providerType: "GITLAB",
 		use: "SIGN_IN",
 		baseUrl: "https://gitlab.lrz.de",
@@ -129,6 +138,7 @@ const providers: IdentityProviderView[] = [
 	{
 		registrationId: "outline-acme",
 		displayName: "ACME Outline",
+		serverId: 14,
 		providerType: "OUTLINE",
 		use: "LINK_ONLY",
 		baseUrl: "https://outline.acme.test",
@@ -136,6 +146,7 @@ const providers: IdentityProviderView[] = [
 	{
 		registrationId: "outline-research",
 		displayName: "Research Outline",
+		serverId: 15,
 		providerType: "OUTLINE",
 		use: "LINK_ONLY",
 		baseUrl: "https://docs.research.test",
@@ -202,9 +213,10 @@ describe("connected accounts on the settings page", () => {
 			serveAccount([
 				github,
 				{
-					origin: { type: "FIGMA" },
+					origin: { serverId: 16, type: "FIGMA" },
 					identity: {
 						id: 6,
+						serverId: 16,
 						providerType: "FIGMA",
 						use: "SIGN_IN",
 						reference: exampleWireReference({ provider: "FIGMA", kind: "person", id: "figma-42" }),
@@ -357,25 +369,31 @@ describe("connected accounts on the settings page", () => {
 		expect(region.queryByRole("button", { name: "Disconnect The Octocat" })).toBeNull();
 	});
 
-	it("treats a connected account with no recorded origin as unknown, not as every instance", async () => {
+	it("matches a server by ID even if the linked account has no address", async () => {
 		serveAccount([
-			connected(1, "The Octocat", { type: "GITHUB" }, "SIGN_IN"),
-			connected(2, "Tux somewhere", { type: "GITLAB" }, "SIGN_IN"),
-			connected(3, "Octo in some Outline", { type: "OUTLINE" }, "LINK_ONLY"),
+			connected(1, "The Octocat", { serverId: 11, type: "GITHUB" }, "SIGN_IN"),
+			connected(2, "Tux at LRZ", { serverId: 13, type: "GITLAB" }, "SIGN_IN"),
+			connected(3, "Octo at ACME", { serverId: 14, type: "OUTLINE" }, "LINK_ONLY"),
 		]);
 		renderRouteAt("/settings/account");
 		const region = await connectedAccounts();
 
 		expect(connectAction(region, "GitLab")).toHaveLength(1);
-		expect(connectAction(region, "LRZ GitLab")).toHaveLength(1);
+		expect(connectAction(region, "LRZ GitLab")).toHaveLength(0);
 		expect(connectAction(region, "GitHub")).toHaveLength(0);
-		expect(region.queryByText("You’ve connected all available providers.")).toBeNull();
-
-		// The Outline identity may belong to either deployment, so both stay offered and neither is
-		// said to be unconnected.
-		region.getByText("Octo in some Outline");
-		expect(connectAction(region, "ACME Outline")).toHaveLength(1);
+		expect(connectAction(region, "ACME Outline")).toHaveLength(0);
 		expect(connectAction(region, "Research Outline")).toHaveLength(1);
-		expect(region.queryAllByText(/is not connected$/u)).toHaveLength(0);
+	});
+
+	it("offers sign-in even when a workspace link uses the same server or address", async () => {
+		serveAccount([
+			kept(github),
+			connected(2, "Tux at work", publicGitLab.origin, "LINK_ONLY"),
+			connected(3, "Octo at work", { ...acmeOutline.origin, serverId: 77 }, "LINK_ONLY"),
+		]);
+		renderRouteAt("/settings/account");
+		const region = await connectedAccounts();
+		expect(connectAction(region, "GitLab")).toHaveLength(1);
+		expect(connectAction(region, "ACME Outline")).toHaveLength(1);
 	});
 });

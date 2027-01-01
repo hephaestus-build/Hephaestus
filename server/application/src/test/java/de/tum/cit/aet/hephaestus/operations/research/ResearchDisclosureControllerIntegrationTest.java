@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.operations.research;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -155,7 +156,7 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 course.workspace().getId(),
                 "research-" + UUID.randomUUID(),
-                course.item().getKind(),
+                PracticeKind.of(course.item().getKind()),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,

@@ -14,14 +14,15 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
-import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.integrations.IntegrationSync;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncExecutionHandle;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncPhase;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncProgress;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncRun;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
-import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
-import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
-import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
-import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.sync.metrics.SyncMetrics;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -30,6 +31,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -130,14 +132,23 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 Consumer<SyncExecutionHandle> body,
                 SyncRequests admission,
                 @Nullable Consumer<SyncExecutionHandle> github) {
-            List<IntegrationSyncRunner> runners = new ArrayList<>();
-            runners.add(new Runner(this, IntegrationKind.OUTLINE, body));
-            if (github != null) runners.add(new Runner(this, IntegrationKind.GITHUB, github));
+            Map<IntegrationKind, IntegrationSync<?, ?>> runners = new HashMap<>();
+            runners.put(IntegrationKind.OUTLINE, new Runner(this, body));
+            if (github != null) runners.put(IntegrationKind.GITHUB, new Runner(this, github));
             var executor = new TaskExecutorAdapter(task -> {
                 if (busy) throw new TaskRejectedException("busy");
                 task.run();
             });
-            runs = new SyncRuns(jobs, rows, jobRows, connections, admission, transactions, executor, runners, meters);
+            runs = new SyncRuns(
+                    jobs,
+                    rows,
+                    jobRows,
+                    connections,
+                    admission,
+                    transactions,
+                    executor,
+                    SyncTestSchedules.of(connections, runners),
+                    meters);
         }
 
         double oldestWaitingSeconds(IntegrationKind kind) {
@@ -148,28 +159,21 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
     }
 
-    private record Runner(Server server, IntegrationKind kind, Consumer<SyncExecutionHandle> body)
-            implements IntegrationSyncRunner {
+    private record Runner(Server server, Consumer<SyncExecutionHandle> body) implements IntegrationSync<Void, Void> {
         @Override
         public String schedule() {
             return "0 0 3 * * *";
         }
 
         @Override
-        public boolean sourcesWait(long workspaceId, long connectionId) {
+        public boolean sourcesWait(Receiver receiver) {
             return server.sourcesWait;
         }
 
         @Override
-        public void reconcile(WorkspaceConnectionRef ref, SyncExecutionHandle handle) {
-            server.reads.add(FULL);
-            body.accept(handle);
-        }
-
-        @Override
-        public void readWaiting(WorkspaceConnectionRef ref, SyncExecutionHandle handle) {
-            server.reads.add(WAITING);
-            body.accept(handle);
+        public void sync(SyncRun<Void, Void> run) {
+            server.reads.add(run.pass() == SyncRun.Pass.WAITING ? WAITING : FULL);
+            body.accept(run.handle());
         }
     }
 

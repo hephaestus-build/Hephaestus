@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -91,6 +92,7 @@ import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
@@ -213,6 +215,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private ItemIndexService itemIndex;
 
     @Autowired
     private OAuthStateNonceStore oauthNonces;
@@ -1779,7 +1784,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                         new ReviewOn(List.of(), Map.of())),
                 false);
         var practice = practiceVersions.create(
-                new PracticeVersionService.NewPractice(workspace.getId(), slug, kind, definition, null, 0, accountId));
+                new PracticeVersionService.NewPractice(workspace.getId(), slug, PracticeKind.of(kind), definition, null, 0, accountId));
         return Objects.requireNonNull(practice.getCurrentVersion().getId());
     }
 
@@ -2479,7 +2484,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 firstDerived.jobId(),
                 firstCheck.getId(),
                 onWork.getId());
-        allStores.seed(subject);
+        allStores.seed(subject, itemIndex);
         long otherId = Objects.requireNonNull(otherAccount.getId());
         allStores.seedRuntime(subject, otherId);
         var author = new PersonIdentity(

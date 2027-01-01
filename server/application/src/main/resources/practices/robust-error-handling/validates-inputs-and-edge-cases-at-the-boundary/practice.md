@@ -1,13 +1,13 @@
 ---
 format: hephaestus.practice/1
 name: Validate inputs and edge cases at the boundary
-kind: scm.pull_request
+kind: change
 group: robust-error-handling
 reviewOn:
   events:
-    - scm.pull_request.opened
-    - scm.pull_request.ready
-    - scm.pull_request.synchronized
+    - opened
+    - ready_for_review
+    - new_version
   state: {}
 about: AUTHOR
 reads:

@@ -61,10 +61,39 @@ class ReviewRun {
     @Column(nullable = false)
     private Instant queuedAt;
 
+    @Column(length = 64)
+    private @Nullable String startDigest;
+
+    @Column(columnDefinition = "text")
+    private @Nullable String outcome;
+
     private @Nullable Instant startAckAt;
     private @Nullable Instant lastStartAttemptAt;
     private @Nullable Instant endedAt;
     private long lastPosition;
+
+    /** Ordered by admission under the review lock. The step stores only the ID of its winner. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    private @Nullable JsonNode signals;
+
+    JsonNode observe(JsonNode event, Instant admittedAt) {
+        var existing = signals;
+        var entries = RuntimeProtocol.object().putArray("events");
+        if (existing != null) {
+            for (var entry : existing) {
+                if (entry.path("event").path("id").equals(event.path("id"))) {
+                    RuntimeProtocol.require(event.equals(entry.path("event")), "conflict");
+                    return entry;
+                }
+                entries.add(entry);
+            }
+        }
+        var entry = entries.addObject().put("admitted", admittedAt.toString());
+        entry.set("event", event.deepCopy());
+        signals = entries;
+        return entry;
+    }
 
     ReviewRun(
             long workspace, UUID review, JsonNode version, JsonNode dependencies, @Nullable UUID earlier, Instant now) {
@@ -77,15 +106,36 @@ class ReviewRun {
         this.queuedAt = now;
     }
 
+    /** Bound before the first request leaves Java. A retry cannot replace the inputs of this run. */
+    void prepare(JsonNode start) {
+        RuntimeProtocol.require(endedAt == null, "stale");
+        var digest = RuntimeProtocol.digest(start);
+        if (startDigest == null) startDigest = digest;
+        else RuntimeProtocol.require(startDigest.equals(digest), "conflict");
+    }
+
+    JsonNode admit(String digest, boolean stopped) {
+        RuntimeProtocol.require(digest.matches("[0-9a-f]{64}"), "invalid");
+        var answer = RuntimeProtocol.object().put("accepted", false);
+        if (startDigest == null) return answer;
+        RuntimeProtocol.require(digest.equals(startDigest), "conflict");
+        if (outcome != null) return answer.put("outcome", outcome);
+        return answer.put("accepted", !stopped && endedAt == null);
+    }
+
     void acknowledge(Instant now) {
         if (startAckAt == null) startAckAt = now;
     }
 
-    void record(long position, boolean end, Instant now) {
+    void record(long position, @Nullable String terminal, Instant now) {
         RuntimeProtocol.require(endedAt == null, "stale");
         acknowledge(now);
         lastPosition = position;
-        if (end) endedAt = now;
+        if (terminal != null) {
+            outcome = terminal;
+            endedAt = now;
+            signals = null;
+        }
     }
 
     boolean permits(JsonNode candidate) {

@@ -10,7 +10,6 @@ import static de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import java.lang.reflect.RecordComponent;
 import java.util.Arrays;
@@ -45,7 +44,7 @@ class PracticeDefinitionFieldsIntegrationTest extends AbstractWorkspaceIntegrati
                         "reviewOn",
                         base,
                         withReviewOn(
-                                base, new ReviewOn(List.of(new ItemEventName("scm.pull_request.merged")), Map.of())),
+                                base, new ReviewOn(List.of("merged"), Map.of())),
                         false,
                         false),
                 new Change(

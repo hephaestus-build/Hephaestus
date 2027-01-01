@@ -7,7 +7,7 @@ export const meta = {
 };
 
 type Decision = NonNullable<
-	Awaited<ReturnType<WorkViews["scm.pull_request"]["reviews"]>>
+	Awaited<ReturnType<WorkViews["change"]["reviews"]>>
 >["decisions"][number];
 const decisive = new Set(["APPROVED", "CHANGES_REQUESTED", "DISMISSED"]);
 
@@ -67,7 +67,7 @@ function standing(decisions: Decision[], mergeTime: number) {
 }
 
 async function check(): Promise<ReviewCheck> {
-	const pr = work.as("scm.pull_request");
+	const pr = work.as("change");
 	const { state, mergedAt, merged_by, author, author_id } = pr.record;
 	if (state !== "MERGED") {
 		return {

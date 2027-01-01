@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.runtime;
 
+import de.tum.cit.aet.hephaestus.work.evidence.WorkTools;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -9,6 +10,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.ai.run.model.ModelRoute;
@@ -29,8 +31,10 @@ import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -45,13 +49,13 @@ class SessionCallsTest {
 
     private final JsonMapper json = new JsonMapper();
     private final TogetherCalls together = mock(TogetherCalls.class);
-    private final SessionRetention retention = mock(SessionRetention.class);
     private final Members members = mock(Members.class);
     private final FeedbackPractices practices = mock(FeedbackPractices.class);
     private final Workspaces workspaces = mock(Workspaces.class);
     private final SessionModel models = mock(SessionModel.class);
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final AnotherLook looks = mock(AnotherLook.class);
+    private final WorkTools tools = mock(WorkTools.class);
     private final WorkCallbacks work = new WorkCallbacks(
             members,
             mock(WorkspaceLocks.class),
@@ -60,16 +64,34 @@ class SessionCallsTest {
             new SessionCalls(
                     new TransactionTemplate(mock(PlatformTransactionManager.class)),
                     models,
-                    retention,
                     together,
                     practices,
                     workspaces,
-                    new SessionTurns(meters)),
+                    new SessionTurns(meters), tools),
             looks,
             mock(OpenQuestions.class),
             mock(BoardFeedbackDesk.class),
             mock(OnWork.class),
+            mock(),
             new TransactionTemplate(mock(PlatformTransactionManager.class)));
+
+    @Test
+    void shouldBindReadsToOneTurnOfTheSharedItemAndRecheckAccess() {
+        var go = new ServingAnswer.Go(Set.of(DataHandlingTier.IN_HOUSE));
+        var body = json.createObjectNode().put("turn", UUID.randomUUID().toString());
+        var input = body.putObject("input").put("item", "item:87");
+        var answer = json.createObjectNode().put("state", "opened");
+        when(tools.shared(eq(11L), eq(5L), any(), any(), eq(input))).thenReturn(answer);
+        when(members.mayServeHeld(any())).thenReturn(go, go, go, go, go).thenThrow(new SecurityException());
+        assertThat(work.invoke(WORK, "open", body)).isEqualTo(answer);
+        assertThat(work.invoke(WORK, "follow", body)).isEqualTo(answer);
+        body.put("turn", UUID.randomUUID().toString());
+        assertThatThrownBy(() -> work.invoke(WORK, "open", body)).isInstanceOf(SecurityException.class);
+        var causes = ArgumentCaptor.forClass(UUID.class);
+        verify(tools, times(3)).shared(eq(11L), eq(5L), causes.capture(), any(), eq(input));
+        var ids = causes.getAllValues();
+        assertThat(ids.getFirst()).isEqualTo(ids.get(1)).isNotEqualTo(ids.getLast());
+    }
 
     private ObjectNode call(String op) {
         return (ObjectNode) json.readTree("""
@@ -223,13 +245,5 @@ class SessionCallsTest {
         when(together.call(eq(11L), eq("shared:5"), eq(end), eq("one"), any(), isNull()))
                 .thenReturn(json.createObjectNode());
         assertThat(work.invoke(WORK, "together", call(end)).isObject()).isTrue();
-    }
-
-    @Test
-    void shouldEraseByAgeAlsoWhenTheSessionMayNotGoOn() {
-        when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Ended(ServingAnswer.EndReason.SWITCHED_OFF));
-        var due = json.createObjectNode().put("messages", "2026-01-01T00:00:00Z");
-        when(retention.answer(11)).thenReturn(due);
-        assertThat(work.invoke(WORK, "retention", json.createObjectNode())).isEqualTo(due);
     }
 }

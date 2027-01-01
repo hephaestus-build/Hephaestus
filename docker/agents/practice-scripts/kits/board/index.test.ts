@@ -97,12 +97,7 @@ function text(over = "Bring your own cup", off = "Deposit machine") {
 	].join("\n");
 }
 
-function staged(
-	_t: TestContext,
-	boardJson: unknown,
-	snapshot: string | null,
-	kind = "design.board",
-) {
+function staged(_t: TestContext, boardJson: unknown, snapshot: string | null, kind = "design") {
 	const read = new Set<string>();
 	const work = createWork(
 		kind,
@@ -163,16 +158,13 @@ void test("the board item record matches the server's contract and keeps bigint 
 });
 
 void test("the board kit refuses a kind other than a board", async (t) => {
-	const { work } = staged(t, board(), text(), "docs.document");
-	assert.throws(
-		() => work.as("design.board"),
-		/asks for design.board, but the work is docs.document/u,
-	);
+	const { work } = staged(t, board(), text(), "document");
+	assert.throws(() => work.as("design"), /asks for design, but the work is document/u);
 });
 
 void test("the board kit reads the board as typed records and cites an element's lines in the text", async (t) => {
 	const { work, read } = staged(t, board(), text());
-	const view = work.as("design.board");
+	const view = work.as("design");
 	const elements = captured(await view.elements());
 
 	assert.deepEqual(
@@ -262,7 +254,7 @@ const grid = (table: BoardTableView | undefined) =>
 void test("a note whose text imitates a cell label, header, label line or cell id changes no record", async (t) => {
 	const shape = async (over: string, off: string) => {
 		const { work } = staged(t, board(over, off), text(over, off));
-		const view = work.as("design.board");
+		const view = work.as("design");
 		const tables = captured(await view.tables());
 		const table = tables.get("8:1");
 		const elements = captured(await view.elements());
@@ -350,7 +342,7 @@ void test("a table with a huge declared size and one cell reads as that one cell
 		limitations: [],
 	};
 	const { work } = staged(t, huge, "Table\nLast\nHere\nOver");
-	const tables = captured(await work.as("design.board").tables());
+	const tables = captured(await work.as("design").tables());
 	const table = tables.get("8:1");
 	assert.ok(table !== undefined);
 	assert.deepEqual([table.rows, table.columns], [100_000, 100_000]);
@@ -401,7 +393,7 @@ void test("a table of no rows or no columns reads as a table without cells", asy
 		limitations: [],
 	};
 	const { work } = staged(t, empty, "Table\nTable");
-	const view = work.as("design.board");
+	const view = work.as("design");
 	const tables = captured(await view.tables());
 	for (const id of ["8:1", "8:2"]) {
 		const table = tables.get(id);
@@ -420,14 +412,14 @@ void test("a table of no rows or no columns reads as a table without cells", asy
 		},
 		"Table\nTable",
 	);
-	await unavailable(outside.work.as("design.board").elements(), /outside its table/u);
+	await unavailable(outside.work.as("design").elements(), /outside its table/u);
 });
 
 void test("a board that was not captured or does not hold together stops the script as unavailable", async (t) => {
 	const absent = staged(t, null, text());
-	assert.equal(await absent.work.as("design.board").elements(), null);
+	assert.equal(await absent.work.as("design").elements(), null);
 	const textless = staged(t, board(), null);
-	assert.equal(await textless.work.as("design.board").tables(), null);
+	assert.equal(await textless.work.as("design").tables(), null);
 	const broken = (index: number, change: Record<string, unknown>) => {
 		const value = board();
 		value.elements[index] = { ...value.elements[index], ...change };
@@ -453,6 +445,6 @@ void test("a board that was not captured or does not hold together stops the scr
 		[broken(9, at(10, 9)), /ends before it starts/u],
 	] as const) {
 		const { work } = staged(t, value, text());
-		await unavailable(work.as("design.board").elements(), reason);
+		await unavailable(work.as("design").elements(), reason);
 	}
 });

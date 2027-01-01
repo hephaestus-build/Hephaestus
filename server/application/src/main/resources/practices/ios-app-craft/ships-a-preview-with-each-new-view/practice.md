@@ -1,13 +1,13 @@
 ---
 format: hephaestus.practice/1
 name: Ship a preview with each new view
-kind: scm.pull_request
+kind: change
 group: ios-app-craft
 reviewOn:
   events:
-    - scm.pull_request.opened
-    - scm.pull_request.ready
-    - scm.pull_request.synchronized
+    - opened
+    - ready_for_review
+    - new_version
   state: {}
 appliesWhen:
   anyOf:

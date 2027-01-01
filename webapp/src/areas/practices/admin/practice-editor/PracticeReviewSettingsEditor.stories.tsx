@@ -76,7 +76,7 @@ export const GitLab = meta.story({
 			...args.value,
 			reviewOn: {
 				...args.value.reviewOn,
-				events: [...args.value.reviewOn.events, "scm.pull_request.merged"].sort(),
+				events: [...args.value.reviewOn.events, "merged"].sort(),
 			},
 		});
 	},
@@ -97,7 +97,7 @@ export const Issue = meta.story({
 		itemType: mockIssueItemType,
 		feedbackOnWork: false,
 		value: {
-			reviewOn: { events: ["scm.issue.opened", "scm.issue.updated"], state: {} },
+			reviewOn: { events: ["opened", "new_version"], state: {} },
 			reads: [{ source: "scm.issue.core", need: "REQUIRED" }],
 		},
 	},
@@ -115,7 +115,7 @@ export const Document = meta.story({
 		itemType: mockDocumentItemType,
 		feedbackOnWork: false,
 		value: {
-			reviewOn: { events: ["docs.document.published"], state: {} },
+			reviewOn: { events: ["published"], state: {} },
 			reads: [{ source: "docs.document.core", need: "REQUIRED" }],
 		},
 	},
@@ -133,7 +133,7 @@ export const ConversationHasOneEvent = meta.story({
 		itemType: mockThreadItemType,
 		feedbackOnWork: false,
 		value: {
-			reviewOn: { events: ["chat.thread.settled"], state: {} },
+			reviewOn: { events: ["settled"], state: {} },
 			reads: [{ source: "slack.conversation.thread", need: "REQUIRED" }],
 		},
 	},
@@ -148,7 +148,7 @@ export const ConversationHasOneEvent = meta.story({
 export const ReadingASourceWhole = meta.story({
 	args: {
 		value: {
-			reviewOn: { events: ["scm.pull_request.merged"], state: {} },
+			reviewOn: { events: ["merged"], state: {} },
 			reads: [
 				{ source: "scm.pull-request.core", need: "REQUIRED" },
 				{ source: "scm.repository.tree", need: "OPTIONAL" },
@@ -228,7 +228,7 @@ export const ChoosingAnEvent = meta.story({
 		// Sorted on the way out, so an untouched practice does not come back looking edited.
 		await expect(args.onChange).toHaveBeenCalledWith({
 			reviewOn: {
-				events: ["scm.pull_request.merged", "scm.pull_request.opened", "scm.pull_request.ready"],
+				events: ["merged", "opened", "ready_for_review"],
 				state: reviewOn.state,
 			},
 			reads: reads.sources,

@@ -17,7 +17,7 @@ import { WorkspaceGroupAdoptionPanel } from "./WorkspaceGroupAdoptionPanel";
 
 const practice: PracticeAdoptionPreview = {
 	slug: "describe-what-and-why",
-	kind: "scm.pull_request",
+	kind: "change",
 	availability: "AVAILABLE",
 	etag: '"practice-preview"',
 	inheritedFeedbackMode: "AUTOMATIC",

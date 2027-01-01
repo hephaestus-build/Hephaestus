@@ -1016,6 +1016,29 @@ export type ChangePracticeStateRequest = {
 	state: PracticeState;
 };
 
+export type ChangeReview = {
+	event?: string;
+	explanation?: Label;
+	itemId?: number;
+	reason?: ChangeReviewReason;
+	reviewId?: string;
+	seenAt?: string;
+	status?: ReviewStatus;
+	title?: string;
+	url?: string;
+};
+
+export type ChangeReviewReason =
+	| "REVIEWS_OFF"
+	| "NO_MATCHING_PRACTICE"
+	| "AUTHOR_NOT_MEMBER"
+	| "OUT_OF_SCOPE"
+	| "BOT"
+	| "ALREADY_CURRENT"
+	| "WAITING"
+	| "UNAVAILABLE"
+	| "WITHHELD";
+
 /**
  * What the end of a channel removes and keeps
  */
@@ -5957,6 +5980,10 @@ export type LabelParam = {
 	 */
 	type: string;
 	value?: string;
+};
+
+export type LastChangeReview = {
+	change?: ChangeReview;
 };
 
 export type LastEmail = {
@@ -32992,6 +33019,42 @@ export type RemoveCheckMarkResponses = {
 };
 
 export type RemoveCheckMarkResponse = RemoveCheckMarkResponses[keyof RemoveCheckMarkResponses];
+
+export type GetLastChangeReviewData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/reviews/connections/{connectionId}/last-change";
+};
+
+export type GetLastChangeReviewErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetLastChangeReviewError = GetLastChangeReviewErrors[keyof GetLastChangeReviewErrors];
+
+export type GetLastChangeReviewResponses = {
+	/**
+	 * The change and its review or the reason it did not start
+	 */
+	200: LastChangeReview;
+};
+
+export type GetLastChangeReviewResponse =
+	GetLastChangeReviewResponses[keyof GetLastChangeReviewResponses];
 
 export type ListReviewFeedbackData = {
 	body?: never;
