@@ -1,5 +1,5 @@
 import type { NewWorkspaceBudget } from "@/api/types.gen";
-import { BudgetAmountDialog } from "@/areas/ai/usage/admin/BudgetAmountDialog";
+import { BudgetAmountDialog } from "./BudgetAmountDialog";
 
 export interface InstanceNewWorkspaceBudgetDialogProps {
 	/** `null` keeps the dialog closed. */

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import type { FxRateInfo, LlmUsageByDay, WorkspaceLlmUsageReport } from "@/api/types.gen";
 
+import { LlmUsageByDayTable } from "@/areas/ai/usage/admin/LlmUsageBreakdownTables";
 import {
 	capConversion,
 	type Fx,
@@ -14,7 +15,6 @@ import {
 	spendConversion,
 	spendOfCapConversion,
 } from "./fx";
-import { LlmUsageByDayTable } from "./LlmUsageBreakdownTables";
 
 const eur: FxRateInfo = {
 	currencyCode: "EUR",

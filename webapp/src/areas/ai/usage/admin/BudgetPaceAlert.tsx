@@ -4,7 +4,7 @@ import type { Purse } from "@/areas/ai/budgets/purse-defs";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { formatCapUsd, formatCostUsd } from "@/lib/money";
 
-import { type Fx, FxAmount, spendConversion, spendOfCapConversion } from "./fx";
+import { type Fx, FxAmount, spendConversion, spendOfCapConversion } from "@/areas/ai/budgets/fx";
 import { type BudgetProjection, formatDayLabel } from "./usage-utils";
 
 export interface BudgetPaceAlertProps {

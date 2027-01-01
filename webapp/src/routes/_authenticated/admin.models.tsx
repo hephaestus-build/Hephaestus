@@ -2,24 +2,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { lazy, type ReactNode, useState } from "react";
-import { toolChoiceTestState, warnUntestedToolChoice } from "@/areas/ai/lib/llm-tool-choice-test";
-import { reportConnectionError } from "@/areas/ai/lib/report-connection-error";
-import { DocLink } from "@/components/patterns/details/DocLink";
-import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
-import { panelState, readRetry } from "@/lib/panel-state";
-import { toast } from "@/lib/toast";
-
 import {
 	adminCompleteLlmModelPriceMutation,
 	adminCreateLlmConnectionMutation,
-	adminClearNewWorkspaceLlmBudgetMutation,
 	adminCreateLlmModelMutation,
 	adminDeleteLlmConnectionMutation,
 	adminDeleteLlmModelMutation,
 	adminGetLlmSettingsOptions,
 	adminGetLlmSettingsQueryKey,
-	adminGetNewWorkspaceLlmBudgetOptions,
-	adminGetNewWorkspaceLlmBudgetQueryKey,
 	adminGetPersonalAiSettingsQueryKey,
 	adminListIncompleteLlmModelPricesOptions,
 	adminListIncompleteLlmModelPricesQueryKey,
@@ -36,47 +26,49 @@ import {
 	adminUpdateLlmModelPriceMutation,
 	adminUpdateLlmModelSharingMutation,
 	adminUpdateLlmSettingsMutation,
-	adminUpdateNewWorkspaceLlmBudgetMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type {
 	CreateLlmConnectionRequest,
 	LlmConnection,
 	LlmModel,
-	NewWorkspaceBudget,
 	UpdateInstanceLlmSettingsRequest,
 	UpdateLlmConnectionRequest,
 	UpdateLlmModelSharingRequest,
 } from "@/api/types.gen";
 import { useConfirmAccess } from "@/app/access/use-confirm-access";
+import { useNewWorkspaceBudget } from "@/areas/ai/budgets/hooks/use-new-workspace-budget";
+import { InstanceNewWorkspaceBudgetCard } from "@/areas/ai/budgets/InstanceNewWorkspaceBudgetCard";
+import { InstanceNewWorkspaceBudgetDialog } from "@/areas/ai/budgets/InstanceNewWorkspaceBudgetDialog";
 import {
 	type AdminLlmModelSaveBody,
 	AdminLlmModelSaveError,
 	saveAdminLlmModelSafely,
 } from "@/areas/ai/lib/admin-llm-model-save";
+import { toolChoiceTestState, warnUntestedToolChoice } from "@/areas/ai/lib/llm-tool-choice-test";
+import { reportConnectionError } from "@/areas/ai/lib/report-connection-error";
 import { AdminLlmConnectionFormDialog } from "@/areas/ai/models/admin/instance-llm/AdminLlmConnectionFormDialog";
 import { AdminLlmConnectionsTable } from "@/areas/ai/models/admin/instance-llm/AdminLlmConnectionsTable";
 import { AdminLlmModelAccessDialog } from "@/areas/ai/models/admin/instance-llm/AdminLlmModelAccessDialog";
 import { AdminLlmModelFormDialog } from "@/areas/ai/models/admin/instance-llm/AdminLlmModelFormDialog";
 import { AdminLlmModelsSection } from "@/areas/ai/models/admin/instance-llm/AdminLlmModelsSection";
 import { InstanceLlmSettingsCard } from "@/areas/ai/models/admin/instance-llm/InstanceLlmSettingsCard";
-import {
-	InstanceNewWorkspaceBudgetCard,
-	type NewWorkspaceBudgetState,
-} from "@/areas/ai/models/admin/instance-llm/InstanceNewWorkspaceBudgetCard";
-import { InstanceNewWorkspaceBudgetDialog } from "@/areas/ai/models/admin/instance-llm/InstanceNewWorkspaceBudgetDialog";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { LoadOnOpen } from "@/components/patterns/content/LoadOnOpen";
+import { DocLink } from "@/components/patterns/details/DocLink";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { instanceAdminHead } from "@/domain/navigation/page-title";
 import {
 	filedUnder,
 	pathNumber,
 	usePendingMutationIds,
 } from "@/lib/hooks/use-pending-mutation-ids";
+import { panelState, readRetry } from "@/lib/panel-state";
 import { problemDetailOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
+import { toast } from "@/lib/toast";
 
 const AdminLlmModelCacheRatesDialog = lazy(async () => {
 	const { AdminLlmModelCacheRatesDialog: Dialog } =
@@ -685,69 +677,11 @@ function CacheRatesDialog({
 }
 
 function NewWorkspaceBudgetSection() {
-	const queryClient = useQueryClient();
-	const budgetQuery = useQuery(adminGetNewWorkspaceLlmBudgetOptions());
-	const [editing, setEditing] = useState<NewWorkspaceBudget | null>(null);
-	const show = async (saved: NewWorkspaceBudget) => {
-		// A read that started before the write ended can hold the old default: it must not land after it.
-		await queryClient.cancelQueries({ queryKey: adminGetNewWorkspaceLlmBudgetQueryKey() });
-		queryClient.setQueryData(adminGetNewWorkspaceLlmBudgetQueryKey(), saved);
-	};
-	const choose = useMutation({
-		...adminUpdateNewWorkspaceLlmBudgetMutation(),
-		onSuccess: async (saved) => {
-			await show(saved);
-			setEditing(null);
-			toast.success("Default saved. It applies to workspaces created from now on.");
-		},
-	});
-	const clear = useMutation({
-		...adminClearNewWorkspaceLlmBudgetMutation(),
-		onSuccess: async (saved) => {
-			await show(saved);
-			toast.success("Default cleared. New workspaces start without a budget.");
-		},
-		onError: (error) =>
-			toast.error("We could not clear the default", { description: problemDetailOf(error) }),
-	});
-
-	let state: NewWorkspaceBudgetState = { status: "loading" };
-	const budget = budgetQuery.data;
-	if (budget) {
-		state = {
-			status: "ready",
-			budget,
-			clearing: clear.isPending,
-			onChoose: () => setEditing(budget),
-			onClear: () => clear.mutate({}),
-		};
-	} else if (budgetQuery.isError) {
-		state = { status: "error", error: budgetQuery.error, ...readRetry(budgetQuery) };
-	}
-
+	const { state, dialog } = useNewWorkspaceBudget();
 	return (
 		<>
 			<InstanceNewWorkspaceBudgetCard state={state} />
-			<InstanceNewWorkspaceBudgetDialog
-				budget={editing}
-				pending={choose.isPending}
-				serverError={
-					choose.error == null
-						? null
-						: problemDetailOf(choose.error, "We could not save the default")
-				}
-				onOpenChange={(open) => {
-					if (!open) {
-						setEditing(null);
-						choose.reset();
-					}
-				}}
-				onSubmit={(monthlyBudgetUsd) =>
-					choose.mutate({
-						body: monthlyBudgetUsd == null ? { unlimited: true } : { monthlyBudgetUsd },
-					})
-				}
-			/>
+			<InstanceNewWorkspaceBudgetDialog {...dialog} />
 		</>
 	);
 }
