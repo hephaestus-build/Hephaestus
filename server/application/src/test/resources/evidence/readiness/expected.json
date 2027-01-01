@@ -1,7 +1,7 @@
 {
 	"NOT_FOUND": {
 		"contractVersion": "3.5.0",
-		"catalogDigest": "5ea1099143bd5798012b70f91fe701f54e484164d18a64a3abd3f2ac98d65ee0",
+		"catalogDigest": "c25126debb88f4e79c43652fd7f6cfb4bb573e5ef489fdfe08cd9bb34b77f84d",
 		"itemKind": "scm.pull_request",
 		"manifestCapturedAt": "2026-01-01T00:00:00Z",
 		"decidedAt": "2026-01-01T00:00:00Z",
@@ -39,7 +39,7 @@
 	},
 	"FOUND": {
 		"contractVersion": "3.5.0",
-		"catalogDigest": "5ea1099143bd5798012b70f91fe701f54e484164d18a64a3abd3f2ac98d65ee0",
+		"catalogDigest": "c25126debb88f4e79c43652fd7f6cfb4bb573e5ef489fdfe08cd9bb34b77f84d",
 		"itemKind": "scm.pull_request",
 		"manifestCapturedAt": "2026-01-01T00:00:00Z",
 		"decidedAt": "2026-01-01T00:00:00Z",
@@ -77,7 +77,7 @@
 	},
 	"UNDECIDABLE": {
 		"contractVersion": "3.5.0",
-		"catalogDigest": "5ea1099143bd5798012b70f91fe701f54e484164d18a64a3abd3f2ac98d65ee0",
+		"catalogDigest": "c25126debb88f4e79c43652fd7f6cfb4bb573e5ef489fdfe08cd9bb34b77f84d",
 		"itemKind": "scm.pull_request",
 		"manifestCapturedAt": "2026-01-01T00:00:00Z",
 		"decidedAt": "2026-01-01T00:00:00Z",
