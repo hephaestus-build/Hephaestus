@@ -27,7 +27,7 @@ const proposal = releaseProposal({
 			conflict: false,
 		},
 		{
-			field: "LINE_NOTES",
+			field: "COMMENT_AT_PLACE",
 			changedLocally: false,
 			suggestion: "OFFERED" as const,
 			offeredChanged: true,
@@ -84,7 +84,7 @@ export const ConflictingUpdate = meta.story({
 			practiceSlug: args.proposal.practiceSlug,
 			etag: args.proposal.etag,
 			choices: {
-				LINE_NOTES: "OFFERED",
+				COMMENT_AT_PLACE: "OFFERED",
 				CRITERIA: "OFFERED",
 			},
 			workflowChoice: "CURRENT",
@@ -92,11 +92,11 @@ export const ConflictingUpdate = meta.story({
 	},
 });
 
-export const LineNotesInWords = meta.story({
+export const CommentAtPlaceInWords = meta.story({
 	play: async () => {
-		await expect(screen.getByText("Summary only")).toBeVisible();
-		await expect(screen.getAllByText("Leaves line notes").length).toBeGreaterThan(0);
-		await expect(screen.queryByText(/lineNotes/u)).not.toBeInTheDocument();
+		await expect(screen.getByText("On the whole item")).toBeVisible();
+		await expect(screen.getAllByText("At the relevant place").length).toBeGreaterThan(0);
+		await expect(screen.queryByText(/commentAtPlace/u)).not.toBeInTheDocument();
 	},
 });
 
@@ -106,18 +106,18 @@ export const AdoptedVersionUnknown = meta.story({
 		await expect(screen.getByText(/Choose a version for each changed field/u)).toBeVisible();
 		await expect(screen.getAllByText("Not recorded").length).toBeGreaterThan(0);
 		const accept = screen.getByRole("button", { name: "Accept selected fields" });
-		const lineNotes = within(
-			screen.getByRole("radiogroup", { name: "Use a version for Line notes" }),
+		const commentAtPlace = within(
+			screen.getByRole("radiogroup", { name: "Use a version for Comment at a place" }),
 		);
-		await expect(lineNotes.getByRole("radio", { name: "Proposed" })).not.toBeChecked();
-		await expect(lineNotes.getByRole("radio", { name: "Current" })).not.toBeChecked();
+		await expect(commentAtPlace.getByRole("radio", { name: "Proposed" })).not.toBeChecked();
+		await expect(commentAtPlace.getByRole("radio", { name: "Current" })).not.toBeChecked();
 		await userEvent.click(
 			within(
 				screen.getByRole("radiogroup", { name: "Use a version for Review criteria" }),
 			).getByRole("radio", { name: "Proposed" }),
 		);
 		await expect(accept).toBeDisabled();
-		await userEvent.click(lineNotes.getByRole("radio", { name: "Current" }));
+		await userEvent.click(commentAtPlace.getByRole("radio", { name: "Current" }));
 		await expect(accept).toBeEnabled();
 		await expect(screen.queryByText(/more field/u)).toBeNull();
 		await userEvent.click(accept);
@@ -127,7 +127,7 @@ export const AdoptedVersionUnknown = meta.story({
 			etag: args.proposal.etag,
 			choices: {
 				CRITERIA: "OFFERED",
-				LINE_NOTES: "CURRENT",
+				COMMENT_AT_PLACE: "CURRENT",
 			},
 			workflowChoice: "CURRENT",
 		});
@@ -195,7 +195,7 @@ export const UnsavedDraft = meta.story({
 			etag: args.proposal.etag,
 			choices: {
 				CRITERIA: "OFFERED",
-				LINE_NOTES: "OFFERED",
+				COMMENT_AT_PLACE: "OFFERED",
 			},
 			workflowChoice: "CURRENT",
 		});
@@ -363,7 +363,7 @@ export const KeepCurrentWorkflow = meta.story({
 			action: "accept",
 			practiceSlug: args.proposal.practiceSlug,
 			etag: args.proposal.etag,
-			choices: { CRITERIA: "OFFERED", LINE_NOTES: "OFFERED" },
+			choices: { CRITERIA: "OFFERED", COMMENT_AT_PLACE: "OFFERED" },
 			workflowChoice: "CURRENT",
 		});
 	},

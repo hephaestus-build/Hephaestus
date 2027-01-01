@@ -30,7 +30,7 @@ public record PracticeDefinitionInputDTO(
         @JsonProperty(required = true) @Nullable String script,
 
         @JsonProperty(required = true) @JsonSetter(nulls = Nulls.FAIL)
-        boolean lineNotes,
+        boolean commentAtPlace,
 
         @JsonProperty(required = true) @NotNull @Valid PracticeGuidance guidance)
         implements ClosedPracticeInput {
@@ -44,7 +44,7 @@ public record PracticeDefinitionInputDTO(
                 reviewedBy.toReviewedBy(),
                 criteria,
                 script,
-                lineNotes,
+                commentAtPlace,
                 guidance);
     }
 }

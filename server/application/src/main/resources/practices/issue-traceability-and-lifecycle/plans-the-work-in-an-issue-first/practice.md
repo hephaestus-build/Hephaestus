@@ -22,7 +22,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: A tracked issue written before the first recorded commit gives reviewers a prior statement of the work. Commit timestamps provide a recorded ordering, not proof of when someone actually started thinking or coding.
   whatGoodLooksLike: The tracked issue this change implements has an opening timestamp no later than the earliest captured commit author timestamp. The record names both times without inferring intent or unrecorded work.

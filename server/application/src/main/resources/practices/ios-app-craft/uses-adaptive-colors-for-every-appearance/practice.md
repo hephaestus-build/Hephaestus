@@ -26,7 +26,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: "A screen built from literal colors is right in one appearance and wrong in the other: white text vanishes on a light background, a hard-coded card stays white in Dark Mode, and every screen has to be revisited when the palette changes. Semantic and asset colors adapt on their own, and the whole app follows one palette."
   whatGoodLooksLike: Text, backgrounds and fills use colors that adapt — SwiftUI's standard colors such as `.green`, UIKit's dynamic colors such as `UIColor.systemTeal` — semantic colors (`.primary`, `.secondary`, `Color(.systemBackground)`), materials, the accent color or named asset colors with light and dark variants; a literal is used only where the color belongs to the content, such as text over a fill the same view sets.

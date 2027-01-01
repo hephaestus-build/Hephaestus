@@ -71,8 +71,8 @@ class BundledPracticeVersionsIntegrationTest extends AbstractWorkspaceIntegratio
                 null,
                 PracticeState.ACTIVE,
                 "cosmetic"));
-        var fromEditor = DefinitionTestFixtures.withLineNotes(
-                document.definition(), !document.definition().lineNotes());
+        var fromEditor = DefinitionTestFixtures.withCommentAtPlace(
+                document.definition(), !document.definition().commentAtPlace());
 
         var edited = versions.append(practice, fromEditor, null);
         assertThat(edited.getNumber()).isEqualTo(2);
@@ -174,7 +174,7 @@ class BundledPracticeVersionsIntegrationTest extends AbstractWorkspaceIntegratio
                 definition.reviewedBy(),
                 definition.criteria(),
                 definition.script(),
-                definition.lineNotes(),
+                definition.commentAtPlace(),
                 definition.guidance());
     }
 
@@ -188,7 +188,7 @@ class BundledPracticeVersionsIntegrationTest extends AbstractWorkspaceIntegratio
                 definition.reviewedBy(),
                 criteria,
                 definition.script(),
-                definition.lineNotes(),
+                definition.commentAtPlace(),
                 definition.guidance());
     }
 }

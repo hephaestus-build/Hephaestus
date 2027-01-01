@@ -25,7 +25,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: When you pick one design over another, the rationale is the first thing to fade. A maintainer who cannot find why you chose it will either undo a good decision or be too afraid to touch it, and both cost the team later.
   whatGoodLooksLike: A meaningful design choice arrives with its rationale written down, in the description or a short architecture decision record (ADR), such as 'chose an event queue over direct calls so a slow consumer cannot block checkout', not just the code that does it.

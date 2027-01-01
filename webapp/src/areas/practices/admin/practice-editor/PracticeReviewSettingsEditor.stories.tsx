@@ -113,7 +113,7 @@ export const Issue = meta.story({
 export const Document = meta.story({
 	args: {
 		itemType: mockDocumentItemType,
-		feedbackOnWork: false,
+		feedbackOnWork: true,
 		value: {
 			reviewOn: { events: ["published"], state: {} },
 			reads: [{ source: "docs.document.core", need: "REQUIRED" }],
@@ -123,8 +123,7 @@ export const Document = meta.story({
 		const strip = within(canvas.getByRole("group", { name: "Review on" }));
 		await expect(strip.getByRole("checkbox", { name: /^Published/u })).toBeChecked();
 		await expect(strip.getByRole("checkbox", { name: /^Archived/u })).not.toBeChecked();
-		// Outline gets no feedback, so the editor says where it goes instead.
-		await expect(canvas.getByText(/puts no feedback on the work itself/u)).toBeVisible();
+		await expect(canvas.queryByText(/puts no feedback on the work itself/u)).toBeNull();
 	},
 });
 

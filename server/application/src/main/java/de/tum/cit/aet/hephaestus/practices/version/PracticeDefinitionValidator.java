@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -58,10 +59,12 @@ public class PracticeDefinitionValidator {
                 if (read.need() == ReadNeed.COMPLETE && !declaration.complete().contains(read.source()))
                     throw new InvalidInputException("This integration cannot read the whole source.");
             }
-            if (definition.lineNotes() && !declaration.destinations().contains(CopyCapability.LINE_NOTE))
-                throw new InvalidInputException("This integration cannot send line notes.");
             validate(items.require(declaration.kind()), definition);
         }
+        if (definition.about() != null
+                && connected.stream().noneMatch(declaration -> declaration.destinations().contains(CopyCapability.PRACTICE_PAGE)
+                        || (definition.about() == AboutRole.AUTHOR && work.commentsOn(declaration.kind()))))
+            throw new InvalidInputException("Choose a kind of work that can receive feedback on the work or on the private practice page.");
     }
 
     private void validate(ItemDescriptor descriptor, PracticeDefinition definition) {

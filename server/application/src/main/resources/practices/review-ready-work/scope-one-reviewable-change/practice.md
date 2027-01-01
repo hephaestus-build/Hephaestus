@@ -24,7 +24,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: A reviewer can only hold so much in their head at once. A focused change gets read carefully. A sprawling one gets skimmed, and its bugs slip through.
   whatGoodLooksLike: One goal across a handful of related files, small enough that a teammate can read every line that matters and approve it with confidence.

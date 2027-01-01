@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -62,6 +63,7 @@ class PointsOnWorkTest extends BaseUnitTest {
     PointsOnWorkTest() {
         var practice = mock(PinnedPractice.class);
         lenient().when(practice.practiceId()).thenReturn(5L);
+        lenient().when(practice.definition()).thenReturn(DefinitionTestFixtures.definition());
         lenient().when(practice.name()).thenReturn("Handles errors");
         lenient().when(snapshot.practices()).thenReturn(List.of(practice));
         lenient().when(findings.newest(eq(WS), any())).thenReturn(Map.of(entry.problem(), said("AUTHOR")));
@@ -77,7 +79,7 @@ class PointsOnWorkTest extends BaseUnitTest {
         var held = points.hold(WS, List.of(entry));
 
         assertThat(held.refused()).isEmpty();
-        assertThat(held.allowed().get(entry)).isEqualTo(new PointsOnWork.Point(said("AUTHOR"), "Handles errors"));
+        assertThat(held.allowed().get(entry)).isEqualTo(new PointsOnWork.Point(said("AUTHOR"), "Handles errors", true));
         var order = inOrder(removals, gate, stored);
         order.verify(removals).holdAccountsBeforeAdmission(new TreeSet<>(List.of(AUTHOR)));
         order.verify(gate).holdForWork(snapshot, AUTHOR);

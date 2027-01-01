@@ -36,7 +36,7 @@ const shipped = shippedPractice({
 	},
 	criteria: "The updated default criteria.",
 	script: "export default function practiceScript() { return {}; }",
-	lineNotes: false,
+	commentAtPlace: false,
 });
 
 const meta = preview.meta({
@@ -85,9 +85,7 @@ export const UpdateChangesReviewRules = meta.story({
 		await expect(canvas.getByText("Reviewer")).toBeVisible();
 		await expect(canvas.getByText(/Changes a path matching \*\*\/\*\.swift/u)).toBeVisible();
 		await expect(canvas.getByText(/Otherwise: The change has no Swift code\./u)).toBeVisible();
-		await expect(
-			canvas.getByText("Feedback stays in the summary, not on a changed line."),
-		).toBeVisible();
+		await expect(canvas.getByText("Comments apply to the whole item.")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Keep saved version" })).toBeVisible();
 	},
 });

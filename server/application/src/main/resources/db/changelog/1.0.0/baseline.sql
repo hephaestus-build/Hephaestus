@@ -1919,8 +1919,7 @@ CREATE FUNCTION public.erase_calibration_sources(ws bigint, kinds text, items bi
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
     WITH locked AS MATERIALIZED (SELECT c.id FROM public.calibration_capture c WHERE c.workspace_id=ws
-        AND (kinds IS NULL OR c.dependencies->>'kind'=kinds OR
-             (kinds IN ('scm.', 'docs.', 'chat.') AND starts_with(c.dependencies->>'kind',kinds)))
+        AND (kinds IS NULL OR c.dependencies->>'kind'=kinds)
         AND (items IS NULL OR c.item_id=ANY(items)) ORDER BY c.id FOR UPDATE),
     gone AS (DELETE FROM public.calibration_capture c USING locked l
              WHERE c.workspace_id=ws AND c.id=l.id RETURNING 1)
@@ -3593,9 +3592,9 @@ DECLARE
 BEGIN
   IF jsonb_typeof(d)<>'object' OR NOT d ?& ARRAY[
     'name','reviewOn','appliesWhen','about','reads','reviewedBy','criteria',
-    'script','lineNotes','guidance'] THEN RETURN false; END IF;
+    'script','commentAtPlace','guidance'] THEN RETURN false; END IF;
   IF d - ARRAY['name','reviewOn','appliesWhen','about','reads','reviewedBy','criteria',
-    'script','lineNotes','guidance'] <> '{}'::jsonb THEN RETURN false; END IF;
+    'script','commentAtPlace','guidance'] <> '{}'::jsonb THEN RETURN false; END IF;
   IF jsonb_typeof(d->'name')<>'string' OR nullif(btrim(d->>'name'),'') IS NULL
     OR length(d->>'name')>128 OR jsonb_typeof(d->'criteria')<>'string'
     OR nullif(btrim(d->>'criteria'),'') IS NULL THEN RETURN false; END IF;
@@ -3691,7 +3690,7 @@ BEGIN
       WHERE x.value->>'need' IN ('REQUIRED','COMPLETE')) THEN RETURN false; END IF;
   IF d->'script'<>'null'::jsonb AND (jsonb_typeof(d->'script')<>'string'
     OR length(d->>'script')>100000 OR nullif(btrim(d->>'script'),'') IS NULL) THEN RETURN false; END IF;
-  IF jsonb_typeof(d->'lineNotes')<>'boolean' THEN RETURN false; END IF;
+  IF jsonb_typeof(d->'commentAtPlace')<>'boolean' THEN RETURN false; END IF;
   IF jsonb_typeof(d->'guidance')<>'object'
     OR NOT (d->'guidance') ?& ARRAY['whyItMatters','whatGoodLooksLike','goingWell','visual','guide']
     OR (d->'guidance')-ARRAY['whyItMatters','whatGoodLooksLike','goingWell','visual','guide']<>'{}'::jsonb

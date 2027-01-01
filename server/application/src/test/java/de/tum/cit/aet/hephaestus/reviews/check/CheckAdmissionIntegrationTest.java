@@ -624,7 +624,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 .getFirst();
         var practice = scenario.practice();
         var definition = practiceVersions.definitionOf(practice.getCurrentVersion());
-        practiceVersions.append(practice, DefinitionTestFixtures.withLineNotes(definition, false), scenarioAccountId);
+        practiceVersions.append(practice, DefinitionTestFixtures.withCommentAtPlace(definition, false), scenarioAccountId);
         assertThat(seenBy(admitted("v2", 20, CheckOutcome.NOT_MET, CapturedTextProbe.NONE)))
                 .containsExactly(problem);
 
@@ -1406,7 +1406,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 definition.reviewedBy(),
                 definition.criteria(),
                 definition.script(),
-                definition.lineNotes(),
+                definition.commentAtPlace(),
                 definition.guidance()));
         when(models.models(eq(scenario.workspace().getId()), anyList()))
                 .thenReturn(List.of(new BoundModelSlot(
@@ -1469,7 +1469,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),
-                original.lineNotes(),
+                original.commentAtPlace(),
                 original.guidance()));
         var pending = admissions.pending(scenario, Instant.now(), null);
         var id = admit(pending, CheckOutcome.MET).getFirst();
@@ -1495,7 +1495,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 definition.reviewedBy(),
                 definition.criteria(),
                 definition.script(),
-                definition.lineNotes(),
+                definition.commentAtPlace(),
                 definition.guidance()));
         long workspace = scenario.workspace().getId();
         var ref = productItems.require(workspace, scenario.item().getId());

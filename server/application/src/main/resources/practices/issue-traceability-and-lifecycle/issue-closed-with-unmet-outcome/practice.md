@@ -16,7 +16,7 @@ reviewedBy:
     code: AT_CLOSE_STATE_NOT_CAPTURED
     description: Hephaestus reads an issue as it stands when the review runs, after the close. Its checklist, sub-issue progress and comments can all change after the close, and the issue can be reopened and closed again, so what Hephaestus reads cannot show what was still open when it was closed. Whether the outcome was confirmed at that close needs a person who saw it.
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: Closing an issue tells the whole team it is handled. Closing it with a checklist item still unticked or sub-issues still open drops that work quietly, and someone hits the gap later expecting it to be done.
   whatGoodLooksLike: Before closing, every acceptance item is checked and every tracked sub-issue is finished, or a comment says plainly what is being dropped and why, so 'closed' honestly means done.

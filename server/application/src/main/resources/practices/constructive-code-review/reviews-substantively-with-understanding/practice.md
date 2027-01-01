@@ -27,7 +27,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: A short explanation makes the basis of an important approval or concern available to the author and other reviewers. A bare approval alone does not show what was checked; it also does not prove that the reviewer failed to read the change.
   whatGoodLooksLike: For a consequential authorization change, a reviewer names the permission check they considered and explains why it addresses the concern, or asks a specific unresolved question. A routine change with no material concern may need only a brief approval.

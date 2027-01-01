@@ -116,7 +116,7 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
                 definition.reviewedBy(),
                 criteria,
                 definition.script(),
-                definition.lineNotes(),
+                definition.commentAtPlace(),
                 definition.guidance());
         return files.write(new CatalogPracticeDocument(new PracticeKind("change"), null, changed));
     }

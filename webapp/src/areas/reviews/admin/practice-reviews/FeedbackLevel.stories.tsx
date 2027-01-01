@@ -225,7 +225,7 @@ export const DeliveredSummaryCommentWithFooterMarker = meta.story({
 	},
 });
 
-/** The summary is on the work and the line notes failed: partly delivered. */
+/** The summary is on the work and the comments at specific places failed: partly delivered. */
 export const PartialPackage = meta.story({
 	args: { feedback: ready(partialPackageFeedbackDetail) },
 	play: async () => {
@@ -239,13 +239,13 @@ export const PartialPackage = meta.story({
 		);
 		const events = history(panelElement);
 		events.getByText("Summary posted");
-		await expect(events.getAllByText("Line note failed")).toHaveLength(2);
+		await expect(events.getAllByText("Comment at a place failed")).toHaveLength(2);
 		events.getByText("ReviewQueryService.java:116–119");
 		await expect(events.getAllByText(/the line is no longer part of the diff/u)).toHaveLength(2);
 		events.getByText("Waiting to be sent");
 		events.getByText("Post the copies · 2 attempts");
 		events.getByText(/Next attempt/u);
-		events.getByText(/422 for both line notes/u);
+		events.getByText(/422 for both comments at specific places/u);
 	},
 });
 
@@ -451,7 +451,7 @@ export const Restored = meta.story({
 });
 
 /**
- * The removal stopped trying while the provider had not acknowledged removing the line notes. The
+ * The removal stopped trying while the provider had not acknowledged removing the comments at specific places. The
  * withdrawal stands, the receipts stay posted, and the admin can try the removal again.
  */
 export const WithdrawalNotConfirmed = meta.story({
@@ -482,7 +482,7 @@ export const WithdrawalNotConfirmed = meta.story({
 });
 
 /**
- * The workspace changed its token to another account, which may not change the line notes. The page
+ * The workspace changed its token to another account, which may not change the comments at specific places. The page
  * names no account, and it says how a person can remove the notes.
  */
 export const WithdrawalStoppedByAnotherAccount = meta.story({

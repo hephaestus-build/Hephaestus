@@ -31,7 +31,7 @@ class PracticeDefinitionTest extends BaseUnitTest {
                         "reviewedBy",
                         "criteria",
                         "script",
-                        "lineNotes",
+                        "commentAtPlace",
                         "guidance");
         assertThat(mapper.treeToValue(json, PracticeDefinition.class)).isEqualTo(definition);
         assertThat(json.has("about")).isTrue();
@@ -107,7 +107,7 @@ class PracticeDefinitionTest extends BaseUnitTest {
                     .isInstanceOf(RuntimeException.class);
         }
         var invalidBoolean = json.deepCopy();
-        invalidBoolean.putNull("lineNotes");
+        invalidBoolean.putNull("commentAtPlace");
         assertThatThrownBy(() -> mapper.treeToValue(invalidBoolean, PracticeDefinition.class))
                 .isInstanceOf(RuntimeException.class);
         assertThatThrownBy(() ->

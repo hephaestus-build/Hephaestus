@@ -47,6 +47,13 @@ public class WorkDeclarations {
         }
     }
 
+    public boolean commentsOn(ItemKind kind) {
+        return integrations.stream()
+                .filter(integration -> integration.read().parts().kinds().containsKey(kind.value()))
+                .flatMap(integration -> integration.actions().stream())
+                .anyMatch(action -> action.operation() == Integration.Operation.COMMENT);
+    }
+
     public List<Declaration> connected(long workspaceId) {
         return declared(connections.active(workspaceId).values());
     }

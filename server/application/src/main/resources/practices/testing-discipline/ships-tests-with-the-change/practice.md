@@ -25,7 +25,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: Automated tests preserve checked behavior as the code changes and catch regressions without repeating every manual check. Shipping a focused test with a behavior change or defect fix gives later contributors a repeatable check of the behavior the change is meant to keep.
   whatGoodLooksLike: New logic arrives with a test beside it, and a bug fix comes with a test that fails on the old code and passes on the new, proving the behaviour is what you say it is.

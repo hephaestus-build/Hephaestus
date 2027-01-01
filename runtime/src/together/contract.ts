@@ -8,6 +8,7 @@ interface Pair<I, O> {
 /** The words of a problem, from the newest review that found it. */
 export interface Finding {
 	practice: string;
+	commentAtPlace: boolean;
 	severity: string;
 	statement: string;
 	/** Why it is a problem, and what the review proposes. */
