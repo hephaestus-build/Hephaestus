@@ -1,0 +1,45 @@
+package de.tum.cit.aet.hephaestus.reviews.runtime;
+
+import de.tum.cit.aet.hephaestus.ai.productfeedback.drafting.ProductFeedbackDrafts;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
+import java.util.Objects;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/** Only the authenticated runtime connector calls this. The directory lookup ends before the callback starts. */
+@Component
+@ConditionalOnServerRole
+@ConditionalOnProperty("hephaestus.runtime.url")
+@RequiredArgsConstructor
+class RuntimeOrganizations {
+    private final JdbcClient jdbc;
+    private final TransactionTemplate transactions;
+    private final OrganizationJobs jobs;
+
+    OrganizationContext workspace(long workspace) {
+        return resolve(
+                jdbc.sql("SELECT public.runtime_workspace_organization(?)").param(workspace));
+    }
+
+    OrganizationContext report(String run) {
+        var subject = ProductFeedbackDrafts.Subject.fromKey(run);
+        if (!subject.key().equals(run) || subject.generation() <= 0) throw new SecurityException("denied");
+        return resolve(jdbc.sql("SELECT public.runtime_report_organization(?)").param(subject.feedbackId()));
+    }
+
+    private OrganizationContext resolve(JdbcClient.StatementSpec lookup) {
+        Optional<Long> owner = Objects.requireNonNull(transactions.execute(status -> {
+            jdbc.sql("SELECT set_config('hephaestus.runtime_callback', 'on', true)")
+                    .query(String.class)
+                    .single();
+            return lookup.query(Long.class).optional();
+        }));
+        return owner.flatMap(jobs::active).orElseThrow(() -> new SecurityException("denied"));
+    }
+}

@@ -56,6 +56,7 @@ class RuntimeController {
     private final ReviewOperations operations;
     private final SessionOperations sessions;
     private final TextOperations texts;
+    private final RuntimeOrganizations organizations;
 
     @PostMapping(value = "/internal/runtime/{op}", consumes = MediaType.APPLICATION_JSON_VALUE)
     JsonNode invoke(@PathVariable String op, HttpServletRequest request) throws IOException {
@@ -81,7 +82,11 @@ class RuntimeController {
                         "denied");
                 String run = owner.substring(4);
                 sameRun(op, envelope.path("body"), run);
-                return object().put("ok", true).set("value", texts.invoke(run, op, envelope.path("body")));
+                return organizations
+                        .report(run)
+                        .bind()
+                        .call(() ->
+                                object().put("ok", true).set("value", texts.invoke(run, op, envelope.path("body"))));
             }
             long ws = Long.parseLong(workspace);
             long epoch = Long.parseLong(generation);
@@ -100,12 +105,18 @@ class RuntimeController {
                         "denied");
                 long account = person ? Long.parseLong(principal.substring(8)) : 0;
                 var session = new Binding(ws, owner, account, epoch, audience);
-                return object().put("ok", true).set("value", sessions.invoke(session, op, body));
+                return organizations
+                        .workspace(ws)
+                        .bind()
+                        .call(() -> object().put("ok", true).set("value", sessions.invoke(session, op, body)));
             }
             var binding = new RuntimeBinding(ws, UUID.fromString(owner.substring(4)), principal, epoch, audience);
             require(owner.equals(binding.owner()), "denied");
             sameRun(op, body, binding.run().toString());
-            return object().put("ok", true).set("value", operations.invoke(binding, op, body));
+            return organizations
+                    .workspace(ws)
+                    .bind()
+                    .call(() -> object().put("ok", true).set("value", operations.invoke(binding, op, body)));
         } catch (SecurityException denied) {
             return refused(op, "denied", denied);
         } catch (IllegalArgumentException | DateTimeParseException | JacksonException invalid) {
