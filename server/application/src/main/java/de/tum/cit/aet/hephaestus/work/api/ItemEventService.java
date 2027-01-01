@@ -286,7 +286,8 @@ public class ItemEventService {
         var unretained = row.getUnretained();
         if (unretained != null) return RetainedEvidence.missing(unretained);
         var record = row.getEvidence();
-        return record == null ? RetainedEvidence.missing(RetainedEvidence.NOT_RETAINED)
+        return record == null
+                ? RetainedEvidence.missing(RetainedEvidence.NOT_RETAINED)
                 : new RetainedEvidence(record, null, row.getItemVersion());
     }
 

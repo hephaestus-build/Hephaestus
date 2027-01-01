@@ -27,8 +27,12 @@ export function decision(target: Target, reads: Read[], prompt: string) {
 	const pages = reads.flatMap((r) => r.pages);
 	const absent = reads.find(
 		({ receipt: r }) =>
-			r.query.op === "search" &&
-			r.query.mode === "issueReference" &&
+			r.query.op === "follow" &&
+			r.query.relation === "issues" &&
+			r.query.incoming !== true &&
+			r.query.member === undefined &&
+			r.query.cursor === undefined &&
+			r.query.item === r.pin.work &&
 			r.scope === "record" &&
 			r.status === "complete" &&
 			r.matches === 0,

@@ -58,8 +58,8 @@ const wake = (journal: Journal) => {
 	journal.apply(
 		{
 			at: new Date().toISOString(),
-			cause: { source: "event", id: "n", at: "2026-12-30T00:00:00Z" },
-			body: { kind: "wake" },
+			cause: { source: "event", id: "n", root: "n", at: "2026-12-30T00:00:00Z" },
+			body: { kind: "wake", cause: "n", effect: "WAKE" },
 		},
 		"n",
 	);
@@ -88,7 +88,7 @@ await test("the limits of a turn hold over its tries and over a stop of the proc
 			wake(journal);
 			const turn = journal.wake();
 			assert.ok(turn);
-			journal.begin(turn, { messages: [], items: [] });
+			journal.begin(turn, { items: [] });
 			for (let n = 1; n <= count; n += 1) {
 				// Each request sees a new journal over the same store, as after a stop of the process.
 				assert.equal(ended(kv), undefined, `step ${String(n)}`);
@@ -122,7 +122,7 @@ function thrower(address: "shared:pr1" | "personal:17/7", requests: number) {
 				return { asked, turns };
 			}
 			turns += 1;
-			open().begin(turn, { messages: [], items: [{ item: "pr1", n: 1 }] });
+			open().begin(turn, { items: [{ item: "pr1", n: 1 }] });
 			for (let tried = 0; tried < 3; tried += 1) {
 				for (let n = 0; n < requests && open().step(turn.position); n += 1) {
 					asked += 1;
@@ -171,12 +171,12 @@ await test("news that arrives during a turn does not start the count of that tur
 	wake(journal);
 	const turn = journal.wake();
 	assert.ok(turn);
-	journal.begin(turn, { messages: [], items: [] });
+	journal.begin(turn, { items: [] });
 	for (let n = 1; n <= steps; n += 1) {
 		assert.ok(journal.step(turn.position));
 		if (n === 20) {
 			wake(journal);
-			journal.begin(journal.turn(turn.position) ?? turn, { messages: [], items: [] });
+			journal.begin(journal.turn(turn.position) ?? turn, { items: [] });
 		}
 	}
 	assert.equal(journal.step(turn.position), false);
@@ -192,7 +192,7 @@ await test("a turn that decided nothing ends its news, and an emergency stop cos
 		const start = () => {
 			const turn = journal.wake();
 			assert.ok(turn);
-			journal.begin(turn, { messages: [], items: [] });
+			journal.begin(turn, { items: [] });
 			return turn;
 		};
 		for (let n = 0; n < steps + 5; n += 1) {
@@ -265,7 +265,7 @@ await test("a turn that never decides ends after three tries and gives back what
 	wake(journal);
 	const turn = journal.wake();
 	assert.ok(turn);
-	journal.begin(turn, { messages: ["m1"], items: [] });
+	journal.begin(turn, { items: [{ item: "pr1", n: 1 }] });
 	const held = journal.turn(turn.position);
 	assert.ok(held);
 	journal.call(held, "take", "token", { entries: ["e"] }, "pr1");
@@ -288,26 +288,7 @@ await test("a turn that never decides ends after three tries and gives back what
 	assert.equal(journal.wake(), undefined, "the next turn waits");
 	assert.ok(journal.wake(journal.retryAt), "and starts when its time comes");
 });
-await test("an answer that ends by its age loses the sentence of its link", () => {
-	const journal = new Journal(store(), "personal:17/7", standing);
-	journal.post({
-		conversation: "main",
-		surface: { kind: "app" },
-		sender: "hephaestus",
-		nativeId: "reply:1",
-		revision: "1",
-		at: "2020-01-01T00:00:00Z",
-		text: "It hides an error.",
-		attachments: [],
-		links: [{ kind: "CHECK", id: "r1", text: "The retry" }],
-	});
-	assert.equal(journal.messages("main")[0]?.links?.length, 1);
-	journal.expire({ messages: "2021-01-01T00:00:00Z", copies: "2021-01-01T00:00:00Z" });
-	const [row] = journal.messages("main");
-	assert.equal(row?.deleted, true);
-	assert.equal(row.links, undefined);
-});
-await test("what rests on a message that ended by its age still goes when the message is erased", () => {
+await test("erasing an old message takes the later answers that depend on it", () => {
 	const surface = { kind: "tool", connection: "T", channel: "D7" } as const;
 	const now = "2026-01-02T00:00:00Z";
 	const owner = { source: "person", id: "7", at: now } as const;
@@ -330,13 +311,16 @@ await test("what rests on a message that ended by its age still goes when the me
 			return journal.position;
 		};
 		const question = said("ts-1", "7", "2020-01-01T00:00:00Z");
-		// The next answer read only the first one, and that one goes by its age too.
 		const first = said("reply:1", "hephaestus", "2020-01-01T00:00:01Z", [question]);
 		said("reply:2", "hephaestus", "2022-01-01T00:00:00Z", [first]);
 		said("ts-9", "7", "2027-01-01T00:00:00Z");
-		journal.expire({ messages: "2021-01-01T00:00:00Z", copies: "2021-01-01T00:00:00Z" });
 		const words = () => journal.messages("main").flatMap(({ text }) => (text === "" ? [] : [text]));
-		assert.deepEqual(words(), ["Words of reply:2", "Words of ts-9"]);
+		assert.deepEqual(words(), [
+			"Words of ts-1",
+			"Words of reply:1",
+			"Words of reply:2",
+			"Words of ts-9",
+		]);
 		journal.apply({ at: now, cause, body }, "erase");
 		assert.deepEqual(words(), ["Words of ts-9"], body.kind);
 	}
@@ -421,7 +405,7 @@ await test("each failure in a row waits longer, and a decision ends it", () => {
 	const next = () => {
 		const turn = journal.wake(journal.retryAt + 1);
 		assert.ok(turn);
-		journal.begin(turn, { messages: [], items: [] });
+		journal.begin(turn, { items: [] });
 		return turn;
 	};
 	const waits = Array.from({ length: failures - 1 }, () => {

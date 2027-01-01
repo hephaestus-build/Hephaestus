@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncExecutionHandle;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GitLabGroupSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GitLabSelectedMembershipProjection;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GitLabSyncResult;
@@ -12,8 +14,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabOrgani
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider;
-import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
-import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;

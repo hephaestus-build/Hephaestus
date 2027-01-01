@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncRun;
 import java.util.function.Function;
 import org.springframework.modulith.NamedInterface;
@@ -17,5 +18,9 @@ public interface ConnectionClients {
         return client;
     }
 
-    <T, P> SyncRun<T, P> sync(Receiver receiver, Function<String, SyncRun.Coverage<T, P>> selections);
+    <T, P> SyncRun<T, P> sync(
+            Receiver receiver,
+            SyncRun.Pass pass,
+            SyncExecutionHandle handle,
+            Function<String, SyncRun.Coverage<T, P>> selections);
 }

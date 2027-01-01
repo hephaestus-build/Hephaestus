@@ -3,6 +3,11 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.sync.status;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.connections.integrations.IntegrationSync;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncPhase;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncProgress;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncRun;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.sync.SlackChannelHistorySyncService;
@@ -11,10 +16,6 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.sync.SlackChannelM
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.sync.SlackChannelMetadataRefresher;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.sync.SlackSyncProperties;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
-import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
-import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
-import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
@@ -26,7 +27,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 @RequiredArgsConstructor
-public class SlackIntegrationSyncRunner implements IntegrationSyncRunner {
+public class SlackSync implements IntegrationSync<Void, Void> {
 
     private final SlackChannelHistorySyncService history;
     private final SlackChannelMetadataRefresher metadata;
@@ -36,17 +37,14 @@ public class SlackIntegrationSyncRunner implements IntegrationSyncRunner {
     private final SlackSyncProperties properties;
 
     @Override
-    public IntegrationKind kind() {
-        return IntegrationKind.SLACK;
-    }
-
-    @Override
     public String schedule() {
         return properties.cron();
     }
 
     @Override
-    public boolean sourcesWait(long workspaceId, long connectionId) {
+    public boolean sourcesWait(Receiver receiver) {
+        long workspaceId = receiver.workspaceId();
+        long connectionId = receiver.connectionId();
         return activeTeam(workspaceId)
                 .filter(team -> team.connection().connectionId() == connectionId)
                 .filter(team -> channels.existsWaiting(workspaceId, connectionId, team.teamId()))
@@ -60,16 +58,18 @@ public class SlackIntegrationSyncRunner implements IntegrationSyncRunner {
     }
 
     @Override
-    public void reconcile(WorkspaceConnectionRef ref, SyncExecutionHandle handle) {
-        read(ref, handle, false);
-    }
-
-    @Override
-    public void readWaiting(WorkspaceConnectionRef ref, SyncExecutionHandle handle) {
-        read(ref, handle, true);
-    }
-
-    private void read(WorkspaceConnectionRef ref, SyncExecutionHandle handle, boolean waiting) {
+    public void sync(SyncRun<Void, Void> run) {
+        var principal = run.client().principal();
+        if (!IntegrationKind.SLACK.path().equals(principal.integration())
+                || principal.team().isBlank()) throw new SecurityException("A Slack sync needs the receiving team");
+        var ref = new WorkspaceConnectionRef(
+                IntegrationKind.SLACK, principal.workspace(), principal.team(), principal.connection());
+        var handle = run.handle();
+        boolean waiting = switch (run.pass()) {
+            case WAITING -> true;
+            case FULL -> false;
+            case BACKFILL -> throw new IllegalArgumentException("Slack reads history with the channel");
+        };
         long workspaceId = ref.workspaceId();
         BooleanSupplier cancelled = () -> {
             if (handle.stopsHere()) return true;

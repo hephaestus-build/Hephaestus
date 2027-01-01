@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabWorkItemDescriptor;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabMergeRequestDescriptor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabProjectDescriptor;
-import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabWorkItemDescriptor;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import org.junit.jupiter.api.Test;
 
@@ -27,11 +27,17 @@ class ScmItemDescriptorTest extends BaseUnitTest {
         var change = new GitLabMergeRequestDescriptor();
         var issue = new GitLabWorkItemDescriptor();
         var project = new GitLabProjectDescriptor();
-        assertThat(change.kind().common()).isEqualTo(new PullRequestItemDescriptor().kind().common());
-        assertThat(issue.kind().common()).isEqualTo(new IssueItemDescriptor().kind().common());
+        assertThat(change.kind().common())
+                .isEqualTo(new PullRequestItemDescriptor().kind().common());
+        assertThat(issue.kind().common())
+                .isEqualTo(new IssueItemDescriptor().kind().common());
         assertThat(change.ancestors()).containsExactly(project.kind());
         assertThat(issue.ancestors()).containsExactly(project.kind());
-        assertThat(change.events()).isNotEmpty().allSatisfy(event -> assertThat(event.name().kind()).isEqualTo(change.kind()));
-        assertThat(issue.events()).isNotEmpty().allSatisfy(event -> assertThat(event.name().kind()).isEqualTo(issue.kind()));
+        assertThat(change.events())
+                .isNotEmpty()
+                .allSatisfy(event -> assertThat(event.name().kind()).isEqualTo(change.kind()));
+        assertThat(issue.events())
+                .isNotEmpty()
+                .allSatisfy(event -> assertThat(event.name().kind()).isEqualTo(issue.kind()));
     }
 }

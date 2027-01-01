@@ -117,7 +117,7 @@ public record NotebookProvider(Map<String, Note> stored)
                         new Act<>(
                                 Operation.EDIT,
                                 new ActionHandler.Edit<>(
-                                        "edit", Message.class, Absence.INCONCLUSIVE, new Post(EDIT), comment),
+                                        "edit", Message.class, Absence.INCONCLUSIVE, new Post(EDIT), Set.of(comment)),
                                 Set.of(EDIT),
                                 Set.of(),
                                 new Usage<>("Correct your own comment.", NotebookProvider::message)),

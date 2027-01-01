@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Clock;
 import java.time.Duration;
@@ -124,11 +125,12 @@ class DevLoginServiceTest extends BaseUnitTest {
         });
         stubIssuer();
 
-        service.devLogin("root", null, true, null);
+        new OrganizationContext(1, "localhost", true).bind().run(() -> service.devLogin("root", null, true, null));
 
         ArgumentCaptor<Account> saved = ArgumentCaptor.forClass(Account.class);
         verify(accountRepository).save(saved.capture());
         assertThat(saved.getValue().getAppRole()).isEqualTo(Account.AppRole.APP_ADMIN);
+        assertThat(saved.getValue().isOrganizationAdmin()).isTrue();
     }
 
     @Test
@@ -149,7 +151,7 @@ class DevLoginServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void admin_promotesExistingUser_promoteOnly() {
+    void admin_promotesExistingUserOnlyInTheirOrganization() {
         DevLoginService service = service(true, "dev");
         Account existing = new Account("alice");
         existing.setId(7L);
@@ -163,9 +165,14 @@ class DevLoginServiceTest extends BaseUnitTest {
         });
         stubIssuer();
 
-        service.devLogin("alice", null, true, null);
+        new OrganizationContext(2, "second.example", false)
+                .bind()
+                .run(() -> service.devLogin("alice", null, true, null));
 
-        assertThat(existing.getAppRole()).isEqualTo(Account.AppRole.APP_ADMIN);
+        assertThat(existing.getAppRole()).isEqualTo(Account.AppRole.USER);
+        assertThat(existing.isOrganizationAdmin()).isTrue();
+        service.devLogin("alice", null, false, null);
+        assertThat(existing.isOrganizationAdmin()).isTrue();
         verify(accountRepository).save(existing);
     }
 }

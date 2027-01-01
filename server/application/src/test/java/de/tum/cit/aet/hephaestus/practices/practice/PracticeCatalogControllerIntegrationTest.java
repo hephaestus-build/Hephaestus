@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.practices.practice;
 
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
@@ -18,6 +17,7 @@ import de.tum.cit.aet.hephaestus.practices.practice.dto.MovePracticeRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.SetFeedbackModeRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.UpdatePracticeRequestDTO;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeGuidance;
@@ -738,13 +738,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
         var foreignGroup =
                 groups.findByWorkspaceIdAndSlug(foreign.getId(), "foreign-only").orElseThrow();
         var practice = versions.create(new PracticeVersionService.NewPractice(
-                local.getId(),
-                "local-practice",
-                new PracticeKind("change"),
-                definition,
-                localGroup.getId(),
-                3,
-                null));
+                local.getId(), "local-practice", new PracticeKind("change"), definition, localGroup.getId(), 3, null));
         versions.create(new PracticeVersionService.NewPractice(
                 foreign.getId(),
                 "foreign-practice",

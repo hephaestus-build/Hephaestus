@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.practices.catalog.adoption;
 
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
@@ -15,6 +14,7 @@ import de.tum.cit.aet.hephaestus.practices.practice.GroupAttributes;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeGroupService;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
@@ -248,7 +248,9 @@ class CatalogAdoptionControllerIntegrationTest extends AbstractWorkspaceIntegrat
         var scripted = new CatalogEntry(CatalogEntryType.PRACTICE, slug);
         scripted.setKind(PracticeKind.of(kind));
         scripted.setDefinition(mapper.valueToTree(new CatalogPracticeDocument(
-                        PracticeKind.of(kind), group, DefinitionTestFixtures.withScript(definition, "export default {};"))
+                        PracticeKind.of(kind),
+                        group,
+                        DefinitionTestFixtures.withScript(definition, "export default {};"))
                 .content()));
         entries.saveAndFlush(scripted);
 

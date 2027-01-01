@@ -1,16 +1,23 @@
 package de.tum.cit.aet.hephaestus.mentoring.together;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.work.api.ObservedItems;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import java.time.Instant;
@@ -18,6 +25,7 @@ import java.util.ArrayList;
 import java.util.Optional;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 @Tag("unit")
 class IntegrationRoutingTest {
@@ -49,10 +57,54 @@ class IntegrationRoutingTest {
                 .isEmpty();
         when(members.activeRole(1, 4)).thenReturn(Optional.of(WorkspaceRole.MEMBER));
         EventRouter.decide(source, routing.facts(source, principal, Optional.empty()))
-                .forEach(route -> routing.apply(route, principal));
+                .forEach(route -> routing.apply(route, principal, Optional.empty()));
         assertThat(events)
                 .containsExactly(
                         new Observation.DirectMessage(new Observation.DirectSession(1, 2, 4, "D1"), cause, "m", true));
         verifyNoInteractions(items);
+    }
+
+    @Test
+    void acknowledgesTheExactMessageOnlyWhileThisSessionIsAnswering() {
+        var items = mock(ObservedItems.class);
+        var actions = mock(IntegrationActions.class);
+        var plans = mock(PlanLock.class);
+        var routing =
+                new IntegrationRouting(mock(), items, mock(), mock(), actions, mock(), mock(), plans, mock(), mock());
+        var principal = new Principal(1, 2, 3, "notes", "team", "bot");
+        var fact = new Observation(
+                Observation.Kind.MESSAGE_ADDED,
+                "4",
+                "open",
+                Optional.of("head"),
+                Optional.of("thread"),
+                Optional.of("msg"),
+                Optional.empty(),
+                Observation.Actor.PERSON,
+                Optional.of("writer"),
+                Optional.empty(),
+                Observation.Address.MENTION);
+        var cause = new Observation.Cause(new Receiver(1, 2), Optional.empty(), "inbox:1", Instant.EPOCH);
+        var observed = new Observation.Observed(cause, Optional.of("1"), fact);
+        var current = Optional.of(new Integration.State("head", "readers", "msg", "open"));
+        when(items.hold(principal, 4)).thenReturn(Optional.of(mock(ItemKind.class)));
+        when(plans.lock(1, 4)).thenReturn(mock(PlanLock.Step.class));
+        assertThat(EventRouter.decide(observed, routing.facts(observed, principal, current)))
+                .noneMatch(EventRouter.Route::acknowledge);
+        when(actions.reaction(principal)).thenReturn(Optional.of("react"));
+        EventRouter.decide(observed, routing.facts(observed, principal, current))
+                .forEach(route -> routing.apply(route, principal, current));
+        var source = ArgumentCaptor.forClass(IntegrationActions.Source.class);
+        var input = ArgumentCaptor.forClass(ActionInput.React.class);
+        verify(actions).acknowledge(source.capture(), input.capture(), isNull(), isNull(), any());
+        var wake = SessionWoken.from(1, Sessions.shared(4), cause.id(), cause.at(), true);
+        assertThat(source.getValue().decision()).isEqualTo(wake.id().toString());
+        assertThat(input.getValue().message().object()).isEqualTo("msg");
+        var deliveries = mock(SessionDeliveries.class);
+        var authority = new QuestionActions(mock(), deliveries, items);
+        when(items.holdForAction(principal, 4)).thenReturn(true);
+        assertThat(authority.hold(source.getValue())).isFalse();
+        when(deliveries.answering(1, 4, 2, wake.id(), cause.id())).thenReturn(true);
+        assertThat(authority.hold(source.getValue())).isTrue();
     }
 }

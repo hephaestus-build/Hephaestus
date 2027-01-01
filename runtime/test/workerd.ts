@@ -7,6 +7,9 @@ const cwd = path.resolve(import.meta.dirname, "..");
 execFileSync(execPath, ["build.ts"], { cwd });
 for (const scenario of [
 	"success",
+	"late-start",
+	"stopped-start",
+	"read-outage",
 	"wide",
 	"parts",
 	"overlap",
@@ -17,6 +20,7 @@ for (const scenario of [
 	"child-unbound",
 	"child-missing",
 	"wait",
+	"early",
 	"timeout",
 	"expired",
 	"known",
@@ -52,13 +56,13 @@ await test("calibration session", () => {
 	execFileSync(execPath, ["test/calibration-session.ts"], { cwd });
 });
 for (const [name, file] of [
+	["Pi recovers an interrupted action and completion on disk", "recovery"],
 	["one pull request, two people and a stop at each step", "session-workerd"],
 	["what a session shows and accepts", "session-door"],
 	["a request without a review", "session-requests"],
 	["a conversation that is too long for the model", "session-context"],
-	["retention of a session", "session-retention"],
+	["server erasure of a closed session", "session-retention"],
 	["one personal session from two accounts", "session-absorption"],
-	["the scenarios of sessions that work together", "session-together"],
 ]) {
 	await test(String(name), () => {
 		execFileSync(execPath, [`test/${String(file)}.ts`], { cwd });

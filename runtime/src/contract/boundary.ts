@@ -8,7 +8,6 @@ import type {
 	Closure,
 	Detail,
 	Pin,
-	Query,
 	Question,
 	Read,
 	Reason,
@@ -27,6 +26,7 @@ import type {
 	SubjectNow,
 	Surface,
 } from "./session.ts";
+import type { ReadName, ReadInput, ReadResult } from "./work.ts";
 
 interface Run {
 	kind: "run";
@@ -59,6 +59,15 @@ type TextEnd = { run: string; position: 1; kind: "text" } & (
 	| { state: "finished"; text: string }
 	| { state: "failed"; reason: Reason }
 );
+interface Change {
+	kind: "reply" | "revision";
+	pin: Pin;
+}
+type Winner = Change | { kind: "timeout" };
+interface Selector {
+	author: string;
+	thread: string;
+}
 type Event =
 	// What a durable session receives. A wake says only that its inbox holds something.
 	| Envelope
@@ -73,9 +82,7 @@ type Event =
 			  }
 			| {
 					to: Run;
-					event:
-						| { kind: "revision" | "reply" | "checks"; pin: Pin }
-						| { kind: "reached"; step: string };
+					event: Change | { kind: "reached"; step: string; payload: Winner };
 			  }
 	  ));
 interface Attempt {
@@ -146,17 +153,41 @@ export type Executable = Ref & {
 	nodes: readonly string[];
 	roles: readonly string[];
 };
-export interface Java {
+type WorkCalls = {
+	[K in ReadName]: Pair<
+		{ input: ReadInput<ReadName>; cause: Cause } & (
+			| { owner: Durable; turn: string }
+			| { owner: Session | Run; pin?: Pin }
+		),
+		ReadResult<K> | (Read & { result: ReadResult<K> })
+	>;
+};
+export interface Java extends WorkCalls {
+	start: Pair<
+		{ owner: Run; digest: string },
+		{ accepted: boolean; outcome?: "finished" | "failed" | "canceled" }
+	>;
+	receipt: Pair<
+		{ owner: Durable; key: string },
+		{ state: "missing" | "pending" | "confirmed" | "unconfirmed" | "stopped"; nativeId?: string }
+	>;
+	decided: Pair<{ owner: Durable; id: string }, { recorded: true }>;
 	watch: Pair<
-		{ owner: Run; step: string; cause: string; until: string; selector: string },
-		{ registered: boolean }
+		{ owner: Run; step: string; cause: string; until: string; selector: Selector },
+		{
+			registered: true;
+			winner?: {
+				id: string;
+				at: string;
+				selector: Selector | "revision" | "timeout";
+				payload: Winner;
+			};
+		}
 	>;
-	reach: Pair<{ owner: Run; id: string; at: string; selector: string }, { steps: string[] }>;
-	resolve: Pair<
-		{ owner: Durable | Session; work: string; revision: string | null; audience: string },
-		Detail<Pin>
+	reach: Pair<
+		{ owner: Run; id: string; at: string; selector: Selector | "revision"; payload: Change },
+		{ steps: string[] }
 	>;
-	read: Pair<{ owner: Owner; pin: Pin; query: Query; audience: string }, Read>;
 	context: Pair<
 		{
 			owner: Owner;
@@ -236,10 +267,6 @@ export interface Java {
 		{ owner: Durable },
 		Ref & { context: number; maxOutput: number; operations: string[] }
 	>;
-	// What a session erases now, by age, and when it asks again: `messages` is the retention
-	// of conversations, `copies` the shorter one of what tools read. The setting, its margin
-	// and the weekly date are Java's.
-	retention: Pair<{ owner: Durable }, { messages: string; copies: string; next: string }>;
 	// A personal session's answer in a direct message of a tool. It leaves through Actions.
 	reply: Pair<
 		{
@@ -264,7 +291,7 @@ export interface Java {
 				name: string;
 				words: string;
 				inputs: readonly { name: string; words: string; required: boolean }[];
-				own: readonly { key: string; name: string; at: string }[];
+				own: readonly { key: string; name: string; at: string; thread?: string; text?: string }[];
 			}[];
 		}
 	>;

@@ -28,8 +28,7 @@ public final class ScmVersion {
     public static String pullRequestFence(
             String head, @Nullable String target, String title, @Nullable String body, @Nullable ItemVersion context) {
         requireObjectId(head);
-        return "change:fence:v1:"
-                + digest(head, target, title, body, context == null ? null : context.value());
+        return "change:fence:v1:" + digest(head, target, title, body, context == null ? null : context.value());
     }
 
     public static ItemVersion pullRequestReview(

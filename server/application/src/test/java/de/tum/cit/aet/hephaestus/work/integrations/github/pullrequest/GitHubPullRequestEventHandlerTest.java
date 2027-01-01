@@ -64,7 +64,8 @@ class GitHubPullRequestEventHandlerTest extends BaseUnitTest {
                         prProcessor,
                         syncService,
                         transactionTemplate,
-                        mock(GitHubTimelineRecorder.class)),
+                        mock(GitHubTimelineRecorder.class),
+                        mock()),
                 event,
                 TestEventAttempt.receivedAt(storedAt.toInstant()));
 

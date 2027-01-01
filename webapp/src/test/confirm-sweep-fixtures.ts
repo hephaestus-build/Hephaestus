@@ -867,7 +867,7 @@ function runtimeHandlers() {
 				rows: [],
 			}),
 		),
-		http.get(`*/workspaces/${WORKSPACE}/mentor/activity`, () =>
+		http.get(`*/workspaces/${WORKSPACE}/activity`, () =>
 			HttpResponse.json({
 				content: [
 					{

@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.List;
 import org.springframework.stereotype.Component;
 

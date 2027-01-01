@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests.
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -38,7 +39,7 @@ public class GitHubActions {
         var react = new ActionHandler.ReversibleAction<>(
                 "react", Target.class, Absence.PROVES_NO_EFFECT, new Send(GitHubRequests.REACT));
         var edit = new ActionHandler.Edit<>(
-                "edit", Target.class, Absence.INCONCLUSIVE, new Send(GitHubRequests.EDIT), comment);
+                "edit", Target.class, Absence.INCONCLUSIVE, new Send(GitHubRequests.EDIT), Set.of(comment, reply));
         return List.of(
                 new Act<>(
                         Operation.COMMENT,
@@ -81,13 +82,32 @@ public class GitHubActions {
             return message.orElseThrow();
         }
 
+        private static String body(String words, Optional<String> proof) {
+            return proof.map(value -> words + "\n\n<!-- hephaestus-provenance:1 " + value + " -->")
+                    .orElse(words);
+        }
+
         static Target of(ActionInput input, State seen) {
             var a = input.address();
             return switch (input) {
                 case ActionInput.Comment c ->
-                    new Target(a.item(), a.thread(), seen.version(), c.text(), c.place(), Optional.empty(), "");
+                    new Target(
+                            a.item(),
+                            a.thread(),
+                            seen.version(),
+                            body(c.text(), c.provenance()),
+                            c.place(),
+                            Optional.empty(),
+                            "");
                 case ActionInput.Reply r ->
-                    new Target(a.item(), a.thread(), seen.version(), r.text(), Optional.empty(), Optional.empty(), "");
+                    new Target(
+                            a.item(),
+                            a.thread(),
+                            seen.version(),
+                            body(r.text(), r.provenance()),
+                            Optional.empty(),
+                            Optional.empty(),
+                            "");
                 case ActionInput.React r ->
                     new Target(
                             a.item(),
@@ -102,7 +122,7 @@ public class GitHubActions {
                             a.item(),
                             a.thread(),
                             seen.version(),
-                            e.text(),
+                            body(e.text(), e.provenance()),
                             Optional.empty(),
                             Optional.of(e.message()),
                             e.originalKey());
@@ -235,6 +255,28 @@ public class GitHubActions {
                 return new Performed(List.of(location));
             }
             return FindResult.Missing.ABSENT;
+        }
+
+        @Override
+        public Optional<String> preview(ConnectionClient client, ActionInput.Address address, Location location) {
+            var owner = client.principal();
+            var subject = subjects.find(owner.workspace(), owner.connection(), Long.parseLong(address.item()))
+                    .orElse(null);
+            if (subject == null) return Optional.empty();
+            var conversation = new Conversation(
+                    subject.nameWithOwner(),
+                    subject.number(),
+                    location.object().startsWith("review:"),
+                    Optional.empty());
+            return client.send(GitHubRequests.MESSAGES, conversation).stream()
+                    .filter(m -> m.by(owner.account()) && location.equals(GitHubRequests.location(conversation, m)))
+                    .map(Message::body)
+                    .filter(Objects::nonNull)
+                    .map(text -> {
+                        int marker = text.indexOf("<!-- hephaestus");
+                        return marker < 0 ? text : text.substring(0, marker);
+                    })
+                    .findFirst();
         }
 
         @Override

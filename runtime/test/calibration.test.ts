@@ -40,7 +40,7 @@ const evidence = read.parse({
 	receipt: {
 		id: "receipt",
 		pin,
-		query: { op: "source", scope: "change" },
+		query: { op: "open", item: "work", part: "change" },
 		scope: "change",
 		status: "partial",
 		omitted: [{ source: "other", reason: "INCOMPLETE" }],

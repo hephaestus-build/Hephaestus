@@ -55,7 +55,8 @@ class GitHubReviewCommandTest extends BaseUnitTest {
             comments,
             pullRequests,
             events,
-            mock(GitHubWaitingEvents.class));
+            mock(GitHubWaitingEvents.class),
+            mock());
 
     @Test
     void shouldRequireBothTimesWhenSyncFindsACommand() {

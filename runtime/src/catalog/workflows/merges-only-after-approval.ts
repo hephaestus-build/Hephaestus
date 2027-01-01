@@ -13,9 +13,9 @@ export default (async (kit) => {
 		let cursor: string | undefined;
 		const seen = new Set<string>();
 		for (;;) {
-			const part = await kit.read("source", {
-				op: "source",
-				scope,
+			const part = await kit.open({
+				item: kit.pin.work,
+				part: scope,
 				...(cursor === undefined ? {} : { cursor }),
 			});
 			evidence.push(part);

@@ -60,10 +60,21 @@ class ReviewOperations {
 
     JsonNode invoke(RuntimeBinding binding, String op, JsonNode body) {
         return switch (op) {
+            case "start" ->
+                held(binding, locked -> {
+                    fields(body, "owner digest");
+                    var review = locked.review();
+                    return locked.run()
+                            .admit(
+                                    text(body, "digest"),
+                                    review.isCancelRequested()
+                                            || review.getStatus().isTerminal()
+                                            || locked.withheldWhole());
+                });
             case "watch", "reach" ->
                 held(binding, locked -> {
                     locked.active();
-                    return moments.invoke(binding, locked.review(), op, body);
+                    return moments.invoke(binding, locked.review(), locked.run(), op, body);
                 });
             case "reserve", "dispatch" -> held(binding, locked -> pay(locked, op, body));
             case "settle" -> authority.settle(binding, id -> settle(attempt(binding, id, body), body));
