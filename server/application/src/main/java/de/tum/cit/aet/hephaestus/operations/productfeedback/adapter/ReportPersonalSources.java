@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.operations.productfeedback.adapter;
 
 import de.tum.cit.aet.hephaestus.ai.contract.ReportDrafts;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -17,6 +18,7 @@ public class ReportPersonalSources implements ReportDrafts {
     private final NamedParameterJdbcTemplate jdbc;
 
     @Override
+    @WorkspaceAgnostic("The person's drafts include reports from all their workspaces and reports without one")
     public Set<UUID> draftIds(long accountId) {
         var drafts = jdbc.query(
                 "SELECT id FROM product_feedback WHERE account_id=:account",

@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.Feedbac
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.ProductFeedbackCleanupActionDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.UpdateProductFeedbackDestinationsDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ReportDeletion;
+import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ReportDeletionRepository;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
@@ -85,7 +86,6 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -1104,7 +1104,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
                 replay,
                 context.getBean(ReportDraftCleanup.class),
                 Optional.empty(),
-                JdbcClient.create(jdbc),
+                context.getBean(ReportDeletionRepository.class),
                 context.getBean(ProductFeedbackConsentRepository.class));
         transactions.executeWithoutResult(status -> deletion.eraseAccount(account));
 
