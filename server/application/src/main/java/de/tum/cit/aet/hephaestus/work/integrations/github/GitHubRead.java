@@ -72,6 +72,8 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
                             Map.of(
                                     "closes",
                                     "Issues this pull request closes",
+                                    "reviewOf",
+                                    "Submitted reviews of this pull request",
                                     "mentions",
                                     "Follow references in the title and description"),
                             Set.of("description", "reviews", "checks", "discussion"),
@@ -84,7 +86,7 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
                             "Open the submitted review to read its decision, words and reviewed commit.",
                             "Search by repository, pull request number, decision or review text.",
                             Map.of("description", "Submitted decision, reviewer, time and review body"),
-                            Map.of(),
+                            Map.of("reviewOf", "Pull request this review was submitted on"),
                             Set.of(),
                             Set.of("description")),
             GITHUB_ISSUE,
@@ -206,6 +208,14 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
 
     @Override
     public boolean visibleToReadersOf(ItemAccess<Scope> access, Address destination, Address target) {
+        boolean fromReview = GITHUB_PULL_REQUEST_REVIEW.equals(destination.kind());
+        if (fromReview || GITHUB_PULL_REQUEST_REVIEW.equals(target.kind())) {
+            var pull = fromReview ? target : destination;
+            return submission(access, fromReview ? destination : target)
+                    .filter(review -> review.parent().equals(pull.item()))
+                    .flatMap(review -> selected(access, pull))
+                    .isPresent();
+        }
         return selected(access, destination)
                 .flatMap(root -> selected(access, target).filter(row -> row.repositoryId() == root.repositoryId()))
                 .isPresent();

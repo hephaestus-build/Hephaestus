@@ -3,6 +3,13 @@ package de.tum.cit.aet.hephaestus.work.integrations.github;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReviewRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.events.GitHubPayloads;
+import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
+import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
@@ -59,6 +66,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -87,6 +95,12 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
 
     @Autowired
     private ItemRelations relations;
+
+    @Autowired
+    private PullRequestReviewRepository reviews;
+
+    @Autowired
+    private ApplicationEventPublisher publisher;
 
     @Autowired
     private SyncTargetProvider syncTargets;
@@ -186,9 +200,7 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
                 description.kind(), description.item(), "checks", Optional.empty(), Optional.empty());
         var previousHead = (ItemParts.Content) view.open(checks);
         assertThat(previousHead.gap()).contains(ItemParts.Gap.INCOMPLETE);
-        assertThat(previousHead.value().parts())
-                .extracting(part -> part.content())
-                .doesNotContain("SUCCESS");
+        assertThat(previousHead.value().parts()).extracting(part -> part.content()).doesNotContain("SUCCESS");
         StoredWorkFixtures.change(fixtureRows, pull, Map.of("checks_sha", HEAD, "checks_state", "FAILURE"));
         assertThat(view.open(checks.at(previousHead.value().version()))).isEqualTo(ItemParts.Gap.UNAVAILABLE);
         var failure = view.search(new ItemParts.Search(checks, "FAILURE", page));
@@ -286,18 +298,40 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
         assertThat(view.search(inPull).items()).isEmpty();
         assertThat(view.find(find).items()).isEmpty();
         fixtureRows.update("UPDATE github.review SET submitted_at=? WHERE id=?", Timestamp.from(MERGED), decision);
-        assertThat(view.search(inPull).items()).hasSize(1);
+        publishReview(space, decision);
+        var members = view.search(inPull).items();
+        assertThat(members).hasSize(1);
+        var member = members.getFirst();
+        String account = Long.toString(reader.getNativeId());
+        assertThat(member.member().orElseThrow()).isNotEqualTo(account);
+        assertThat(view.search(new ItemParts.Search(decisions, account, page)).items()).isEmpty();
+        var references = new CapturedReferences();
+        var cited = (ItemParts.Content) references.during(() -> view.open(member));
+        assertThat(references.entries()).containsExactly(new DiscussionEntries.Entry(
+                DiscussionEntries.Kind.REVIEW_DECISION, Long.parseLong(member.member().orElseThrow())));
+        assertThat(cited.value().parts()).extracting(ItemContent.Part::place).doesNotContain("author");
+        assertThat(cited.value().parts()).allMatch(field -> field.byline() != null);
+        var parentPage = new ItemParts.Address(
+                member.kind(), member.item(), "description", Optional.empty(), Optional.empty());
+        var pageLink = view.link(new ItemContent.Target(parentPage, Optional.empty())).orElseThrow();
+        assertThat(view.resolve(pageLink).orElseThrow().address().item()).isEqualTo(member.item());
+        assertThat(pageLink.getPath()).contains("/pull/");
         var matches = view.find(find).items();
         assertThat(matches).hasSize(1);
         var address = matches.getFirst();
         assertThat(address.item()).isEqualTo(Long.toString(review.itemId()));
+        var pullAddress = new ItemParts.Address(
+                change.kind().value(), Long.toString(change.itemId()), "description", Optional.empty(), Optional.empty());
+        var submissions = new ItemParts.Follow(pullAddress, "reviewOf", true, page);
+        var parent = new ItemParts.Follow(address, "reviewOf", false, page);
+        assertThat(relations.follow(view, submissions).items()).extracting(item -> item.address()).containsExactly(address);
+        assertThat(relations.follow(view, parent).items()).extracting(item -> item.address()).containsExactly(pullAddress);
         var target = new ItemContent.Target(address, Optional.empty());
         var link = view.link(target).orElseThrow();
         assertThat(link.getFragment()).startsWith("pullrequestreview-");
         assertThat(view.match(link)).contains(target);
         var opened = (ItemParts.Content) view.open(address);
-        assertThat(opened.value().parts())
-                .extracting(part -> part.content())
+        assertThat(opened.value().parts()).extracting(part -> part.content())
                 .contains("Add coverage", "CHANGES_REQUESTED", HEAD, MERGED.toString());
         assertThat(opened.value().parts()).anySatisfy(part -> {
             assertThat(part.place()).isEqualTo("byAuthor");
@@ -306,10 +340,14 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
         var search = new ItemParts.Search(address, "coverage", page);
         assertThat(view.search(search).items()).containsExactly(address);
         fixtureRows.update("UPDATE github.review SET is_dismissed=? WHERE id=?", true, decision);
+        publishReview(space, decision);
         assertThat(view.open(address)).isEqualTo(ItemParts.Gap.UNAVAILABLE);
+        assertThat(relations.follow(view, parent).items()).isEmpty();
         var dismissed = view.find(find).items().getFirst();
         assertThat(view.open(dismissed)).isInstanceOf(ItemParts.Content.class);
+        assertThat(relations.follow(view, submissions).items()).extracting(item -> item.address()).containsExactly(dismissed);
         listed(workspace, repository);
+        assertThat(relations.follow(view, submissions).items()).isEmpty();
         assertThat(view.open(dismissed)).isEqualTo(ItemParts.Gap.REFUSED);
         assertThat(view.match(link)).isEmpty();
         assertThat(view.find(find).items()).isEmpty();
@@ -319,6 +357,17 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
         assertThat(view.match(link)).isEmpty();
         assertThat(view.find(find).items()).isEmpty();
         assertThat(view.search(inPull).items()).isEmpty();
+        assertThat(relations.follow(view, submissions).items()).isEmpty();
+    }
+
+    private void publishReview(long space, long decision) {
+        transactions.executeWithoutResult(status -> {
+            var review = GitHubPayloads.reviewData(reviews.findById(decision).orElseThrow()).orElseThrow();
+            var event = EventContext.forSync(space, null, IdentityProviderType.GITHUB, MERGED);
+            publisher.publishEvent(review.isDismissed()
+                    ? new ScmDomainEvent.ReviewDismissed(review, event)
+                    : new ScmDomainEvent.ReviewSubmitted(review, event));
+        });
     }
 
     @Test

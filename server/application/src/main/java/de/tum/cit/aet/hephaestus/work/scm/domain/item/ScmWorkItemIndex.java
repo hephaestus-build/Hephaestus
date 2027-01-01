@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredReview;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Content;
+import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
@@ -37,6 +40,7 @@ import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
@@ -47,6 +51,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 @RequiredArgsConstructor
 public class ScmWorkItemIndex {
     private final ItemImports imports;
+    private final ObjectProvider<ItemReaders> readers;
     private final ItemText itemText;
     private final ItemRelations relations;
     private final ScmItemQueryRepository queries;
@@ -347,8 +352,9 @@ public class ScmWorkItemIndex {
     }
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void onReviewSubmitted(ScmDomainEvent.ReviewSubmitted event) {
+    public void onReview(ScmDomainEvent.ReviewEvent event) {
         var review = event.review();
+        if (review.submittedAt() == null || review.state() == StoredReview.State.PENDING) return;
         if (review.repositoryId() != null)
             publish(
                     audience(review.repositoryId()),
@@ -390,15 +396,28 @@ public class ScmWorkItemIndex {
                 if (denied.code() == ItemCaptureCode.ITEM_NOT_VISIBLE) continue;
                 throw denied;
             }
-            long parent = selection.root().itemId();
+            var parent = selection.root();
             if (parentSourceId != null) {
-                var change = select(selection, parentSourceId, CHANGES, parent);
+                var change = select(selection, parentSourceId, CHANGES, parent.itemId());
                 if (change.isEmpty()) continue;
-                parent = change.get().itemId();
+                parent = change.get();
             }
-            var selected = select(selection, sourceId, kinds, parent);
+            var selected = select(selection, sourceId, kinds, parent.itemId());
             if (selected.isEmpty()) continue;
             var item = selected.get();
+            if (event instanceof ScmDomainEvent.ReviewEvent) {
+                var reader = readers.getObject().bind(workspace, source.connectionId(), 0, ItemReaders.Purpose.WORK);
+                var address = description(item);
+                if (reader.open(address) instanceof Content content) {
+                    relations.replace(
+                            workspace,
+                            source.connectionId(),
+                            address.at(content.value().version()),
+                            "reviewOf",
+                            List.of(new ItemRelations.Target(description(parent), Optional.empty(), "pullRequest")));
+                }
+                if (!(event instanceof ScmDomainEvent.ReviewSubmitted)) continue;
+            }
             if (!index.lock(workspace, item.itemId()).equals(item) || !recorded.add(workspace)) continue;
             var occurrence = new ItemEventName(
                     item.kind().value() + name.value().substring(name.value().lastIndexOf('.')));
