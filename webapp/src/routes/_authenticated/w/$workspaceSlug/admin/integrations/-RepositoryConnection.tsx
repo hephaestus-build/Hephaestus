@@ -120,9 +120,6 @@ function ReviewSetup({
 			if (!change) {
 				return change;
 			}
-			if (change.title === undefined || change.seenAt === undefined) {
-				throw new Error("Missing change title or time");
-			}
 			return {
 				title: change.title,
 				url: change.url,
