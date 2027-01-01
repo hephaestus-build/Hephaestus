@@ -71,6 +71,7 @@ class OutlineOperationsTest {
         doc.setCreatedBySubject("writer");
         var snapshot = OutlineDocumentSnapshot.of(doc);
         var version = snapshot.itemVersion("hash");
+        when(documents.mirrorId(item)).thenReturn(19L);
         when(sources.recorded(7, 21)).thenReturn(Optional.of(source));
         when(viewers.viewer(7, 5, source)).thenReturn(Optional.of(viewer));
         when(documents.readableIds(7, source, viewer, List.of(19L))).thenReturn(List.of(19L));

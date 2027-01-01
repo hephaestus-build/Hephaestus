@@ -43,6 +43,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.Out
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
+import de.tum.cit.aet.hephaestus.work.api.ItemImports;
 import de.tum.cit.aet.hephaestus.work.conformance.ListingContract;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.MirrorRead;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.OutlineProperties;
@@ -198,6 +199,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                         : Optional.empty());
         return new OutlineMirrorWriter(new OutlineMirrorTransactions(
                 OutlineClientFixture.sources(access),
+                mock(ItemImports.class, org.mockito.Mockito.RETURNS_DEEP_STUBS),
                 locks,
                 mock(SyncRunFence.class),
                 documentRepository,

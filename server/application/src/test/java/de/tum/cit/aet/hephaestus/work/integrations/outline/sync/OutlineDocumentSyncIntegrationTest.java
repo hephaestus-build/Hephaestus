@@ -69,6 +69,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook.Outlin
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook.OutlineWebhookTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection;
@@ -1284,6 +1285,9 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         row.setWorkspaceId(workspaceId);
         row.setConnectionId(connectionId);
         row.setDocumentId(documentId);
+        row.setItemId(WorkFixtures.supply(
+                        row.getWorkspaceId(), row.getConnectionId(), DocumentEvents.DOCUMENT, row.getDocumentId(), null)
+                .itemId());
         row.setCollectionId(collectionId);
         row.setBodyMarkdown(body);
         return row;
