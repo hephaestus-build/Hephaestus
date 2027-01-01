@@ -432,7 +432,7 @@ export const accountHandlers = [
 					channelMessagesAllowed: false,
 					activeMonitoredChannelCount: 2,
 					// A given grant, so that the page shows its switch.
-					personalContext: { granted: true, termsVersion: 1 },
+					directMessagesAllowed: true,
 					removed: false,
 					slackAccountConnected: true,
 					bindingRevision: "revision-1",
