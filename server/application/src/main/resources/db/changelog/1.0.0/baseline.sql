@@ -13378,13 +13378,12 @@ END $$;
 CREATE TRIGGER connection_app AFTER INSERT OR UPDATE OF workspace_id,app_id,server_id,kind,origin,server_url,state
     ON public.connection FOR EACH ROW EXECUTE FUNCTION public.check_connection_app();
 
--- Verify the signature before reading a team or choosing an organization from the payload.
+-- The request host already selected the organization. The app policy admits its apps and installation apps.
 CREATE FUNCTION public.webhook_registration(p_app uuid) RETURNS TABLE(native_app_id varchar, signing_secret text)
-    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
     SELECT a.native_app_id, a.signing_secret FROM public.integration_app a
-    LEFT JOIN public.organization o ON o.id=a.organization_id
-    WHERE a.id=p_app AND a.disabled_at IS NULL AND a.native_app_type='SLACK' AND (a.organization_id IS NULL OR o.state='ACTIVE')
-      AND public.current_organization() IS NULL AND current_setting('hephaestus.webhook_registration',true)='on'
+    WHERE a.id=p_app AND a.disabled_at IS NULL AND a.native_app_type='SLACK'
+      AND public.current_organization() IS NOT NULL AND current_setting('hephaestus.webhook_registration',true)='on'
 $$;
 
 REVOKE ALL ON FUNCTION public.webhook_registration(uuid) FROM PUBLIC;

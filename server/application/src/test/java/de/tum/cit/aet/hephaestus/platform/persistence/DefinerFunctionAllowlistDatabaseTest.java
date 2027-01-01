@@ -38,7 +38,6 @@ class DefinerFunctionAllowlistDatabaseTest {
             // Only a matching active connection in this organization can adopt a pending installation.
             "public.bind_github_installation(installation bigint, native_account bigint, account_type text, p_workspace bigint)",
             "public.app_connection_count(p_app uuid)",
-            "public.webhook_registration(p_app uuid)",
             "public.audit_first_admin(p_created boolean)",
             "public.github_installation_organization(p_installation bigint)",
             "public.runtime_workspace_organization(p_workspace bigint)",
