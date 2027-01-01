@@ -5842,7 +5842,7 @@ CREATE TABLE public.catalog_entry (
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     CONSTRAINT ck_catalog_entry_base CHECK (((base IS NULL) OR (jsonb_typeof(base) = 'object'::text))),
     CONSTRAINT ck_catalog_entry_definition CHECK (((definition IS NULL) OR (jsonb_typeof(definition) = 'object'::text))),
-    CONSTRAINT ck_catalog_entry_kind CHECK ((((((entry_type)::text = 'GROUP'::text) OR (definition IS NULL)) = (kind IS NULL)) AND ((kind IS NULL) OR ((kind)::text ~ '^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$'::text)))),
+    CONSTRAINT ck_catalog_entry_kind CHECK ((((((entry_type)::text = 'GROUP'::text) OR (definition IS NULL)) = (kind IS NULL)) AND ((kind IS NULL) OR ((kind)::text ~ '^[a-z][a-z0-9_]*([.][a-z][a-z0-9_]*)?$'::text)))),
     CONSTRAINT ck_catalog_entry_position CHECK ((("position" IS NULL) OR ("position" >= 0))),
     CONSTRAINT ck_catalog_entry_type CHECK (((entry_type)::text = ANY (ARRAY[('PRACTICE'::character varying)::text, ('GROUP'::character varying)::text])))
 );
@@ -7165,7 +7165,7 @@ CREATE TABLE public.practice (
     CONSTRAINT ck_practice_catalog CHECK (((catalog_slug IS NULL) = (catalog_base IS NULL))),
     CONSTRAINT ck_practice_catalog_base CHECK (((catalog_base IS NULL) OR (jsonb_typeof(catalog_base) = 'object'::text))),
     CONSTRAINT ck_practice_feedback_mode CHECK (((feedback_mode IS NULL) OR ((feedback_mode)::text = ANY ((ARRAY['OFF'::character varying, 'ON_REQUEST'::character varying, 'AUTOMATIC'::character varying])::text[])))),
-    CONSTRAINT ck_practice_kind CHECK (((kind)::text ~ '^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$'::text)),
+    CONSTRAINT ck_practice_kind CHECK (((kind)::text ~ '^[a-z][a-z0-9_]*([.][a-z][a-z0-9_]*)?$'::text)),
     CONSTRAINT ck_practice_position CHECK (("position" >= 0)),
     CONSTRAINT ck_practice_state CHECK (((state)::text = ANY ((ARRAY['ACTIVE'::character varying, 'STOPPED'::character varying, 'DRAFT'::character varying])::text[]))),
     CONSTRAINT ck_practice_stopped_at CHECK ((((state)::text <> 'STOPPED'::text) OR (stopped_at IS NOT NULL)))
@@ -7764,7 +7764,7 @@ CREATE TABLE public.review_batch (
     skip_reason_counts jsonb DEFAULT '{}'::jsonb NOT NULL,
     CONSTRAINT ck_review_batch_cost CHECK (((estimated_cost_usd IS NULL) OR (estimated_cost_usd >= (0)::numeric))),
     CONSTRAINT ck_review_batch_counts CHECK (((estimated_items >= 0) AND (submitted_count >= 0) AND (skipped_count >= 0) AND (failed_count >= 0))),
-    CONSTRAINT ck_review_batch_kind CHECK (((kind)::text ~ '^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$'::text)),
+    CONSTRAINT ck_review_batch_kind CHECK (((kind)::text ~ '^[a-z][a-z0-9_]*([.][a-z][a-z0-9_]*)?$'::text)),
     CONSTRAINT ck_review_batch_origin CHECK (((origin)::text = ANY (ARRAY[('BACKFILL'::character varying)::text, ('SCHEDULE'::character varying)::text]))),
     CONSTRAINT ck_review_batch_origin_link CHECK (((schedule_id IS NULL) OR ((origin)::text = 'SCHEDULE'::text))),
     CONSTRAINT ck_review_batch_pause CHECK ((((status)::text = 'PAUSED'::text) = (pause_reason IS NOT NULL))),
@@ -7907,7 +7907,7 @@ CREATE TABLE public.review_schedule (
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     CONSTRAINT ck_review_schedule_cadence CHECK (((cadence)::text = ANY (ARRAY[('DAILY'::character varying)::text, ('WEEKLY'::character varying)::text]))),
-    CONSTRAINT ck_review_schedule_kind CHECK (((kind)::text ~ '^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$'::text)),
+    CONSTRAINT ck_review_schedule_kind CHECK (((kind)::text ~ '^[a-z][a-z0-9_]*([.][a-z][a-z0-9_]*)?$'::text)),
     CONSTRAINT ck_review_schedule_lookback CHECK (((lookback_days >= 1) AND (lookback_days <=
 CASE cadence
     WHEN 'DAILY'::text THEN 2
