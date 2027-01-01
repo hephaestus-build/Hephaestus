@@ -36,7 +36,7 @@ A rule that main does not satisfy yet says "1.0 target".
 
 ## Decision
 
-1. **Module owners define the top-level layout.** [ADR 0198](0198-the-server-has-ten-modules-and-each-rule-has-one-owner.md) gives the target map. Provider packages live under the owner of the operation.
+1. **Module owners define the top-level layout.** [ADR 0210](0210-the-server-has-twelve-modules-and-each-uses-only-lower-ones.md) gives the modules. Provider packages live under the owner of the operation.
    Enforced by: `IntegrationStructuralRulesTest#shouldHoldOnlyTheOwnersAndThePlatformAtTheTopLevel`.
 2. **The SPI is vendor-neutral.** `integration.core.spi` and the consumer wiring name no provider and import no provider SDK.
    Enforced by: `IntegrationStructuralRulesTest#spiHasNoVendorLiteralIdentifiers` and `#coreConsumerHasNoVendorLiteralIdentifiers`, `IntegrationSpiBoundariesTest#spiHasNoVendorSdkDependencies`.

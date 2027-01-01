@@ -1,6 +1,6 @@
 # ADR 0198: The server has ten modules, and each rule has one owner
 
-**Status:** Accepted
+**Status:** Superseded by [ADR 0210](0210-the-server-has-twelve-modules-and-each-uses-only-lower-ones.md)
 **Date:** 2026-12-25
 **Authors:** Hephaestus maintainers
 **Accepted by:** a coordinator decision of 2026-12-25.
@@ -97,7 +97,7 @@ The platform holds mechanisms only. It has no endpoint and no product noun, and 
 - The migration classes that a released changelog names keep their old names in `src/migrations/java`.
 - The parts inside a module are free, with two exceptions. In Reviews, only the check of an answer creates a result. In the Mentor, feedback comes only from accepted results or from a recorded reason for silence.
 
-The contributor guide has one picture of the server and one of [each module](../contributor/modules/index.mdx), with its interfaces.
+The contributor guide has one picture of the server and one of [each module](https://github.com/hephaestus-build/Hephaestus/blob/cc46786ccce9b1361234a4b018a72e8dcd684a7f/docs/contributor/modules/index.mdx), with its interfaces.
 A step that changes a module or an interface changes the picture and the table too.
 No test compares these pictures with the code yet. A test for this follows.
 

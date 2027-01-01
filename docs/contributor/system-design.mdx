@@ -83,7 +83,7 @@ A socket on a ball, or a dashed arrow from a socket to a ball, is one connection
 An event is an interface too: the part that listens to it provides it, and the part that publishes it requires it.
 A small square on the frame is a port. It passes a request from outside to the part that handles it.
 
-Each interface carries the name of its Java type or route. "Provider SPI" is the neutral contracts in the `spi` packages of the owners, such as `context.entities.items.spi` and `context.commands.spi`, in `context.connections.integrations`, and in the types of Connections with the mark `spi`. The interfaces of `context.connections.contract` belong to it too. The order of the steps is in the sequences: [one review](./practice-review-pipeline.mdx#one-review-from-event-to-feedback) and [one turn](#conversation).
+Each interface carries the name of its Java type or route. "Provider SPI" is the neutral contracts in the `spi` packages of the owners, such as `context.entities.items.spi` and `context.commands.spi`, in `context.connections.integrations`, and in the types of `context.connections` with the mark `spi`. The interfaces of `context.connections.contract` belong to it too. The order of the steps is in the sequences: [one review](./practice-review-pipeline.mdx#one-review-from-event-to-feedback) and [one turn](#conversation).
 
 <SystemDiagram name="system-components" title="Component view: the server of Hephaestus" alt="Component diagram of the server: seven parts wired by their interfaces, with the ports /api, /webhooks and /internal/runtime.">
 
@@ -179,11 +179,15 @@ All twelve modules are closed. The architecture tests check their declared depen
 
 ### Module borders
 
-The server has twelve modules, and the [context map](#context-map) lists them. [The ten modules](./modules/index.mdx) shows the design of ADR 0198 with ten, and where the code of each is today.
-[ADR 0198](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0198-the-server-has-ten-modules-and-each-rule-has-one-owner.md) gives the reasons and the rules for the borders. It supersedes ADR 0188 and ADR 0192.
+The server has twelve modules. The [context map](#context-map) lists them, and [ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-the-server-has-twelve-modules-and-each-uses-only-lower-ones.md) gives their order and the rules for the borders.
 
-`server/application/src/test/resources/architecture/target-modules.tsv` lists the ten modules of that design from low to high, and gives each package one of them. The border tests still use this list.
-`ModulithVerificationTest` checks the twelve packages.
+The `# server` rows of `server/application/src/test/resources/architecture/target-modules.tsv` hold this order, and the parts of each module from low to high.
+`ModulithVerificationTest` checks the modules, and `ModuleBordersArchTest.shouldOnlyUseLowerServerParts` checks the parts.
+`server-parts.txt` lists the uses of a higher part and the folders that are no part yet. Remove a line when its use goes away.
+
+The first rows of `target-modules.tsv` still have the ten modules of an earlier design.
+From low to high, they are Accounts, Workspaces, Connections, Actions, AI, Work, Practices, Reviews, Mentoring and Operations.
+These rows give each package one of the ten modules. The rest of this section is about them.
 `ModuleBordersArchTest` refuses each new use of a class of a higher module. The files in `borders/` beside the map list the uses that remain.
 
 If the test is red, use the contract of a lower module. If the lower module needs the higher one, declare an interface in the lower module, and implement it in the higher one.
@@ -238,16 +242,16 @@ void shouldBeLateAfterADay(Instant due, Instant now, boolean late) {
 The `mentoring` module owns the conversation, the feedback and the rules for contact. The module `profile` owns what a person keeps in their own words.
 `mentoring` owns the door to the Personal sessions on the workflow runtime (`mentoring.sessions`).
 
-Only Operations may depend on Mentoring.
+Only Evaluation and Operations may depend on Mentoring.
 `ModulithVerificationTest` checks every module's declaration.
-Operations asks Mentoring for the feedback of the research export and for the public count of delivered feedback, through `mentoring::contract` ([ADR 0198](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0198-the-server-has-ten-modules-and-each-rule-has-one-owner.md)).
+Evaluation asks Mentoring for the feedback of the research export, and Operations asks for the public count of delivered feedback, through `mentoring::contract` ([ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-the-server-has-twelve-modules-and-each-uses-only-lower-ones.md)).
 Context connects Slack, checks and stores its deliveries, and ends the connection. The Slack adapter of Mentoring handles the messages.
 
 These tests apply the module rules:
 
 | Rule | Test |
 | --- | --- |
-| A module declares no dependency against the layers. | `ModulithVerificationTest` |
+| A module declares only dependencies that the module order allows. | `ModulithVerificationTest` |
 | The border lists cover classes and table access across modules. The platform uses no table of a module. Only the platform writes its own tables. | `ModuleBordersArchTest` |
 | Mentoring's own code adds no SQL outside `@Query` annotations and the methods in `mentoring-direct-sql.txt`: no plain JDBC, `JdbcClient`, `JdbcOperations` or `EntityManager.createNativeQuery`. | `DeclaredSqlArchTest` |
 | A module cannot add an entity or repository of another module to the types it uses. | `RepositoryOwnershipArchTest` |
@@ -401,7 +405,7 @@ Accounts and Operations are closed modules. Import their published interfaces on
 The sign-in lookup belongs to Accounts. The integration adapter resolves the provider and its host.
 
 Operations owns the report and its filing decision. The model adapter calls the report lifecycle through the draft contract.
-For a research export, Practices reads the bundled catalog. An instance override cannot change the shipped criteria.
+For a research export, Learning reads the bundled catalog. An instance override cannot change the shipped criteria.
 
 Do not keep a hand-drawn copy of the graph. The table below owns the relationships. Each module declaration owns its dependency list.
 
@@ -519,7 +523,7 @@ Admission checks every result before feedback and delivery, and missing required
 [Practice review runtime](./practice-review-runtime.mdx) gives the boundary between the server and the runtime.
 
 No feedback waits for an approval.
-Actions checks the feedback mode and silent mode again before it posts.
+Context checks the feedback mode and silent mode again before it posts.
 Workspace review history gives no access to a member's Practice profile or conversation ([ADR 0202](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md)).
 
 The [review pipeline](./practice-review-pipeline) describes selection, capture, admission, feedback and delivery.
@@ -625,8 +629,6 @@ A structural view has a legend, or the text before it explains the lines. [Docum
 | Where does each part run on a cluster, and who deploys and runs it? | Deployment | [Helm chart reference](/admin/helm-chart#where-each-part-runs-on-a-managed-cluster) |
 | Which part of the server owns which work? | Components of the server | [Components of the server](#components-of-the-server) |
 | Which part of Connections has which responsibility? | Components of Connections | [Connections](./connections.mdx#the-five-parts) |
-| Which ten modules does the design of ADR 0198 have, and which uses which? | Components of the server, the design | [The ten modules](./modules/index.mdx) |
-| Which parts does one module of that design have, and which interfaces? | Components of one module, the design | The page of the module in [The ten modules](./modules/index.mdx) |
 | Where can a review stop, and why? | Review stages | [Practice review pipeline](./practice-review-pipeline.mdx) |
 | Who calls whom during one review? | Review sequence | [Practice review pipeline](./practice-review-pipeline.mdx#one-review-from-event-to-feedback) |
 | How does one answer reach the app or Slack? | Turn sequence | [Conversation](#conversation) |

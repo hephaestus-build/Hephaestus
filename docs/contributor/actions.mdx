@@ -58,7 +58,7 @@ The contract in `context.commands.contract` has three types. A caller uses `Mess
 `Message` describes a message. The owner implements `MessageOwner` so Actions can ask about the destination and report the result.
 
 Other modules also use these packages outside the contract.
-The [module map](./modules/index.mdx#what-main-has-today) says which package holds the code of each module named here.
+Work in this table is the part of `context` that keeps the copy of the work.
 
 | Package outside the contract | Module | What it uses |
 | --- | --- | --- |
@@ -71,8 +71,6 @@ The [module map](./modules/index.mdx#what-main-has-today) says which package hol
 | `context.commands.spi` | Operations | Create or update an issue for a report. |
 | `context.commands.spi` | Mentoring | Supply the destination and text of a comment and read the receipt. |
 | `context.commands.spi` | Work | Say where a piece of work is and which documents and repositories a workspace follows. |
-
-[The target for Actions](./modules/actions.mdx) shows which interfaces still have to change.
 
 ## Where to make a change
 
