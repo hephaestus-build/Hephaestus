@@ -12,9 +12,11 @@ import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationEvents;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
+import de.tum.cit.aet.hephaestus.connections.integrations.MessageId;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Actor;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Address;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncRun;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
@@ -167,7 +169,7 @@ final class FigmaEvents implements EventHandler {
                     Observation.Kind.VERSION,
                     item,
                     "file",
-                    version,
+                    version.map(ProviderVersion::new),
                     Optional.empty(),
                     Optional.empty(),
                     Optional.empty(),
@@ -194,10 +196,10 @@ final class FigmaEvents implements EventHandler {
                 Observation.Kind.MESSAGE_ADDED,
                 item,
                 "open",
-                version,
+                version.map(ProviderVersion::new),
                 Optional.of(thread),
-                notice.comment(),
-                Optional.of(parent).filter(value -> !value.isEmpty()),
+                notice.comment().map(MessageId::new),
+                Optional.of(parent).filter(value -> !value.isEmpty()).map(MessageId::new),
                 subject.equals(me) ? Actor.SELF : Actor.PERSON,
                 Optional.of(subject),
                 Optional.of(notice.at()),

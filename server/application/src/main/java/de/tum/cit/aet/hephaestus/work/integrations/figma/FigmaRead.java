@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.ItemAccess;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.Snapshot;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncRun;
@@ -177,8 +178,8 @@ record FigmaRead(FigmaFiles files, ConnectionClients clients, FigmaSync refresh,
                             : "resolved")
                     .orElse("file");
             if (!selected.equals(files.shared(client.principal(), item))) return Optional.empty();
-            return Optional.of(
-                    new Integration.State(required(meta, "version"), file.projection(), discussion.revision(), state));
+            return Optional.of(new Integration.State(
+                    new ProviderVersion(required(meta, "version")), file.projection(), discussion.revision(), state));
         } catch (Failure failed) {
             if (failed.reason() == FigmaApi.Reason.REFUSED || failed.reason() == FigmaApi.Reason.MISSING)
                 return Optional.empty();

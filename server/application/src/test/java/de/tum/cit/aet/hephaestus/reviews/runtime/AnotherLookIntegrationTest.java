@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -238,7 +239,14 @@ class AnotherLookIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
 
     private Answer ask(long item, String key, @Nullable String revision, String question) {
         return looks.request(
-                new AnotherLook.Look(workspace, item, "shared:" + item, key, revision, question, "message-1"),
+                new AnotherLook.Look(
+                        workspace,
+                        item,
+                        "shared:" + item,
+                        key,
+                        revision == null ? null : new AnotherLook.Revision.Reviewed(new ItemVersion(revision, null)),
+                        question,
+                        "message-1"),
                 () -> true);
     }
 

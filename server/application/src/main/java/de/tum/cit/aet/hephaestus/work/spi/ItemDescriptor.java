@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.work.evidence.ReviewPart;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceSections;
@@ -13,8 +14,8 @@ public interface ItemDescriptor extends SourceSections {
     ItemKind kind();
 
     /** The native revision for parts that share the item's Review version. */
-    default String readRevision(String reviewVersion) {
-        return reviewVersion;
+    default ProviderVersion providerVersion(ItemVersion revision) {
+        return new ProviderVersion(revision.value());
     }
 
     /** An imported child declares the required parent kinds in order, from its direct parent to its root. */

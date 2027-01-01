@@ -15,7 +15,7 @@ public final class EventRouter {
     private EventRouter() {}
 
     @NamedInterface(name = "integrations", propagate = false)
-    public record Finding(String check, String finding, String version) {}
+    public record Finding(String check, String finding, ProviderVersion version) {}
 
     @NamedInterface(name = "integrations", propagate = false)
     public record Facts(

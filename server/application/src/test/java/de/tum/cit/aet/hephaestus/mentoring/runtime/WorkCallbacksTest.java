@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook.Answer;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook.Look;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
@@ -76,7 +77,14 @@ class WorkCallbacksTest {
     }
 
     private static Look look(@Nullable String revision, String root) {
-        return new Look(11, 42, "shared:42", "call", revision, "Is the retry safe?", root);
+        return new Look(
+                11,
+                42,
+                "shared:42",
+                "call",
+                revision == null ? null : new AnotherLook.Revision.Reviewed(new ItemVersion(revision, null)),
+                "Is the retry safe?",
+                root);
     }
 
     @BeforeEach

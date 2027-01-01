@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkTools;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -253,7 +254,7 @@ class EvidenceServiceTest {
                 {"state":"opened","item":"4","part":"record","version":"a",
                  "content":[{"kind":"text","place":"item/description.md","content":"old"}]}
                 """);
-        when(tools.pinned(any(), eq(review), eq(4L), eq("a"), eq("open"), eq(RECORD)))
+        when(tools.pinned(any(), eq(review), eq(4L), eq(new ItemVersion("a", null)), eq("open"), eq(RECORD)))
                 .thenReturn(new WorkTools.Answer(
                         result, List.of(), new SourceKind("scm.record"), Optional.of(UUID.randomUUID())));
     }
@@ -342,13 +343,14 @@ class EvidenceServiceTest {
                 """);
         var listing = JSON.createObjectNode().put("state", "candidates").put("completeAt", "a");
         listing.putArray("items").add(member);
-        when(tools.pinned(reader, review, 4, "a", "search", search))
+        when(tools.pinned(reader, review, 4, new ItemVersion("a", null), "search", search))
                 .thenReturn(new WorkTools.Answer(listing, List.of()));
         receipts.add(evidence.read(reader, review, run, "search", pin, search).path("receipt"));
         assertThat(evidence.verified(reader, review, run, closure)).isEmpty();
         var file = ((ObjectNode) member).deepCopy().put("state", "opened");
         file.putArray("content");
-        when(tools.pinned(reader, review, 4, "a", "open", member)).thenReturn(new WorkTools.Answer(file, List.of()));
+        when(tools.pinned(reader, review, 4, new ItemVersion("a", null), "open", member))
+                .thenReturn(new WorkTools.Answer(file, List.of()));
         receipts.add(evidence.read(reader, review, run, "open", pin, member).path("receipt"));
         assertThat(evidence.verified(reader, review, run, closure)).isPresent();
 
@@ -518,7 +520,8 @@ class EvidenceServiceTest {
         assertThat(evidence.unread(reader, review, run, pin, "record")).isEmpty();
         var input = JSON.createObjectNode().put("item", "4").put("part", "issues");
         var gap = JSON.createObjectNode().put("state", "gap").put("reason", "unavailable");
-        when(tools.pinned(reader, review, 4, "a", "open", input)).thenReturn(new WorkTools.Answer(gap, List.of()));
+        when(tools.pinned(reader, review, 4, new ItemVersion("a", null), "open", input))
+                .thenReturn(new WorkTools.Answer(gap, List.of()));
         assertThat(evidence.read(reader, review, run, "open", pin, input).toString())
                 .contains("unavailable")
                 .doesNotContain("acme/api#1", "PROVIDER_ERROR");

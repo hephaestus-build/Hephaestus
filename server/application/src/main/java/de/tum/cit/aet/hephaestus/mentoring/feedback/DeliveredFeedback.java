@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.PersonalSessionOperations;
 import de.tum.cit.aet.hephaestus.mentoring.together.CommentRemovals;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
@@ -15,6 +16,9 @@ import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -50,6 +54,7 @@ public class DeliveredFeedback {
     private final CheckVisibilityPolicy visibility;
     private final ObjectMapper json;
     private final CommentRemovals removals;
+    private final ItemDescriptorRegistry descriptors;
 
     public record Card(
             UUID id,
@@ -74,7 +79,7 @@ public class DeliveredFeedback {
             Delivery delivery,
             UUID finding,
             @Nullable UUID check,
-            @Nullable String version,
+            @Nullable ProviderVersion version,
             Message message) {}
 
     /** One Finding keeps its identity if Hephaestus repeats the point in a personal answer. */
@@ -145,7 +150,11 @@ public class DeliveredFeedback {
                     || check.itemId() != point.item()
                     || (proof.check() != null
                             && (!check.id().equals(proof.check())
-                                    || !Objects.equals(check.revision(), proof.version())))) {
+                                    || check.revision() == null
+                                    || !descriptors
+                                            .require(new ItemKind(item.kind()))
+                                            .providerVersion(new ItemVersion(check.revision(), null))
+                                            .equals(proof.version())))) {
                 blocked.add(point.receipt());
                 continue;
             }

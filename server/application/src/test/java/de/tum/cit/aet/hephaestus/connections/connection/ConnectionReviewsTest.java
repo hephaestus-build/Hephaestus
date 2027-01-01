@@ -14,9 +14,11 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.integrations.DeliveryId;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
@@ -131,12 +133,12 @@ class ConnectionReviewsTest {
         var triggers = new ReviewTriggers(queries, new ItemDescriptorRegistry(List.of(change)), items);
         var event = new Observation.Observed(
                 new Observation.Cause(new Receiver(1, 2), Optional.empty(), "inbox:1", Instant.EPOCH),
-                Optional.of("1"),
+                Optional.of(new DeliveryId("1")),
                 new Observation(
                         Observation.Kind.OPENED,
                         "11",
                         "open",
-                        Optional.of("head"),
+                        Optional.of(new ProviderVersion("head")),
                         Optional.empty(),
                         Optional.empty(),
                         Optional.empty(),

@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.StepDetails;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkTools;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -291,10 +292,10 @@ class StepDetailTest {
         doAnswer(_ -> null)
                 .doThrow(new SecurityException())
                 .when(tools)
-                .requireVisible(access, review, 4L, "a", 19L, Set.of(input));
+                .requireVisible(access, review, 4L, new ItemVersion("a", null), 19L, Set.of(input));
         assertThat(details.detail(access, review, run, pin, STEP, CanonicalDigest.sha256Hex("quote"), 19))
                 .isEqualTo(new StepDetails.Detail("unavailable", null));
-        verify(tools, times(2)).requireVisible(access, review, 4L, "a", 19L, Set.of(input));
+        verify(tools, times(2)).requireVisible(access, review, 4L, new ItemVersion("a", null), 19L, Set.of(input));
     }
 
     @Test

@@ -11,9 +11,12 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationEvents;
+import de.tum.cit.aet.hephaestus.connections.integrations.DeliveryId;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
+import de.tum.cit.aet.hephaestus.connections.integrations.MessageId;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
@@ -61,14 +64,16 @@ class GitHubObjectionTest {
         when(client.receiver()).thenReturn(receiver);
         when(client.principal()).thenReturn(owner);
         var conversation = new GitHubRequests.Conversation("org/repo", 12, true, Optional.empty());
-        var reply = new GitHubRequests.Message(9, new GitHubRequests.Author(11), "Is this still true?", null, 7L, Instant.EPOCH);
-        var parent = new GitHubRequests.Message(7, new GitHubRequests.Author(5), "A finding", null, null, Instant.EPOCH);
+        var reply = new GitHubRequests.Message(
+                9, new GitHubRequests.Author(11), "Is this still true?", null, 7L, Instant.EPOCH);
+        var parent =
+                new GitHubRequests.Message(7, new GitHubRequests.Author(5), "A finding", null, null, Instant.EPOCH);
         when(client.send(GitHubRequests.MESSAGES, conversation))
                 .thenReturn(List.of(parent))
                 .thenReturn(List.of(parent, reply));
-        var state = Optional.of(new Integration.State("head", "readers", "review:9", "open"));
+        var state = Optional.of(new Integration.State(new ProviderVersion("head"), "readers", "review:9", "open"));
         when(integration.current(client, "4", Optional.of("7"))).thenReturn(state);
-        var finding = new EventRouter.Finding("check", "finding", "previous");
+        var finding = new EventRouter.Finding("check", "finding", new ProviderVersion("previous"));
         when(routing.facts(any(), eq(owner), eq(state)))
                 .thenReturn(new EventRouter.Facts(
                         true, true, false, true, true, false, true, Optional.empty(), Set.of(finding), Set.of()));
@@ -105,9 +110,9 @@ class GitHubObjectionTest {
                 .containsOnly(received.source().cause().id());
         assertThat(route.getAllValues())
                 .extracting(r -> r.source().delivery())
-                .containsExactly(Optional.of("42"), Optional.of("43"));
-        assertThat(received.source().event().parent()).contains("review:7");
-        assertThat(received.source().event().message()).contains("review:9");
+                .containsExactly(Optional.of(new DeliveryId("42")), Optional.of(new DeliveryId("43")));
+        assertThat(received.source().event().parent()).contains(new MessageId("review:7"));
+        assertThat(received.source().event().message()).contains(new MessageId("review:9"));
         assertThat(received.source().event().thread()).contains("7");
     }
 }

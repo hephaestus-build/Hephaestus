@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Target;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.ItemAccess;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.Snapshot;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncRun;
@@ -141,7 +142,10 @@ class GitLabRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
         }
         return revision.version(subject.mergeRequest())
                 .map(version -> new Integration.State(
-                        version, "gitlab:" + work.kind() + ":" + work.nativeId(), conversation.hex(), state));
+                        new ProviderVersion(version),
+                        "gitlab:" + work.kind() + ":" + work.nativeId(),
+                        conversation.hex(),
+                        state));
     }
 
     private Optional<Work> selected(ItemAccess<Scope> access, Address address) {

@@ -21,6 +21,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionDeliveries;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionDeliveryFixtures;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionWoken;
@@ -97,7 +98,7 @@ class SessionWakesTest {
             var look = call.getArgument(0, AnotherLook.Look.class);
             assertThat(look.root()).isEqualTo(wake.cause());
             assertThat(look.key()).isEqualTo(wake.id().toString());
-            assertThat(look.revision()).isEqualTo("head");
+            assertThat(look.revision()).isEqualTo(new AnotherLook.Revision.Observed(new ProviderVersion("head")));
             assertThat(look.question()).contains("reply", "f1", "c1", "before");
             assertThat(call.getArgument(1, BooleanSupplier.class).getAsBoolean())
                     .isTrue();

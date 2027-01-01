@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
@@ -71,10 +72,13 @@ class SessionReviews implements AnotherLook {
             return new Answer.Refused(UNREADABLE);
         }
         String current = pinned.version().value();
-        if (look.revision() != null
-                && !look.revision().equals(current)
-                && !look.revision()
-                        .equals(descriptors.require(pinned.item().kind()).readRevision(current)))
+        boolean matches = switch (look.revision()) {
+            case null -> true;
+            case Revision.Reviewed(ItemVersion version) -> version.value().equals(current);
+            case Revision.Observed(var version) ->
+                version.equals(descriptors.require(pinned.item().kind()).providerVersion(pinned.version()));
+        };
+        if (!matches)
             return new Answer.Refused(
                     "The item has a newer revision, %s. Read its results before you ask about it.".formatted(current));
         try {
@@ -129,7 +133,12 @@ class SessionReviews implements AnotherLook {
         var call = new CanonicalDigest()
                 .add(look.session())
                 .add(look.key())
-                .addNullable(look.revision())
+                .addNullable(
+                        switch (look.revision()) {
+                            case null -> null;
+                            case Revision.Reviewed(ItemVersion version) -> "review:" + version.value();
+                            case Revision.Observed(var version) -> "provider:" + version.value();
+                        })
                 .add(look.question())
                 .hex();
         return UUID.nameUUIDFromBytes(call.getBytes(StandardCharsets.UTF_8));

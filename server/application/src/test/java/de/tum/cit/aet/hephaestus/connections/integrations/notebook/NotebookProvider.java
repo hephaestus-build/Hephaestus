@@ -16,7 +16,9 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Target;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.ItemAccess;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.Snapshot;
+import de.tum.cit.aet.hephaestus.connections.integrations.MessageId;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ActionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
@@ -176,10 +178,10 @@ public record NotebookProvider(Map<String, Note> stored)
                 opened ? Observation.Kind.OPENED : Observation.Kind.MESSAGE_ADDED,
                 "7",
                 "open",
-                Optional.of("v1"),
+                Optional.of(new ProviderVersion("v1")),
                 Optional.empty(),
-                opened ? Optional.empty() : Optional.of("question"),
-                opened ? Optional.empty() : Optional.of("comment"),
+                opened ? Optional.empty() : Optional.of("question").map(MessageId::new),
+                opened ? Optional.empty() : Optional.of("comment").map(MessageId::new),
                 Observation.Actor.PERSON,
                 Optional.of("author"),
                 Optional.empty(),
@@ -204,7 +206,7 @@ public record NotebookProvider(Map<String, Note> stored)
     @Override
     public Optional<Integration.State> current(ConnectionClient client, String item, Optional<String> thread) {
         return Optional.ofNullable(stored.get(item))
-                .map(note -> new Integration.State(note.revision(), "team", "latest", "open"));
+                .map(note -> new Integration.State(new ProviderVersion(note.revision()), "team", "latest", "open"));
     }
 
     @Override
