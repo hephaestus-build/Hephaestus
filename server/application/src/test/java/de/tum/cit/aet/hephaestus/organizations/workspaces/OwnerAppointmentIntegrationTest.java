@@ -253,7 +253,8 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
         closeWorkspace();
 
         assertThat(adminView().closingAt()).isNotNull();
-        assertThat(memberListStatus("mock-jwt-verified-admin-" + instanceAdminId)).isEqualTo(200);
+        assertThat(memberListStatus("mock-jwt-verified-admin-" + instanceAdminId))
+                .isEqualTo(200);
         appoint("mock-jwt-verified-admin-" + instanceAdminId, memberId)
                 .expectStatus()
                 .isNoContent()
@@ -265,14 +266,16 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .extractingByKey("closing_at")
                 .isNotNull();
         // With an owner, the closed workspace hides its members from an instance admin again.
-        assertThat(memberListStatus("mock-jwt-verified-admin-" + instanceAdminId)).isEqualTo(404);
+        assertThat(memberListStatus("mock-jwt-verified-admin-" + instanceAdminId))
+                .isEqualTo(404);
     }
 
     @Test
     void shouldRefuseTheAppointmentInAClosedWorkspaceThatHasAnOwner() {
         closeWorkspace();
 
-        assertThat(memberListStatus("mock-jwt-verified-admin-" + instanceAdminId)).isEqualTo(404);
+        assertThat(memberListStatus("mock-jwt-verified-admin-" + instanceAdminId))
+                .isEqualTo(404);
         appoint("mock-jwt-verified-admin-" + instanceAdminId, memberId)
                 .expectStatus()
                 .isEqualTo(409)
@@ -345,7 +348,8 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isNotFound()
                 .expectBody(Void.class);
 
-        assertThat(memberListStatus("mock-jwt-verified-admin-" + instanceAdminId)).isEqualTo(404);
+        assertThat(memberListStatus("mock-jwt-verified-admin-" + instanceAdminId))
+                .isEqualTo(404);
         assertThat(role(memberId)).isEqualTo("MEMBER");
     }
 
@@ -401,7 +405,9 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private String addressFor(String token) {
-        return token.startsWith("mock-jwt-verified-admin-") ? emergencyAddress(workspace) : workspace.getWorkspaceSlug();
+        return token.startsWith("mock-jwt-verified-admin-")
+                ? emergencyAddress(workspace)
+                : workspace.getWorkspaceSlug();
     }
 
     private int memberListStatus(String token) {
