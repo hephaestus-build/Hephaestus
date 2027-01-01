@@ -5,7 +5,12 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { text } from "node:stream/consumers";
 import { startCourseRuntime } from "../runtime/test/course-runtime.ts";
-import { checkPrivateReviews, configureCourse, firstReview } from "./lib/application-course.ts";
+import {
+	checkPrivateReviews,
+	configureCourse,
+	courseModelProbe,
+	firstReview,
+} from "./lib/application-course.ts";
 import { asArray, asRecord, asString, parseJson } from "./lib/json.ts";
 import { Person, SERVER_URL, eventually } from "./promises/server.ts";
 
@@ -62,6 +67,14 @@ const key = `ol_api_${randomUUID()}`;
 const grant = randomUUID();
 
 function reply(path: string, authorization: string | undefined, raw: string): unknown {
+	if (path === "/model/v1/chat/completions") {
+		try {
+			return courseModelProbe(raw);
+		} catch (error) {
+			missing.add(path);
+			throw error;
+		}
+	}
 	if (path === "/model/v1/models") {
 		return { object: "list", data: [{ id: "stand-in", object: "model" }] };
 	}
