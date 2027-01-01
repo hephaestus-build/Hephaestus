@@ -321,7 +321,8 @@ class ItemEvidenceTest {
                         .pin()
                         .required("identity"));
         when(index.projections(1, inputs)).thenReturn(List.of(projection));
-        when(bindings.bind(1, 2, 3, Purpose.VIEW)).thenReturn(read(3, "VIEW").reader());
+        var viewer = read(3, "VIEW").reader();
+        when(bindings.bind(1, 2, 3, Purpose.VIEW)).thenReturn(viewer);
         evidence.requireVisible(original, 3, inputs);
         for (long account : List.of(3L, 0L)) {
             blocked = account;
