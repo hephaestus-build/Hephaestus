@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.ai.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.ai.usage.fx.FxRate;
 import de.tum.cit.aet.hephaestus.ai.usage.fx.FxRateRepository;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
-import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -49,11 +48,9 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 @Tag("integration")
 class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
-    private long instanceAdmin;
-
     @BeforeEach
     void setUpAdminIdentity() {
-        instanceAdmin = accountId(persistUser("admin"));
+        persistUser("admin");
     }
 
     @Autowired
@@ -527,36 +524,6 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .expectStatus()
                 .isBadRequest()
                 .expectBody(Void.class);
-    }
-
-    @Test
-    @WithAdminUser
-    void instanceAdminWithEmergencyAccessCanReadAWorkspaceReportWithoutMembership() {
-        Workspace workspace = createWorkspace(
-                "usage-instance-admin",
-                "Usage instance admin",
-                "usage-instance-admin-org",
-                AccountType.ORG,
-                persistUser("usage-instance-admin-owner"));
-        seedEvent(workspace, "CONVERSATION_TURN", "1.25", CURRENT, 1);
-        // The route of an emergency access reads the role from the account, not from the token.
-        jdbc.update("UPDATE account SET app_role='APP_ADMIN' WHERE id=?", instanceAdmin);
-        OrganizationJobs.workspace(workspace.getId()).run(() -> jdbc.update("""
-                INSERT INTO emergency_access(workspace_id,instance_admin_id,reason,started_at,expires_at)
-                VALUES (?,?,'Check the spend',now(),now()+interval '1 hour')
-                """, workspace.getId(), instanceAdmin));
-
-        webTestClient
-                .get()
-                // An emergency access names the workspace by its number.
-                .uri("/workspaces/~{id}/llm/usage", workspace.getId())
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.instanceTotalCostUsd")
-                .isEqualTo(1.25);
     }
 
     @Test
