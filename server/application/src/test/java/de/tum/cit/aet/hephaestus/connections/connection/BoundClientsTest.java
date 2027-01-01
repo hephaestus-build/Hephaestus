@@ -94,6 +94,7 @@ class BoundClientsTest {
         var next = mock(Transport.class);
         var principal = new Principal(1, 2, 3, "notebook", "book", "bot");
         when(next.principal()).thenReturn(principal);
+        when(next.read(NotebookProvider.FIND, "first")).thenReturn(Optional.empty());
         when(endpoint.bind(
                         receiver,
                         3,
