@@ -93,14 +93,16 @@ async function question(java: Java, { item, address, cause, turn }: Question) {
 		return;
 	}
 	const { offers: available } = await java.call("offers", {}, offers);
-	if (available.some((offer) => offer.name === "reply")) {
-		return readText(result);
+	const replies = available.filter((offer) => offer.operation === "REPLY");
+	if (replies.length === 1 && replies[0] !== undefined) {
+		return { content: readText(result), action: replies[0].name };
 	}
 }
 
 async function reply(
 	java: Java,
 	{ cause, message, thread, seen }: Question,
+	name: string,
 	text: string,
 	signal: AbortSignal,
 ) {
@@ -119,10 +121,13 @@ async function reply(
 		dependsOn: ["revision", `thread:${thread}`],
 		seen,
 		text,
-		action: { name: "reply", input: { text, message, thread } },
+		action: { name, input: { text, message, thread } },
 	});
 }
-type Phase = { phase: "submit" | "settle" | "confirm" } | { phase: "reply"; answer: EntryId };
+type Phase =
+	| { phase: "submit" | "confirm" }
+	| { phase: "settle"; action: string }
+	| { phase: "reply"; action: string; answer: EntryId };
 export function questions(java: Java) {
 	const confirm = defineTask<Question, Phase, null>({
 		name: "session.question",
@@ -135,15 +140,15 @@ export function questions(java: Java) {
 					throw new Error("Missing conversation");
 				}
 				const { cause, message, thread, version } = task.input;
-				let content: string | undefined;
+				let opened: Awaited<ReturnType<typeof question>>;
 				try {
-					content = await question(java, task.input);
+					opened = await question(java, task.input);
 				} catch (error) {
 					if (!(error instanceof RefusedError || error instanceof z.ZodError)) {
 						return runtime.sleepUntil(runtime.now() + 1000, task.state.checkpoint, ctx);
 					}
 				}
-				if (content === undefined) {
+				if (opened === undefined) {
 					return runtime.commit(
 						() => ({ status: "running", checkpoint: { phase: "confirm" } }),
 						ctx,
@@ -153,7 +158,7 @@ export function questions(java: Java) {
 					await room.admit(tx, {
 						type: "input",
 						requestId: cause.id,
-						content,
+						content: opened.content,
 						entry: {
 							kind: "session.question",
 							data: { turn: task.input.turn, cause: { ...cause }, message, thread, version },
@@ -164,11 +169,11 @@ export function questions(java: Java) {
 					return {
 						status: "sleeping",
 						signals: [SubmissionSettled.key("end")],
-						checkpoint: { phase: "settle" },
+						checkpoint: { phase: "settle", action: opened.action },
 					};
 				}, ctx);
 			},
-			async settle(_, runtime, ctx) {
+			async settle(task, runtime, ctx) {
 				const signal = await runtime.readSignal(SubmissionSettled, "end", ctx);
 				if (signal?.kind !== "value") {
 					throw new Error("Missing settlement");
@@ -179,7 +184,7 @@ export function questions(java: Java) {
 						status: "running",
 						checkpoint:
 							end.type === "input" && end.status === "done"
-								? { phase: "reply", answer: end.answer }
+								? { phase: "reply", answer: end.answer, action: task.state.checkpoint.action }
 								: { phase: "confirm" },
 					}),
 					ctx,
@@ -196,7 +201,7 @@ export function questions(java: Java) {
 						.trim();
 					if (text) {
 						try {
-							await reply(java, task.input, text, runtime.signal);
+							await reply(java, task.input, task.state.checkpoint.action, text, runtime.signal);
 						} catch (error) {
 							if (!(error instanceof RefusedError)) {
 								return runtime.sleepUntil(runtime.now() + 1000, task.state.checkpoint, ctx);

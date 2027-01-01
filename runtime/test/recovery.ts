@@ -153,7 +153,10 @@ assert.deepEqual(final.reply, [
 			dependsOn: ["revision", "thread:9"],
 			seen: 3,
 			text: "CI passed.",
-			action: { name: "reply", input: { text: "CI passed.", message: "review:11", thread: "9" } },
+			action: {
+				name: "slack.reply",
+				input: { text: "CI passed.", message: "review:11", thread: "9" },
+			},
 		}),
 	},
 ]);
@@ -248,7 +251,7 @@ for (const {
 	const reply = settled.reply.find((row) => row.key === `reply:${event}`);
 	assert.ok(reply);
 	const { action } = z.object({ action: z.unknown() }).parse(JSON.parse(reply.details));
-	assert.deepEqual(action, { name: "reply", input: { text, message, thread } });
+	assert.deepEqual(action, { name: "slack.reply", input: { text, message, thread } });
 	assert.equal(settled.done.filter((row) => row.key === event).length, 1);
 }
 assert.equal(settled.provider.length, 6);
@@ -269,6 +272,8 @@ for (const version of [
 	"truncated",
 	"budget",
 	"image",
+	"ambiguous",
+	"misnamed",
 	"blocked",
 ]) {
 	const previous = state.parse(await request());

@@ -81,7 +81,8 @@ class SessionComments {
                         o.name(),
                         o.instructions(),
                         inputs(o),
-                        o.operation() != Operation.EDIT ? List.of() : own(current, o.name())))
+                        o.operation() != Operation.EDIT ? List.of() : own(current, o.name()),
+                        Optional.of(o.operation())))
                 .forEach(result::add);
         correction(current).ifPresent(reply -> {
             var previous = own(current, reply.name());
