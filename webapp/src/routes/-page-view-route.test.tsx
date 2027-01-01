@@ -27,6 +27,8 @@ beforeAll(
 			PEOPLE,
 			"/w/acme/my-reviews",
 			"/w/acme/admin/members",
+			"/w/acme/admin/mentoring-plans",
+			"/w/acme/mentoring-plans",
 			"/w/acme/admin/models",
 			"/w/acme/admin/usage",
 		),
@@ -208,15 +210,29 @@ describe("switching views", () => {
 			"Goals",
 			"Plans",
 		]);
-		expect(screen.queryByRole("link", { name: "Plan setup" })).toBeNull();
+		expect(screen.queryByRole("navigation", { name: "View or manage" })).toBeNull();
 	});
 
-	it("lead an admin from their own plans to the setup of plans", async () => {
-		openAs("ADMIN", "/w/acme/mentoring-plans");
+	it("give an admin the switch beside their own plans, and on no other tab of Mentoring", async () => {
+		const { router } = openAs("ADMIN", "/w/acme/mentoring-plans");
+		const [view, manage] = await switchLinks();
+		expect(view?.getAttribute("aria-current")).toBe("page");
+		expect(manage?.getAttribute("href")).toBe("/w/acme/admin/mentoring-plans");
+		fireEvent.click(screen.getByRole("link", { name: "Goals" }));
+		await waitFor(() => expect(router.state.location.pathname).toBe("/our-work"));
 		await tabsOf("Mentoring");
-		expect(screen.getByRole("link", { name: "Plan setup" }).getAttribute("href")).toBe(
-			"/w/acme/admin/mentoring-plans",
-		);
+		expect(screen.queryByRole("navigation", { name: "View or manage" })).toBeNull();
+	});
+
+	it("keep the tabs of Mentoring on Manage, with Plans marked, and lead back to the plans", async () => {
+		openAs("ADMIN", "/w/acme/admin/mentoring-plans");
+		const [view, manage] = await switchLinks();
+		screen.getByRole("heading", { level: 1, name: "Mentoring" });
+		expect(manage?.getAttribute("aria-current")).toBe("page");
+		expect(view?.getAttribute("href")).toBe("/w/acme/mentoring-plans");
+		const tabs = await tabsOf("Mentoring");
+		const marked = tabs.filter((tab) => tab.getAttribute("aria-current") === "page");
+		expect(textOf(marked)).toStrictEqual(["Plans"]);
 	});
 
 	it("shows a member People without tabs, without a switch and without Invite", async () => {

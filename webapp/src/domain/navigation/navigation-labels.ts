@@ -20,7 +20,7 @@ export const PAGE_LABELS = {
 	"your-feedback": `${mentoring}: Feedback`,
 	"personal-goal": `${mentoring}: Goals`,
 	"your-mentoring-plans": `${mentoring}: Plans`,
-	"mentoring-plans": "Plan setup",
+	"mentoring-plans": `${mentoring}: Plans: Manage`,
 	activity: `${work}: ${yours}`,
 	"workspace-activity": `${work}: ${workspace}`,
 	"my-reviews": `${work}: My reviews`,

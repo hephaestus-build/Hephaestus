@@ -167,7 +167,7 @@ export const WORKSPACE_ADMIN_ROUTES = {
 	},
 	"/_authenticated/w/$workspaceSlug/admin/mentoring-plans/": {
 		url: "/w/acme/admin/mentoring-plans",
-		heading: "Plan setup",
+		heading: "Mentoring",
 	},
 	"/_authenticated/w/$workspaceSlug/admin/mentoring-plans/$planId": {
 		url: `/w/acme/admin/mentoring-plans/${MENTORING_PLAN_ID}`,

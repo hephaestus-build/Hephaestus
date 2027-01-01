@@ -351,6 +351,7 @@ It replaces a button to the Manage page, and Back on that page.
 Do not use the two-part form in a page header for a different choice.
 
 Add the pair of pages to `MANAGED` in `-PageSectionContainer.tsx`. The switch shows only when the entry of the reader has the two pages.
+A Manage page keeps the tabs of its View page, and the tab of that page stays marked, as on the plans of Mentoring.
 Thus, a reader who cannot manage sees no switch, and an instance admin who is not a member gets the Manage page without one.
 The other page keeps the part of the address that the two pages share, such as the search text.
 
