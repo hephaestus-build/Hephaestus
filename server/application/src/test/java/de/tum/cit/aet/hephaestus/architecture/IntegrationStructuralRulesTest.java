@@ -157,6 +157,7 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
         assertThat(classes.stream()
                         .filter(type -> type.getPackageName().equals(BASE_PACKAGE + ".context")
                                 || type.getPackageName().startsWith(BASE_PACKAGE + ".context."))
+                        .filter(type -> !ConnectionFoldersArchTest.inConnections(type))
                         .flatMap(type -> type.getAccessesFromSelf().stream())
                         .filter(IntegrationStructuralRulesTest::createsWorkspace)
                         .map(JavaAccess::getDescription))
@@ -273,11 +274,10 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
                 .dependOnClassesThat(new DescribedPredicate<>("another owner implements") {
                     @Override
                     public boolean test(JavaClass type) {
-                        return type.getPackageName().startsWith(BASE_PACKAGE + ".context.connections.")
+                        return ConnectionFoldersArchTest.inConnections(type)
                                 && type.getAllSubclasses().stream()
                                         .filter(HephaestusArchitectureTest::inProduction)
-                                        .anyMatch(subclass ->
-                                                !subclass.getPackageName().startsWith(BASE_PACKAGE + ".context.connections."));
+                                        .anyMatch(subclass -> !ConnectionFoldersArchTest.inConnections(subclass));
                     }
                 });
         rule.check(classes);

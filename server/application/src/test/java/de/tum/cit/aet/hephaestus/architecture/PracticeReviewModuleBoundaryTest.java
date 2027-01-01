@@ -32,7 +32,8 @@ class PracticeReviewModuleBoundaryTest {
                 .that(resideInAPackage(BASE_PACKAGE + "..")
                         .and(not(resideInAnyPackage(PROVIDER_CODE)))
                         .and(not(resideInAnyPackage(
-                                BASE_PACKAGE + ".context.queries.activity..", BASE_PACKAGE + ".operations.productfeedback.."))))
+                                BASE_PACKAGE + ".context.queries.activity..",
+                                BASE_PACKAGE + ".operations.productfeedback.."))))
                 .should()
                 .dependOnClassesThat(resideInAnyPackage(PROVIDER_CODE))
                 .because("domain adapters resolve provider identity and evidence through neutral ports")
@@ -44,7 +45,7 @@ class PracticeReviewModuleBoundaryTest {
         noClasses()
                 .that()
                 .resideInAPackage(BASE_PACKAGE
-                        + ".[ai|context.actions|mentoring|learning|reviews|organizations.workspaces].spi..")
+                        + ".[ai|context.commands|mentoring|learning|reviews|organizations.workspaces].spi..")
                 .and()
                 .haveSimpleNameNotEndingWith("package-info")
                 .and()
@@ -63,7 +64,8 @@ class PracticeReviewModuleBoundaryTest {
     void shouldKeepAdmissionAndFeedbackTextIndependentOfAgentJobs() {
         noClasses()
                 .that()
-                .resideInAnyPackage(BASE_PACKAGE + ".reviews.review.admission..", BASE_PACKAGE + ".context.commands.text..")
+                .resideInAnyPackage(
+                        BASE_PACKAGE + ".reviews.review.admission..", BASE_PACKAGE + ".context.commands.text..")
                 .should()
                 .dependOnClassesThat(AGENT_INTERNALS)
                 .because(

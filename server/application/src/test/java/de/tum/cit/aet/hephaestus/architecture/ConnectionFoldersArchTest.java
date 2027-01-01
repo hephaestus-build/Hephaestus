@@ -58,8 +58,11 @@ import org.springframework.modulith.NamedInterface;
  */
 class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
     private static final String CONNECTIONS = BASE_PACKAGE + ".context.connections";
-    private static final String PROVIDER = CONNECTIONS + ".integrations";
-    private static final String CALLS = PROVIDER + ".calls";
+    private static final String PROVIDER = BASE_PACKAGE + ".context.integrations";
+    private static final String SYNC = BASE_PACKAGE + ".context.sync";
+    private static final String PROVIDER_CONNECTIONS = PROVIDER + ".*.connections..";
+    private static final String PROVIDER_INGRESS = PROVIDER + ".*.sync.webhooks.ingress..";
+    private static final String CALLS = CONNECTIONS + ".integrations.calls";
     private static final String CONTRACT = "contract";
 
     private static final Pattern SECRET_NAME =
@@ -67,8 +70,9 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
 
     private static final Path SOURCES = Path.of("src/main/java");
 
-    private static final Pattern TYPE_NAME =
-            Pattern.compile(Pattern.quote(CONNECTIONS) + "(?:\\.[a-z]\\w*)*\\.[A-Z]\\w*");
+    private static final Pattern TYPE_NAME = Pattern.compile(Pattern.quote(BASE_PACKAGE + ".context.")
+            + "(?:connections|sync\\.(?:webhook|inbox)|integrations\\.\\w+\\.(?:connections|sync\\.webhooks\\.ingress))"
+            + "(?:\\.[a-z]\\w*)*\\.[A-Z]\\w*");
 
     /** What the source of each class names. The compiler copies a constant, so the class file can hide its owner. */
     private static final Map<String, Set<String>> NAMED = namedInSources();
@@ -80,7 +84,12 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
                 .resideInAPackage(CONNECTIONS + "..")
                 .should()
                 .dependOnClassesThat()
-                .resideInAnyPackage(BASE_PACKAGE + ".context.queries..", BASE_PACKAGE + ".context.entities..", BASE_PACKAGE + ".context.evidence..", BASE_PACKAGE + ".context.sync..", BASE_PACKAGE + ".context.access..")
+                .resideInAnyPackage(
+                        BASE_PACKAGE + ".context.queries..",
+                        BASE_PACKAGE + ".context.entities..",
+                        BASE_PACKAGE + ".context.evidence..",
+                        BASE_PACKAGE + ".context.sync..",
+                        BASE_PACKAGE + ".context.access..")
                 .check(classes);
     }
 
@@ -156,14 +165,18 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
         assertThat(classes.get(WebhookSetup.class).getAllSubclasses()).isNotEmpty();
         noClasses()
                 .that()
-                .resideInAPackage(PROVIDER + "..")
+                .resideInAnyPackage(PROVIDER_CONNECTIONS, PROVIDER_INGRESS, CONNECTIONS + ".integrations..")
                 .should()
                 .dependOnClassesThat()
                 .areAssignableTo(ProviderResourceRegistrations.class)
                 .check(classes);
         noClasses()
                 .that()
-                .resideOutsideOfPackages(CONNECTIONS + ".connection", PROVIDER + "..")
+                .resideOutsideOfPackages(
+                        CONNECTIONS + ".connection",
+                        PROVIDER_CONNECTIONS,
+                        PROVIDER_INGRESS,
+                        CONNECTIONS + ".integrations..")
                 .should()
                 .dependOnClassesThat()
                 .areAssignableTo(WebhookSetup.class)
@@ -184,7 +197,11 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
                 .check(classes);
         noClasses()
                 .that()
-                .resideOutsideOfPackages(CONNECTIONS + ".connection", PROVIDER + "..")
+                .resideOutsideOfPackages(
+                        CONNECTIONS + ".connection",
+                        PROVIDER_CONNECTIONS,
+                        PROVIDER_INGRESS,
+                        CONNECTIONS + ".integrations..")
                 .should()
                 .dependOnClassesThat()
                 .areAssignableTo(TokenRenewal.class)
@@ -247,9 +264,7 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
                 """);
         assertThat(named(source))
                 .containsExactlyInAnyOrder(
-                        CONNECTIONS + ".connection.Names",
-                        CONNECTIONS + ".inbox.Event",
-                        CONNECTIONS + ".webhook.Limits");
+                        CONNECTIONS + ".connection.Names", SYNC + ".inbox.Event", SYNC + ".webhook.Limits");
     }
 
     private static boolean writes(JavaAccess<?> call, Set<JavaMethod> writers) {
@@ -261,7 +276,11 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
     }
 
     static boolean inConnections(JavaClass type) {
-        return (type.getPackageName() + ".").startsWith(CONNECTIONS + ".");
+        String name = type.getPackageName() + ".";
+        return name.startsWith(CONNECTIONS + ".")
+                || name.startsWith(SYNC + ".inbox.")
+                || name.startsWith(SYNC + ".webhook.")
+                || !providerFolder(type).isEmpty();
     }
 
     /** A type of the core that other modules may use: what carries a mark, or lies in the contract. */
@@ -275,7 +294,7 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
     private static boolean isPublishedByAProvider(JavaClass type) {
         String name = providerFolder(type);
         return !name.isEmpty()
-                && type.getPackageName().equals(PROVIDER + "." + name)
+                && type.getPackageName().equals(PROVIDER + "." + name + ".connections")
                 && type.getModifiers().contains(JavaModifier.PUBLIC);
     }
 
@@ -321,7 +340,7 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
 
     private static boolean namesConnections(Path file) {
         try {
-            return Files.readString(file).contains(CONNECTIONS + ".");
+            return TYPE_NAME.matcher(Files.readString(file)).find();
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);
         }
@@ -373,6 +392,7 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
         String provider = providerFolder(type);
         if (!provider.isEmpty()) return "integrations." + provider;
         if ((name + ".").startsWith(CALLS + ".")) return "integrations.calls";
+        if (name.startsWith(SYNC + ".")) return firstOf(name.substring(SYNC.length() + 1));
         String path = name.substring(CONNECTIONS.length() + 1);
         return path.startsWith("connection.")
                 ? "connection." + firstOf(path.substring("connection.".length()))
@@ -383,7 +403,13 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
     static String providerFolder(JavaClass type) {
         String name = type.getPackageName();
         if ((name + ".").startsWith(CALLS + ".")) return "";
-        return name.startsWith(PROVIDER + ".") ? firstOf(name.substring(PROVIDER.length() + 1)) : "";
+        if (!name.startsWith(PROVIDER + ".")) return "";
+        String tool = firstOf(name.substring(PROVIDER.length() + 1));
+        String prefix = PROVIDER + "." + tool + ".";
+        return (name + ".").startsWith(prefix + "connections.")
+                        || (name + ".").startsWith(prefix + "sync.webhooks.ingress.")
+                ? tool
+                : "";
     }
 
     private static String firstOf(String path) {
