@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.integrations.notebook;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Absence;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Location;
@@ -12,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Act;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Target;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.ItemAccess;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.Snapshot;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
@@ -261,8 +261,9 @@ public record NotebookProvider(Map<String, Note> stored, NotebookTables tables)
         var matches = list(access, 0, stored.size()).stream()
                 .filter(item -> switch (query) {
                     case Find find -> item.item().contains(find.filter());
-                    case Search search -> item.item().equals(search.root().item())
-                            && item.parts().getFirst().content().contains(search.text());
+                    case Search search ->
+                        item.item().equals(search.root().item())
+                                && item.parts().getFirst().content().contains(search.text());
                     case Follow follow -> {
                         var root = get(access, follow.root().item()).orElseThrow();
                         yield follow.incoming() ? mentions(item, root) : mentions(root, item);
