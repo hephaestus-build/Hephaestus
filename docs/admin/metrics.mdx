@@ -224,7 +224,7 @@ A person can ask Hephaestus a question on the work: in a comment or in a Slack c
 | Prometheus name | Type | Labels | Meaning |
 | --- | --- | --- | --- |
 | `mentoring_question_ended_total` | Counter | `outcome`, `reason` | Each question, once, when the session ends it |
-| `mentoring_question_first_answer_seconds` | Histogram | none | From the arrival of a question to its first posted answer. An edited question and a corrected answer do not count again |
+| `mentoring_question_first_answer_seconds` | Histogram | none | From the arrival of a question to its first posted answer. An edited question and a corrected answer do not count again. A question that is edited before its first answer has no time here |
 | `mentoring_question_oldest_open_seconds` | Gauge | none | How long the oldest question without an end waits. `0` if none waits. It leaves out a question whose session waits for a budget, a model or its workspace |
 
 `outcome` is one of these values:

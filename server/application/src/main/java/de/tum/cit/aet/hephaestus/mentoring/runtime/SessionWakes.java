@@ -65,7 +65,7 @@ public class SessionWakes {
         var input = transactions.execute(status -> {
             // An erasure or a purge that starts now waits, so it finds the row of a store that this wake makes.
             if (person == null ? !workspaces.holdActive(workspace) : !admits(workspace, person)) {
-                stopped(woken);
+                end(woken, QuestionMeters.Outcome.STOPPED);
                 return null;
             }
             owners.ofWorkspaceJob(workspace);
@@ -96,8 +96,8 @@ public class SessionWakes {
         send(woken, Sessions.shared(item), input.put("effect", "NOTE"));
     }
 
-    /** Nothing brings a question again after a pause, so it ends here. */
-    private void stopped(SessionWoken woken) {
+    /** Ends the question of this wake, if it has one. Nothing brings it again. */
+    private void end(SessionWoken woken, QuestionMeters.Outcome outcome) {
         var item = woken.item();
         if (item == null) return;
         owners.ofWorkspaceJob(woken.workspaceId());
@@ -106,7 +106,7 @@ public class SessionWakes {
                 .filter(input -> input.has("message")
                         && !input.path("effect").asString("").equals("NOTE"))
                 .filter(_ -> deliveries.decided(woken.workspaceId(), item, woken.id(), clock.instant()))
-                .ifPresent(_ -> meters.ended(QuestionMeters.Outcome.STOPPED, null));
+                .ifPresent(_ -> meters.ended(outcome, null));
     }
 
     private void send(SessionWoken woken, String session, ObjectNode input) {
@@ -120,8 +120,9 @@ public class SessionWakes {
                     id,
                     PersonalSessionOperations.envelope(session, "event", id, woken.cause(), woken.at(), input)));
         } catch (ResponseStatusException failure) {
-            // The session is erased, so nobody waits for this.
             if (failure.getStatusCode().value() != 403) throw failure;
+            // The session is erased or may not open, so nobody waits for this.
+            transactions.executeWithoutResult(status -> end(woken, QuestionMeters.Outcome.WITHDRAWN));
         }
     }
 

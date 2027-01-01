@@ -148,8 +148,9 @@ class WorkCallbacks implements SessionCallbacks {
             var id = UUID.fromString(body.required("id").asString());
             var outcome = QuestionMeters.Outcome.valueOf(
                     body.required("outcome").asString().toUpperCase(Locale.ROOT));
+            // It reads and sends nothing, so it needs no permission to serve. A question that ends because practices
+            // are off, its requester left or the workspace is paused would otherwise stay open for ever.
             boolean recorded = Boolean.TRUE.equals(transactions.execute(status -> {
-                hold(workspace, session);
                 calls.endTrace(workspace, session, body);
                 long item = item(session);
                 if (outcome == QuestionMeters.Outcome.UNREAD)

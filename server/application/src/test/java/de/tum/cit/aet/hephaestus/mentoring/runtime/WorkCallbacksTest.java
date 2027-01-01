@@ -276,6 +276,17 @@ class WorkCallbacksTest {
         verifyNoMoreInteractions(meters, unanswered);
     }
 
+    /** The refusal to serve is often why the question ended. It must not keep the question open. */
+    @Test
+    void shouldRecordTheEndOfAQuestionThatNobodyMayAnswerAnyMore() {
+        when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Ended(ServingAnswer.EndReason.SWITCHED_OFF));
+        when(boards.requester(11, 42)).thenReturn(Optional.of(new BoardReviewRequesters.Requester(9L, false)));
+        var question = UUID.randomUUID();
+        when(deliveries.decided(eq(11L), eq(42L), eq(question), any())).thenReturn(true);
+        assertThat(decided(question, "\"withdrawn\"")).isEqualTo(json.readTree("{\"recorded\":true}"));
+        verify(meters).ended(QuestionMeters.Outcome.WITHDRAWN, null);
+    }
+
     private JsonNode decided(UUID question, String outcome) {
         return callbacks.invoke(
                 SESSION, "decided", json.readTree("{\"id\":\"" + question + "\",\"outcome\":" + outcome + "}"));

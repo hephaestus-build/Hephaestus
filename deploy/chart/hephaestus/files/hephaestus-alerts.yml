@@ -1091,7 +1091,7 @@ groups:
         annotations:
           summary: More than a fifth of the session turns of the last hour failed or used all their steps
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      # A question without an end: the runtime is down, its tool is unreachable, or the budget of the workspace is used.
+      # A question without an end: the runtime is down, its tool is unreachable, or our own server fails again and again.
       - alert: HephaestusQuestionsWaiting
         expr: max(mentoring_question_oldest_open_seconds{job="hephaestus"}) > 1800
         for: 10m

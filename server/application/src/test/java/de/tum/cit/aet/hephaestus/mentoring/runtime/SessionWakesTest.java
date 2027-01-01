@@ -230,6 +230,19 @@ class SessionWakesTest {
     }
 
     @Test
+    void endsAQuestionThatItsSessionCannotTake() {
+        var wake = objection();
+        when(reviews.request(any(), any())).thenReturn(new AnotherLook.Answer.Refused("Not now."));
+        answer("{\"ok\":false,\"reason\":\"unknown\"}");
+        assertThatThrownBy(() -> wakes.wake(wake)).isInstanceOf(ResponseStatusException.class);
+        verifyNoInteractions(meters);
+        answer("{\"ok\":false,\"reason\":\"denied\"}");
+        wakes.wake(wake);
+        verify(deliveries).decided(eq(11L), eq(4L), eq(wake.id()), any());
+        verify(meters).ended(QuestionMeters.Outcome.WITHDRAWN, null);
+    }
+
+    @Test
     void shouldRefuseASessionOfAnotherWorkspace() {
         assertThatThrownBy(() -> wakes.wake(new SessionWoken(11, "personal:12/7")))
                 .isInstanceOf(IllegalArgumentException.class);
