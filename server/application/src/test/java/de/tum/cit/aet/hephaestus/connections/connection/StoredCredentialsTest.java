@@ -11,9 +11,14 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces.Row;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.OAuthToken;
+import de.tum.cit.aet.hephaestus.connections.integrations.figma.connection.FigmaConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -149,6 +154,25 @@ class StoredCredentialsTest extends BaseUnitTest {
         assertThat(workspaces.find(17L, IntegrationKind.GITLAB, ConnectionPurpose.WORK))
                 .isEmpty();
         assertThat(workspaces.tokenReads()).isZero();
+    }
+
+    @Test
+    void returnsTheOAuthGrantFromTheFencedRowAndRefusesEitherReplacementBeforeDecryption() {
+        var app = UUID.randomUUID();
+        var grant = new OAuthToken(app, "access", "renew", Instant.MAX);
+        var expected = new ConnectionFencingToken(1L, IntegrationKind.FIGMA, 3L, 2L);
+        workspaces.connect(17L, new Row(expected, new FigmaConfig(app, "account", false, null), grant));
+
+        var stored = workspaces.require(17L, expected, IntegrationKind.FIGMA, ConnectionPurpose.WORK);
+        assertThat(stored.connection().fencingToken()).isEqualTo(expected);
+        assertThat(stored.token()).isSameAs(grant);
+        for (var stale : List.of(
+                new ConnectionFencingToken(1L, IntegrationKind.FIGMA, 2L, 2L),
+                new ConnectionFencingToken(1L, IntegrationKind.FIGMA, 3L, 1L))) {
+            assertThatThrownBy(() -> workspaces.require(17L, stale, IntegrationKind.FIGMA, ConnectionPurpose.WORK))
+                    .isInstanceOf(ConnectionEndedException.class);
+        }
+        assertThat(workspaces.tokenReads()).isOne();
     }
 
     @Test
