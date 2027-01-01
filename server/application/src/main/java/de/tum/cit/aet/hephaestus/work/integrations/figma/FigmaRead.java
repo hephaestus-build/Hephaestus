@@ -233,7 +233,8 @@ record FigmaRead(FigmaFiles files, ConnectionClients clients, FigmaSync refresh,
                 }
                 case "comments" -> {
                     var all = FigmaFileComments.read(client, file.key());
-                    yield address.member().map(all::thread).orElse(all).content(file.item());
+                    yield address.member().map(member -> all.discussion(file.item(), member))
+                            .orElseGet(() -> all.content(file.item()));
                 }
                 case "versions" -> versions(client, file);
                 default -> Gap.UNSUPPORTED;

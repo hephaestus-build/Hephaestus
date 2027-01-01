@@ -81,6 +81,7 @@ export async function startCourseRuntime(example: CourseExample) {
 		model: "stand-in",
 		url: "https://provider/v1/chat/completions",
 		answerTool: true,
+		...(example.frameImage ? { imageTokens: 4096 } : {}),
 	};
 	const bindings = Object.fromEntries(
 		Array.from({ length: 1000 }, (_, i) => [`instance:${i + 1}`, binding]),

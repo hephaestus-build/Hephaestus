@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.figma;
 
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.evidence.ReviewPart;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition;
@@ -19,6 +20,7 @@ import org.springframework.stereotype.Component;
 public class FigmaFileDescriptor implements ItemDescriptor {
     public static final ItemKind FILE = new ItemKind(FigmaSync.KIND);
     public static final ItemEventName UPDATED = new ItemEventName("figma.file.updated");
+    private static final SourceKind PAGES = new SourceKind("design.file.pages");
 
     @Override
     public ItemKind kind() {
@@ -53,7 +55,12 @@ public class FigmaFileDescriptor implements ItemDescriptor {
 
     @Override
     public ItemEvidence evidence() {
-        return ItemEvidence.record("contracts/items/design/file.schema.json", new SourceKind("work.part"));
+        return ItemEvidence.record("contracts/items/design/file.schema.json", PAGES);
+    }
+
+    @Override
+    public List<ReviewPart> reviewParts() {
+        return List.of(new ReviewPart(PAGES, "pages", "Design pages and frames", false));
     }
 
     @Override

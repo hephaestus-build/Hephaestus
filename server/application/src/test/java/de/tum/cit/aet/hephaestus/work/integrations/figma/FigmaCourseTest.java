@@ -267,7 +267,12 @@ class FigmaCourseTest {
         assertThat(pin.has("comment_id")).isFalse();
         String conversation = "{\"comments\":[" + QUESTION + "," + ROOT + "]}";
         answer(conversation);
-        var thread = FigmaFileComments.read(client, "abc123").thread("100").content("9");
+        var comments = FigmaFileComments.read(client, "abc123");
+        var thread = comments.thread("100").content("9");
+        var objection = comments.discussion("9","101");
+        assertThat(objection.value().parts()).extracting(part -> part.place()).containsExactly("101");
+        assertThat(objection.value().parts().getFirst().content()).contains("Frame 6:7");
+        assertThat(objection.writers()).hasSize(1);
         assertThat(thread.writers()).hasSize(2);
         assertThat(thread.value().parts()).extracting(part -> part.place()).containsExactly("100", "101");
         var question = thread.value().parts().getLast();

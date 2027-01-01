@@ -8,7 +8,17 @@ const request = z.object({
 	messages: z.array(
 		z.object({
 			role: z.string(),
-			content: z.union([z.string(), z.array(z.object({ text: z.string().optional() }))]).nullish(),
+			content: z
+				.union([
+					z.string(),
+					z.array(
+						z.object({
+							text: z.string().optional(),
+							image_url: z.object({ url: z.string() }).optional(),
+						}),
+					),
+				])
+				.nullish(),
 		}),
 	),
 	tools: z.array(z.object({ function: z.object({ name: z.string() }) })),
@@ -52,6 +62,7 @@ export interface CourseExample {
 	comment: string;
 	correction: string;
 	discussion: "discussion" | "comments";
+	frameImage?: string;
 }
 
 function review(example: CourseExample, prompt: string, recheck: boolean) {
@@ -112,7 +123,7 @@ export class CourseModel {
 	constructor(example: CourseExample) {
 		this.example = example;
 	}
-	stage: "review" | "comment" | "recheck" | "objection" | "edit" | "done" = "review";
+	stage: "review" | "image" | "comment" | "recheck" | "objection" | "edit" | "done" = "review";
 	failed = false;
 	private entry?: string;
 
@@ -121,10 +132,19 @@ export class CourseModel {
 		assert.equal(this.stage, "done");
 	}
 
-	private judge(inputs: string[]) {
+	private judge(inputs: string[], pixels: string[]) {
 		const [first, second] = inputs;
 		assert.ok(first !== undefined);
-		if (this.stage === "review") {
+		if (this.stage === "review" && this.example.frameImage) {
+			const { evidence: reads } = recheckInput.parse(JSON.parse(first));
+			const item = reads[0]?.receipt.pin.work;
+			assert.ok(item && first.includes(this.example.place));
+			this.stage = "image";
+			return { name: "open", args: { item, part: "image", member: this.example.place } };
+		}
+		if (this.stage === "review" || this.stage === "image") {
+			if (this.stage === "image")
+				assert.deepEqual(pixels, ["data:image/png;base64," + this.example.frameImage]);
 			const args = review(this.example, first, false);
 			this.stage = "comment";
 			return { name: "respond", args };
@@ -173,10 +193,11 @@ export class CourseModel {
 				)?.groups;
 			assert.ok(original?.originalKey !== undefined && original.text === this.example.comment);
 			this.stage = "done";
-			return say(this.example.place, previous, this.example.correction, {
+			const correction = say(this.example.place, previous, this.example.correction, {
 				originalKey: original.originalKey,
 				thread: original.thread,
 			});
+			return this.example.frameImage ? { ...correction, name: "correct" } : correction;
 		}
 		return { name: "end", args: { reason: "No further action is due." } };
 	}
@@ -190,7 +211,12 @@ export class CourseModel {
 					? content
 					: (content?.map((part) => part.text).join("\n") ?? ""),
 			);
-		const { name, args } = stream ? this.session(inputs.join("\n")) : this.judge(inputs);
+		const pixels = messages.flatMap(({ content }) =>
+			Array.isArray(content)
+				? content.flatMap((part) => (part.image_url ? [part.image_url.url] : []))
+				: [],
+		);
+		const { name, args } = stream ? this.session(inputs.join("\n")) : this.judge(inputs, pixels);
 		assert.ok(tools.some((tool) => tool.function.name === name));
 		const call = {
 			index: 0,

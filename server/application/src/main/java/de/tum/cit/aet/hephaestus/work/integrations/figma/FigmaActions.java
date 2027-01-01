@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaApi.Message
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaApi.Node;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaApi.Reaction;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiFunction;
@@ -52,7 +53,7 @@ final class FigmaActions implements ActionHandler.Reversible<FigmaActions.Destin
     }
 
     private Act<Destination> action(Change<?, ?> write, Change<?, ?> undo, String instructions) {
-        var binding = new ReversibleAction<>(operation.name().toLowerCase(java.util.Locale.ROOT), Destination.class, Absence.INCONCLUSIVE, this);
+        var binding = new ReversibleAction<>(operation.name().toLowerCase(Locale.ROOT), Destination.class, Absence.INCONCLUSIVE, this);
         return new Act<>(operation, binding, Set.of(write), Set.of(undo), new Usage<>(instructions, this::target));
     }
 
