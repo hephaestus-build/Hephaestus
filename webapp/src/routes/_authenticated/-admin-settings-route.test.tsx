@@ -813,6 +813,37 @@ describe("sends held after a restore", () => {
 		);
 	});
 
+	it("stay held after the last check until an admin releases that exact hold", async () => {
+		const user = userEvent.setup();
+		const checked = { ...heldBarrier([]), counts: [] };
+		const reads = serve("get", BARRIER, ok(checked));
+		const releases = serve("post", `${BARRIER}/confirm`, failed(409));
+		const queryClient = renderRouteAt("/admin/settings");
+		const release = async () =>
+			confirmChange(user, "Release the hold…", "Release the hold?", "Release the hold");
+		await screen.findByRole("button", { name: "Release the hold…" }, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("button", { name: "Stop the checks…" })).toBeNull();
+		expect(releases.requests).toHaveLength(0);
+		await release();
+		await screen.findByText("The held sends changed");
+		await readsSettled(queryClient);
+		releases.answer = failed(503);
+		await release();
+		await screen.findByText("The hold could not be released");
+		releases.answer = signInAgain;
+		await release();
+		await dismissConfirmAccess();
+		releases.answer = () => {
+			reads.answer = ok({ ...checked, state: "LIFTED", liftedAt: LIFTED_AT });
+			return new HttpResponse(null, { status: 204 });
+		};
+		await release();
+		await screen.findByRole("button", { name: "Hold sends again…" });
+		expect(releases.requests.map(({ body }) => body)).toStrictEqual(
+			Array.from({ length: 4 }, () => ({ heldSince: HELD_SINCE })),
+		);
+	});
+
 	it("are listed page by page, and the checks of the barrier that was read can be stopped", async () => {
 		const user = userEvent.setup();
 		const reads = serve("get", BARRIER, twoPages);
