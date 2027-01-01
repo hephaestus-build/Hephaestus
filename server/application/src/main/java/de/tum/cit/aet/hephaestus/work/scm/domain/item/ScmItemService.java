@@ -94,15 +94,21 @@ public class ScmItemService implements RetainedOccasions, ModelItemLabels {
     }
 
     /**
-     * The version {@link #pin} would pin now for an issue or a pull request, behind the same item and repository
-     * checks. A pull request's version reads only its stored revision, title, description and closing issues, so a
-     * stored field outside them may be missing. A pull request review states none here.
+     * The version {@link #pin} would pin now for an issue, a pull request or its review, behind the same item and
+     * repository checks. A pull request's version reads only its stored revision, title, description and closing
+     * issues, so a stored field outside them may be missing.
      */
     @Transactional(readOnly = true, noRollbackFor = ItemCaptureException.class)
     @Override
     public Optional<ItemVersion> currentVersion(ItemRef item) {
-        if (!item.kind().isIssue() && !item.kind().isChange()) return Optional.empty();
+        boolean review = item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW);
+        if (!item.kind().isIssue() && !item.kind().isChange() && !review) return Optional.empty();
         items.require(item);
+        if (review) {
+            var current = workLookup.current(item);
+            authorize(holder(item, current), current.work());
+            return Optional.of(reviewVersion(current));
+        }
         long sourceId = items.rowId(item);
         if (item.kind().isIssue()) {
             var current = workLookup.current(item);
@@ -175,16 +181,7 @@ public class ScmItemService implements RetainedOccasions, ModelItemLabels {
         String linkedContext = null;
         if (review != null) {
             add(roles, AboutRole.REVIEWER, review.author());
-            var pull = current.requireChange();
-            version = ScmVersion.pullRequestReview(
-                    objectId(pull.base()),
-                    objectId(pull.head()),
-                    title(work.title()),
-                    work.body(),
-                    new ScmVersion.ReviewContent(
-                            objectId(review.commit()),
-                            review.body(),
-                            review.state().name()));
+            version = reviewVersion(current);
             state.put("reviewState", review.state().name());
         } else {
             add(roles, AboutRole.AUTHOR, work.author());
@@ -212,6 +209,19 @@ public class ScmItemService implements RetainedOccasions, ModelItemLabels {
                 work.repository().path(),
                 review == null ? work.url() : review.url());
         return new Observed(current, version, linkedContext, integration, state, roles, label);
+    }
+
+    /** A review is read with its pull request, so a change of either one is a new version. */
+    private static ItemVersion reviewVersion(ScmWorkLookup.Work current) {
+        var pull = current.requireChange();
+        var review = Objects.requireNonNull(current.review());
+        return ScmVersion.pullRequestReview(
+                objectId(pull.base()),
+                objectId(pull.head()),
+                title(current.work().title()),
+                current.work().body(),
+                new ScmVersion.ReviewContent(
+                        objectId(review.commit()), review.body(), review.state().name()));
     }
 
     /** The item whose connection and repository decide about {@code item}: a review belongs to its change. */

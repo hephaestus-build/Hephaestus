@@ -655,7 +655,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 assertThat(event.getOccurredAt()).isEqualTo(context.occurredAt());
             }
             assertThat(reviewSnapshot.state()).containsEntry("baseBranch", "main");
-            assertThat(currentVersion(reviewRef)).isEmpty();
+            assertThat(currentVersion(reviewRef)).contains(reviewSnapshot.version());
             items.add(reviewRef);
             expectedMerged.put(reviewRef.itemId(), mergedAt);
             wrongParents.add(
