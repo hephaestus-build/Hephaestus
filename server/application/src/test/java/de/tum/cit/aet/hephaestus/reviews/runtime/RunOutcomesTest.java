@@ -226,6 +226,12 @@ class RunOutcomesTest {
         "record:complete commits:partial,     commits",
         "commits:complete,                    record",
         "record:complete commits:complete,    ''",
+        "record:complete commits:complete:search, commits",
+        "record:complete commits:complete:follow, commits",
+        "record:complete commits:complete:find, commits",
+        "record:complete commits:complete:member, commits",
+        "record:complete commits:complete:other, commits",
+        "record:complete commits:complete:cursor, commits",
     })
     void shouldNameEachNeededSectionThatNoStepReadWhole(String reads, String unread) {
         var core = new SourceKind("scm.pull-request.core");
@@ -248,7 +254,17 @@ class RunOutcomesTest {
         var receipts = body.putArray("coverage").addObject().putArray("receipts");
         for (var read : reads.split(" ", -1)) {
             var parts = read.split(":", -1);
-            receipts.addObject().put("scope", parts[0]).put("status", parts[1]);
+            var receipt = receipts.addObject().put("scope", parts[0]).put("status", parts[1]);
+            receipt.putObject("pin").put("work", "7");
+            var query = receipt.putObject("query").put("op", "open").put("item", "7").put("part", parts[0]);
+            if (parts.length > 2) {
+                switch (parts[2]) {
+                    case "other" -> query.put("item", "8");
+                    case "cursor" -> receipt.put("cursor", "next");
+                    case "member" -> query.put("member", "file");
+                    default -> query.put("op", parts[2]);
+                }
+            }
         }
 
         assertThat(String.join(

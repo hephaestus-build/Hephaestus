@@ -75,11 +75,12 @@ class ReviewOperations {
                     default -> held(binding, locked -> context(locked, body));
                 };
             case "detail" -> keep(binding, body);
-            case "read" -> {
-                fields(body, "owner pin query audience");
-                require(text(body, "audience").equals(binding.audience()), "wrongAudience");
+            case "find", "open", "search", "follow" -> {
+                fields(body, "owner pin cause input");
+                require(body.path("input").isObject(), "invalid");
                 var id = held(binding, locked -> check(locked, body, false));
-                var read = evidence.read(id.access(), id.review(), binding.run(), body);
+                var read = evidence.read(
+                        id.access(), id.review(), binding.run(), op, body.required("pin"), body.required("input"));
                 yield held(binding, locked -> {
                     check(locked, body, false);
                     return read;
@@ -208,7 +209,10 @@ class ReviewOperations {
                             && body.path("version").equals(locked.run().getVersion()),
                     "denied");
             if (!locked.target(text(body, "target")).replay(RuntimeProtocol.digest(body))) locked.active();
-        } else locked.active();
+        } else {
+            locked.active();
+            require(RuntimeStartBody.cause(review).equals(body.path("cause")), "denied");
+        }
         return new Read(review.getId(), locked.access());
     }
 
