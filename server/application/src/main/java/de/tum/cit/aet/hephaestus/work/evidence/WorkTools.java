@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.evidence;
 
-import java.util.TreeSet;
-
 import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Authorized;
@@ -24,9 +22,11 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.core.io.ClassPathResource;
@@ -66,7 +66,7 @@ public class WorkTools {
         try {
             var reader = work.bind(
                     access.workspaceId(),
-                    java.util.Objects.requireNonNull(root.connectionId()),
+                    Objects.requireNonNull(root.connectionId()),
                     access.accountId(),
                     saved ? ItemReaders.Purpose.CASE : ItemReaders.Purpose.REVIEW);
             var fixed = Optional.ofNullable(reader.kinds().get(root.kind())).stream()
@@ -75,11 +75,18 @@ public class WorkTools {
                             root.kind(), Long.toString(item), part, Optional.empty(), Optional.of(revision)))
                     .toList();
             if (fixed.isEmpty()) return gap(Gap.REFUSED);
-            return invoke(
+            boolean rootToken = Long.toString(item).equals(input.path("item").asString(""));
+            var args = rootToken && input instanceof ObjectNode fields
+                    ? fields.deepCopy().put("item", "item:" + item)
+                    : input;
+            var answer = invoke(
                     new Read(reader, cause, saved ? WorkReads.Owner.CASE : WorkReads.Owner.TRACE),
                     fixed,
                     operation,
-                    input);
+                    args);
+            if (rootToken && answer instanceof ObjectNode value && value.has("item"))
+                value.put("item", Long.toString(item));
+            return answer;
         } catch (SecurityException denied) {
             return gap(Gap.REFUSED);
         }
@@ -113,7 +120,8 @@ public class WorkTools {
             var part = input.required("part").asString();
             var declaration = source.kinds().get(kind);
             if (declaration == null) return gap(Gap.REFUSED);
-            if (!declaration.parts().containsKey(part)) return unknown("part", declaration.parts().keySet());
+            if (!declaration.parts().containsKey(part))
+                return unknown("part", declaration.parts().keySet());
             var member = optional(input, "member");
             var version = optional(input, "version");
             for (var bound : fixed) {
@@ -143,7 +151,7 @@ public class WorkTools {
             var address = new Address(kind, id, part, member, version);
             if (!source.covers(address)) return gap(Gap.REFUSED);
             return switch (operation) {
-                case "open" -> open(bound, address, page.offset());
+                case "open" -> open(bound, address, page.offset(), token);
                 case "search" ->
                     list(
                             connections,
@@ -202,12 +210,13 @@ public class WorkTools {
                         query));
     }
 
-    private JsonNode open(Read read, Address address, int offset) {
+    private JsonNode open(Read read, Address address, int offset, String token) {
         var result = work.open(read, address);
         if (result instanceof Unread unread) return gap(unread.reason());
         var opened = (Opened) result;
         var answer = describe(read.reader(), opened.reference().address());
-        answer.put("state", "opened")
+        answer.put("item", token)
+                .put("state", "opened")
                 .put("evidence", opened.reference().object().toString());
         var content = answer.putArray("content");
         int position = 0;
@@ -275,8 +284,8 @@ public class WorkTools {
                 .put("common", type.common())
                 .put("instructions", type.instructions())
                 .put("filterHelp", type.filterHelp());
-        result.set("parts", JSON.valueToTree(type.parts()));
-        result.set("relations", JSON.valueToTree(type.relations()));
+        result.set("parts", JSON.valueToTree(new TreeMap<>(type.parts())));
+        result.set("relations", JSON.valueToTree(new TreeMap<>(type.relations())));
         address.version().ifPresent(v -> result.put("version", v));
         address.member().ifPresent(v -> result.put("member", v));
         return result;

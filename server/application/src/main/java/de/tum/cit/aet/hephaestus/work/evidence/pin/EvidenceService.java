@@ -33,6 +33,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @Service
 @ConditionalOnServerRole
@@ -308,8 +309,10 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
 
     private JsonNode read(PinnedSources.Access access, UUID cause, PinnedRead work, JsonNode query) {
         if (!PartReceipt.accepts(query)) return work.read(query);
-        var input = (tools.jackson.databind.node.ObjectNode) query.deepCopy();
-        var operation = input.remove("op").asString();
+        if (!(query instanceof ObjectNode request)) throw EvidenceQuery.invalid();
+        var operation = EvidenceQuery.text(request, "op");
+        var input = request.deepCopy();
+        input.remove("op");
         var result = tools.pinned(
                 access,
                 cause,
