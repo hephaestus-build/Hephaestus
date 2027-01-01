@@ -11,9 +11,9 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Find
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Located;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads.ItemAccess;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartList;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
-import de.tum.cit.aet.hephaestus.context.entities.items.ItemMembers;
-import de.tum.cit.aet.hephaestus.context.entities.items.ItemMembers.Member;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.git.GitChanges;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.DiscussionEntries;
@@ -23,14 +23,15 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pull
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -99,8 +100,9 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
             @Nullable Instant mergedAt,
             @Nullable Boolean mergedByAuthor,
             @Nullable String base) {
+        /** The item in the version of its fields. The head commit is the version of the item. */
         Address address() {
-            return new Address(kind, id, "description", Optional.empty(), Optional.of(updated));
+            return Address.item(kind, id).at(updated);
         }
 
         GitChanges.Change change() {
@@ -238,19 +240,12 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
         return query.params(find.page().limit() + 1, find.page().offset())
                 .query((row, index) -> new Located(
                         row.getLong("connection_id"),
-                        new Address(
-                                row.getString("kind"),
-                                row.getString("id"),
-                                "description",
-                                Optional.empty(),
-                                Optional.of(row.getTimestamp("updated_at")
-                                        .toInstant()
-                                        .toString())),
-                        Optional.empty()))
+                        Address.item(row.getString("kind"), row.getString("id"))
+                                .at(row.getTimestamp("updated_at").toInstant().toString())))
                 .list();
     }
 
-    public Optional<ItemMembers> checks(Work work) {
+    public Optional<PartList> checks(Work work) {
         var receiver = work.receiver();
         return pulls.findForChecks(
                         receiver.workspaceId(),
@@ -259,29 +254,36 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
                         work.row(),
                         work.version())
                 .map(pull -> checks(
-                        pull,
-                        pulls.findHeadCheckRuns(Objects.requireNonNull(pull.getId()))
-                                .orElse(null)));
+                                pull,
+                                pulls.findHeadCheckRuns(Objects.requireNonNull(pull.getId()))
+                                        .orElse(null))
+                        .digested(Address.item(work.kind(), work.id())));
     }
 
-    static ItemMembers checks(PullRequest pull, @Nullable HeadCheckRuns stored) {
+    private static void put(Map<String, String> fields, String name, @Nullable Object value) {
+        if (value != null) fields.put(name, value.toString());
+    }
+
+    /**
+     * Each check run and status of the head commit as one job. The merge decision and the state of all jobs together
+     * are fields of the answer for the type: they need the access that the jobs need.
+     */
+    static PartList checks(PullRequest pull, @Nullable HeadCheckRuns stored) {
         String head = Objects.requireNonNull(pull.getHeadRefOid());
         var runs = stored != null && head.equals(stored.sha()) ? stored : null;
-        var fields = new ArrayList<ItemContent.Part>();
-        Member.field(fields, "sha", head);
-        Member.field(fields, "mergeStateStatus", pull.getMergeStateStatus());
+        var together = new HashMap<String, String>();
+        put(together, "commit", head);
+        put(together, "mergeStateStatus", pull.getMergeStateStatus());
         if (head.equals(pull.getHeadCheckSha())) {
-            Member.field(fields, "state", pull.getHeadCheckState());
-            Member.field(fields, "observedAt", pull.getHeadCheckObservedAt());
+            put(together, "state", pull.getHeadCheckState());
+            put(together, "observedAt", pull.getHeadCheckObservedAt());
         }
-        var entries = new ArrayList<Member>();
-        if (runs != null) {
-            Member.field(fields, "runsObservedAt", runs.observedAt());
-            Member.field(fields, "limitation", runs.limitation());
-        }
-        entries.add(new Member("head", fields, Set.of()));
-        if (runs == null) return new ItemMembers(entries, Optional.of(Gap.INCOMPLETE));
+        if (runs == null) return new PartList(List.of(), Optional.of(Gap.INCOMPLETE)).with(together);
+        put(together, "runsObservedAt", runs.observedAt());
+        put(together, "limitation", runs.limitation());
+        var jobs = new ArrayList<ItemContent.Part>();
         var seen = new HashSet<String>();
+        var keys = new HashMap<String, Integer>();
         boolean incomplete = !runs.complete();
         for (var run : runs.runs()) {
             var occurrence = run.occurrence();
@@ -289,23 +291,34 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
                 incomplete = true;
                 continue;
             }
-            var parts = new ArrayList<ItemContent.Part>();
-            Member.field(parts, "sha", head);
-            Member.field(parts, "kind", occurrence.kind());
-            Member.field(parts, "name", run.name());
-            Member.field(parts, "appId", occurrence.appId());
-            Member.field(parts, "app", run.group());
-            Member.field(parts, "status", occurrence.status());
-            Member.field(parts, "conclusion", occurrence.conclusion());
-            Member.field(parts, "startedAt", run.startedAt());
-            Member.field(parts, "finishedAt", run.finishedAt());
-            Member.field(parts, "url", run.url());
-            entries.add(new Member(occurrence.nodeId(), parts, Set.of()));
+            // A rerun is the same job, so the key names who made the job and what it is called. GitHub states no
+            // order for two jobs with the same two names, so a rerun can exchange the numbers of such jobs.
+            var name = Objects.requireNonNullElse(
+                            run.group(), occurrence.kind().name().toLowerCase(Locale.ROOT)) + "/" + run.name();
+            int number = keys.merge(name, 1, Integer::sum);
+            var fields = new HashMap<String, String>();
+            put(fields, "commit", head);
+            put(fields, "kind", occurrence.kind());
+            put(fields, "name", run.name());
+            put(fields, "appId", occurrence.appId());
+            put(fields, "app", run.group());
+            put(fields, "status", occurrence.status());
+            put(fields, "conclusion", occurrence.conclusion());
+            put(fields, "startedAt", run.startedAt());
+            put(fields, "finishedAt", run.finishedAt());
+            put(fields, "url", run.url());
+            jobs.add(new ItemContent.Part(
+                            PartType.CI_JOB,
+                            number == 1 ? name : name + " #" + number,
+                            head,
+                            ItemContent.Format.TEXT,
+                            run.name() + ": " + run.state())
+                    .fields(fields));
         }
-        return new ItemMembers(entries, incomplete ? Optional.of(Gap.INCOMPLETE) : Optional.empty());
+        return new PartList(jobs, incomplete ? Optional.of(Gap.INCOMPLETE) : Optional.empty()).with(together);
     }
 
-    public ItemMembers reviews(Work work) {
+    public PartList reviews(Work work) {
         var reviews = jdbc.sql("""
                  SELECT p.number, v.native_id AS member, v.state, v.is_dismissed AS dismissed, v.submitted_at,
                         v.body,v.commit_id AS sha,p.reviewers_observed_at AS observed_at,
@@ -328,23 +341,31 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
                 })
                 .list();
         // A current snapshot cannot prove that no earlier decision was withdrawn or deleted.
-        return new ItemMembers(reviews.stream().limit(500).toList(), Optional.of(Gap.INCOMPLETE));
+        return new PartList(reviews.stream().limit(500).toList(), Optional.of(Gap.INCOMPLETE))
+                .digested(Address.item(work.kind(), work.id()));
     }
 
-    private static Member decision(ResultSet row) throws SQLException {
-        var fields = new ArrayList<ItemContent.Part>();
+    /** One submitted review: its words, and its decision as fields. */
+    private static ItemContent.Part decision(ResultSet row) throws SQLException {
+        var fields = new HashMap<String, String>();
         var author = new PersonIdentity(row.getLong("server_id"), row.getString("native_number"), null);
-        Member.field(fields, "pullRequest", row.getInt("number"));
-        Member.field(fields, "state", row.getString("state"));
-        Member.field(fields, "byAuthor", row.getObject("by_author", Boolean.class));
-        if (row.getString("type") != null) Member.field(fields, "bot", "BOT".equals(row.getString("type")));
-        Member.field(fields, "dismissed", row.getBoolean("dismissed"));
+        put(fields, "pullRequest", row.getInt("number"));
+        put(fields, "state", row.getString("state"));
+        put(fields, "byAuthor", row.getObject("by_author", Boolean.class));
+        if (row.getString("type") != null) put(fields, "bot", "BOT".equals(row.getString("type")));
+        put(fields, "dismissed", row.getBoolean("dismissed"));
         var submitted = instant(row, "submitted_at");
-        Member.field(fields, "submittedAt", submitted);
-        Member.field(fields, "observedAt", instant(row, "observed_at"));
-        Member.field(fields, "sha", row.getString("sha"));
-        Member.field(fields, "body", row.getString("body"));
-        return new Member(row.getString("member"), fields, Set.of(author)).authored(author, submitted);
+        put(fields, "observedAt", instant(row, "observed_at"));
+        put(fields, "commit", row.getString("sha"));
+        var key = row.getString("member");
+        var part = new ItemContent.Part(
+                        PartType.REVIEW,
+                        key,
+                        key,
+                        ItemContent.Format.TEXT,
+                        Objects.requireNonNullElse(row.getString("body"), ""))
+                .fields(fields);
+        return submitted == null ? part : part.by(author, null, submitted);
     }
 
     record Submission(
@@ -355,30 +376,43 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
             String item,
             String parent,
             @Nullable String commit,
-            Member review) {
-        ItemMembers decision() {
-            CapturedReferences.include(DiscussionEntries.Kind.REVIEW_DECISION, Long.parseLong(review.key()));
-            return new ItemMembers(List.of(review), Optional.empty());
+            ItemContent.Part review) {
+        /** The submitted review as the only part of its type, with a version of its own. */
+        PartList decision() {
+            CapturedReferences.include(DiscussionEntries.Kind.REVIEW_DECISION, Long.parseLong(review.partKey()));
+            return new PartList(List.of(review), Optional.empty())
+                    .digested(Address.item(ItemKind.GITHUB_PULL_REQUEST_REVIEW, item));
         }
 
         Address address() {
-            var digest = new CanonicalDigest().add(item).add(review.key());
-            for (var field : review.fields()) {
-                digest.add(field.place()).add(field.content());
-                var byline = field.byline();
-                digest.addNullable(byline == null ? null : byline.version());
-            }
-            return new Address(
-                    ItemKind.GITHUB_PULL_REQUEST_REVIEW,
-                    item,
-                    "description",
-                    Optional.empty(),
-                    Optional.of(digest.hex()));
+            return Address.item(ItemKind.GITHUB_PULL_REQUEST_REVIEW, item)
+                    .at(decision().parts().getFirst().version());
         }
 
+        /** The decision as the fields of the item. Its words are the part {@code text}. */
         ItemContent content() {
-            CapturedReferences.include(DiscussionEntries.Kind.REVIEW_DECISION, Long.parseLong(review.key()));
-            return new ItemContent(item, address().version().orElseThrow(), review.fields());
+            var by = review.by();
+            var fields = new HashMap<>(review.fields());
+            if (by != null) fields.put("submittedAt", by.time().toString());
+            return new ItemContent(
+                    item,
+                    address().version().orElseThrow(),
+                    fields,
+                    by == null
+                            ? List.of()
+                            : List.of(new ItemContent.Person(ItemContent.Person.AUTHOR, by.writer(), by.name())),
+                    Map.of());
+        }
+
+        ItemContent.Part text() {
+            var text = new ItemContent.Part(
+                    PartType.TEXT,
+                    "text",
+                    address().version().orElseThrow(),
+                    ItemContent.Format.TEXT,
+                    review.content());
+            var by = review.by();
+            return by == null ? text : text.by(by.writer(), by.name(), by.time());
         }
     }
 
@@ -452,7 +486,7 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
                 .query(GitHubSelection::submission)
                 .list()
                 .stream()
-                .map(review -> new Located(review.connection(), review.address(), Optional.empty()))
+                .map(review -> new Located(review.connection(), review.address()))
                 .toList();
     }
 

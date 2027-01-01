@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Gap;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackCalls;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageDetails;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item.SlackParts.View;
@@ -71,24 +72,35 @@ class SlackFiles {
                 if (source == null || source.getId() == null) continue;
                 var file = details.files().get(source.getId());
                 if (file == null) continue;
-                String place = turn.ts() + "/" + source.getId();
+                String key = turn.ts() + "/" + source.getId();
                 String caption = file.name() == null ? file.type() : SlackParts.visibleText(file.name());
-                digest.add(place)
+                digest.add(key)
                         .add(file.type())
                         .add(Long.toString(file.bytes()))
                         .add(caption);
-                if (address.member().filter(m -> !place.equals(m)).isPresent()) continue;
+                if (address.partKey().filter(m -> !key.equals(m)).isPresent()) continue;
                 boolean image = Set.of("png", "jpg", "jpeg").contains(file.type());
-                var kind = image ? ItemContent.Kind.IMAGE : ItemContent.Kind.FILE;
+                var format = image ? ItemContent.Format.IMAGE : ItemContent.Format.FILE;
                 var links = image || turn.url() == null ? List.<URI>of() : List.of(URI.create(turn.url()));
+                var by = SlackParts.written(view, turn);
+                // The version comes below: it is a digest of all files of the thread.
                 shared.add(new Shared(
-                        new ItemContent.Part(place, kind, caption, links, SlackParts.byline(view, turn)), source));
+                        new ItemContent.Part(PartType.ATTACHMENT, key, key, format, caption)
+                                .links(links)
+                                .by(by.writer(), by.name(), by.time())
+                                .in(ItemContent.PartRef.of(PartType.COMMENT, turn.ts())),
+                        source));
             }
         }
         var version = digest.hex();
         if (shared.isEmpty()
                 || address.version().filter(v -> !v.equals(version)).isPresent()) return Optional.empty();
-        return Optional.of(new Listing(version, grant, shared));
+        return Optional.of(new Listing(
+                version,
+                grant,
+                shared.stream()
+                        .map(file -> new Shared(file.part().at(version), file.source()))
+                        .toList()));
     }
 
     Optional<String> visibility(View view, Address address) {
@@ -107,7 +119,7 @@ class SlackFiles {
         var listing = listing(view, address).orElse(null);
         if (listing == null || listing.shared().size() != 1) return Gap.UNAVAILABLE;
         var file = listing.shared().getFirst();
-        if (file.part().kind() != ItemContent.Kind.IMAGE) return Gap.UNSUPPORTED;
+        if (file.part().format() != ItemContent.Format.IMAGE) return Gap.UNSUPPORTED;
         var source = file.source();
         if (source.getUrlPrivate() == null
                 || source.getFiletype() == null

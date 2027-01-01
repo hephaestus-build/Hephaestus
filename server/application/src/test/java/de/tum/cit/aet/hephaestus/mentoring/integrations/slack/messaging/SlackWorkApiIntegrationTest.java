@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.conformance.ToolWorkContract;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
@@ -30,7 +31,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -153,7 +153,7 @@ class SlackWorkApiIntegrationTest extends ToolWorkContract {
         return new Said(
                 work,
                 Objects.requireNonNull(connection.getId()),
-                new Address("slack.thread", item, "messages", Optional.empty(), Optional.empty()),
+                Address.item("slack.thread", item).parts(PartType.COMMENT),
                 words);
     }
 

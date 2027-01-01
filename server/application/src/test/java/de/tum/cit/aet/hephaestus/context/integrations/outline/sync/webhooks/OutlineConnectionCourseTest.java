@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Actor;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Address;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartReads;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.ConnectionClient;
@@ -191,9 +192,8 @@ class OutlineConnectionCourseTest extends BaseUnitTest {
                         Set.of()));
         var readers = mock(ItemReaders.class);
         PartReads<?> shared = mock();
-        var body = new ItemParts.Address("outline.document", "17", "body", Optional.empty(), Optional.of("3"));
-        var address =
-                new ItemParts.Address("outline.document", "17", "comments", Optional.of(QUESTION), Optional.empty());
+        var body = ItemParts.Address.item("outline.document", "17").at("3");
+        var address = body.now().part(PartType.COMMENT, QUESTION);
         when(readers.shared(1, 5, "outline.document", "17")).thenReturn(new ItemReaders.Destination(shared, body));
         when(shared.open(address))
                 .thenReturn(new ItemParts.Content(
@@ -201,7 +201,11 @@ class OutlineConnectionCourseTest extends BaseUnitTest {
                                 "17",
                                 "discussion",
                                 List.of(new ItemContent.Part(
-                                        QUESTION, ItemContent.Kind.TEXT, "Why this lock?", List.of()))),
+                                        PartType.COMMENT,
+                                        QUESTION,
+                                        "discussion",
+                                        ItemContent.Format.TEXT,
+                                        "Why this lock?"))),
                         Set.of(),
                         Optional.empty()));
         var handler = new OutlineWebhookEventHandler(

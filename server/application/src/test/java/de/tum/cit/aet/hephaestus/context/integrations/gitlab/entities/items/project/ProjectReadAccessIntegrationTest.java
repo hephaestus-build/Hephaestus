@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess.Feature
 import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemReferences;
@@ -48,7 +49,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
@@ -144,8 +144,8 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         var root = StoredWorkFixtures.selectPlace(space, source, Objects.requireNonNull(project.getId()));
         var change = StoredWorkFixtures.selectWork(space, root.itemId(), pull.id());
         var view = readers.bind(space, source, accountId(reader), ItemReaders.Purpose.VIEW);
-        var reviews = new ItemParts.Address(
-                change.kind().value(), Long.toString(change.itemId()), "reviews", Optional.empty(), Optional.empty());
+        var reviews = ItemParts.Address.item(change.kind().value(), Long.toString(change.itemId()))
+                .parts(PartType.REVIEW);
         var page = new ItemParts.Page(0, 10);
         fixtureRows.update(
                 "INSERT INTO gitlab.reviewer (merge_request_id,user_id,state,state_changed_at) VALUES (?,?,?,?)",
@@ -157,7 +157,7 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .items()
                 .getFirst();
         String account = Long.toString(reviewer.getNativeId());
-        assertThat(previous.member().orElseThrow()).isNotEqualTo(account);
+        assertThat(previous.partKey().orElseThrow()).isNotEqualTo(account);
         assertThat(view.search(new ItemParts.Search(reviews, account, page)).items())
                 .isEmpty();
         var approval = fixtureRows.queryForObject(
@@ -169,24 +169,25 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         var all = view.search(new ItemParts.Search(reviews, "APPROVED", page)).items();
         assertThat(all).hasSize(1);
         var member = all.getFirst();
-        assertThat(member.member()).isEqualTo(previous.member());
+        assertThat(member.partKey()).isEqualTo(previous.partKey());
         assertThat(view.open(previous)).isEqualTo(ItemParts.Gap.UNAVAILABLE);
         var references = new CapturedReferences();
         var opened = (ItemParts.Content) references.during(() -> view.open(member));
         assertThat(references.entries())
                 .containsExactly(new DiscussionEntries.Entry(
                         DiscussionEntries.Kind.REVIEW_DECISION, Objects.requireNonNull(approval)));
-        assertThat(opened.value().parts()).extracting(ItemContent.Part::place).doesNotContain("author");
-        assertThat(opened.value().parts())
-                .extracting(ItemContent.Part::content)
-                .contains("APPROVED")
-                .doesNotContain(account);
-        assertThat(opened.value().parts()).allMatch(part -> part.byline() != null);
-        var parentPage =
-                new ItemParts.Address(member.kind(), member.item(), "description", Optional.empty(), Optional.empty());
-        var pageLink =
-                view.link(new ItemContent.Target(parentPage, Optional.empty())).orElseThrow();
-        assertThat(view.resolve(pageLink).orElseThrow().address().item()).isEqualTo(member.item());
+        assertThat(opened.value().parts()).singleElement().satisfies(review -> {
+            assertThat(review.partType()).isEqualTo(PartType.REVIEW);
+            assertThat(review.fields())
+                    .containsEntry("state", "APPROVED")
+                    .doesNotContainKey("author")
+                    .doesNotContainValue(account);
+            assertThat(review.content()).doesNotContain(account);
+            assertThat(review.by()).isNotNull();
+        });
+        var parentPage = ItemParts.Address.item(member.kind(), member.item());
+        var pageLink = view.link(parentPage).orElseThrow();
+        assertThat(view.resolve(pageLink).orElseThrow().item()).isEqualTo(member.item());
         assertThat(pageLink.getPath()).endsWith("/-/merge_requests/42");
         listed(workspace, project);
         assertThat(view.open(member)).isEqualTo(ItemParts.Gap.REFUSED);
@@ -207,9 +208,9 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         var find = new ItemParts.Find(change.kind().value(), "restore", page);
         var body = new ItemParts.Find(change.kind().value(), "URL", page);
         assertThat(view.find(body).items()).isEmpty();
-        var places = Map.of("title", "Restore the route", "body", "Read the route from the URL.");
+        var places = Map.of("text", "Restore the route\n\nRead the route from the URL.");
         transactions.executeWithoutResult(
-                status -> text.stored(change, "description", MERGED.toString(), List.of(), places));
+                status -> text.stored(change, PartType.TEXT, MERGED.toString(), List.of(), places));
         var candidates = view.find(find);
         assertThat(candidates.items()).hasSize(1);
         var description = candidates.items().getFirst();
@@ -218,24 +219,18 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(view.find(body).items()).isEmpty();
         StoredWorkFixtures.change(fixtureRows, pull, Map.of("description", "Read the route from the URL."));
         transactions.executeWithoutResult(
-                status -> text.stored(change, "description", MERGED.toString(), List.of(), places));
+                status -> text.stored(change, PartType.TEXT, MERGED.toString(), List.of(), places));
         assertThat(view.find(body).items()).containsExactly(description);
         assertThat(description.item()).isEqualTo(Long.toString(change.itemId()));
         assertThat(view.open(description)).isInstanceOf(ItemParts.Content.class);
-        var search = new ItemParts.Search(description, "URL", page);
-        assertThat(view.search(search).items()).containsExactly(description);
-        var target = new ItemParts.Address(
-                linked.kind().value(),
-                Long.toString(linked.itemId()),
-                "description",
-                Optional.empty(),
-                Optional.empty());
-        relations.replace(
-                space,
-                source,
-                description,
-                "closes",
-                List.of(new ItemRelations.Target(target, Optional.empty(), "body")));
+        var search = new ItemParts.Search(description.parts(PartType.TEXT), "URL", page);
+        assertThat(view.search(search).items()).singleElement().satisfies(hit -> {
+            assertThat(hit.item()).isEqualTo(description.item());
+            assertThat(hit.part()).contains(ItemContent.PartRef.of(PartType.TEXT, "text"));
+            assertThat(hit.location()).isPresent();
+        });
+        var target = ItemParts.Address.item(linked.kind().value(), Long.toString(linked.itemId()));
+        relations.replace(space, source, description, "closes", List.of(new ItemRelations.Target(target, "body")));
         var follow = new ItemParts.Follow(description, "closes", false, page);
         assertThat(relations.follow(view, follow).items())
                 .extracting(item -> item.address().item())
@@ -256,12 +251,8 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         var privateChange = merged(other, user("other-merger"));
         var otherRoot = StoredWorkFixtures.selectPlace(space, source, Objects.requireNonNull(other.getId()));
         var privateItem = StoredWorkFixtures.selectWork(space, otherRoot.itemId(), privateChange.id());
-        var privateText = new ItemParts.Address(
-                privateItem.kind().value(),
-                Long.toString(privateItem.itemId()),
-                "description",
-                Optional.empty(),
-                Optional.empty());
+        var privateText = ItemParts.Address.item(privateItem.kind().value(), Long.toString(privateItem.itemId()))
+                .part(PartType.TEXT, "text");
         assertThat(view.open(privateText)).isInstanceOf(ItemParts.Content.class);
         assertThat(review.reader().open(privateText)).isEqualTo(ItemParts.Gap.REFUSED);
         listed(workspace, other);

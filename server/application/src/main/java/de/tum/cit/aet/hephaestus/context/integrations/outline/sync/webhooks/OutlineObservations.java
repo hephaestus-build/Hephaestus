@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Actor;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Address;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.Outline.Access;
@@ -93,8 +94,8 @@ class OutlineObservations {
 
     /** A document revision can stay the same while somebody edits a comment. Pin the version the session can open. */
     private Optional<ItemParts.Address> message(Access grant, long itemId, String id) {
-        var address = new ItemParts.Address(
-                DocumentEvents.DOCUMENT.value(), Long.toString(itemId), "comments", Optional.of(id), Optional.empty());
+        var address = ItemParts.Address.item(DocumentEvents.DOCUMENT.value(), Long.toString(itemId))
+                .part(PartType.COMMENT, id);
         try {
             var destination = readers.shared(grant.workspaceId(), grant.connectionId(), address.kind(), address.item());
             if (destination.reader().open(address) instanceof ItemParts.Content content

@@ -136,6 +136,12 @@ class GitHubItemTextErasureParityDatabaseTest extends ItemTextErasureParity {
         assertTheTriggerLeavesTheRowOfTheStore(table, id);
     }
 
+    @ParameterizedTest
+    @CsvSource({"github.issue, github.issue, 997703", "github.pull_request, github.pull_request, 997701"})
+    void shouldClearTheWordsAndEachMentionOfAMarkedText(String table, String kind, long id) throws Exception {
+        assertAMarkClearsTheIndexOfTheText(table, kind, id);
+    }
+
     @Test
     void shouldKeepThePersonWhoMergedAMarkedPullRequest() throws Exception {
         assertAMarkKeepsTheMerger("github.pull_request", "merged_by_id", MERGED);

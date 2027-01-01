@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items;
 
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.entities.items.ReviewPart;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
@@ -21,12 +22,8 @@ import org.springframework.stereotype.Component;
 public class FigmaFileDescriptor implements ItemDescriptor {
     public static final ItemKind FILE = new ItemKind(FigmaSync.KIND);
     public static final ItemEventName UPDATED = new ItemEventName("figma.file.updated");
-    static final SourceKind PAGES = new SourceKind("design.file.pages");
-    private static final SourceKind METADATA = new SourceKind("design.file.metadata");
-    private static final SourceKind FRAME = new SourceKind("design.file.frame");
-    private static final SourceKind IMAGE = new SourceKind("design.file.image");
-    private static final SourceKind COMMENTS = new SourceKind("design.file.comments");
-    private static final SourceKind VERSIONS = new SourceKind("design.file.versions");
+    static final SourceKind NODES = new SourceKind("design.file.node");
+    private static final SourceKind COMMENTS = new SourceKind("design.file.comment");
 
     @Override
     public ItemKind kind() {
@@ -69,19 +66,15 @@ public class FigmaFileDescriptor implements ItemDescriptor {
 
     @Override
     public ItemEvidence evidence() {
-        return ItemEvidence.record("contracts/items/design/file.schema.json", PAGES);
+        return ItemEvidence.record("contracts/items/design/file.schema.json", NODES);
     }
 
     @Override
     public List<ReviewPart> reviewParts() {
         return List.of(
                 CapturedBoardDescriptor.CONTENT,
-                new ReviewPart(PAGES, "pages", "Design pages and frames", false),
-                new ReviewPart(METADATA, "metadata", "File name and version", false),
-                ReviewPart.member(FRAME, "frame", "Frame contents"),
-                ReviewPart.member(IMAGE, "image", "Frame image"),
-                new ReviewPart(COMMENTS, "comments", "File comments", true),
-                new ReviewPart(VERSIONS, "versions", "File versions", true));
+                new ReviewPart(NODES, PartType.NODE.wire(), "Design pages, frames and what is on them", false),
+                new ReviewPart(COMMENTS, PartType.COMMENT.wire(), "File comments", true));
     }
 
     @Override
