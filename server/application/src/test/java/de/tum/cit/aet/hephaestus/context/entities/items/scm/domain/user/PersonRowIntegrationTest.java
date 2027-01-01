@@ -74,7 +74,7 @@ class PersonRowIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldGiveOnlyAnAccountWithoutATeamANumber() {
-        long id = store(new PersonIdentity(person.serverId(), "42", ""));
+        long id = store(new PersonIdentity(person.serverId(), "42", null));
         store(new PersonIdentity(person.serverId(), "42", "T1"));
 
         assertThat(users.findIdByNativeIdAndServerId(42L, person.serverId())).contains(id);
@@ -87,6 +87,6 @@ class PersonRowIntegrationTest extends BaseIntegrationTest {
                 Long.class,
                 who.serverId(),
                 who.subject(),
-                who.teamId()));
+                who.providerTeamId()));
     }
 }
