@@ -23,9 +23,19 @@ erDiagram
         UUID feedback_id PK,FK
         INTEGER ordinal PK
         BIGINT workspace_id FK "NOT NULL"
-        UUID result_id FK
+        UUID check_id FK
         UUID version_id FK
         BOOLEAN cited "NOT NULL"
+    }
+
+    ContactSetting {
+        BIGINT account_id PK,FK
+        VARCHAR(16) initiative
+        VARCHAR(16) preferred_route
+        BOOLEAN paused
+        BIGINT revision "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ updated_at "NOT NULL"
     }
 
     Feedback {
@@ -130,16 +140,6 @@ erDiagram
         VARCHAR(16) because
     }
 
-    FeedbackPlanAdvice {
-        BIGINT item_id PK,FK
-        BIGINT workspace_id FK "NOT NULL"
-        BIGINT account_id PK,FK
-        VARCHAR(8) kind "NOT NULL"
-        TEXT text
-        TEXT until
-        BIGINT n "NOT NULL"
-    }
-
     FeedbackPlanEndedSession {
         BIGINT item_id PK,FK
         BIGINT workspace_id FK "NOT NULL"
@@ -197,8 +197,11 @@ erDiagram
     }
 
     ItemNew {
+        JSONB delivery
+        UUID delivery_id UK
+        TIMESTAMPTZ decided_at
         BIGINT item_id PK,FK,UK
-        BIGINT workspace_id FK "NOT NULL"
+        BIGINT workspace_id FK,UK "NOT NULL"
         BIGINT n PK
         TEXT news_id UK "NOT NULL"
         TEXT what "NOT NULL"
@@ -222,16 +225,6 @@ erDiagram
         TEXT state "NOT NULL"
         BIGINT revision "NOT NULL"
         TIMESTAMPTZ created_at "NOT NULL"
-    }
-
-    MentorContactSetting {
-        BIGINT account_id PK,FK
-        VARCHAR(16) initiative
-        VARCHAR(16) preferred_route
-        BOOLEAN paused
-        BIGINT revision "NOT NULL"
-        TIMESTAMPTZ created_at "NOT NULL"
-        TIMESTAMPTZ updated_at "NOT NULL"
     }
 
     MentoringPlan {
@@ -282,7 +275,7 @@ erDiagram
     PersonQuiet {
         BIGINT workspace_id PK,FK
         BIGINT account_id PK,FK
-        TIMESTAMPTZ quiet_until "NOT NULL"
+        UUID moment_id FK,UK "NOT NULL"
     }
 
     ProvenanceSigningKey {
@@ -355,7 +348,7 @@ erDiagram
         UUID id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
         UUID feedback_id FK
-        UUID result_id FK
+        UUID check_id FK
         UUID problem_id FK
         BIGINT person_account_id FK
         INTEGER ordinal
@@ -474,35 +467,38 @@ erDiagram
         TIMESTAMPTZ created_at "NOT NULL"
         ARRAY participant_account_ids "NOT NULL"
         VARCHAR(32) last_reviewed_ts
-        VARCHAR(32) slack_team_id FK,UK
-        BIGINT connection_id FK,UK
+        VARCHAR(32) slack_team_id FK,UK "NOT NULL"
+        BIGINT connection_id FK,UK "NOT NULL"
+        BIGINT item_id FK "NOT NULL"
         BOOLEAN has_unstored_reply
     }
 
     Account["Account · Accounts"]
+    AgreedMoment["AgreedMoment · Reviews"]
     CapturedVersion["CapturedVersion · Work"]
     CapturedWork["CapturedWork · Work"]
     Connection["Connection · Connections"]
+    Finding["Finding · Reviews"]
     Item["Item · Work"]
+    ItemConnection["ItemConnection · Work"]
     Membership["Membership · Workspaces"]
-    Result["Result · Reviews"]
     Review["Review · Reviews"]
-    Sighting["Sighting · Reviews"]
+    ReviewCheck["ReviewCheck · Reviews"]
     Workspace["Workspace · Workspaces"]
 
     %% Relationships
     %% One-to-One relationships
     Review ||--|| BoardFeedback : has
+    Account ||--|| ContactSetting : has
     Workspace ||--|| FeedbackSetting : has
     Item ||--|| ItemNewsHead : has
-    Account ||--|| MentorContactSetting : has
     MentoringPlanVersion ||--|| MentoringPlan : has
     Account ||--|| OwnNote : has
 
     %% One-to-Many relationships
     CapturedWork ||--o{ BoardFeedback : references
     BoardFeedback ||--o{ BoardFeedbackSource : has
-    Result ||--o{ BoardFeedbackSource : has
+    ReviewCheck ||--o{ BoardFeedbackSource : has
     CapturedVersion ||--o{ BoardFeedbackSource : has
     Membership ||--o{ Feedback : references
     Item ||--o{ Feedback : has
@@ -520,8 +516,6 @@ erDiagram
     Account ||--o{ FeedbackPlan : has
     ItemNewsHead ||--o{ FeedbackPlan : has
     FeedbackPlanProblem ||--o{ FeedbackPlan : references
-    Account ||--o{ FeedbackPlanAdvice : has
-    ItemNewsHead ||--o{ FeedbackPlanAdvice : has
     ItemNewsHead ||--o{ FeedbackPlanEndedSession : has
     ItemNewsHead ||--o{ FeedbackPlanProblem : has
     Account ||--o{ FeedbackPreference : has
@@ -548,9 +542,9 @@ erDiagram
     Feedback ||--o{ TextSource : references
     Feedback ||--o{ TextSource : feedback_id
     Feedback ||--o{ TextSource : feedback_id
-    Sighting ||--o{ TextSource : references
-    Result ||--o{ TextSource : result_id
-    Result ||--o{ TextSource : result_id
+    Finding ||--o{ TextSource : references
+    ReviewCheck ||--o{ TextSource : check_id
+    ReviewCheck ||--o{ TextSource : check_id
     Workspace ||--o{ TextSource : has
     Connection ||--o{ SlackChannel : has
     Workspace ||--o{ SlackChannel : has
@@ -564,8 +558,10 @@ erDiagram
     Connection ||--o{ SlackPersonalContextGrant : has
     SlackChannel ||--o{ SlackThread : references
     Workspace ||--o{ SlackThread : has
+    ItemConnection ||--o{ SlackThread : references
 
     %% Many-to-Many relationships
+    AgreedMoment }o--o{ PersonQuiet : references
     Account }o--o{ PersonQuiet : has
     Workspace }o--o{ PersonQuiet : has
     Account }o--o{ WorkCopyGeneration : has
@@ -578,14 +574,16 @@ erDiagram
     classDef referenceEntity stroke-dasharray:5 5
 
     class Account referenceEntity
+    class AgreedMoment referenceEntity
     class CapturedVersion referenceEntity
     class CapturedWork referenceEntity
     class Connection referenceEntity
+    class Finding referenceEntity
     class Item referenceEntity
+    class ItemConnection referenceEntity
     class Membership referenceEntity
-    class Result referenceEntity
     class Review referenceEntity
-    class Sighting referenceEntity
+    class ReviewCheck referenceEntity
     class Workspace referenceEntity
     class Session metadataEntity
     class SlackMessage metadataEntity

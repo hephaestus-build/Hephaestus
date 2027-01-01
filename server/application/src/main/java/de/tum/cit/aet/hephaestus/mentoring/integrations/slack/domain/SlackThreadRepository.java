@@ -342,7 +342,7 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long>,
                 FROM slack.message m JOIN slack.thread t ON t.workspace_id=m.workspace_id AND t.connection_id IS NOT DISTINCT FROM m.connection_id AND t.slack_team_id=m.slack_team_id
                     AND t.slack_channel_id=m.slack_channel_id
                     AND t.slack_thread_ts=COALESCE(m.slack_thread_ts,m.slack_ts)
-                JOIN identity_provider_view p ON p.type='SLACK' AND p.server_url='https://slack.com'
+                JOIN integration_server_view p ON p.type='SLACK' AND p.server_url='https://slack.com'
                  WHERE p.id=:providerId AND m.author_slack_user_id=:subject AND m.slack_team_id=:teamId
         """, nativeQuery = true)
     List<Long> findPersonSourceIds(
@@ -353,7 +353,7 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long>,
                 FROM slack.message m JOIN slack.thread t ON t.workspace_id=m.workspace_id AND t.connection_id IS NOT DISTINCT FROM m.connection_id AND t.slack_team_id=m.slack_team_id
                     AND t.slack_channel_id=m.slack_channel_id
                     AND t.slack_thread_ts=COALESCE(m.slack_thread_ts,m.slack_ts)
-                JOIN identity_provider_view p ON p.type='SLACK' AND p.server_url='https://slack.com'
+                JOIN integration_server_view p ON p.type='SLACK' AND p.server_url='https://slack.com'
                  WHERE t.workspace_id=:workspaceId AND t.item_id=:threadId AND m.author_slack_user_id IS NOT NULL AND m.author_slack_user_id<>''
         """, nativeQuery = true)
     List<PersonSourceIdentityRow> findPersonSourceIdentities(
