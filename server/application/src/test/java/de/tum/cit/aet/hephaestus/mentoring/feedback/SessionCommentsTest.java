@@ -175,16 +175,6 @@ class SessionCommentsTest {
         var entry = new EntryKey(UUID.randomUUID(), "33", Place.WORK);
         var check = UUID.randomUUID();
         var finding = UUID.randomUUID();
-        var review = UUID.randomUUID();
-        var said = new Said(
-                check, finding, review, Instant.EPOCH, 5, 33L, "AUTHOR", true, "MAJOR", "words", null, null, List.of());
-        var target = mock(DeliveryTarget.class);
-        when(target.itemId()).thenReturn(4L);
-        when(target.itemVersion()).thenReturn("head");
-        when(reviews.target(1, review)).thenReturn(Optional.of(target));
-        when(points.hold(1, List.of(entry)))
-                .thenReturn(new PointsOnWork.Points(
-                        Map.of(entry, new PointsOnWork.Point(said, "practice", false)), Map.of()));
         var correction = new ItemSends.Send(
                 "correction",
                 send.by(),
@@ -241,6 +231,8 @@ class SessionCommentsTest {
         var posted = ArgumentCaptor.forClass(IntegrationActions.Source.class);
         var reply = ArgumentCaptor.forClass(ActionInput.Reply.class);
         verify(actions).enqueue(posted.capture(), reply.capture(), isNull(), isNull(), any());
+        verify(points, never()).hold(1, List.of(entry));
+        assertThat(posted.getValue().findings()).containsExactly(covered);
         assertThat(posted.getValue().action()).isEqualTo("reply");
         assertThat(posted.getValue().cause()).isEqualTo(cause);
         assertThat(reply.getValue().address().thread()).contains("t");
