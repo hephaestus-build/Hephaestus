@@ -27,6 +27,11 @@ class RetiredFeedbackErasure implements FeedbackErasure {
     private final ErasedPlanWords planWords;
 
     @Override
+    public void holdPlans(long workspaceId, Collection<Long> itemIds) {
+        planWords.hold(workspaceId, itemIds);
+    }
+
+    @Override
     public void requireAcknowledged(long workspaceId, Collection<UUID> feedbackIds) {
         custody.release(workspaceId, feedbackIds);
     }

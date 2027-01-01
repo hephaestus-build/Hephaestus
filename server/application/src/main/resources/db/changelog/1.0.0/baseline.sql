@@ -1552,15 +1552,15 @@ BEGIN
             parts = ARRAY(SELECT CASE WHEN bool_or(part = '') THEN '' ELSE string_agg(DISTINCT part, ',') END
                 FROM unnest(i.covers, i.parts) WITH ORDINALITY pair(x, part, place)
                 GROUP BY replace(x, '|' || before || '|', '|' || now_named || '|') ORDER BY min(place)),
-            depends_on = ARRAY(SELECT CASE WHEN x IN ('quiet:' || before, 'advice:' || before)
-                    THEN split_part(x, ':', 1) || ':' || now_named
+            depends_on = ARRAY(SELECT CASE WHEN x = 'quiet:' || before
+                    THEN 'quiet:' || now_named
                     ELSE replace(x, '|' || before || '|', '|' || now_named || '|') END
                 FROM unnest(i.depends_on) WITH ORDINALITY one(x, place) GROUP BY 1 ORDER BY min(place))
         WHERE i.item_id = ANY(items);
     UPDATE public.item_news n SET
             news_id = replace(n.news_id, '|' || before || '|', '|' || now_named || '|'),
-            touches = ARRAY(SELECT CASE WHEN x IN ('quiet:' || before, 'advice:' || before)
-                    THEN split_part(x, ':', 1) || ':' || now_named
+            touches = ARRAY(SELECT CASE WHEN x = 'quiet:' || before
+                    THEN 'quiet:' || now_named
                     ELSE replace(x, '|' || before || '|', '|' || now_named || '|') END
                 FROM unnest(n.touches) WITH ORDINALITY one(x, place) GROUP BY 1 ORDER BY min(place))
         WHERE n.item_id = ANY(items);
@@ -3588,7 +3588,7 @@ CREATE FUNCTION public.plan_text_names(x text, people text[]) RETURNS boolean
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
     SELECT split_part(x, '|', 2) = ANY(people)
-        OR split_part(x, ':', 1) IN ('briefing', 'advice') AND substr(x, strpos(x, ':') + 1) = ANY(people)
+        OR starts_with(x, 'quiet:') AND substr(x, 7) = ANY(people)
 $$;
 
 CREATE FUNCTION public.practice_definition_complete(d jsonb) RETURNS boolean

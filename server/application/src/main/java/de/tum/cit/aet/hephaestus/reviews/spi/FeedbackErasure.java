@@ -49,6 +49,9 @@ public interface FeedbackErasure {
      */
     void forgetWords(long workspaceId, Sighted sighted);
 
+    /** After the Check locks, serialize a history decision with receipts and responses for this work. */
+    void holdPlans(long workspaceId, Collection<Long> itemIds);
+
     /** The items that some checks are about, and the problems that they say something about. */
     record Sighted(Collection<Long> items, Collection<UUID> problems) {}
 

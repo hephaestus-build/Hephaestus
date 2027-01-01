@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.mentoring.adapter.FeedbackExportAdapter;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.PersonalSessionOperations;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
 import de.tum.cit.aet.hephaestus.mentoring.together.Place;
-import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
 import de.tum.cit.aet.hephaestus.mentoring.together.TogetherCalls;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckMarkService;
@@ -116,25 +115,8 @@ class DeliveredFeedbackIntegrationTest extends AbstractCheckAdmissionIntegration
                 .orElseThrow()
                 .key();
         assertThat(entry.problem()).isEqualTo(finding.requireProblemId());
-        var personal = Sessions.personal(ws, author);
-        var take = json.createObjectNode()
-                .put("item", Long.toString(item))
-                .put("personal", personal)
-                .put("token", "answer")
-                .put("asked", true);
-        take.putArray("entries").add(entry.text());
-        var taken = together.call(ws, personal, "take", "take-1", take, null);
-        assertThat(taken.required("evidence")).hasSize(1);
         String words = "In src/Main.java, check the changed branch on line 1.";
-        UUID receipt = UUID.randomUUID();
-        var spoken = json.createObjectNode()
-                .put("item", Long.toString(item))
-                .put("personal", personal)
-                .put("token", "answer")
-                .put("outcome", "said")
-                .put("text", words)
-                .put("receipt", receipt.toString());
-        together.call(ws, personal, "spoken", "spoken-1", spoken, null);
+        var entries = data.answer(ws, author, item, entry, words, together, sessions);
         var reviewId = pending.review().getId();
         var facts = transactions.execute(status -> {
             owners.ofWorkspaceJob(ws);
@@ -145,18 +127,7 @@ class DeliveredFeedbackIntegrationTest extends AbstractCheckAdmissionIntegration
         assertThat(ReviewFeedbackRead.outcome(Objects.requireNonNull(facts), true))
                 .isEqualTo(FeedbackAfterReviewDTO.Outcome.FEEDBACK);
         assertThat(ReviewFeedbackRead.outcome(facts, false)).isNotEqualTo(FeedbackAfterReviewDTO.Outcome.FEEDBACK);
-        var query = json.createObjectNode().put("op", "timeline").put("section", "entries");
-        query.putArray("ids").add(receipt.toString());
-        var transcript = json.createObjectNode();
-        var entries = transcript.putArray("entries");
-        entries.addObject()
-                .put("id", receipt.toString())
-                .put("kind", "ANSWER")
-                .put("surface", "APP")
-                .put("text", words)
-                .put("createdAt", Instant.now().toString())
-                .put("deleted", false);
-        when(sessions.inspect(ws, author, query)).thenReturn(transcript);
+
         page(root, token)
                 .jsonPath("$[0].readAt")
                 .isEmpty()
@@ -174,6 +145,7 @@ class DeliveredFeedbackIntegrationTest extends AbstractCheckAdmissionIntegration
                 .jsonPath("$.copyState")
                 .isEqualTo("NONE");
         card(root, token, UUID.randomUUID()).expectStatus().isNotFound();
+        assertResponseAccess(root, token, ws, finding.getId());
         http.put()
                 .uri(root + "/" + finding.getId() + "/response")
                 .headers(h -> h.setBearerAuth(token))
@@ -232,6 +204,37 @@ class DeliveredFeedbackIntegrationTest extends AbstractCheckAdmissionIntegration
                 .exchange()
                 .expectStatus()
                 .isNotFound();
+    }
+
+    private void assertResponseAccess(String root, String token, long ws, UUID finding) {
+        String route = root + "/" + finding + "/response";
+        http.get().uri(route).exchange().expectStatus().isUnauthorized();
+        var other = data.member(ws);
+        jdbc.update("UPDATE account SET status='ACTIVE' WHERE id=?", other.getId());
+        var otherToken = "mock-jwt-member-" + other.getId();
+        http.get().uri(route).headers(h -> h.setBearerAuth(otherToken)).exchange()
+                .expectStatus().isNotFound();
+        http.put().uri(route).headers(h -> h.setBearerAuth(otherToken))
+                .bodyValue(Map.of("resolution", "DISAGREE", "removeComment", true))
+                .exchange().expectStatus().isNotFound();
+        http.put().uri(route).headers(h -> h.setBearerAuth(token))
+                .bodyValue(Map.of("resolution", "ADDRESSED", "removeComment", true))
+                .exchange().expectStatus().isBadRequest();
+        http.put().uri(route).headers(h -> h.setBearerAuth(token))
+                .bodyValue(Map.of("resolution", "ADDRESSED", "usefulness", "HELPFUL"))
+                .exchange().expectStatus().isOk().expectBody()
+                .jsonPath("$.resolution").isEqualTo("ADDRESSED")
+                .jsonPath("$.usefulness").isEqualTo("HELPFUL")
+                .jsonPath("$.createdAt").exists();
+        http.delete().uri(route).headers(h -> h.setBearerAuth(token))
+                .exchange().expectStatus().isOk().expectBody()
+                .jsonPath("$.resolution").doesNotExist()
+                .jsonPath("$.usefulness").doesNotExist()
+                .jsonPath("$.comment").doesNotExist()
+                .jsonPath("$.createdAt").exists();
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM feedback_response WHERE workspace_id=? AND feedback_id=?",
+                Integer.class, ws, finding)).isEqualTo(2);
     }
 
     private WebTestClient.ResponseSpec card(String root, String token, UUID id) {
