@@ -69,8 +69,8 @@ export function InstallationBudget({
 					<h2>Installation budget</h2>
 				</CardTitle>
 				<CardDescription>
-					Shared models across all organizations, including personal questions. Workspaces pay
-					separately for their own providers.
+					Shared models across all organizations, including questions outside a workspace.
+					Workspaces pay separately for their own providers.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-3">

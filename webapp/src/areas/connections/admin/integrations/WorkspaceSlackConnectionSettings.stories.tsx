@@ -97,7 +97,7 @@ export const NotConnected = meta.story({
 	args: { state: "disconnected", onConnect, pending: false },
 	play: async ({ canvas, userEvent }) => {
 		await expect(
-			canvas.getByText(/^Direct messages continue your personal conversation/u),
+			canvas.getByText(/^Direct messages continue your private conversation/u),
 		).toBeVisible();
 		await expect(
 			canvas.getByRole("link", { name: /Set up the Slack app for your team/u }),

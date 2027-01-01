@@ -27,6 +27,7 @@ const meta = preview.meta({
 
 export const Limited = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
+		await expect(canvas.getByText(/including questions outside a workspace\./u)).toBeVisible();
 		await userEvent.click(canvas.getByText("Costs by organization"));
 		await expect(canvas.getByText("Organization 42")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Change installation budget" }));

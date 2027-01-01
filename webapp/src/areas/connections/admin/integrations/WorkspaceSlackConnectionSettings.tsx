@@ -97,7 +97,7 @@ export function WorkspaceSlackConnectionSettings(props: WorkspaceSlackConnection
 			title={props.state === "disconnected" ? "Connect Slack" : "Slack app"}
 			description={
 				<>
-					Direct messages continue your personal conversation in Hephaestus. In channels you
+					Direct messages continue your private conversation in Hephaestus. In channels you
 					activate, start a message with @Hephaestus to get an answer in the thread.{" "}
 					<DocLink doc="slackPermissions">Set up the Slack app for your team</DocLink> before you
 					connect.
