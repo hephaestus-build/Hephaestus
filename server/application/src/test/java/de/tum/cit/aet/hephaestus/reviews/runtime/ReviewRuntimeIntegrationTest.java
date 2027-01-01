@@ -98,7 +98,7 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
             return {source, revision, from: start + 1, to: start + count,
               quote: lines.slice(start, start + count).join("\\n")};
           };
-          return {kind: "result", judgment: {
+          return {kind: "check", judgment: {
             outcome: "MET", summary: "The change includes a test for a late read.",
             evidence: [{kind: "observed", statement: "The test checks that a settled read still decides the story.",
               quotes: [cite("scripts/check-story-plays.ts", 355, 1),
@@ -447,7 +447,7 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
                 assertThat(mine.runs()).extracting(RunSummaryDTO::run).containsExactly(run);
                 assertThat(mine.outcomes())
                         .extracting(RunOutcomeDTO::state)
-                        .containsExactlyInAnyOrder("result", "unchecked");
+                        .containsExactlyInAnyOrder("check", "unchecked");
                 assertThat(mine.outcomes())
                         .allSatisfy(row -> assertThat(row.practiceName()).isNotBlank());
                 assertThat(mine.results()).hasSize(1);

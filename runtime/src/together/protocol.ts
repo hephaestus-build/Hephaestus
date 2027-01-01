@@ -2,7 +2,7 @@
 // database transaction under the item's lock. The functions change the item in place;
 // a caller that must keep the old state clones it first.
 
-/** What a piece of news touches: `revision`, `result:<problem>`, `thread:<id>`, `quiet:<person>`, `entry:<key>`. */
+/** What a piece of news touches: `revision`, `problem:<problem>`, `thread:<id>`, `quiet:<person>`, `entry:<key>`. */
 export type Touch = string;
 /** `always`: it makes a text wrong or not allowed. `once`: it is one more voice. `never`: it is only known. */
 export type Stops = "always" | "once" | "never";
@@ -162,7 +162,7 @@ const touchesOf = (item: Item, covers: readonly string[], dependsOn: readonly To
 		const entry = item.entries[key];
 		if (entry) {
 			touches.add(`entry:${key}`);
-			touches.add(`result:${entry.problem}`);
+			touches.add(`problem:${entry.problem}`);
 			touches.add(`quiet:${entry.person}`);
 		}
 	}
@@ -338,7 +338,7 @@ export function reviewCompleted(
 			known.state = result.state;
 			known.version += 1;
 			known.revision = revision;
-			touches.push(`result:${known.id}`);
+			touches.push(`problem:${known.id}`);
 			changed(item, known);
 		}
 	}
@@ -371,7 +371,7 @@ export function resultChanged(
 	const n = arrive(item, {
 		id,
 		what: `result ${outcome}`,
-		touches: [`result:${problemId}`],
+		touches: [`problem:${problemId}`],
 		stops: "always",
 	});
 	changed(item, problem);
@@ -852,7 +852,7 @@ function tell(item: Item, entry: Entry, kind: Intent["kind"], native: string, de
 			(news) =>
 				news.n > decidedAt &&
 				news.stops === "always" &&
-				news.touches.includes(`result:${entry.problem}`),
+				news.touches.includes(`problem:${entry.problem}`),
 		);
 	if (kind === "takeBack") {
 		entry.tookBack = true;

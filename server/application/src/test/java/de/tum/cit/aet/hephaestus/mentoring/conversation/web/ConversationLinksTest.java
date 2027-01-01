@@ -64,7 +64,7 @@ class ConversationLinksTest extends BaseUnitTest {
     private JsonNode stored(UUID... ids) {
         var rows = json.createArrayNode();
         for (var id : ids)
-            rows.addObject().put("kind", "RESULT").put("id", id.toString()).put("text", "Words of " + id);
+            rows.addObject().put("kind", "CHECK").put("id", id.toString()).put("text", "Words of " + id);
         return rows;
     }
 
@@ -83,7 +83,7 @@ class ConversationLinksTest extends BaseUnitTest {
         assertThat(links.shown(WORKSPACE, stored(OPEN, CLOSED, GONE)))
                 .containsExactly(
                         new ConversationLinkDTO(
-                                ConversationLinkDTO.Kind.RESULT,
+                                ConversationLinkDTO.Kind.CHECK,
                                 OPEN,
                                 true,
                                 "Words of " + OPEN,
@@ -92,7 +92,7 @@ class ConversationLinksTest extends BaseUnitTest {
                                 reference,
                                 false),
                         new ConversationLinkDTO(
-                                ConversationLinkDTO.Kind.RESULT,
+                                ConversationLinkDTO.Kind.CHECK,
                                 CLOSED,
                                 true,
                                 "Words of " + CLOSED,
@@ -101,7 +101,7 @@ class ConversationLinksTest extends BaseUnitTest {
                                 null,
                                 true),
                         new ConversationLinkDTO(
-                                ConversationLinkDTO.Kind.RESULT, GONE, false, null, null, null, null, false));
+                                ConversationLinkDTO.Kind.CHECK, GONE, false, null, null, null, null, false));
     }
 
     @Test

@@ -299,7 +299,7 @@ await test("an answer that ends by its age loses the sentence of its link", () =
 		at: "2020-01-01T00:00:00Z",
 		text: "It hides an error.",
 		attachments: [],
-		links: [{ kind: "RESULT", id: "r1", text: "The retry" }],
+		links: [{ kind: "CHECK", id: "r1", text: "The retry" }],
 	});
 	assert.equal(journal.messages("main")[0]?.links?.length, 1);
 	journal.expire({ messages: "2021-01-01T00:00:00Z", copies: "2021-01-01T00:00:00Z" });

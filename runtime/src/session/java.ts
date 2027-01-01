@@ -134,10 +134,10 @@ export class Java {
 	async profile() {
 		return this.call("profile", {}, profile);
 	}
-	async results(
+	async checks(
 		request: { op: "list"; since?: string; limit?: number } | { op: "one"; id: string },
 	) {
-		return this.call("results", { request }, observed);
+		return this.call("checks", { request }, observed);
 	}
 	async about(subject: Subject, key: string) {
 		return this.call("about", { subject }, subjectNow, key);

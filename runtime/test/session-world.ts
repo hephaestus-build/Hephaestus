@@ -282,8 +282,8 @@ export class World extends AsyncDisposableStack {
 					note: { text: "I lead the payments work.", revision: 1 },
 				};
 			}
-			case "results": {
-				return results(body);
+			case "checks": {
+				return checks(body);
 			}
 			case "about": {
 				const { subject } = z.object({ subject: z.object({ item: z.string() }) }).parse(body);
@@ -774,7 +774,7 @@ export class World extends AsyncDisposableStack {
 	}
 }
 
-function results(body: unknown) {
+function checks(body: unknown) {
 	const { request } = z
 		.object({ request: z.object({ op: z.string(), id: z.string().optional() }) })
 		.parse(body);
@@ -787,5 +787,5 @@ function results(body: unknown) {
 	}
 	return request.id === "r1"
 		? { found: true, text: "Observation r1. Evidence: catch {} in retry.ts" }
-		: { found: false, text: "No observation has this id." };
+		: { found: false, text: "No check has this id." };
 }

@@ -167,7 +167,7 @@ public class ItemPlans {
                 }
             } else if (known.getState() != state && known.getState() != Problem.State.WITHDRAWN) {
                 known.changed(state, revision);
-                touches.add(Touch.result(known.problemId()));
+                touches.add(Touch.problem(known.problemId()));
                 step.changed(known);
             }
         }
@@ -190,7 +190,7 @@ public class ItemPlans {
         long n = step.arrive(
                 id,
                 "result " + look.name().toLowerCase(Locale.ROOT),
-                List.of(Touch.result(problemId)),
+                List.of(Touch.problem(problemId)),
                 Stops.ALWAYS,
                 null);
         step.changed(problem);

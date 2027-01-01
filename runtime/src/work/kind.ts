@@ -100,7 +100,7 @@ export function tools(desk: Desk) {
 		defineTool({
 			name: "act",
 			description:
-				'Do one action that the integration offers on this item, as "Now" lists them. "covers" names the plan entries that it tells or takes back. "dependsOn" names what its text rests on: "revision", "result:<problem>", "thread:<id>", "quiet:<person>". "input" is a JSON object with the action\'s inputs by their names. "notes" is a list of {"path", "line", "start", "side", "text"}: "line" is the last line, "start" the first one if there are more, "side" is OLD for a removed line; without a line the note is about the file. The text must be about each entry in "covers": give in "words" for each of them the exact words of your text that tell it.',
+				'Do one action that the integration offers on this item, as "Now" lists them. "covers" names the plan entries that it tells or takes back. "dependsOn" names what its text rests on: "revision", "problem:<problem>", "thread:<id>", "quiet:<person>". "input" is a JSON object with the action\'s inputs by their names. "notes" is a list of {"path", "line", "start", "side", "text"}: "line" is the last line, "start" the first one if there are more, "side" is OLD for a removed line; without a line the note is about the file. The text must be about each entry in "covers": give in "words" for each of them the exact words of your text that tell it.',
 			parameters: obj({
 				kind: oneOf(["tell", "takeBack"]),
 				covers: arr(str()),

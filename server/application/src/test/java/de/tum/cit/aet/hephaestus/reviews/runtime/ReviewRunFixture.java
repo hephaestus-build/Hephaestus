@@ -35,7 +35,7 @@ final class ReviewRunFixture {
         var detail = details.detailForRequester(workspace, review, author);
         var runs = history.list(workspace, author, review, 0, 10);
         assertThat(runs.content()).containsExactlyElementsOf(detail.runs()).hasSize(1);
-        assertThat(detail.outcomes()).extracting(RunOutcomeDTO::state).containsExactlyInAnyOrder("result", "unchecked");
+        assertThat(detail.outcomes()).extracting(RunOutcomeDTO::state).containsExactlyInAnyOrder("check", "unchecked");
         var events = new ArrayList<RunEventDTO>();
         var steps = new LinkedHashMap<String, RunDetailDTO>();
         var evidence = new LinkedHashMap<UUID, RunDetailDTO>();
@@ -84,7 +84,7 @@ final class ReviewRunFixture {
                 file,
                 json.writerWithDefaultPrettyPrinter()
                         .writeValueAsString(Map.of(
-                                "result",
+                                "check",
                                 result,
                                 "graph",
                                 graph,

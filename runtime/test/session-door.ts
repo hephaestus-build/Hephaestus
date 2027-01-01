@@ -341,11 +341,11 @@ const count = async (n: number, conversation = side) =>
 	assert.match(looked.at(-1)?.[0] ?? "", /"about":\{"item":"46"\}/u);
 	assert.equal(again.includes(heading), false);
 
-	// The Mentor reads the observations of its person. An answer links only to one that this person may read.
+	// The Mentor reads the checks of its person. An answer links only to one that this person may read.
 	const given: string[][] = [];
 	const steps = [
-		{ name: "results", arguments: { request: '{"op":"list"}' } },
-		{ name: "results", arguments: { request: '{"op":"one","id":"r1"}' } },
+		{ name: "checks", arguments: { request: '{"op":"list"}' } },
+		{ name: "checks", arguments: { request: '{"op":"one","id":"r1"}' } },
 		{
 			name: "reply",
 			arguments: { text: "It hides an error.", links: [{ id: "r9", text: "The retry" }] },
@@ -368,12 +368,12 @@ const count = async (n: number, conversation = side) =>
 	const [listed, one, refusedLink] = given.at(-1) ?? [];
 	assert.match(listed ?? "", /r1: .*NOT_MET/u);
 	assert.match(one ?? "", /Evidence: catch/u);
-	assert.match(refusedLink ?? "", /Not sent\. No observation has the id r9/u);
+	assert.match(refusedLink ?? "", /Not sent\. No check has the id r9/u);
 	const linked = z
 		.object({ content: z.array(z.object({ text: z.string(), links: z.array(z.unknown()) })) })
 		.parse(await timeline("page", { conversation: rest }))
 		.content.find((row) => row.text === "It hides an error.");
-	assert.deepEqual(linked?.links, [{ kind: "RESULT", id: "r1", text: "The retry" }]);
+	assert.deepEqual(linked?.links, [{ kind: "CHECK", id: "r1", text: "The retry" }]);
 }
 console.log("ok the web app");
 
@@ -480,10 +480,10 @@ console.log("ok a stopped answer holds up nothing");
 	} while (cursor !== undefined);
 	assert.match(exported, /And now\?/u);
 	assert.doesNotMatch(exported, /payment:|pending:|call:/u);
-	// An answer stays, with the id of its observation. The sentence about the observation does not go
+	// An answer stays, with the id of its check. The sentence about the check does not go
 	// out, because the person can have lost the right to read it.
 	assert.match(exported, /"text":"It hides an error\."/u);
-	assert.match(exported, /"links":\[\{"kind":"RESULT","id":"r1"\}\]/u);
+	assert.match(exported, /"links":\[\{"kind":"CHECK","id":"r1"\}\]/u);
 	assert.ok(world.stored().includes("The retry"));
 	assert.doesNotMatch(exported, /The retry/u);
 	await world.holds(["And now?"]);
@@ -554,7 +554,7 @@ console.log("ok a direct message, a closed history and erasure");
 	assert.equal(direct.length, 6);
 	for (const raw of direct) {
 		assert.match(raw, /"name":"practices","description"/u);
-		assert.doesNotMatch(raw, /"name":"(?:look|note|profile|take|read|results)","description"/u);
+		assert.doesNotMatch(raw, /"name":"(?:look|note|profile|take|read|checks)","description"/u);
 		assert.doesNotMatch(raw, /In the app|the audit|Goal of|payments work|Ask one question/u);
 	}
 	const [found, practices, ...refusals] = told.at(-1) ?? [];
@@ -819,7 +819,7 @@ console.log("ok a tool that is disconnected");
 		},
 	];
 	world.script = (view, owner) => steps[view.results.length] ?? script(view, owner);
-	world.during.set("results", async () => {
+	world.during.set("checks", async () => {
 		asks.resolve(undefined);
 		await goesOn.promise;
 	});

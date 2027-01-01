@@ -28,7 +28,7 @@ class MentorSubjects {
         var opening = work.open(workspace, account, List.of(item));
         if (!opening.items().contains(item)) return unavailable();
         var part = subject.path("part");
-        if (part.path("kind").asString("").equals("result")) {
+        if (part.path("kind").asString("").equals("check")) {
             var words = words(workspace, account, item, SessionCalls.text(part, "id"));
             return words == null ? unavailable() : state("open").put("words", words);
         }

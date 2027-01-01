@@ -13,7 +13,7 @@ import type {
 	Read,
 	Reason,
 	Ref,
-	Result,
+	ReviewCheck,
 } from "./review.ts";
 import type {
 	Delivery,
@@ -158,7 +158,7 @@ export interface Java {
 				| "earlier"
 				| "diff"
 				| "case"
-				| "result"
+				| "check"
 				| "plan"
 				| "goal";
 			id: string;
@@ -195,9 +195,9 @@ export interface Java {
 	>;
 	// What the question of a turn is about, as it is when the turn starts.
 	about: Pair<{ owner: Durable; subject: Subject }, SubjectNow>;
-	// What Hephaestus observed in the work of the Mentor's person: a list, or one observation with the quotes
+	// What Hephaestus observed in the work of the Mentor's person: a list, or one check with the quotes
 	// that the person may open now. `found` is false for an id that this person cannot read and for a request that is refused.
-	results: Pair<
+	checks: Pair<
 		{
 			owner: Durable;
 			request: { op: "list"; since?: string; limit?: number } | { op: "one"; id: string };
@@ -304,7 +304,7 @@ export interface Java {
 	record: Pair<RunEvent | TextEnd, { position: number }>;
 	close: Pair<
 		Closure,
-		| { kind: "official"; closure: Exclude<Closure, { kind: "result" }> | Result }
+		| { kind: "official"; closure: Exclude<Closure, { kind: "check" }> | ReviewCheck }
 		| { kind: "trial"; report: Ref }
 	>;
 	edit: Pair<{ owner: Session; edit: Edit }, Saved>;

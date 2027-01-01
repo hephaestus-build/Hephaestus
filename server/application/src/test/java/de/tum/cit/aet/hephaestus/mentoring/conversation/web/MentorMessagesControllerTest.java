@@ -106,7 +106,7 @@ class MentorMessagesControllerTest {
                  "question":{"scopeEpoch":13,"position":29,"room":"main","nativeId":"n","id":"26ca21eb-34b3-4668-9816-edc4de0b0dde",
                   "conversationId":"d5404395-f9e2-40fa-be68-2d318e14ce53","seq":11,"kind":"USER","surface":"APP","text":"Is this safe?",
                   "createdAt":"2026-01-01T00:00:00Z","deleted":false,
-                  "links":[{"kind":"RESULT","id":"36ca21eb-34b3-4668-9816-edc4de0b0dde","text":"A sentence"}],
+                  "links":[{"kind":"CHECK","id":"36ca21eb-34b3-4668-9816-edc4de0b0dde","text":"A sentence"}],
                   "about":{"item":"42","part":{"kind":"comment","id":"9"},"revision":"r1"}}}
                 """));
         var response = controller.submitConversationTurn(
@@ -118,7 +118,7 @@ class MentorMessagesControllerTest {
         // The reader cannot read this observation, so the stored sentence stays on the server.
         assertThat(shown.links())
                 .containsExactly(new ConversationLinkDTO(
-                        ConversationLinkDTO.Kind.RESULT,
+                        ConversationLinkDTO.Kind.CHECK,
                         UUID.fromString("36ca21eb-34b3-4668-9816-edc4de0b0dde"),
                         false,
                         null,

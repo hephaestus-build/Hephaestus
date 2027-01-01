@@ -53,7 +53,7 @@ class ConversationLinks {
         var shown = new ArrayList<ConversationLinkDTO>();
         for (var link : links) {
             var id = UUID.fromString(link.required("id").asString());
-            var kind = ConversationLinkDTO.Kind.RESULT;
+            var kind = ConversationLinkDTO.Kind.CHECK;
             var observation = read.get(link);
             // An observation that is gone or no longer the reader's shows none of the words about it.
             if (observation == null) {

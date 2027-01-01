@@ -47,7 +47,7 @@ export type Surface = { kind: "app" } | { kind: "tool"; connection: string; chan
 export interface Subject {
 	item: Id;
 	// `file:<path>:NEW:<line>`, `comment:<id>`, `message:<id>`, `passage:<heading>`, `section:<id>`, `sticky:<id>`
-	// or `result:<id>`.
+	// or `check:<id>`.
 	part?: Ref;
 	// The version that the person saw, in the words of the page. Only Java compares it.
 	revision?: string;

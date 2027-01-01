@@ -262,7 +262,7 @@ final class RuntimeProtocol {
         }
         String base = "review run version pin target coverage kind ";
         switch (text(body, "kind")) {
-            case "result" -> {
+            case "check" -> {
                 fields(body, base + "judgment");
                 judgment(body.path("judgment"));
             }
@@ -305,7 +305,7 @@ final class RuntimeProtocol {
             default -> throw new IllegalArgumentException("invalid");
         }
         boolean problems = outcome.equals("NOT_MET");
-        claims(some(value, problems ? "problems" : "evidence"), problems);
+        claims(some(value, problems ? "findings" : "evidence"), problems);
     }
 
     private static void claims(JsonNode claims, boolean problems) {

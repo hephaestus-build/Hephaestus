@@ -10,8 +10,8 @@ public final class Touch {
 
     private Touch() {}
 
-    public static String result(UUID problem) {
-        return "result:" + problem;
+    public static String problem(UUID problem) {
+        return "problem:" + problem;
     }
 
     public static String thread(String id) {

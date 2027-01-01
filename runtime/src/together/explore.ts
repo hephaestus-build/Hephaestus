@@ -663,7 +663,7 @@ function always(world: World, fault: Fault | undefined): string | undefined {
 			...(decision?.dependsOn ?? []),
 			...(decision?.covers ?? []).flatMap((key) => [
 				`quiet:${personOf(key)}`,
-				`result:${problemOf(key)}`,
+				`problem:${problemOf(key)}`,
 			]),
 		]);
 		const missed = db.news.find(
@@ -728,7 +728,7 @@ function atRest(world: World): string | undefined {
 			const decidedOn = world.truth.decisions[tell.key]?.decidedOn ?? 0;
 			const changedLater = db.news.filter(
 				(news) =>
-					news.n > decidedOn && news.stops === "always" && news.touches.includes(`result:${id}`),
+					news.n > decidedOn && news.stops === "always" && news.touches.includes(`problem:${id}`),
 			);
 			const corrected = comments.filter(
 				(comment) => world.truth.decisions[comment.key]?.kind === "takeBack",

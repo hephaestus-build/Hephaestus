@@ -151,7 +151,7 @@ class RunOutcomesTest {
 
     private ObjectNode answer() {
         var body = (ObjectNode) json.readTree("""
-            {"kind":"result","coverage":[{"step":"judge","receipts":[]}],
+            {"kind":"check","coverage":[{"step":"judge","receipts":[]}],
              "judgment":{"outcome":"MET","summary":"Confirmed","evidence":[{"kind":"observed","statement":"Exact",
              "quotes":[{"source":"a","revision":"r1","from":1,"to":1,"quote":"exact"}]}]}}
             """);
@@ -164,7 +164,7 @@ class RunOutcomesTest {
         var source = new SourceKind("scm.pull-request.description");
         when(assignment.practice().reads()).thenReturn(List.of(new PinnedPractice.Read(source, ReadNeed.REQUIRED)));
         var judgment = json.readTree("""
-            {"outcome":"NOT_MET","summary":"Two problems","problems":[
+            {"outcome":"NOT_MET","summary":"Two problems","findings":[
              {"kind":"missing","statement":"No reference","severity":"MINOR","scope":"record",
               "expected":"issue reference","search":{"query":{"mode":"issueReference"}},"quotes":[]},
              {"kind":"observed","statement":"An unrelated issue","severity":"MAJOR",

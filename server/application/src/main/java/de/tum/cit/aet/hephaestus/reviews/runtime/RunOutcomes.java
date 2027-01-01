@@ -106,7 +106,7 @@ class RunOutcomes {
             if (target.getPerson() != null && locked.withheld().contains(target.getPerson())) {
                 reason = WITHHELD;
                 stored = withoutResult(target, reason);
-            } else if (kind.equals("result") || kind.equals("checked")) {
+            } else if (kind.equals("check") || kind.equals("checked")) {
                 var assignment = locked.assignment(target);
                 var unread = evidence.unread(assignment, body);
                 if (!unread.isEmpty()) {
@@ -116,7 +116,7 @@ class RunOutcomes {
                             .log("Refused a result without a whole read of each section that the practice needs");
                     throw new IllegalArgumentException("invalid");
                 }
-                if (kind.equals("result")) {
+                if (kind.equals("check")) {
                     result = results.admit(locked, target, evidence, body.path("judgment"));
                     if (result != null) stored.remove("judgment");
                 }
@@ -145,7 +145,7 @@ class RunOutcomes {
             return object().put("kind", "official").set("closure", returned);
         }
         var result = target.getResultId();
-        require(result != null || !"result".equals(text(body, "kind")), "gone");
+        require(result != null || !"check".equals(text(body, "kind")), "gone");
         if (result != null) returned.put("id", result.toString());
         return object().put("kind", "official").set("closure", returned);
     }

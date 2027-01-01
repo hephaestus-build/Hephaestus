@@ -442,11 +442,11 @@ function collect(kept: unknown, options: Options, observations: Observation[]) {
 		return;
 	}
 	const parsed = answer.safeParse(kept);
-	if (!parsed.success || (parsed.data.kind !== "checked" && parsed.data.kind !== "result")) {
+	if (!parsed.success || (parsed.data.kind !== "checked" && parsed.data.kind !== "check")) {
 		return;
 	}
 	const j = parsed.data.kind === "checked" ? parsed.data : parsed.data.judgment;
-	for (const claim of "problems" in j ? j.problems : j.evidence) {
+	for (const claim of "findings" in j ? j.findings : j.evidence) {
 		const item = observed.safeParse(claim);
 		if (
 			item.success &&
@@ -565,7 +565,7 @@ function advice(
 function correction(faults: Fault[], short: boolean, options: Options, answerOnly: boolean) {
 	const lines = faults.map((fault) => advice(fault, short, options, answerOnly));
 	let hint =
-		'A practice verdict needs kind "result" and a nested judgment with outcome and summary. Put claims in problems for NOT_MET and evidence for the other outcomes.';
+		'A practice verdict needs kind "check" and a nested judgment with outcome and summary. Put claims in findings for NOT_MET and evidence for the other outcomes.';
 	if (short) {
 		hint = `Supply observations as a JSON array of objects, never as a quoted string. Use the page number for each quote. For NOT_MET include severity on every observation. Choose one of ${problemSeverity.options.join(", ")}. Give question and settledBy for COULD_NOT_DETERMINE.`;
 	} else if (options.format !== "answer") {

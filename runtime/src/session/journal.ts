@@ -123,12 +123,12 @@ function requireState(ok: unknown): asserts ok {
 		throw rejected;
 	}
 }
-// The ids in news that the model has read: `result:<problem>`, `thread:<id>`, `entry:<key>`.
+// The ids in news that the model has read: `problem:<problem>`, `thread:<id>`, `entry:<key>`.
 export function learn(turn: Turn, news: readonly { touches: readonly string[] }[]) {
 	const ids = news.flatMap(({ touches }) =>
 		touches.flatMap((touch) => {
 			const at = touch.indexOf(":");
-			return ["result", "thread", "entry"].includes(touch.slice(0, at))
+			return ["problem", "thread", "entry"].includes(touch.slice(0, at))
 				? [touch.slice(at + 1)]
 				: [];
 		}),

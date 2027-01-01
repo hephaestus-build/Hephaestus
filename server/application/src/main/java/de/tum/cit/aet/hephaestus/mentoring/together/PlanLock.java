@@ -95,7 +95,7 @@ class PlanLock {
         for (EntryKey key : covers) {
             if (entries.containsKey(key)) {
                 touches.add(Touch.entry(key));
-                touches.add(Touch.result(key.problem()));
+                touches.add(Touch.problem(key.problem()));
                 touches.add(Touch.quiet(key.person()));
             }
         }
@@ -166,7 +166,7 @@ class PlanLock {
                 String mentor = People.mentor(workspaceId, entry.person());
                 boolean concerned = WAKING.contains(what)
                         ? entry.place() == Place.PRIVATE && entry.getState() == Entry.State.PLANNED
-                        : touches.contains(Touch.result(entry.problemId()));
+                        : touches.contains(Touch.problem(entry.problemId()));
                 if (mentor != null && concerned) {
                     sessions.add(mentor);
                 }
@@ -328,7 +328,7 @@ class PlanLock {
 
         void tell(PlanEntry entry, Intent.Kind kind, String nativeId, long decidedAt) {
             PlanProblem problem = problems.get(entry.problemId());
-            String result = Touch.result(entry.problemId());
+            String result = Touch.problem(entry.problemId());
             // The result changed again after this text was decided: the correction is still owed.
             boolean later = (problem == null || problem.getState() != Problem.State.REPAIRED)
                     && newsRows.after(workspaceId, itemId, decidedAt).stream()

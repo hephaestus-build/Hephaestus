@@ -72,7 +72,7 @@ record RunJudgment(
         var citations = new ArrayList<EvidenceCitation>();
         var problems = new ArrayList<ProblemCandidate>();
         var explanation = new StringJoiner("\n");
-        for (var claim : judgment.path(outcome == ResultOutcome.NOT_MET ? "problems" : "evidence")) {
+        for (var claim : judgment.path(outcome == ResultOutcome.NOT_MET ? "findings" : "evidence")) {
             var quotes = claim.path("quotes").valueStream().map(this::citation).toList();
             citations.addAll(quotes);
             String statement = readerText(claim, "statement");

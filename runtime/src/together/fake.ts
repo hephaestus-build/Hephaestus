@@ -90,7 +90,7 @@ function concerns(item: protocol.Item, session: Address, news: protocol.News, ab
 	}
 	return (
 		about === person ||
-		news.touches.some((touch) => touch.startsWith("result:") && theirs(touch.slice(7)))
+		news.touches.some((touch) => touch.startsWith("problem:") && theirs(touch.slice(8)))
 	);
 }
 
