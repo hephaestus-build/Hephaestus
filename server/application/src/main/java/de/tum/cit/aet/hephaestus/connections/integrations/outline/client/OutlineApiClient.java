@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.integrations.outline.client;
 
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Deletion;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Person;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineWebhookEvents;
 import de.tum.cit.aet.hephaestus.connections.integrations.calls.ProviderReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.OutlineApiException.Reason;
@@ -127,8 +128,10 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
         }
         OutlineTeam team = response.data().getTeam();
         OutlineUser user = response.data().getUser();
-        return new OutlineIdentity(
-                Objects.requireNonNull(team.getId()), team.getName(), user == null ? null : user.getId());
+        String owner = user != null && user.getDeletedAt() == null && Boolean.FALSE.equals(user.getIsSuspended())
+                ? user.getId()
+                : null;
+        return new OutlineIdentity(Objects.requireNonNull(team.getId()), team.getName(), owner);
     }
 
     public record OutlineTokenDescription(
@@ -257,7 +260,7 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
                     resolveAndValidateServerUrl(serverUrl),
                     token,
                     "/api/comments.info",
-                    Map.of("id", id.toString()),
+                    Map.of("id", id.toString(), "includeAnchorText", true),
                     COMMENT_INFO);
             if (answer == null
                     || answer.data() == null
@@ -402,7 +405,13 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
                     WEBHOOK_SUBSCRIPTION_LIST);
             var pageData = OutlineResponse.requirePage(body, "webhookSubscriptions.list");
             for (var row : pageData)
-                all.add(new Subscription(row.getId(), row.getName(), row.getUrl(), row.getEnabled()));
+                all.add(new Subscription(
+                        row.getId(),
+                        row.getName(),
+                        row.getUrl(),
+                        Boolean.TRUE.equals(row.getEnabled())
+                                && row.getEvents() != null
+                                && row.getEvents().containsAll(OutlineWebhookEvents.SUBSCRIBED_EVENTS)));
             if (pageData.size() < PAGE_LIMIT) {
                 return all;
             }

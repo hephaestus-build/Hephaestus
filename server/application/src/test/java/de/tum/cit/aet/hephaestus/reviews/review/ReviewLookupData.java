@@ -13,12 +13,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitL
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Work;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.test.context.TestComponent;
@@ -32,7 +28,6 @@ public class ReviewLookupData {
     private final ConnectionRepository connections;
     private final IdentityProviderRepository providers;
     private final JdbcTemplate jdbc;
-    private final ItemIndexService index;
 
     @Transactional
     public ItemRef work(Workspace workspace, IdentityProviderType type, boolean pullRequest) {
@@ -40,7 +35,7 @@ public class ReviewLookupData {
     }
 
     public String url(ItemRef item) {
-        return StoredWorkFixtures.workUrl(jdbc, Objects.requireNonNull(item.sourceId()));
+        return StoredWorkFixtures.workUrl(jdbc, StoredWorkFixtures.mirrorId(jdbc, item.workspaceId(), item.itemId()));
     }
 
     /** The same stored work, taken and indexed by another workspace with its own connection to the provider. */
@@ -70,19 +65,7 @@ public class ReviewLookupData {
     }
 
     private ItemRef register(Workspace workspace, Mirrored mirrored, long connectionId) {
-        var work = mirrored.work();
-        var parent = index.importRoot(
-                new ItemRegistration(
-                        workspace.getId(),
-                        ScmItemEvents.REPOSITORY,
-                        work.place().id(),
-                        null),
-                connectionId);
-        return index.upsert(new ItemRegistration(
-                workspace.getId(),
-                work.change() ? ScmItemEvents.PULL_REQUEST : ScmItemEvents.ISSUE,
-                work.id(),
-                parent.itemId()));
+        return mirrored.work().select(workspace.getId(), connectionId);
     }
 
     private static String server(IdentityProviderType type) {

@@ -38,18 +38,8 @@ public class OutlinePersonSourceIdentityContributor implements SourcePeople.Docu
     }
 
     @Override
-    public boolean owns(ItemRef item) {
-        Long id = item.sourceId();
-        Long connection = item.connectionId();
-        return id != null
-                && connection != null
-                && tool().equals(item.sourceTool())
-                && repository
-                        .findAccess(item.workspaceId(), id)
-                        .filter(row -> row.workspaceId() == item.workspaceId()
-                                && row.id() == id
-                                && row.connectionId() == connection)
-                        .isPresent();
+    public java.util.Optional<Long> documentId(ItemRef item) {
+        return java.util.Optional.ofNullable(repository.mirrorId(item));
     }
 
     @Override

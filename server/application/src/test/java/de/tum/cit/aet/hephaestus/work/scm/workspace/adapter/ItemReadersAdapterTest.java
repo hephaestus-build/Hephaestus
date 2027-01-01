@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -14,6 +15,9 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems.Stored;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.item.Item;
+import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
@@ -40,8 +44,8 @@ class ItemReadersAdapterTest extends BaseUnitTest {
     private static final long PUBLIC_GITLAB = 13L;
     private static final long GITHUB = 1L;
     private static final long GITLAB = 2L;
-    private static final String PULL_REQUEST = "scm.pull_request";
-    private static final String ISSUE = "scm.issue";
+    private static final String PULL_REQUEST = ItemKind.GITHUB_PULL_REQUEST;
+    private static final String ISSUE = ItemKind.GITHUB_ISSUE;
 
     private static final long PLACE = 100L;
     private static final long SAME_REPOSITORY = 101L;
@@ -60,6 +64,9 @@ class ItemReadersAdapterTest extends BaseUnitTest {
     private WorkItems work;
 
     @Mock
+    private ItemRepository repositories;
+
+    @Mock
     private RepositoryReadAccess access;
 
     @Mock
@@ -75,7 +82,7 @@ class ItemReadersAdapterTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        readers = new ItemReadersAdapter(work, access, storedWork, providers, sources);
+        readers = new ItemReadersAdapter(work, repositories, access, storedWork, providers, sources);
         var stored = Map.ofEntries(
                 repository(PRIVATE),
                 repository(OTHER_PRIVATE),
@@ -96,7 +103,23 @@ class ItemReadersAdapterTest extends BaseUnitTest {
                 Map.entry(
                         FILE_OF_SAME_REPOSITORY,
                         new Stored(
-                                FILE_OF_SAME_REPOSITORY, "scm.file", source(FILE_OF_SAME_REPOSITORY), PRIVATE, null)));
+                                FILE_OF_SAME_REPOSITORY, "github.file", null, 5L, PRIVATE, null)));
+        lenient().when(repositories.findByWorkspaceIdAndIdIn(eq(WORKSPACE), any())).thenAnswer(call -> {
+            List<Long> ids = call.getArgument(1);
+            return ids.stream().map(id -> {
+                var parent = mock(Item.class);
+                var kind = new ItemKind(stored.get(id).kind());
+                boolean github = kind.value().equals(ItemKind.GITHUB_REPOSITORY);
+                lenient().when(parent.getId()).thenReturn(id);
+                lenient().when(parent.getKind()).thenReturn(kind);
+                lenient().when(parent.getSourceTool()).thenReturn(kind.sourceTool());
+                lenient().when(parent.getServerId()).thenReturn(github ? GITHUB : GITLAB);
+                lenient().when(parent.getNativeId()).thenReturn(id.toString());
+                return parent;
+            }).toList();
+        });
+        lenient().when(storedWork.repositoryId(anyLong(), anyLong()))
+                .thenAnswer(call -> java.util.Optional.of(source(call.getArgument(1))));
         lenient().when(work.items(eq(WORKSPACE), anySet())).thenAnswer(call -> {
             Set<Long> ids = call.getArgument(1);
             return stored.values().stream()
@@ -190,10 +213,13 @@ class ItemReadersAdapterTest extends BaseUnitTest {
     }
 
     private static Map.Entry<Long, Stored> repository(long id) {
-        return Map.entry(id, new Stored(id, "scm.repository", source(id), null, null));
+        var kind = id == PRIVATE_GITLAB || id == PUBLIC_GITLAB ? ItemKind.GITLAB_PROJECT : ItemKind.GITHUB_REPOSITORY;
+        return Map.entry(id, new Stored(id, kind, null, 5L, null, null));
     }
 
     private static Map.Entry<Long, Stored> item(long id, String kind, long repository, @Nullable Instant removedAt) {
-        return Map.entry(id, new Stored(id, kind, source(id), repository, removedAt));
+        if (repository == PRIVATE_GITLAB || repository == PUBLIC_GITLAB)
+            kind = kind.equals(ISSUE) ? ItemKind.GITLAB_WORK_ITEM : ItemKind.GITLAB_MERGE_REQUEST;
+        return Map.entry(id, new Stored(id, kind, removedAt, 5L, repository, null));
     }
 }

@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.work.spi.ItemErasure.Reason;
+import de.tum.cit.aet.hephaestus.work.api.ItemImports;
 import java.util.List;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -19,11 +20,13 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 public class OutlineDocumentErasure {
     private final OutlineDocumentRepository documents;
+    private final ItemImports imports;
     private final List<ItemErasure> modules;
     private final OutlineActivityService activity;
 
     public OutlineDocumentErasure(
-            OutlineDocumentRepository documents, List<ItemErasure> modules, OutlineActivityService activity) {
+            OutlineDocumentRepository documents, List<ItemErasure> modules, OutlineActivityService activity, ItemImports imports) {
+        this.imports=imports;
         this.activity = activity;
         this.documents = documents;
         this.modules = modules;
@@ -54,7 +57,9 @@ public class OutlineDocumentErasure {
         var lockedIds = documents.lockIdsOfCollection(workspaceId, connectionId, collectionId);
         if (lockedIds.isEmpty()) return 0;
         tellModules(workspaceId, connectionId, lockedIds, Reason.REMOVED_HERE);
-        return delete(workspaceId, lockedIds);
+        // The item foreign key removed live documents. Deletion barriers have no item.
+        delete(workspaceId, lockedIds);
+        return lockedIds.size();
     }
 
     /** Locks the connection's documents, for a caller that takes the context fence before it erases them. */
@@ -70,7 +75,12 @@ public class OutlineDocumentErasure {
     @Transactional(propagation = Propagation.MANDATORY)
     public long eraseConnection(long workspaceId, long connectionId) {
         var lockedIds = documents.lockIdsOfConnection(workspaceId, connectionId);
-        return lockedIds.isEmpty() ? 0 : delete(workspaceId, lockedIds);
+        if(lockedIds.isEmpty()) return 0;
+        var source = new WorkspaceConnectionRef(IntegrationKind.OUTLINE,workspaceId,null,connectionId);
+        var selected=documents.itemIds(workspaceId,connectionId,lockedIds.toArray(Long[]::new));
+        long count=delete(workspaceId,lockedIds);
+        selected.forEach(id -> imports.withdraw(source,id));
+        return count;
     }
 
     private long delete(long workspaceId, List<Long> lockedIds) {
@@ -80,6 +90,10 @@ public class OutlineDocumentErasure {
     private void tellModules(long workspaceId, long connectionId, List<Long> ids, Reason reason) {
         if (reason == Reason.DELETED_AT_TOOL) activity.withdraw(workspaceId, connectionId, ids);
         var source = new WorkspaceConnectionRef(IntegrationKind.OUTLINE, workspaceId, null, connectionId);
-        modules.forEach(module -> module.eraseDocuments(source, ids, reason));
+        var keys = ids.toArray(Long[]::new);
+        var selected = documents.itemIds(workspaceId,connectionId,keys);
+        modules.forEach(module -> module.eraseDocuments(source, selected, reason));
+        if(reason==Reason.DELETED_AT_TOOL) documents.detachDeleted(workspaceId,connectionId,keys);
+        selected.forEach(id -> imports.withdraw(source,id));
     }
 }

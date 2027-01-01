@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook;
 
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Resource;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineWebhookEvents;
 import de.tum.cit.aet.hephaestus.connections.integrations.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.connections.integrations.VerifiedEvent.Subscription;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -73,10 +74,17 @@ public class OutlineSubjectKeyDeriver {
         copyTexts(delivery, kept, "id", "webhookSubscriptionId", "event", "createdAt");
         JsonNode about = delivery.path("payload");
         ObjectNode keptAbout = kept.putObject("payload");
+        String event = textOrEmpty(delivery, "event");
+        if (OutlineWebhookEvents.changesAccess(event)) return objectMapper.writeValueAsBytes(kept);
         copyTexts(about, keptAbout, "id");
+        var model = keptAbout.putObject("model");
+        var revision = about.path("model").path("revision");
+        if (revision.isIntegralNumber() && revision.canConvertToLong()) model.put("revision", revision.longValue());
         copyTexts(
                 about.path("model"),
-                keptAbout.putObject("model"),
+                model,
+                "documentId",
+                "parentCommentId",
                 "collectionId",
                 "updatedAt",
                 "archivedAt",
@@ -93,12 +101,13 @@ public class OutlineSubjectKeyDeriver {
 
     private static List<String> resources(JsonNode payload) {
         String event = textOrEmpty(payload, "event");
-        if (Resource.reportsDeletion(event)) return List.of();
+        if (Resource.reportsDeletion(event) || OutlineWebhookEvents.changesAccess(event)) return List.of();
         JsonNode about = payload.path("payload");
         Resource type = Resource.of(event).orElse(null);
         var resources = new ArrayList<String>();
         String id = textOrEmpty(about, "id");
-        if (type == Resource.DOCUMENT) {
+        if (event.startsWith("comments.")) id = textOrEmpty(about.path("model"), "documentId");
+        if (type == Resource.DOCUMENT || event.startsWith("comments.")) {
             if (!id.isBlank()) resources.add(Resource.DOCUMENT.key(id));
             String collection = textOrEmpty(about.path("model"), "collectionId");
             if (!collection.isBlank()) resources.add(Resource.COLLECTION.key(collection));
@@ -114,7 +123,7 @@ public class OutlineSubjectKeyDeriver {
             subscriptionId = UNKNOWN_TOKEN;
         }
         String event = textOrEmpty(payload, "event");
-        String eventToken = Resource.of(event).isPresent() ? sanitize(event) : UNKNOWN_TOKEN;
+        String eventToken = OutlineWebhookEvents.SUBSCRIBED_EVENTS.contains(event) ? sanitize(event) : UNKNOWN_TOKEN;
         return SUBJECT_PREFIX + subscriptionId + "." + eventToken;
     }
 

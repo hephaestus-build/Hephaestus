@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -53,7 +54,7 @@ class OutlineDeletionSweep {
             if (!marked && live.contains(collectionId)) continue;
             try {
                 if (marked || outline.collectionDeleted(grant, collectionId, mode) == Deletion.YES) {
-                    retention.clearDeletedCollection(grant, collectionId, attempt);
+                    retention.clearDeletedCollection(new OutlineMirrorRetentionService.Cleanup(grant, row), attempt);
                 }
             } catch (ObjectOptimisticLockingFailureException e) {
                 // The other collections still sync, and the next reconcile asks again.
@@ -81,19 +82,20 @@ class OutlineDeletionSweep {
             Mode mode,
             String collectionId,
             Map<String, OutlineDocumentSnapshot> existing,
-            Set<String> listed,
+            Predicate<String> listed,
             Instant now,
             BooleanSupplier cancelled,
             EventSteps attempt) {
         int tombstoned = 0;
         for (OutlineDocumentSnapshot doc : List.copyOf(existing.values())) {
             String documentId = doc.documentId();
-            if (!collectionId.equals(doc.collectionId()) || listed.contains(documentId) || doc.isDeleted()) continue;
+            if (!collectionId.equals(doc.collectionId()) || listed.test(documentId) || doc.isDeleted()) continue;
             if (cancelled.getAsBoolean()) return false;
-            boolean stays = MirrorRead.document(outline.text(grant, Part.READABLE_DOCUMENT, documentId, mode))
-                    .filter(current -> isMirrorable(grant, current))
-                    .isPresent();
-            if (!stays && retention.tombstone(grant, documentId, now, existing, null, attempt)) tombstoned++;
+            var current = MirrorRead.document(outline.text(grant, Part.READABLE_DOCUMENT, documentId, mode))
+                    .orElse(null);
+            if (current != null && (!documentId.equals(current.id()) || isMirrorable(grant, current))) continue;
+            Instant removedAt = current == null ? null : current.removalTime();
+            if (retention.tombstone(grant, documentId, now, existing, removedAt, attempt)) tombstoned++;
         }
         if (tombstoned > 0) {
             log.info(

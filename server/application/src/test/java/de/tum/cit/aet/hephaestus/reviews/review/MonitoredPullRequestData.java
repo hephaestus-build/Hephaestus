@@ -14,13 +14,10 @@ import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
 import lombok.RequiredArgsConstructor;
@@ -40,7 +37,6 @@ public class MonitoredPullRequestData {
     private final UserRepository users;
     private final IdentityRepository identities;
     private final PullRequestRepository pulls;
-    private final ItemIndexService items;
     private final ItemRepository itemRows;
 
     /**
@@ -83,8 +79,9 @@ public class MonitoredPullRequestData {
     /** Another pull request through the same repository connection and author. */
     @Transactional
     public ReviewIntegrationData.Scenario another(ReviewIntegrationData.Scenario seed) {
-        var first = pulls.findById(Objects.requireNonNull(seed.item().getSourceId()))
-                .orElseThrow();
+        var first = pulls.findById(Objects.requireNonNull(jdbc.queryForObject("""
+                SELECT id FROM github.pull_request WHERE provider_id=? AND CAST(native_id AS text)=?
+                """,Long.class,seed.item().getServerId(),seed.item().getNativeId()))).orElseThrow();
         var repository = first.getRepository();
         var place = new Place(
                 true,
@@ -98,7 +95,7 @@ public class MonitoredPullRequestData {
                 place,
                 first.getAuthor(),
                 first.getNumber() + 1,
-                Objects.requireNonNull(seed.item().getParentId()));
+                Objects.requireNonNull(seed.item().getActingConnectionId()));
     }
 
     /** An open pull request or merge request in a place that the workspace takes through the given connection. */
@@ -112,18 +109,15 @@ public class MonitoredPullRequestData {
                 ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
                 "PUBLIC");
         StoredWorkFixtures.connect(jdbc, workspaceId, connectionId, place);
-        var parent = items.importRoot(
-                new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, place.id(), null), connectionId);
-        return pullRequest(seed, place, author, 1, parent.itemId());
+        return pullRequest(seed,place,author,1,connectionId);
     }
 
     private ReviewIntegrationData.Scenario pullRequest(
-            ReviewIntegrationData.Scenario seed, Place place, @Nullable User author, int number, long parentId) {
+            ReviewIntegrationData.Scenario seed, Place place, @Nullable User author, int number, long connectionId) {
         var work = StoredWorkFixtures.work(jdbc, place, true, number, "Standing work", "A monitored change.");
         if (author != null)
             jdbc.update("UPDATE " + work.table() + " SET author_id = ? WHERE id = ?", author.getId(), work.id());
-        var item = items.upsert(
-                new ItemRegistration(seed.workspace().getId(), ScmItemEvents.PULL_REQUEST, work.id(), parentId));
+        var item = work.select(seed.workspace().getId(),connectionId);
         return new ReviewIntegrationData.Scenario(
                 seed.workspace(),
                 seed.account(),

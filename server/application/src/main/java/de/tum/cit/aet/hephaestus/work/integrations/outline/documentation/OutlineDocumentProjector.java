@@ -29,7 +29,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Missing or evicted documents project as absence markers; reads must not alter materialization state.
+ * Missing documents project as absence markers; reads must not alter materialization state.
  * Resolve authors through {@link OutlineIdentityResolver}; unlinked authors retain names without account ids.
  */
 @Component
@@ -107,7 +107,7 @@ public class OutlineDocumentProjector implements DocumentProjection {
                 .toList();
     }
 
-    /** Maps a mirrored row to the agent view; a tombstoned/evicted document serves a null body. */
+    /** Maps a mirrored row to the agent view; a tombstoned document serves a null body. */
     private ProjectedDocument project(
             OutlineDocument doc, AuthorContext authors, Map<CollectionKey, String> collectionNames) {
         Optional<Server> source = sources.recorded(doc.getWorkspaceId(), doc.getConnectionId());
@@ -119,7 +119,7 @@ public class OutlineDocumentProjector implements DocumentProjection {
                     var subjects = new LinkedHashSet<String>();
                     if (doc.getCreatedBySubject() != null) subjects.add(doc.getCreatedBySubject());
                     if (doc.getUpdatedBySubject() != null) subjects.add(doc.getUpdatedBySubject());
-                    if (doc.getCollaboratorSubjects() != null) subjects.addAll(doc.getCollaboratorSubjects());
+                    subjects.addAll(doc.getCollaboratorSubjects());
                     subjects.stream()
                             .filter(subject -> !subject.isBlank())
                             .forEach(subject -> personCopies.recordWriter(
@@ -183,13 +183,12 @@ public class OutlineDocumentProjector implements DocumentProjection {
      * {@code documents.list} payload carries no names for middle editors.
      */
     private static List<ProjectedDocument.Collaborator> collaborators(OutlineDocument doc, AuthorContext authors) {
-        List<String> subjects = doc.getCollaboratorSubjects();
-        if (subjects == null || subjects.isEmpty()) {
+        var subjects = doc.getCollaboratorSubjects();
+        if (subjects.isEmpty()) {
             return List.of();
         }
-        Set<String> distinct = new LinkedHashSet<>(subjects);
-        List<ProjectedDocument.Collaborator> result = new ArrayList<>(distinct.size());
-        for (String subject : distinct) {
+        List<ProjectedDocument.Collaborator> result = new ArrayList<>(subjects.size());
+        for (String subject : subjects) {
             if (subject == null || subject.isBlank()) {
                 continue;
             }

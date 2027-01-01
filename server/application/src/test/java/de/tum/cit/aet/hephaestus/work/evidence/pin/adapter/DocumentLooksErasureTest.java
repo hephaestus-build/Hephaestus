@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.evidence.pin.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -33,22 +32,20 @@ class DocumentLooksErasureTest {
 
     @Test
     void shouldNameADocumentThatIsGoneAndNotOneThatIsTooOld() {
-        when(items.documentImports(outline, List.of(3L))).thenReturn(List.of(41L));
         when(stored.firstStored(11, new Long[] {41L})).thenReturn(STORED);
 
-        erasure.eraseDocuments(outline, List.of(3L), Reason.TOO_OLD);
+        erasure.eraseDocuments(outline, List.of(41L), Reason.TOO_OLD);
         assertThat(events).isEmpty();
 
-        erasure.eraseDocuments(outline, List.of(3L), Reason.DELETED_AT_TOOL);
-        erasure.eraseDocuments(outline, List.of(3L), Reason.REMOVED_HERE);
+        erasure.eraseDocuments(outline, List.of(41L), Reason.DELETED_AT_TOOL);
+        erasure.eraseDocuments(outline, List.of(41L), Reason.REMOVED_HERE);
         assertErased(gone(Set.of(41L), null), gone(Set.of(41L), null));
     }
 
     @Test
     void shouldNameNoRowThatNeverBecameAnItem() {
-        when(items.documentImports(any(), any())).thenReturn(List.of());
         when(items.imports(outline)).thenReturn(List.of());
-        erasure.eraseDocuments(outline, List.of(3L), Reason.DELETED_AT_TOOL);
+        erasure.eraseDocuments(outline, List.of(), Reason.DELETED_AT_TOOL);
         erasure.erase(outline);
         erasure.repeatOutside(outline, ERASED);
         assertThat(events).isEmpty();

@@ -68,7 +68,7 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
                         CONNECTION_ID,
                         "creator",
                         "editor",
-                        List.of("collaborator", "creator"),
+                        new String[] {"collaborator", "creator"},
                         null)));
         when(connections.recorded(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(connection));
         when(providers.findProviderId("OUTLINE", SERVER_URL)).thenReturn(Optional.of(PROVIDER_ID));
@@ -166,8 +166,8 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
                 .thenReturn(Optional.of(connection("https://unapproved.example.com")));
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID, human)).isFalse();
         when(documents.findAccess(WORKSPACE_ID, DOCUMENT_ID))
-                .thenReturn(Optional.of(
-                        new OutlineDocumentAccess(8L, DOCUMENT_ID, CONNECTION_ID, "creator", null, null, null)));
+                .thenReturn(Optional.of(new OutlineDocumentAccess(
+                        8L, DOCUMENT_ID, CONNECTION_ID, "creator", null, new String[0], null)));
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID, human)).isFalse();
     }
 
@@ -226,8 +226,8 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
     @Test
     void refusesTheActualUnapprovedConnectionEvenIfAnotherWorkspaceConnectionIsApproved() {
         when(documents.findAccess(WORKSPACE_ID, DOCUMENT_ID))
-                .thenReturn(Optional.of(
-                        new OutlineDocumentAccess(WORKSPACE_ID, DOCUMENT_ID, CONNECTION_ID, null, null, null, null)));
+                .thenReturn(Optional.of(new OutlineDocumentAccess(
+                        WORKSPACE_ID, DOCUMENT_ID, CONNECTION_ID, null, null, new String[0], null)));
         when(connections.recorded(WORKSPACE_ID, CONNECTION_ID))
                 .thenReturn(Optional.of(connection("https://unapproved.example.com")));
         when(providers.findProviderId("OUTLINE", "https://unapproved.example.com"))
@@ -243,13 +243,13 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
     void refusesMissingSourceForeignHeaderAndMissingProviderWithoutLookingUpPeople() {
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isFalse();
         when(documents.findAccess(WORKSPACE_ID, DOCUMENT_ID))
-                .thenReturn(Optional.of(
-                        new OutlineDocumentAccess(8L, DOCUMENT_ID, CONNECTION_ID, "creator", null, null, null)));
+                .thenReturn(Optional.of(new OutlineDocumentAccess(
+                        8L, DOCUMENT_ID, CONNECTION_ID, "creator", null, new String[0], null)));
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isFalse();
         verifyNoInteractions(connections, providers, identities, accounts);
         when(documents.findAccess(WORKSPACE_ID, DOCUMENT_ID))
                 .thenReturn(Optional.of(new OutlineDocumentAccess(
-                        WORKSPACE_ID, DOCUMENT_ID, CONNECTION_ID, "creator", null, null, null)));
+                        WORKSPACE_ID, DOCUMENT_ID, CONNECTION_ID, "creator", null, new String[0], null)));
         when(connections.recorded(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(connection(SERVER_URL)));
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isFalse();
         verifyNoInteractions(identities, accounts);
@@ -265,7 +265,7 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
                         CONNECTION_ID,
                         "creator",
                         "editor",
-                        List.of("collaborator"),
+                        new String[] {"collaborator"},
                         Instant.EPOCH)));
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isTrue();
         verify(documents, never()).findByWorkspaceIdAndIdForProjection(anyLong(), any(), anyLong());

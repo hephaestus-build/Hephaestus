@@ -4,6 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import java.sql.Timestamp;
 import java.time.Instant;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -25,6 +27,11 @@ public final class StoredWorkFixtures {
             return gitHub ? "github.repository" : "gitlab.project";
         }
 
+        public ItemRef select(long workspaceId,long connectionId) {
+            var kind = new ItemKind(gitHub ? ItemKind.GITHUB_REPOSITORY : ItemKind.GITLAB_PROJECT);
+            return WorkFixtures.supply(workspaceId,connectionId,kind,Long.toString(nativeId),null);
+        }
+
         public String connectedTable() {
             return gitHub ? "github.connected_repository" : "gitlab.connected_project";
         }
@@ -37,6 +44,14 @@ public final class StoredWorkFixtures {
 
     /** An issue, or with {@code change} a pull request or merge request. */
     public record Work(Place place, boolean change, long id, long nativeId, int number, String url) {
+        public ItemRef select(long workspaceId,long connectionId) {
+            var root=place.select(workspaceId,connectionId);
+            var kind = new ItemKind(place.gitHub()
+                    ? (change ? ItemKind.GITHUB_PULL_REQUEST : ItemKind.GITHUB_ISSUE)
+                    : (change ? ItemKind.GITLAB_MERGE_REQUEST : ItemKind.GITLAB_WORK_ITEM));
+            return WorkFixtures.supply(workspaceId,connectionId,kind,Long.toString(nativeId),root.itemId());
+        }
+
         public String table() {
             return workTable(place.gitHub(), change);
         }
@@ -55,6 +70,19 @@ public final class StoredWorkFixtures {
                 UNION ALL SELECT 'gitlab.issue' FROM gitlab.issue WHERE id = ?1
                 UNION ALL SELECT 'gitlab.merge_request' FROM gitlab.merge_request WHERE id = ?1
                 """.replace("?1", Long.toString(workId)), String.class));
+    }
+
+    /** The row to edit in tests that simulate a later provider update. */
+    public static long mirrorId(JdbcTemplate jdbc, long workspaceId, long itemId) {
+        return Objects.requireNonNull(jdbc.queryForObject("""
+                SELECT w.id FROM item i JOIN (
+                    SELECT 'github.issue' AS kind, provider_id, native_id, id FROM github.issue
+                    UNION ALL SELECT 'github.pull_request', provider_id, native_id, id FROM github.pull_request
+                    UNION ALL SELECT 'gitlab.work_item', provider_id, native_id, id FROM gitlab.issue
+                    UNION ALL SELECT 'gitlab.merge_request', provider_id, native_id, id FROM gitlab.merge_request
+                ) w ON w.kind=i.kind AND w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
+                WHERE i.workspace_id=? AND i.id=?
+                """, Long.class, workspaceId, itemId));
     }
 
     public static String workUrl(JdbcTemplate jdbc, long workId) {

@@ -87,8 +87,9 @@ class OutlineDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrati
         document.setCollectionId(collection);
         document.setTitle("Handbook");
         document.setBodyMarkdown(WORDS);
-        long documentId =
-                Objects.requireNonNull(documents.saveAndFlush(document).getId());
+        long documentId = Objects.requireNonNull(databaseTestUtils
+                .saveInWorkspace(workspaceId, documents, document)
+                .getId());
         check.seedReview(workspace, person, DocumentEvents.DOCUMENT.value(), documentId, connectionId);
         check.seedSync(workspaceId, connectionId, IntegrationKind.OUTLINE);
 

@@ -6,33 +6,23 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
-import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipRoster;
 import java.util.Collection;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
+import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 @Component
+@RequiredArgsConstructor
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true")
-public class OutlineRosterIdentityResolver {
+public class OutlineAuthors {
     private final Outline connections;
     private final GitProviderRegistry providers;
-    private final MembershipRoster memberships;
     private final Removals removals;
-
-    public OutlineRosterIdentityResolver(
-            Outline connections, GitProviderRegistry providers, MembershipRoster memberships, Removals removals) {
-        this.connections = connections;
-        this.providers = providers;
-        this.memberships = memberships;
-        this.removals = removals;
-    }
 
     /** The Outline instance of a connection: its identity provider and its team. */
     private record Instance(long providerId, @Nullable String team) {
@@ -67,22 +57,15 @@ public class OutlineRosterIdentityResolver {
             document.setUpdatedBySubject(null);
             document.setUpdatedByName(null);
         }
-        List<String> collaborators = document.getCollaboratorSubjects();
-        if (collaborators != null) {
-            List<String> kept = collaborators.stream()
-                    .filter(subject -> !refused.contains(subject))
-                    .toList();
-            document.setCollaboratorSubjects(kept.isEmpty() ? null : kept);
-        }
+        document.getCollaboratorSubjects().removeAll(refused);
     }
 
     private static Set<String> subjects(
-            @Nullable String creator, @Nullable String editor, @Nullable Collection<String> collaborators) {
+            @Nullable String creator, @Nullable String editor, Collection<String> collaborators) {
         Set<String> subjects = new LinkedHashSet<>();
         if (creator != null && !creator.isBlank()) subjects.add(creator);
         if (editor != null && !editor.isBlank()) subjects.add(editor);
-        if (collaborators != null)
-            collaborators.stream().filter(subject -> !subject.isBlank()).forEach(subjects::add);
+        collaborators.stream().filter(subject -> !subject.isBlank()).forEach(subjects::add);
         return subjects;
     }
 
@@ -100,22 +83,5 @@ public class OutlineRosterIdentityResolver {
         if (serverUrl == null || serverUrl.isBlank())
             throw new IllegalArgumentException("Outline server URL is required");
         return new Endpoint(serverUrl, connection.teamId());
-    }
-
-    public void recordAuthors(OutlineDocument document) {
-        Instance instance = instance(document.getWorkspaceId(), document.getConnectionId());
-        Map<String, String> authors = new LinkedHashMap<>();
-        add(authors, document.getCreatedBySubject(), document.getCreatedByName());
-        add(authors, document.getUpdatedBySubject(), document.getUpdatedByName());
-        // A refused author (erased, disabled, or with an account being erased) is skipped; the others still join.
-        // All authors in one call: their keys come before the workspace row.
-        Map<PersonIdentity, String> humans = new LinkedHashMap<>();
-        authors.forEach((subject, name) -> humans.put(instance.identity(subject), name));
-        memberships.admitMembers(document.getWorkspaceId(), humans);
-    }
-
-    private static void add(Map<String, String> authors, @Nullable String subject, @Nullable String name) {
-        if (subject != null && !subject.isBlank() && name != null && !name.isBlank())
-            authors.putIfAbsent(subject, name);
     }
 }

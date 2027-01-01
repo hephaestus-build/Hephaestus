@@ -13,41 +13,42 @@ import org.springframework.data.repository.query.Param;
 public interface OutlineWorkRepository extends Repository<OutlineDocument, Long> {
     String IMPORTED = """
         FROM outline.document d JOIN item i ON i.workspace_id=d.workspace_id
-          AND i.source_id=d.id AND i.source_tool='OUTLINE' AND i.kind='docs.document'
-          AND i.parent_id IS NULL AND i.removed_at IS NULL
+          AND i.id=d.item_id AND i.source_tool='OUTLINE' AND i.kind='docs.document'
+          AND i.removed_at IS NULL
         """;
 
     String SELECTED = """
         WHERE d.workspace_id=:workspaceId AND (:item=0 OR i.id=:item)
-          AND d.published_at<=:#{#reader.now()}
         """ + OutlineDocumentRepository.SELECTED;
 
     String WRITERS = """
         SELECT d.connection_id, d.created_by_subject AS subject
         UNION ALL SELECT d.connection_id, d.updated_by_subject
-        UNION ALL SELECT d.connection_id, jsonb_array_elements_text(d.collaborator_subjects)
+        UNION ALL SELECT w.connection_id,w.collaborator_subject FROM outline.document_collaborator w
+            WHERE w.workspace_id=d.workspace_id AND w.connection_id=d.connection_id AND w.document_id=d.id
         """;
 
     String REVISIONS = """
-        FROM jsonb_each(d.outline_revisions->'entries') e
-        WHERE d.outline_revisions->>'registration'=d.reader_registration::text
-          AND d.outline_revisions->>'generation'=d.reader_generation::text
-          AND d.outline_revisions->>'revision'=d.outline_revision::text
-          AND e.value->>'createdAt' IS NOT NULL AND e.value->>'author' IS NOT NULL
+        FROM outline.revision e
+        WHERE e.workspace_id=d.workspace_id AND e.connection_id=d.connection_id AND e.document_id=d.id
+          AND e.reader_registration=d.reader_registration
+          AND e.reader_generation=d.reader_generation
+          AND e.document_revision=d.outline_revision
+          AND e.author_subject IS NOT NULL
         """;
 
     String CURRENT_COMMENT = """
-          AND d.outline_comments->>'registration'=d.reader_registration::text
-          AND d.outline_comments->>'generation'=d.reader_generation::text
-          AND d.outline_comments->>'revision'=d.outline_revision::text
-          AND btrim(e.value->>'author')<>'' AND e.value->>'body' IS NOT NULL
-          AND CAST(e.value->>'createdAt' AS timestamptz)<=CAST(e.value->>'updatedAt' AS timestamptz)
-          AND CAST(e.value->>'updatedAt' AS timestamptz)<=:#{#reader.now()}
+          AND e.reader_registration=d.reader_registration
+          AND e.reader_generation=d.reader_generation
+          AND e.document_revision=d.outline_revision
+          AND btrim(e.author_subject)<>'' AND e.body IS NOT NULL
+          AND e.created_at<=e.updated_at
+          AND e.updated_at<=:#{#reader.now()}
         """;
 
     /** Ask for the writers once. The second read refuses any new subject until it too has permission. */
     @NativeQuery("SELECT DISTINCT w.subject " + IMPORTED + " CROSS JOIN LATERAL ( " + WRITERS
-            + " UNION ALL SELECT d.connection_id, e.value->>'author' " + REVISIONS + ") w " + SELECTED
+            + " UNION ALL SELECT d.connection_id, e.author_subject " + REVISIONS + ") w " + SELECTED
             + " AND btrim(w.subject)<>''")
     List<String> subjects(
             @Param("workspaceId") long workspaceId,
@@ -98,9 +99,9 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
           CROSS JOIN LATERAL (
             SELECT d.published_at AS occurred,'PUBLISHED' AS kind,NULL::text AS actor,'' AS event_id
             UNION ALL
-            SELECT CAST(e.value->>'createdAt' AS timestamptz),'REVISED',e.value->>'author',e.key
+            SELECT e.created_at,'REVISED',e.author_subject,e.revision_id
         """ + REVISIONS + """
-              AND e.value->>'author'=ANY(CAST(:allowed AS text[]))
+              AND e.author_subject=ANY(CAST(:allowed AS text[]))
           ) f
         """ + SELECTED + """
           AND NOT EXISTS (SELECT 1 FROM (
@@ -147,13 +148,21 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
             @Param("reader") Reader reader,
             @Param("item") long item);
 
+    @NativeQuery("SELECT DISTINCT place.id " + IMPORTED + " JOIN outline.collection place "
+            + OutlineDocumentRepository.COLLECTION + SELECTED)
+    List<Long> visibleCollections(
+            @Param("workspaceId") long workspaceId,
+            @Param("source") Server source,
+            @Param("reader") Reader reader,
+            @Param("item") long item);
+
     record OpenComment(long itemId, String author, Instant created) {}
 
     /** The comments that start a discussion which nobody resolved, on the revision that is shown. */
-    @NativeQuery("SELECT i.id,e.value->>'author',CAST(e.value->>'createdAt' AS timestamptz) " + IMPORTED + """
-        CROSS JOIN LATERAL jsonb_each(d.outline_comments->'entries') e
+    @NativeQuery("SELECT i.id,e.author_subject,e.created_at " + IMPORTED + """
+        JOIN outline.comment e ON e.workspace_id=d.workspace_id AND e.connection_id=d.connection_id AND e.document_id=d.id
         """
-            + SELECTED + CURRENT_COMMENT + " AND e.value->>'parent' IS NULL AND e.value->>'resolvedAt' IS NULL")
+            + SELECTED + CURRENT_COMMENT + " AND e.parent_comment_id IS NULL AND e.resolved_at IS NULL")
     List<OpenComment> openComments(
             @Param("workspaceId") long workspaceId,
             @Param("source") Server source,
@@ -164,17 +173,13 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
             long id,
             @Nullable String body,
             @Nullable String icon,
-            @Nullable String color,
-            String nativeId,
-            String subject) {}
+            @Nullable String color) {}
 
-    @NativeQuery(
-            "SELECT d.id,CASE WHEN d.content_hash IS NOT NULL THEN d.body_markdown END, place.icon, place.color, d.document_id, place.reader_subject "
-                    + IMPORTED + """
- JOIN outline.collection place ON place.workspace_id=d.workspace_id AND place.id=d.reader_registration
- """ + SELECTED
-                    + " AND d.id=:#{#snapshot.documentId()} AND d.version=:#{#snapshot.version()}"
-                    + " AND d.outline_revision=:#{#snapshot.revision()}")
+    @NativeQuery("SELECT d.id,CASE WHEN d.content_hash IS NOT NULL THEN d.body_markdown END, place.icon, place.color "
+            + IMPORTED + " LEFT JOIN outline.collection place " + OutlineDocumentRepository.COLLECTION
+            + SELECTED
+            + " AND d.id=:#{#snapshot.documentId()} AND d.version=:#{#snapshot.version()}"
+            + " AND d.outline_revision=:#{#snapshot.revision()}")
     Optional<Content> content(
             @Param("workspaceId") long workspaceId,
             @Param("source") Server source,
@@ -194,17 +199,17 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
             @Nullable String resolver) {}
 
     @NativeQuery("""
-        SELECT e.key,e.value->>'parent',e.value->>'author',CAST(e.value->>'createdAt' AS timestamptz),
-               CAST(e.value->>'updatedAt' AS timestamptz),e.value->>'body',e.value->>'anchor',
-               CAST(e.value->>'resolvedAt' AS timestamptz),e.value->>'resolver'
+        SELECT e.comment_id,e.parent_comment_id,e.author_subject,e.created_at,
+               e.updated_at,e.body,e.anchor_text,
+               e.resolved_at,e.resolver_subject
         """ + IMPORTED + """
-        CROSS JOIN LATERAL jsonb_each(d.outline_comments->'entries') e
+        JOIN outline.comment e ON e.workspace_id=d.workspace_id AND e.connection_id=d.connection_id AND e.document_id=d.id
         """ + SELECTED + """
           AND d.id=:#{#snapshot.documentId()} AND d.version=:#{#snapshot.version()}
         """ + CURRENT_COMMENT + """
-          AND (e.value->>'resolvedAt' IS NULL OR (btrim(e.value->>'resolver')<>''
-               AND CAST(e.value->>'resolvedAt' AS timestamptz)<=:#{#reader.now()}))
-        ORDER BY CAST(e.value->>'createdAt' AS timestamptz),e.key
+          AND (e.resolved_at IS NULL OR (btrim(e.resolver_subject)<>''
+               AND e.resolved_at<=:#{#reader.now()}))
+        ORDER BY e.created_at,e.comment_id
         """)
     List<Comment> comments(
             @Param("workspaceId") long workspaceId,
@@ -229,7 +234,7 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
         SELECT root.id AS root_item,r.id AS root_doc,r.connection_id,r.version AS root_version,r.outline_revision,
                link.item_id,link.document_id,link.version,link.parent
         FROM item root JOIN outline.document r ON r.workspace_id=root.workspace_id
-          AND r.id=root.source_id
+          AND r.item_id=root.id
         CROSS JOIN LATERAL (
           SELECT i.id AS item_id,d.id AS document_id,d.version,
                  (d.document_id IS NOT DISTINCT FROM r.parent_document_id) AS parent
@@ -241,7 +246,7 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
           ORDER BY parent DESC,d.id LIMIT 100
         ) link
         WHERE root.workspace_id=:workspaceId AND root.id IN (:roots) AND root.removed_at IS NULL
-          AND root.source_tool='OUTLINE' AND root.kind='docs.document' AND root.parent_id IS NULL
+          AND root.source_tool='OUTLINE' AND root.kind='docs.document'
           AND r.outline_revision IS NOT NULL AND r.deleted_at IS NULL
         ORDER BY root.id,link.parent DESC,link.document_id
         """)

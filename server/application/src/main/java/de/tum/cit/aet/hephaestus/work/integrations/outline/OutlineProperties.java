@@ -14,19 +14,16 @@ import org.springframework.boot.convert.DurationUnit;
  * hephaestus.integration.outline:
  *   enabled: true
  *   sync: { cron: "0 0 0/6 * * *", export-budget: 500 }
- *   cache: { max-size-mb: 200 }
  *   removed-document-retention: 30d
  * }</pre>
  *
  * @param sync      scheduling and pacing of the reconcile passes
- * @param cache     bound on the per-workspace mirrored-body footprint
  * @param removedDocumentRetention How long a document that Hephaestus can no longer read in Outline stays as a tombstone
  *     before its row is dropped.
  */
 @ConfigurationProperties(prefix = "hephaestus.integration.outline")
 public record OutlineProperties(
         @DefaultValue Sync sync,
-        @DefaultValue Cache cache,
         @DurationUnit(HOURS) @DefaultValue("720h") Duration removedDocumentRetention) {
     /**
      * {@code OutlineIntegrationSyncRunner} reads the {@code cron} yml key straight off the Environment, so it is
@@ -36,10 +33,4 @@ public record OutlineProperties(
      *                     budget stays pending, and the next sync of the waiting collections continues it.
      */
     public record Sync(@DefaultValue("500") int exportBudget) {}
-
-    /**
-     * @param maxSizeMb Cap, for each workspace, on the total size of mirrored document bodies. Above it, the bodies
-     *                  that were materialized longest ago are evicted, and their rows stay.
-     */
-    public record Cache(@DefaultValue("200") int maxSizeMb) {}
 }

@@ -82,9 +82,6 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
     private static final Pattern NATIVE_ID = Pattern.compile("[0-9]{1,19}");
     /** The item event actor store. The sweep uses the same predicate as the erasure request. */
     private static final String ACTOR = "item_event";
-    /** The store of the people of an item. */
-    private static final String ITEM_PEOPLE = "item_person";
-
     private static final RetryPolicy CONFLICTS = RetryPolicy.builder()
             .includes(ConcurrencyFailureException.class)
             .maxRetries(3)
@@ -130,12 +127,12 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
                         Stream.<PersonDataCatalog>of(scmCatalog, itemEventCatalog)
                                 .flatMap(catalog -> catalog.contributors().stream())
                                 .filter(store ->
-                                        Set.of(PROFILE, ACTOR, ITEM_PEOPLE).contains(store.store())))
+                                        Set.of(PROFILE, ACTOR).contains(store.store())))
                 .forEach(store -> {
                     if (stores.put(store.store(), store) != null)
                         throw new IllegalStateException("Two owners name the store " + store.store());
                 });
-        if (!stores.keySet().containsAll(Set.of(PROFILE, ACTOR, ITEM_PEOPLE)))
+        if (!stores.keySet().containsAll(Set.of(PROFILE, ACTOR)))
             throw new IllegalStateException("A catalog lacks a store that the restricted-identity sweep repairs");
         if (!stores.values().stream().allMatch(StillMatchingErasure.class::isInstance))
             throw new IllegalStateException(
@@ -230,7 +227,7 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
         }
     }
 
-    private record Candidate(long userId, long providerId, long nativeId, boolean profile, boolean data) {
+    private record Candidate(long userId, long providerId, long nativeId, boolean profile) {
         PersonScope scope() {
             return new PersonScope(null, List.of(identity()), List.of(userId));
         }
@@ -263,17 +260,14 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
                 """
                 SELECT DISTINCT u.id, u.provider_id, u.native_id,
                   (u.login IS DISTINCT FROM 'erased:' || u.id OR u.name IS NOT NULL OR u.email IS NOT NULL
-                    OR COALESCE(u.avatar_url, '') <> '' OR COALESCE(u.html_url, '') <> '') AS profile,
-                  ((u.login IS DISTINCT FROM 'erased:' || u.id OR u.name IS NOT NULL OR u.email IS NOT NULL
-                        OR COALESCE(u.avatar_url, '') <> '' OR COALESCE(u.html_url, '') <> '')
-                    OR EXISTS (SELECT 1 FROM item_person m WHERE m.user_id = u.id)) AS data
+                    OR COALESCE(u.avatar_url, '') <> '' OR COALESCE(u.html_url, '') <> '') AS profile
                 FROM unnest(CAST(? AS bigint[]), CAST(? AS bigint[])) AS e(provider_id, native_id)
                 JOIN "user" u ON u.provider_id = e.provider_id AND u.native_id = e.native_id
                 WHERE public.person_identity_erased(u.provider_id, u.native_id::text, '')
                 ORDER BY u.id
                 """,
                 (rs, row) ->
-                        new Candidate(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getBoolean(4), rs.getBoolean(5)),
+                        new Candidate(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getBoolean(4)),
                 new SqlArrayValue("bigint", providers.toArray()),
                 new SqlArrayValue("bigint", nativeIds.toArray()));
         var unknown = withoutData(erased, Set.of());
@@ -281,14 +275,14 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
         if (!unknown.isEmpty()) tools.forEach(tool -> restored.addAll(tool.named(unknown)));
         restored.addAll(actors(withoutData(erased, restored), deferred));
         return erased.stream()
-                .filter(candidate -> candidate.data() || restored.contains(candidate.userId()))
+                .filter(candidate -> candidate.profile() || restored.contains(candidate.userId()))
                 .toList();
     }
 
     /** The candidates that nothing was found for yet. */
     private static List<Long> withoutData(List<Candidate> candidates, Set<Long> restored) {
         return candidates.stream()
-                .filter(candidate -> !candidate.data() && !restored.contains(candidate.userId()))
+                .filter(candidate -> !candidate.profile() && !restored.contains(candidate.userId()))
                 .map(Candidate::userId)
                 .toList();
     }

@@ -65,6 +65,7 @@ public class ScmWorkCapture {
     private final ScmCaptureContributors contributors;
     private final ReviewRepositoryPreparer preparer;
     private final ScmWorkLookup workLookup;
+    private final ScmItemAccess items;
     private final ScmRetainedOccasionEvidence occasionEvidence;
     private final List<ScmDiffVersionSource> diffVersions;
     private final Clock clock;
@@ -184,14 +185,14 @@ public class ScmWorkCapture {
                 .filter(ref -> ref.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW) && labels.containsKey(ref.itemId()))
                 .toList();
         var reviews = workLookup.reviews(titled.stream()
-                .map(ref -> Objects.requireNonNull(ref.sourceId()))
+                .map(ref -> items.rowId(ref))
                 .collect(Collectors.toSet()));
         var contributor = contributors.contributorsFor(reviews.values().stream()
                 .map(StoredReview::changeAuthor)
                 .filter(Objects::nonNull)
                 .toList());
         for (var ref : titled) {
-            var review = reviews.get(Objects.requireNonNull(ref.sourceId()));
+            var review = reviews.get(items.rowId(ref));
             var author = review == null ? null : review.changeAuthor();
             if (author == null || !contributors.mayRead(contributor.apply(author)))
                 readable.computeIfPresent(ref.itemId(), (id, label) -> label.withoutTitle());
