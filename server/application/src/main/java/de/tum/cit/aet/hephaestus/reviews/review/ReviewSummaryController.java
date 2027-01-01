@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
@@ -79,6 +81,7 @@ public class ReviewSummaryController {
                 .body(cancelled);
     }
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping
     @Operation(
             summary = "List practice reviews with check and feedback outcomes",

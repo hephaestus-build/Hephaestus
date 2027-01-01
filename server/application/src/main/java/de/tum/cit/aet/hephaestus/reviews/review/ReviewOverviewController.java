@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
@@ -104,6 +106,7 @@ public class ReviewOverviewController {
         return ResponseEntity.ok(timingService.timing(workspaceContext.id(), measured));
     }
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/queue")
     @Operation(
             summary = "Show the practice review queue as it stands now",
