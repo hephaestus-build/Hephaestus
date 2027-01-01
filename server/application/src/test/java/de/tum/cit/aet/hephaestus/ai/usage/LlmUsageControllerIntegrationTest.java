@@ -548,7 +548,8 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         webTestClient
                 .get()
-                .uri("/workspaces/{slug}/llm/usage", workspace.getWorkspaceSlug())
+                // An emergency access names the workspace by its number.
+                .uri("/workspaces/~{id}/llm/usage", workspace.getId())
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
