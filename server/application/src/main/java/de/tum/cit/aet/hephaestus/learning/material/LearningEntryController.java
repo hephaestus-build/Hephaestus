@@ -83,13 +83,14 @@ public class LearningEntryController {
 
     @RecentSignInExempt(
             reason = "no Check or Finding loses its text, and the request names what the admin saw."
-                    + " Members lose a goal that only names the competency, and they can choose another one")
+                    + " Members keep a goal that names the competency, with the name that they chose")
     @DeleteMapping("/{key}")
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "LEARNING_ENTRY")
     @Operation(
             operationId = "deleteLearningEntry",
             summary = "Delete an entry that nothing names",
-            description = "Nothing brings it back. A goal of a member that only names this competency goes with it.")
+            description =
+                    "Nothing brings it back. Members keep their goals for this competency, with the name that they chose.")
     @ApiResponse(responseCode = "204", description = "The entry is deleted")
     @ApiResponse(
             responseCode = "409",
