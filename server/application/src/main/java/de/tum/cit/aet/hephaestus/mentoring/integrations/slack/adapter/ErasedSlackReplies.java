@@ -46,7 +46,7 @@ class ErasedSlackReplies implements ErasureReplyRemovals {
         revisions.lockByKeys(workspaceId, byKey.keySet());
         var found = actions.byKeys(workspaceId, byKey.keySet());
         var outcomes = new HashMap<UUID, ErasureReplyOutcome>();
-        byKey.forEach((key, open) -> remove(workspaceId, key, open, limit, found.get(key), outcomes));
+        byKey.forEach((key, open) -> remove(workspaceId, open, limit, found.get(key), outcomes));
         return outcomes;
     }
 
@@ -56,7 +56,6 @@ class ErasedSlackReplies implements ErasureReplyRemovals {
      */
     private void remove(
             long workspaceId,
-            String key,
             List<Reply> open,
             Duration limit,
             @Nullable LaneAction action,
