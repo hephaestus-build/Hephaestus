@@ -78,7 +78,12 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
 
     private Stored stored(long workspaceId, ArtifactRepository.StoredRow row) {
         return new Stored(
-                row.getId(), row.getExpiresAt(), row.getState(), row.getObjectVersion(), metadata(workspaceId, row));
+                row.getId(),
+                row.getExpiresAt(),
+                row.getState(),
+                row.getObjectVersion(),
+                metadata(workspaceId, row),
+                row.getRetained());
     }
 
     private @Nullable Metadata metadata(long workspaceId, ArtifactRepository.StoredRow row) {

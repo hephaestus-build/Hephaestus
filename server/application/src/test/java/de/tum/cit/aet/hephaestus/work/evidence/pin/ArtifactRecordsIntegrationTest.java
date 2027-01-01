@@ -374,15 +374,11 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
             records.release(workspace, "TRACE", owner);
             assertThat(records.reads(workspace, "TRACE")).isEmpty();
             assertThat(records.reads(workspace, "CASE")).hasSize(1);
-            assertThat(records.inWorkspace(
-                            workspace,
-                            () -> jdbc.queryForObject(
-                                    "SELECT unreferenced_at IS NULL FROM artifact WHERE workspace_id=? AND id=?",
-                                    Boolean.class,
-                                    workspace,
-                                    object)))
+            assertThat(records.find(workspace, "request").orElseThrow().retained())
                     .isTrue();
             records.release(workspace, "CASE", owner);
+            assertThat(records.find(workspace, "request").orElseThrow().retained())
+                    .isFalse();
             assertThat(records.projections(workspace, Set.of(object))).isEmpty();
             assertThat(records.version(workspace, "note-v1")).isEmpty();
             assertThat(records.due(workspace, 10)).isEmpty();

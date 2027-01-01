@@ -32,6 +32,8 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
 
         byte @Nullable [] getObjectKey();
 
+        boolean getRetained();
+
         String[] getSources();
 
         Long[] getPeople();
@@ -89,6 +91,7 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
     String STORED = """
             SELECT a.id,a.request_key AS requestKey,a.expires_at AS expiresAt,a.state,a.object_version AS objectVersion,
               CAST(a.metadata AS text) AS metadata,a.review_id AS reviewId,a.object_key AS objectKey,
+              EXISTS (SELECT FROM artifact_reference r WHERE r.workspace_id=a.workspace_id AND r.artifact_id=a.id) AS retained,
               ARRAY(SELECT d.source_key FROM artifact_dependency d
                     WHERE d.workspace_id=a.workspace_id AND d.artifact_id=a.id AND d.source_key IS NOT NULL
                       AND d.ordinal<""" + ArtifactDependency.FIRST_ADDED + """

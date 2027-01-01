@@ -139,7 +139,7 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
                     var version = storage()
                             .recover(workspace, row.id())
                             .orElseThrow(() -> new IllegalStateException("Capture pending"));
-                    row = new ArtifactIndex.Stored(row.id(), row.expiresAt(), "ready", version, metadata);
+                    row = new ArtifactIndex.Stored(row.id(), row.expiresAt(), "ready", version, metadata, false);
                 }
                 open(access, authority, key, metadata.pin(), row);
                 check(access, metadata);
@@ -312,7 +312,7 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
             fence.holdForCapture();
             String key = EvidenceKeys.request(
                     access.evidenceOwner(reviewId), Long.parseLong(EvidenceQuery.text(pin, "work")));
-            var row = index.find(access.workspaceId(), key).orElseThrow(SecurityException::new);
+            var row = retained(access.workspaceId(), key);
             if (!row.id().toString().equals(pin.at("/manifest/id").asString(""))
                     || !index.hold(access.workspaceId(), row.id())) return Optional.empty();
             var metadata = permitted(access, EvidenceKeys.authority(access, access.evidenceOwner(reviewId)), row);
@@ -342,7 +342,7 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
             var row = index.find(access.workspaceId(), key).orElseThrow(SecurityException::new);
             if (!row.id().toString().equals(pin.at("/manifest/id").asString(""))) return "unavailable";
             if ("deleted".equals(row.state())) return "deleted";
-            if ("expired".equals(row.state()) || row.expired(clock.instant())) return "expired";
+            if (row.expiredForRead(clock.instant())) return "expired";
             if (!permits(access, reviewId, runId, pin)) return "unavailable";
             if (reader != access.accountId()) {
                 var metadata = row.metadata();
@@ -377,10 +377,8 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
         if (!access.ownerKind().equals("run") || !access.ownerId().equals(runId.toString()))
             throw new SecurityException();
         var owner = access.evidenceOwner(reviewId);
-        var row = index.find(
-                        access.workspaceId(),
-                        EvidenceKeys.request(owner, Long.parseLong(EvidenceQuery.text(pin, "work"))))
-                .orElseThrow(SecurityException::new);
+        var row = retained(
+                access.workspaceId(), EvidenceKeys.request(owner, Long.parseLong(EvidenceQuery.text(pin, "work"))));
         if (!permitted(access, EvidenceKeys.authority(access, owner), row).pin().equals(pin))
             throw new SecurityException();
         return row;
@@ -398,14 +396,17 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
     private <T> T use(
             PinnedSources.Access access, String authority, String key, JsonNode pin, Function<PinnedRead, T> read) {
         try (var _ = fence.capture()) {
-            var row = index.find(access.workspaceId(), key).orElseThrow(SecurityException::new);
+            var row = retained(access.workspaceId(), key);
             var work = open(access, authority, key, pin, row);
             T value = read.apply(work);
-            var current = permitted(
-                    access, authority, index.find(access.workspaceId(), key).orElseThrow(SecurityException::new));
+            var current = permitted(access, authority, retained(access.workspaceId(), key));
             if (!pin.equals(current.pin())) throw new SecurityException();
             return value;
         }
+    }
+
+    private ArtifactIndex.Stored retained(long workspace, String key) {
+        return index.find(workspace, key).filter(ArtifactIndex.Stored::retained).orElseThrow(SecurityException::new);
     }
 
     private PinnedRead open(
