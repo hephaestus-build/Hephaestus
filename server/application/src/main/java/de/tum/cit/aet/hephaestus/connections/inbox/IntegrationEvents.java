@@ -39,6 +39,8 @@ public abstract class IntegrationEvents<E> implements EventHandler {
         void capture(Observed event);
 
         void apply(EventRouter.Route route, Principal principal, Optional<State> current);
+
+        void direct(Observation.DirectMessage message);
     }
 
     /** Apply a verified removal locally even if the workspace cannot open a client.
@@ -103,6 +105,24 @@ public abstract class IntegrationEvents<E> implements EventHandler {
                             .isPresent()) routing.capture(source);
         }
         boolean late = steps.isTooLateToRespond();
+        if (observed.stream().anyMatch(source -> source.event().address() == Observation.Address.DIRECT)) {
+            if (observed.size() != 1) throw new IllegalStateException("A direct message needs its own delivery");
+            var source = observed.getFirst();
+            var routes = Objects.requireNonNull(transactions.execute(
+                    ignored -> EventRouter.decide(source, routing.facts(source, principal, Optional.empty()), late)));
+            // A session call can outlive the connection lock. The inbox retries the same cause until it has a receipt.
+            for (var route : routes) {
+                if (route.to() != EventRouter.Destination.PERSONAL)
+                    throw new SecurityException("Invalid direct message route");
+                if (route.effect() == EventRouter.Effect.TURN
+                        || source.event().kind() == Observation.Kind.MESSAGE_EDITED
+                        || source.event().kind() == Observation.Kind.MESSAGE_REMOVED)
+                    routing.direct(new Observation.DirectMessage(
+                            route.account().orElseThrow(), source, listen.direct(payload, source.event())));
+            }
+            transactions.executeWithoutResult(ignored -> steps.claimEvent());
+            return new Answer.Done();
+        }
         transactions.executeWithoutResult(ignored -> {
             if (!steps.claimEvent()) return;
             for (int index = 0; index < observed.size(); index++) {
