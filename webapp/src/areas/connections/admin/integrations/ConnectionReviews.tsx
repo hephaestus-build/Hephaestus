@@ -22,7 +22,7 @@ interface ConnectionReviewsProps {
 	permission: PanelState<{ enabled: boolean; reviewsEnabled: boolean }>;
 	saving?: "allow" | "private";
 	onChange: (enabled: boolean) => void;
-	latest?: PanelState<{
+	latest: PanelState<{
 		change?: {
 			title: string;
 			url?: string;
@@ -119,18 +119,18 @@ export function ConnectionReviews({
 							/>
 						</Field>
 					)}
-				{latest?.status === "loading" && (
+				{latest.status === "loading" && (
 					<LoadingRegion label={`Loading the latest ${changeName}…`}>
 						<Skeleton className="h-16 w-full" />
 					</LoadingRegion>
 				)}
-				{latest?.status === "error" && (
+				{latest.status === "error" && (
 					<QueryErrorAlert title={`We could not load the latest ${changeName}`} {...latest} />
 				)}
-				{latest?.status === "ready" && latest.change === undefined && reading === "ready" && (
+				{latest.status === "ready" && latest.change === undefined && reading === "ready" && (
 					<p className="text-sm text-muted-foreground">No {changeName} is available to show.</p>
 				)}
-				{latest?.status === "ready" && latest.change !== undefined && (
+				{latest.status === "ready" && latest.change !== undefined && (
 					<Item variant="outline">
 						<ItemContent>
 							<ItemDescription>
