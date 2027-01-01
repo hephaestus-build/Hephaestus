@@ -428,7 +428,8 @@ export function tableNames(source: string): string[] {
 /**
  * Each direct package under the source root is a Spring Modulith module; its `package-info.java`
  * names it. A table belongs to the module whose sources name it in `@Table`, `@JoinTable` or
- * `@CollectionTable`.
+ * `@CollectionTable`. The tables of a module's `integrations` package, one set for each tool, are a
+ * part of their own: together with the rest of the module they can pass the limit of Mermaid.
  */
 export async function readModuleOwnership(sourceRoot: string): Promise<ModuleOwnership> {
 	const modules: Module[] = [];
@@ -446,20 +447,21 @@ export async function readModuleOwnership(sourceRoot: string): Promise<ModuleOwn
 		const displayName =
 			/displayName\s*=\s*"(?<name>[^"]+)"/u.exec(packageInfo)?.groups?.name ??
 			id.charAt(0).toUpperCase() + id.slice(1);
-		let owned = 0;
+		const integrations = { id: `${id}-integrations`, displayName: `${displayName} integrations` };
+		const inIntegrations = path.join(directory, "integrations") + path.sep;
+		const owning = new Set<string>();
 		for (const file of await javaFiles(directory)) {
+			const part = file.startsWith(inIntegrations) ? integrations.id : id;
 			for (const table of tableNames(await fs.readFile(file, "utf8"))) {
 				const owner = owners.get(table);
-				if (owner !== undefined && owner !== id) {
-					throw new Error(`Table ${table} is mapped in both the ${owner} and the ${id} module.`);
+				if (owner !== undefined && owner !== part) {
+					throw new Error(`Table ${table} is mapped in both the ${owner} and the ${part} module.`);
 				}
-				owners.set(table, id);
-				owned += 1;
+				owners.set(table, part);
+				owning.add(part);
 			}
 		}
-		if (owned > 0) {
-			modules.push({ id, displayName });
-		}
+		modules.push(...[{ id, displayName }, integrations].filter((part) => owning.has(part.id)));
 	}
 	return { modules, owners };
 }

@@ -130,6 +130,32 @@ await describe("readModuleOwnership", async () => {
 		);
 	});
 
+	await test("gives the integrations of a module a part of their own", async (t) => {
+		const root = await mkdtemp(path.join(tmpdir(), "erd-modules-"));
+		t.after(async () => rm(root, { recursive: true, force: true }));
+		await mkdir(path.join(root, "context/items"), { recursive: true });
+		await mkdir(path.join(root, "context/integrations/github"), { recursive: true });
+		await writeFile(path.join(root, "context/items/Item.java"), '@Table(name = "item")');
+		await writeFile(
+			path.join(root, "context/integrations/github/Commit.java"),
+			'@Table(schema = "github", name = "commit")',
+		);
+
+		const { modules, owners } = await readModuleOwnership(root);
+
+		assert.deepEqual(modules, [
+			{ id: "context", displayName: "Context" },
+			{ id: "context-integrations", displayName: "Context integrations" },
+		]);
+		assert.deepEqual(
+			owners,
+			new Map([
+				["github.commit", "context-integrations"],
+				["item", "context"],
+			]),
+		);
+	});
+
 	await test("refuses a table that two modules map", async (t) => {
 		const root = await mkdtemp(path.join(tmpdir(), "erd-modules-"));
 		t.after(async () => rm(root, { recursive: true, force: true }));
