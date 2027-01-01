@@ -34,7 +34,6 @@ export const Problem = meta.story({
 		kind: "PROBLEM",
 		severity: "MINOR",
 		claim: "The description names no issue.",
-		detail: "Link the issue that this change closes, so a reader finds why it was made.",
 		basis: "the practice Linked work",
 		evidence: descriptionEvidence,
 		evidenceOpen: true,

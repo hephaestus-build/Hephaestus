@@ -35,7 +35,8 @@ export type CheckAnswerValue =
 			value: number;
 			/** What the value is counted out of: "1 of 12". */
 			of?: number;
-			unit: CountNoun;
+			/** The unit as the question declares it: "review threads". */
+			unit: string;
 	  };
 
 /**
@@ -89,7 +90,9 @@ export function measurementText({
 	of,
 	unit,
 }: Extract<CheckAnswerValue, { form: "measurement" }>): string {
-	return of === undefined ? countOf(value, unit) : `${formatNumber(value)} of ${countOf(of, unit)}`;
+	const amount =
+		of === undefined ? formatNumber(value) : `${formatNumber(value)} of ${formatNumber(of)}`;
+	return `${amount} ${unit}`;
 }
 
 /** The badge of a Check: the chosen option, the measured value, or why there is no answer. */

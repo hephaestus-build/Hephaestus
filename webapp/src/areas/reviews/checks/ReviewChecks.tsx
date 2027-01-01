@@ -3,10 +3,13 @@ import type { ReactNode } from "react";
 import { Section } from "@/components/patterns/page/Section";
 
 import { countOf } from "./check-answer";
-import { type CriterionCoverage, ReviewCoverage } from "./ReviewCoverage";
 
 export interface ReviewChecksProps {
-	coverage: readonly CriterionCoverage[];
+	/**
+	 * What the review looked at, for each question: found, examined, left out and why, and the answers
+	 * (`WorkflowPicture` with its review). It comes first, so no count below is read without it.
+	 */
+	picture?: ReactNode;
 	/** How many Checks the review recorded, answers and non-answers together. */
 	checkCount: number;
 	/** The Checks, each with its Findings (`CheckRecord`). */
@@ -19,10 +22,10 @@ export interface ReviewChecksProps {
 
 /**
  * What one review recorded: what it looked at, then its Checks with their Findings, then what it
- * noticed outside every Check. The coverage comes first, so no count is read without it.
+ * noticed outside every Check.
  */
 export function ReviewChecks({
-	coverage,
+	picture,
 	checkCount,
 	checks,
 	otherFindingCount,
@@ -30,9 +33,11 @@ export function ReviewChecks({
 }: ReviewChecksProps) {
 	return (
 		<div className="flex flex-col gap-8">
-			<Section level={2} title="What this review looked at">
-				<ReviewCoverage criteria={coverage} />
-			</Section>
+			{picture !== undefined && (
+				<Section level={2} title="What this review looked at">
+					{picture}
+				</Section>
+			)}
 			<Section
 				level={2}
 				title="Checks"

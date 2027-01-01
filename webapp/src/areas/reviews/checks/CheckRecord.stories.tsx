@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
@@ -37,7 +38,6 @@ const problem = (
 		severity="MINOR"
 		headingLevel={5}
 		claim="The description names no issue."
-		detail="Link the issue that this change closes, so a reader finds why it was made."
 		basis="the practice Linked work"
 		checks={1}
 		quotes={1}
@@ -52,7 +52,6 @@ const meta = preview.meta({
 		subject,
 		time,
 		question: DECISION.question,
-		options: DECISION.options,
 		result: answered("decision", DECISION.options[0]),
 	},
 });
@@ -84,48 +83,33 @@ export const DecisionNotMetWithAProblem = meta.story({
 export const RubricLevelWithAStrength = meta.story({
 	args: {
 		question: RUBRIC.question,
-		options: RUBRIC.options,
-		ordered: true,
 		result: answered("rubric", RUBRIC.options[0]),
 		findings: strength,
 	},
-	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "What each answer means" }));
-		const levels = await canvas.findAllByRole("listitem");
-		await expect(levels[0]).toHaveTextContent("The answer for this work: Clear");
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Clear")).toBeVisible();
 		await expect(canvas.getByText("Strength")).toBeVisible();
 	},
 });
 
-export const HowItWasAnswered = meta.story({
+/** The closed form leads to the opened Check, which has the evidence and how the Check was answered. */
+export const WithALinkToTheOpenedCheck = meta.story({
 	args: {
 		question: RUBRIC.question,
-		options: RUBRIC.options,
-		ordered: true,
 		result: answered("rubric", RUBRIC.options[2]),
 		explanation: "The comment names neither the part that is wrong nor another way.",
-		notRead: "2 files of the change, because they are too large.",
-		howAnswered: (
-			<p>
-				Answered by a model. The model’s own estimate: unclear 84%, partly clear 15%, clear 1%.
-				Accepted because the estimate is above the limit that was set from judged cases of this
-				question.
-			</p>
-		),
+		detailLink: <Link to="/" />,
+		disagreement: <Disagreement onDisagree={fn()} />,
 	},
-	play: async ({ canvas, userEvent }) => {
-		await expect(
-			canvas.getByText("Not read: 2 files of the change, because they are too large."),
-		).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: "How this was answered" }));
-		await expect(await canvas.findByText(/The model’s own estimate/u)).toBeVisible();
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "Open check" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "I disagree" })).toBeVisible();
 	},
 });
 
 export const Category = meta.story({
 	args: {
 		question: CATEGORY.question,
-		options: CATEGORY.options,
 		result: answered("category", CATEGORY.options[1]),
 		explanation: "The description lists three steps that were tried on staging.",
 	},
@@ -137,15 +121,12 @@ export const Category = meta.story({
 export const Measurement = meta.story({
 	args: {
 		question: MEASUREMENT.question,
-		options: undefined,
 		result: MEASURED,
 		method: MEASUREMENT.method,
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("1 of 12 review threads")).toBeVisible();
-		await expect(
-			canvas.queryByRole("button", { name: "What each answer means" }),
-		).not.toBeInTheDocument();
+		await expect(canvas.getByText(MEASUREMENT.method)).toBeVisible();
 	},
 });
 
@@ -163,8 +144,6 @@ export const DoesNotApply = meta.story({
 export const CouldNotDetermine = meta.story({
 	args: {
 		question: RUBRIC.question,
-		options: RUBRIC.options,
-		ordered: true,
 		result: {
 			status: "INCONCLUSIVE",
 			missing: "The review threads of this pull request could not be read.",
@@ -196,8 +175,6 @@ export const LongTextOnPhone = meta.story({
 	args: {
 		question:
 			"Does each review comment on a file under server/src/main/java/de/tum/cit/aet/hephaestus/workspace say what to change, why, and which practice of the team it follows?",
-		options: RUBRIC.options,
-		ordered: true,
 		result: answered("rubric", RUBRIC.options[2]),
 		explanation:
 			"Three of the comments say only “please fix”. The author cannot tell which line is meant, or what a fix would be.",

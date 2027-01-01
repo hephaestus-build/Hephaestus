@@ -1,12 +1,13 @@
-import type { ReactNode } from "react";
+import { ArrowRightIcon } from "lucide-react";
+import type { ReactElement, ReactNode } from "react";
 
-import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
+import { Button } from "@/components/ui/button";
 
-import type { AnswerOption, CheckResult } from "./check-answer";
-import { AnswerOptions, CheckAnswer } from "./CheckAnswer";
+import type { CheckResult } from "./check-answer";
+import { CheckAnswer } from "./CheckAnswer";
 
 export interface CheckRecordProps {
-	/** The question of the criterion. */
+	/** The question that the Check answers. */
 	question: string;
 	/**
 	 * The one thing that the answer is about: the work (`ItemReference`), or the part of it where the
@@ -18,29 +19,22 @@ export interface CheckRecordProps {
 	result: CheckResult;
 	/** How a measurement was taken. */
 	method?: string;
-	/** The options of the criterion, so the reader can hold the answer against each description. */
-	options?: readonly AnswerOption[];
-	/** True for a rubric, whose levels have an order. */
-	ordered?: boolean;
 	/** Why this answer, in the words of the Check. */
 	explanation?: ReactNode;
-	/** The quoted evidence of the answer itself. */
-	evidence?: ReactNode;
-	/** What the Check could not read or left out, as one sentence. */
-	notRead?: string;
-	/** Each evaluator with what it returned, and the rule that accepted the answer. */
-	howAnswered?: ReactNode;
 	/** The Findings that explain the answer (`FindingRecord`). A Check can have none and still counts. */
 	findings?: ReactNode;
 	/** The reader's say on the Check (`Disagreement`). */
 	disagreement?: ReactNode;
+	/** The router link to the opened Check, which has its evidence and how it was answered. */
+	detailLink?: ReactElement;
 	/** One step below the heading that the Check stands under. Its Findings take the next step. */
 	headingLevel?: 3 | 4;
 }
 
 /**
- * One Check: the question, what it was asked about, the answer and why. Its Findings come after it.
- * An answer without a Finding says that it still counts, as it does in the standing.
+ * One Check in a list: the question, what it was asked about, the answer and why. Its Findings come
+ * after it. An answer without a Finding says that it still counts, as it does in the standing. The
+ * opened Check (`CheckDetail`) has the options, the evidence and how the Check was answered.
  */
 export function CheckRecord({
 	question,
@@ -48,21 +42,13 @@ export function CheckRecord({
 	time,
 	result,
 	method,
-	options,
-	ordered,
 	explanation,
-	evidence,
-	notRead,
-	howAnswered,
 	findings,
 	disagreement,
+	detailLink,
 	headingLevel = 4,
 }: CheckRecordProps) {
 	const Heading = `h${headingLevel}` as const;
-	const chosen =
-		result.status === "ANSWERED" && result.answer.form !== "measurement"
-			? result.answer.option.key
-			: undefined;
 	return (
 		<article className="flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4">
 			<header className="flex flex-col gap-2">
@@ -76,33 +62,21 @@ export function CheckRecord({
 				<CheckAnswer result={result} method={method} />
 			</header>
 			{explanation !== undefined && <div className="text-sm">{explanation}</div>}
-			{options !== undefined && (
-				<Collapsible>
-					<CollapsibleSummary>What each answer means</CollapsibleSummary>
-					<CollapsibleContent>
-						<div className="pt-2">
-							<AnswerOptions options={options} chosen={chosen} ordered={ordered} />
-						</div>
-					</CollapsibleContent>
-				</Collapsible>
-			)}
-			{evidence}
-			{notRead !== undefined && (
-				<p className="text-sm text-muted-foreground">Not read: {notRead}</p>
-			)}
-			{howAnswered !== undefined && (
-				<Collapsible>
-					<CollapsibleSummary>How this was answered</CollapsibleSummary>
-					<CollapsibleContent>
-						<div className="pt-2 text-sm">{howAnswered}</div>
-					</CollapsibleContent>
-				</Collapsible>
-			)}
 			{findings ??
 				(result.status === "ANSWERED" && (
 					<p className="text-xs text-muted-foreground">No Finding. This answer still counts.</p>
 				))}
-			{disagreement}
+			{(detailLink !== undefined || disagreement !== undefined) && (
+				<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+					{disagreement}
+					{detailLink !== undefined && (
+						<Button variant="ghost" size="sm" className="ms-auto" render={detailLink}>
+							Open check
+							<ArrowRightIcon aria-hidden className="rtl:-scale-x-100" />
+						</Button>
+					)}
+				</div>
+			)}
 		</article>
 	);
 }

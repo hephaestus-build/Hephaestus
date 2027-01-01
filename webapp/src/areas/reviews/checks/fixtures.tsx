@@ -6,7 +6,6 @@ import { ItemReference } from "@/integrations/items/ItemReference";
 import { daysBefore } from "@/stories/story-clock";
 
 import type { AnswerOption, CheckResult, CountNoun } from "./check-answer";
-import type { CriterionCoverage } from "./ReviewCoverage";
 
 export const DECISION = {
 	question: "Does the description link the issue that the change closes?",
@@ -59,7 +58,7 @@ export const CATEGORY = {
 
 export const MEASUREMENT = {
 	question: "How many review threads had no answer when the change merged?",
-	unit: { one: "review thread", many: "review threads" },
+	unit: "review threads",
 	method: "Counted on the pull request at the time of the merge.",
 } as const;
 
@@ -132,31 +131,3 @@ export const descriptionEvidence = (
 		]}
 	/>
 );
-
-export const COVERAGE = [
-	{
-		key: "review-comments",
-		question: RUBRIC.question,
-		answers: [
-			{ ...RUBRIC.options[0], count: 9 },
-			{ ...RUBRIC.options[1], count: 3 },
-			{ ...RUBRIC.options[2], count: 2 },
-		],
-		subject: COMMENT,
-		method: "SAMPLED",
-		found: 21,
-		eligible: 18,
-		examined: 14,
-		notExamined: [{ reason: "left out of the sample", count: 4 }],
-	},
-	{
-		key: "linked-issue",
-		question: DECISION.question,
-		subject: { one: "description", many: "descriptions" },
-		method: "EXHAUSTIVE",
-		found: 1,
-		eligible: 1,
-		examined: 1,
-		notExamined: [],
-	},
-] satisfies CriterionCoverage[];

@@ -20,7 +20,6 @@ export type FindingKind = { kind: "STRENGTH" } | { kind: "PROBLEM"; severity: Se
 export type FindingRecordProps = FindingKind & {
 	/** What Hephaestus concluded, in one sentence. */
 	claim: string;
-	detail?: ReactNode;
 	/** What the claim rests on: a practice, a cited passage or a requirement of the work itself. */
 	basis: ReactNode;
 	/** How many Checks this Finding explains. None is possible: Hephaestus can notice a thing while it reads. */
@@ -36,10 +35,12 @@ export type FindingRecordProps = FindingKind & {
 	headingLevel?: 3 | 4 | 5;
 };
 
-/** One conclusion that the evidence supports: a strength or a problem, each with its evidence. */
+/**
+ * One conclusion that the evidence supports: a strength or a problem, each with its evidence. What to
+ * do next is no part of a Finding. The feedback says it.
+ */
 export function FindingRecord({
 	claim,
-	detail,
 	basis,
 	checks,
 	quotes,
@@ -65,7 +66,6 @@ export function FindingRecord({
 				)}
 			</div>
 			<Heading className="text-sm font-medium wrap-anywhere">{claim}</Heading>
-			{detail !== undefined && <div className="text-sm">{detail}</div>}
 			<p className="text-xs text-muted-foreground">
 				{checks === 0
 					? "Not from a Check: Hephaestus noticed this while it read the work."

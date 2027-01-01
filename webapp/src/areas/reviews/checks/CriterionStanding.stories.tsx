@@ -146,8 +146,6 @@ export const WithTheChecksBehindIt = meta.story({
 					subject={subject}
 					time={time}
 					question={RUBRIC.question}
-					options={RUBRIC.options}
-					ordered
 					result={answered("rubric", clear)}
 					findings={
 						<FindingRecord
@@ -165,8 +163,6 @@ export const WithTheChecksBehindIt = meta.story({
 					subject={subject}
 					time={time}
 					question={RUBRIC.question}
-					options={RUBRIC.options}
-					ordered
 					result={answered("rubric", partlyClear)}
 				/>
 			</div>

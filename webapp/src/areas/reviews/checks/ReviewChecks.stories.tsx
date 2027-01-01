@@ -6,14 +6,7 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 import { CheckRecord } from "./CheckRecord";
 import { Disagreement } from "./Disagreement";
 import { FindingRecord } from "./FindingRecord";
-import {
-	answered,
-	commentEvidence,
-	COVERAGE,
-	DECISION,
-	descriptionEvidence,
-	RUBRIC,
-} from "./fixtures";
+import { answered, commentEvidence, DECISION, descriptionEvidence, RUBRIC } from "./fixtures";
 import { ReviewChecks } from "./ReviewChecks";
 
 const checks = (
@@ -22,8 +15,6 @@ const checks = (
 			headingLevel={3}
 			subject="Comment by Grace Hopper on MemberLookup.java, line 41"
 			question={RUBRIC.question}
-			options={RUBRIC.options}
-			ordered
 			result={answered("rubric", RUBRIC.options[0])}
 			findings={
 				<FindingRecord
@@ -40,7 +31,6 @@ const checks = (
 		<CheckRecord
 			headingLevel={3}
 			question={DECISION.question}
-			options={DECISION.options}
 			result={answered("decision", DECISION.options[1])}
 			findings={
 				<FindingRecord
@@ -81,14 +71,11 @@ const otherFindings = (
 const meta = preview.meta({
 	component: ReviewChecks,
 	parameters: { layout: "padded" },
-	args: { coverage: COVERAGE, checkCount: 3, checks, otherFindingCount: 1, otherFindings },
+	args: { checkCount: 3, checks, otherFindingCount: 1, otherFindings },
 });
 
 export const Default = meta.story({
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByRole("heading", { name: "What this review looked at", level: 2 }),
-		).toBeVisible();
 		await expect(canvas.getByRole("heading", { name: "Checks", level: 2 })).toBeVisible();
 		await expect(canvas.getByText("3 Checks")).toBeVisible();
 		await expect(canvas.getByRole("heading", { name: "Also noticed", level: 2 })).toBeVisible();
@@ -104,9 +91,8 @@ export const OnlyChecks = meta.story({
 });
 
 export const NoCheck = meta.story({
-	args: { coverage: [], checkCount: 0, checks: undefined, otherFindingCount: 0 },
+	args: { checkCount: 0, checks: undefined, otherFindingCount: 0 },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("This review asked no question yet.")).toBeVisible();
 		await expect(canvas.getByText("This review recorded no Check.")).toBeVisible();
 	},
 });
