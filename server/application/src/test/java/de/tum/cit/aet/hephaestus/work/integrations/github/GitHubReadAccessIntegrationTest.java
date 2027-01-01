@@ -93,7 +93,9 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private Workspace workspace = new Workspace();
     private User reader = new User();
 
-    private enum UnrecognizedRole { UNKNOWN }
+    private enum UnrecognizedRole {
+        UNKNOWN
+    }
 
     @Test
     void shouldFollowTheLastCompleteListingOfAPrivateRepository() {
@@ -211,9 +213,11 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         record(monitor(workspace, named), new ReaderListing.NotListable());
         record(monitor(workspace, other), new ReaderListing.NotListable());
         record(monitor(workspace, unread), new ReaderListing.NotListable());
-        WorkspaceTestFixtures.completeListing(jdbc, id(named), Duration.ZERO, Map.of(id(reader), GHRepositoryPermission.WRITE));
+        WorkspaceTestFixtures.completeListing(
+                jdbc, id(named), Duration.ZERO, Map.of(id(reader), GHRepositoryPermission.WRITE));
         WorkspaceTestFixtures.completeListing(jdbc, id(other), Duration.ZERO, Map.of());
-        WorkspaceTestFixtures.completeListing(jdbc, id(unread), Duration.ZERO, Map.of(id(reader), UnrecognizedRole.UNKNOWN));
+        WorkspaceTestFixtures.completeListing(
+                jdbc, id(unread), Duration.ZERO, Map.of(id(reader), UnrecognizedRole.UNKNOWN));
 
         assertThat(confirmed()).containsExactly(named.getId());
 

@@ -34,9 +34,9 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCa
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.reviews.groupdetail.ProductItemDirectoryQuery;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Work;
-import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
@@ -473,7 +473,9 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         TestUserFactory.ensureAccountForUser(accountRepository, identities, user);
         ensureMembership(workspace, user, Membership.WorkspaceRole.ADMIN);
         readerId = accountId(user);
-        var permission = provider.getType() == IdentityProviderType.GITLAB ? GHRepositoryPermission.TRIAGE : GHRepositoryPermission.READ;
+        var permission = provider.getType() == IdentityProviderType.GITLAB
+                ? GHRepositoryPermission.TRIAGE
+                : GHRepositoryPermission.READ;
         transactions.executeWithoutResult(status -> WorkspaceTestFixtures.completeListing(
                 proof, repository.id(), Duration.ZERO, Map.of(user.getId(), permission)));
     }

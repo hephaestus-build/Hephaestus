@@ -16,8 +16,8 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborato
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.dto.GitHubTeamEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.permission.TeamRepositoryPermission;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.permission.TeamRepositoryPermissionRepository;
-import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;

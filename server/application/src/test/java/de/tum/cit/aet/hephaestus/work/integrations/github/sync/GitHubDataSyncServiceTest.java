@@ -37,20 +37,20 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.issuedependency.GitHub
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuetype.GitHubIssueTypeSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.label.GitHubLabelSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.GitHubMilestoneSyncService;
-import de.tum.cit.aet.hephaestus.work.integrations.github.organization.GitHubOrganizationSyncService.SyncedOrganization;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.GitHubOrganizationSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.GitHubOrganizationSyncService.SyncedOrganization;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.integrations.github.organization.WorkspaceOrganizationMembershipAdapter.OrganizationSyncedEvent;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.WorkspaceOrganizationMembershipAdapter;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.WorkspaceOrganizationMembershipAdapter.OrganizationSyncedEvent;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestCommitSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.GitHubRepositorySyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryIdentityMismatchException;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.GitHubCollaboratorSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.GitHubCollaboratorSyncService.CollaboratorListing;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.GitHubCollaboratorSyncService.ListedCollaborator;
-import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.GitHubCollaboratorSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.subissue.GitHubSubIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.GitHubTeamSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.dto.GitHubUserDTO;
@@ -71,13 +71,13 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncMetadata;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncType;
-import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.BackfillProperties;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.FilterProperties;
-import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
@@ -706,7 +706,11 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 .thenReturn(true);
         when(collaboratorSyncService.listCollaborators(SCOPE_ID, REPOSITORY_ID, NATIVE_ID))
                 .thenReturn(new CollaboratorListing(
-                        GRANT, outcome, List.of(new ListedCollaborator(listed(11L).user(), permission)), null, 0));
+                        GRANT,
+                        outcome,
+                        List.of(new ListedCollaborator(listed(11L).user(), permission)),
+                        null,
+                        0));
 
         service.syncSyncTarget(syncTarget(null, null));
 

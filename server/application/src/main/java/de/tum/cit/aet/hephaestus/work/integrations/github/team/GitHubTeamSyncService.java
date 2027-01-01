@@ -9,8 +9,8 @@ import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Argum
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Page;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubAccessReader;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads.ListQuery;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads.ListQuery;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPageInfo;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHTeam;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHTeamMemberEdge;
@@ -28,14 +28,14 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.team.membership.TeamMe
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.permission.TeamRepositoryPermission;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.dto.GitHubUserDTO;
-import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.spi.ListRead;
 import de.tum.cit.aet.hephaestus.work.spi.ListRead.Incomplete;
 import de.tum.cit.aet.hephaestus.work.spi.ListRead.Stop;
 import de.tum.cit.aet.hephaestus.work.spi.ListRead.Whole;
-import de.tum.cit.aet.hephaestus.work.spi.ListRead;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;

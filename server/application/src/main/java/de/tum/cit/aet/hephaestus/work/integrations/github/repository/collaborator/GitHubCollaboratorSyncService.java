@@ -6,8 +6,8 @@ import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Argum
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Page;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubAccessReader;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubRepositoryNameParser;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads.ListQuery;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads.ListQuery;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHRepositoryCollaboratorEdge;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryObservationStore;
@@ -15,8 +15,8 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryR
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.GitHubCollaboratorSyncService.CollaboratorListing.Outcome;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.dto.GitHubUserDTO;
-import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ListRead.Stop;
@@ -104,7 +104,8 @@ public class GitHubCollaboratorSyncService {
         public CollaboratorListing {
             collaborators = List.copyOf(collaborators);
             if ((outcome == Outcome.COMPLETE || outcome == Outcome.NOT_LISTABLE)
-                    && collaborators.stream().anyMatch(row -> !GitHubAccessReader.READ_PERMISSIONS.contains(row.permission()))) {
+                    && collaborators.stream()
+                            .anyMatch(row -> !GitHubAccessReader.READ_PERMISSIONS.contains(row.permission()))) {
                 outcome = Outcome.INCOMPLETE;
             }
         }

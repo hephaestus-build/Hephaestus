@@ -57,7 +57,8 @@ class GitHubRepositoryAccess implements ToolRepositoryAccess {
     public Set<Long> readByEveryCollaborator(
             Collection<Long> repositoryIds, long providerId, IdentityProviderType type, Set<Long> named) {
         if (type != IdentityProviderType.GITHUB) return Set.of();
-        return Set.copyOf(collaborators.findReadByAll(repositoryIds, providerId, named, GitHubAccessReader.READ_PERMISSIONS, named.size()));
+        return Set.copyOf(collaborators.findReadByAll(
+                repositoryIds, providerId, named, GitHubAccessReader.READ_PERMISSIONS, named.size()));
     }
 
     @Override

@@ -147,7 +147,8 @@ class GitHubAccessReaderTest extends BaseUnitTest {
         for (var permission : GHRepositoryPermission.values()) {
             var name = permission.name();
             assertThat(GitHubAccessReader.permissionName(permission)).isEqualTo(name);
-            assertThat(GitHubAccessReader.permissionName(name.toLowerCase(Locale.ROOT))).isEqualTo(name);
+            assertThat(GitHubAccessReader.permissionName(name.toLowerCase(Locale.ROOT)))
+                    .isEqualTo(name);
             assertThat(GitHubAccessReader.READ_PERMISSIONS).contains(name);
         }
         GHRepositoryPermission absent = null;
