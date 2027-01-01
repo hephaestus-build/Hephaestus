@@ -6,7 +6,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.mentoring.together.SessionDeliveries;
+import de.tum.cit.aet.hephaestus.mentoring.together.SessionDeliveryFixtures;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionWoken;
 import de.tum.cit.aet.hephaestus.testconfig.IdempotentListenerIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
@@ -43,7 +43,7 @@ class SessionWakesWokenIntegrationTest implements IdempotentListenerIntegrationT
                         mock(OwnerScope.class),
                         new TransactionTemplate(mock(PlatformTransactionManager.class)),
                         Clock.systemUTC(),
-                        new SessionDeliveries(mock(), new JsonMapper()),
+                        SessionDeliveryFixtures.deliveries(new JsonMapper()),
                         mock())
                 .wake(event);
     }

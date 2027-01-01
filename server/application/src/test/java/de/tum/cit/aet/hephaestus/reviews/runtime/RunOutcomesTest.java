@@ -237,6 +237,7 @@ class RunOutcomesTest {
         "commits:complete,                    record",
         "record:complete commits:complete,    ''",
         "record:complete commits:complete:search, commits",
+        "record:complete commits:complete:all, ''",
         "record:complete commits:complete:follow, commits",
         "record:complete commits:complete:outgoing, ''",
         "record:complete commits:complete:incoming, commits",
@@ -279,6 +280,7 @@ class RunOutcomesTest {
                                 .put("part", "description")
                                 .put("relation", parts[0])
                                 .put("incoming", "incoming".equals(parts[2]));
+                    case "all" -> query.put("op", "search").put("text", "");
                     case "other" -> query.put("item", "8");
                     case "cursor" -> receipt.put("cursor", "next");
                     case "member" -> query.put("member", "file");

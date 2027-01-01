@@ -51,7 +51,7 @@ public class RunCheckCustody {
                         && review.getAudience() == ReviewAudience.OPERATIONAL
                         && !readable.contains(Reviewed.of(review))) continue;
                 grants.computeIfAbsent(row.getRun(), run -> accounts(review, run, reader))
-                        .ifPresent(copy -> permitted.put(row.getResult(), copy));
+                        .ifPresent(copy -> permitted.put(row.getCheck(), copy));
             }
             return permitted;
         });

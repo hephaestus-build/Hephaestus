@@ -86,12 +86,14 @@ class IntegrationRoutingTest {
         var observed = new Observation.Observed(cause, Optional.of("1"), fact);
         var current = Optional.of(new Integration.State("head", "readers", "msg", "open"));
         when(items.hold(principal, 4)).thenReturn(Optional.of(mock(ItemKind.class)));
-        when(plans.lock(1, 4)).thenReturn(mock(PlanLock.Step.class));
+        var step = mock(PlanLock.Step.class);
+        when(plans.lock(1, 4)).thenReturn(step);
+        when(step.arrived(cause.id())).thenReturn(null, 1L);
         assertThat(EventRouter.decide(observed, routing.facts(observed, principal, current)))
                 .noneMatch(EventRouter.Route::acknowledge);
         when(actions.reaction(principal)).thenReturn(Optional.of("react"));
-        EventRouter.decide(observed, routing.facts(observed, principal, current))
-                .forEach(route -> routing.apply(route, principal, current));
+        var routes = EventRouter.decide(observed, routing.facts(observed, principal, current));
+        for (int repeat = 0; repeat < 2; repeat++) routes.forEach(route -> routing.apply(route, principal, current));
         var source = ArgumentCaptor.forClass(IntegrationActions.Source.class);
         var input = ArgumentCaptor.forClass(ActionInput.React.class);
         verify(actions).acknowledge(source.capture(), input.capture(), isNull(), isNull(), any());
