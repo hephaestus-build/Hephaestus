@@ -47,5 +47,5 @@ export const adapter = {
 	activityNouns: new Map(Object.entries(activityNouns)),
 	openIn: (kind) => (kind === "design.board" ? "FigJam" : "Figma"),
 	scopeKind: "figma.file",
-	places: "Projects",
+	places: "Folders",
 } satisfies LibraryAdapter;

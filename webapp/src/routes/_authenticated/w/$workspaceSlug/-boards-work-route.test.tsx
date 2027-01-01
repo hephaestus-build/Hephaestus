@@ -191,7 +191,7 @@ const design = {
 	}),
 };
 
-it("filters connected designs by project without showing a personal submission as a project file", async () => {
+it("filters connected designs by folder without including a personal submission", async () => {
 	const lists = serveBoards();
 	const names: (string | null)[] = [];
 	server.use(
@@ -203,6 +203,7 @@ it("filters connected designs by project without showing a personal submission a
 	const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace&tool=figma&project=362");
 	const table = await screen.findByRole("table", { name: "Designs" }, ROUTE_RENDER_WAIT);
 	within(table).getByRole("link", { name: /Checkout/u });
+	expect(screen.getByLabelText<HTMLInputElement>("File name or folder ID").value).toBe("362");
 	expect(names.at(-1)).toBe("folder:362");
 	expect(lists).toHaveLength(0);
 	expect(within(table).queryByText(/Sent by you/u)).toBeNull();
@@ -231,7 +232,7 @@ function servePagedFiles() {
 	return cursors;
 }
 
-it("keeps the project filter while loading the next page of files", async () => {
+it("keeps the folder filter while loading the next page of files", async () => {
 	serveBoards();
 	const cursors = servePagedFiles();
 	renderRouteAtWithRouter("/w/acme/work?view=workspace&tool=figma&project=362");

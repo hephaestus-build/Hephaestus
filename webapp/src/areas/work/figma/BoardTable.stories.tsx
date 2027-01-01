@@ -97,7 +97,7 @@ export const ConnectedAndSent = meta.story({
 						itemId: "99",
 						kind: "figma.file",
 						title: "Payment",
-						path: "Project 362",
+						path: "Folder 362",
 					}),
 				},
 			],
