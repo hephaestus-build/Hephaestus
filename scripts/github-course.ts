@@ -4,8 +4,10 @@ import { createHmac, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { text } from "node:stream/consumers";
-import { startGitHubRuntime } from "../runtime/test/github-course.ts";
+import { CourseModel } from "../runtime/test/course-model.ts";
+import { startCourseRuntime } from "../runtime/test/course-runtime.ts";
 import {
+	askCourseQuestion,
 	courseModelProbe,
 	configureCourse,
 	firstReview,
@@ -92,6 +94,16 @@ const pull = {
 	html_url: `${repository.html_url}/pull/12`,
 	url: `${repository.url}/pulls/12`,
 };
+const courseModel = new CourseModel({
+	title: "limits.ts",
+	passage: "const limit = input || 10;",
+	place: "limits.ts#L1",
+	explanation: pull.body,
+	comment: "Explain why the default limit is ten.",
+	objection: "The pull request description already explains the limit of ten.",
+	correction: "The description explains the default limit of ten. I missed that.",
+	discussion: "discussion",
+});
 const comments: Record<string, unknown>[] = [];
 const edits: string[] = [];
 const unknown = new Set<string>();
@@ -106,10 +118,47 @@ function graphOperation(query: string) {
 	return /^\s*query\s+(?<name>\w+)/mu.exec(query)?.groups?.name ?? "unnamed";
 }
 
+const empty = { nodes: [], totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null } };
+
+function commitMetadata(query: string) {
+	const commits: Record<string, unknown> = {};
+	const person = {
+		name: author.name,
+		email: "42+writer@users.noreply.github.com",
+		user: { login: author.login, databaseId: author.id },
+	};
+	for (const match of query.matchAll(
+		/(?<alias>commit\d+): object\(oid: "(?<oid>[a-f0-9]{40})"\) \{ \.\.\.CommitEnrichmentFields \}/gu,
+	)) {
+		const alias = asString(match.groups?.alias, "commit alias");
+		const oid = asString(match.groups?.oid, "commit id");
+		const changed = oid === pull.head.sha;
+		assert.ok(changed || oid === pull.base.sha);
+		commits[alias] = {
+			oid,
+			url: `${repository.html_url}/commit/${oid}`,
+			authoredDate: now,
+			committedDate: now,
+			messageHeadline: changed ? "Set the default limit" : "Base",
+			messageBody: "",
+			additions: changed ? 1 : 0,
+			deletions: 0,
+			changedFilesIfAvailable: changed ? 1 : 0,
+			parents: changed ? { totalCount: 1, nodes: [{ oid: pull.base.sha }] } : empty,
+			authors: { ...empty, totalCount: 1, nodes: [person] },
+			committer: person,
+			associatedPullRequests: changed
+				? { ...empty, totalCount: 1, nodes: [{ number: pull.number }] }
+				: empty,
+		};
+	}
+	assert.ok(Object.keys(commits).length > 0);
+	return commits;
+}
+
 function graph(raw: string): unknown {
 	const query = asString(asRecord(parseJson(raw), "GitHub GraphQL request").query, "query");
 	const operation = graphOperation(query);
-	const empty = { nodes: [], totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null } };
 	const project = {
 		id: repository.node_id,
 		databaseId: repository.id,
@@ -203,39 +252,7 @@ function graph(raw: string): unknown {
 			};
 		}
 		case "CommitEnrichmentFields": {
-			const commits: Record<string, unknown> = {};
-			const person = {
-				name: writer.name,
-				email: "42+writer@users.noreply.github.com",
-				user: { login: writer.login, databaseId: writer.databaseId },
-			};
-			for (const match of query.matchAll(
-				/(commit\d+): object\(oid: "([a-f0-9]{40})"\) \{ \.\.\.CommitEnrichmentFields \}/gu,
-			)) {
-				const alias = asString(match[1], "commit alias");
-				const oid = asString(match[2], "commit id");
-				const changed = oid === pull.head.sha;
-				assert.ok(changed || oid === pull.base.sha);
-				commits[alias] = {
-					oid,
-					url: `${repository.html_url}/commit/${oid}`,
-					authoredDate: now,
-					committedDate: now,
-					messageHeadline: changed ? "Set the default limit" : "Base",
-					messageBody: "",
-					additions: changed ? 1 : 0,
-					deletions: 0,
-					changedFilesIfAvailable: changed ? 1 : 0,
-					parents: changed ? { totalCount: 1, nodes: [{ oid: pull.base.sha }] } : empty,
-					authors: { ...empty, totalCount: 1, nodes: [person] },
-					committer: person,
-					associatedPullRequests: changed
-						? { ...empty, totalCount: 1, nodes: [{ number: pull.number }] }
-						: empty,
-				};
-			}
-			assert.ok(Object.keys(commits).length > 0);
-			return { data: { rateLimit, repository: commits } };
+			return { data: { rateLimit, repository: commitMetadata(query) } };
 		}
 		case "PullRequestCommits": {
 			const person = { email: "writer@example.org", user: { databaseId: writer.databaseId } };
@@ -559,6 +576,17 @@ async function course() {
 		criteria: "Explain why the code uses this fallback value.",
 	});
 	await review(owner, place, String(connection.id));
+	const question = {
+		text: "Which default limit protects the queue?",
+		filter: "protect the queue",
+		kind: "github.pull_request",
+		part: "description",
+		title: pull.title,
+		answer: pull.body,
+		link: pull.html_url,
+	};
+	courseModel.expectQuestion(question);
+	await askCourseQuestion(owner, place, question);
 }
 
 const server = createServer((request, response) => {
@@ -584,7 +612,7 @@ const server = createServer((request, response) => {
 server.listen(port, "127.0.0.1");
 await once(server, "listening");
 try {
-	await using runtime = await startGitHubRuntime();
+	await using runtime = await startCourseRuntime(courseModel);
 	await course();
 	runtime.verify();
 	assert.deepEqual([...unknown], []);

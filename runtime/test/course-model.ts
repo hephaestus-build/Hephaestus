@@ -191,14 +191,19 @@ function say(
 /** Answer only the model requests. The session must see the plan and the actual comment that Java offers to edit. */
 export class CourseModel {
 	private readonly example: CourseExample;
-	private readonly question?: ReturnType<typeof questionModel>;
+	private question?: ReturnType<typeof questionModel>;
 
 	constructor(example: CourseExample) {
 		this.example = example;
 		if (example.question) {
-			this.question = questionModel(example.question);
+			this.expectQuestion(example.question);
 		}
 	}
+
+	expectQuestion(question: CourseQuestion) {
+		this.question = questionModel(question);
+	}
+
 	get stage() {
 		return this.question && this.question.stage !== "done" ? this.question.stage : this.reviewStage;
 	}

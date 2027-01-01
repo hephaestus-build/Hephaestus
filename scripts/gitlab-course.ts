@@ -7,6 +7,7 @@ import { text } from "node:stream/consumers";
 import { CourseModel } from "../runtime/test/course-model.ts";
 import { startCourseRuntime } from "../runtime/test/course-runtime.ts";
 import {
+	askCourseQuestion,
 	courseModelProbe,
 	configureCourse,
 	firstReview,
@@ -562,6 +563,17 @@ async function course() {
 	});
 	assert.ok(edit.includes(correction));
 	await checkPrivateReviews(owner, place, reviewId);
+	const question = {
+		text: "Which default limit protects the queue?",
+		filter: "protect the queue",
+		kind: "gitlab.merge_request",
+		part: "description",
+		title: merge.title,
+		answer: merge.description,
+		link: merge.web_url,
+	};
+	courseModel.expectQuestion(question);
+	await askCourseQuestion(owner, place, question);
 	await eventually(
 		"initial GitLab sync",
 		async () => {
