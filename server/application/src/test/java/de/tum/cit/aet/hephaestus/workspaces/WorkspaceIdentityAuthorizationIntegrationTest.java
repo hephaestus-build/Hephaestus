@@ -16,10 +16,7 @@ import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.PersonSettings;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -51,9 +48,6 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
 
     @Autowired
     private WorkspaceRepository workspaces;
-
-    @Autowired
-    private ItemIndexService index;
 
     @Autowired
     private PersonSettings settings;
@@ -285,11 +279,8 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
                         + " SET repository_visibility_confirmed_at = now(), public_observation_at = now(), "
                         + WorkspaceTestFixtures.withCurrentAccess(place.connectedTable()) + " WHERE id = ?",
                 connectedId);
-        var root = index.importRoot(
-                new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, place.id(), null), connectionId);
-        long issueId = StoredWorkFixtures.work(
+        StoredWorkFixtures.work(
                         jdbc, place, false, number, title, null, author.getId(), Instant.parse("2026-03-04T12:00:00Z"))
-                .id();
-        index.upsert(new ItemRegistration(workspaceId, ScmItemEvents.ISSUE, issueId, root.itemId()));
+                .select(workspaceId, connectionId);
     }
 }

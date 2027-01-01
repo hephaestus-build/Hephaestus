@@ -72,6 +72,7 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
 
     private final ScmItemAccess items;
     private final ItemIndexService index;
+    private final ScmItemQueryRepository selections;
     private final StoredWorkReader stored;
     private final ScmRepositoryAccess access;
     private final ScmPersonSourceIdentityContributor contributors;
@@ -145,9 +146,9 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
             var people = contributors.changeSubjects(
                     workspaceId,
                     kind.value(),
-                    ofKind.stream().map(ItemRef::sourceId).collect(Collectors.toSet()));
+                    ofKind.stream().map(items::rowId).collect(Collectors.toSet()));
             for (var ref : ofKind)
-                if (people.getOrDefault(ref.sourceId(), List.of()).stream()
+                if (people.getOrDefault(items.rowId(ref), List.of()).stream()
                         .anyMatch(identity -> refusesOrConflicts(identity, audience, facts))) withheld.add(ref);
         });
         return withheld;
@@ -159,8 +160,8 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
         Set<ItemRef> erased = new HashSet<>();
         refs.stream().collect(Collectors.groupingBy(ItemRef::kind)).forEach((kind, ofKind) -> {
             var sources = contributors.sourcesOfErasedChangeAuthors(
-                    kind.value(), ofKind.stream().map(ItemRef::sourceId).collect(Collectors.toSet()));
-            ofKind.stream().filter(ref -> sources.contains(ref.sourceId())).forEach(erased::add);
+                    kind.value(), ofKind.stream().map(items::rowId).collect(Collectors.toSet()));
+            ofKind.stream().filter(ref -> sources.contains(items.rowId(ref))).forEach(erased::add);
         });
         return erased;
     }
@@ -171,12 +172,8 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
     public Map<Long, Set<Long>> itemsPartlyWrittenBy(PersonScope person) {
         Map<Long, Set<Long>> items = new HashMap<>();
         contributors.sourcesWithChangeBy(person).forEach((kind, ids) -> {
-            var sources = ids.stream()
-                    .map(id -> new ItemIndexService.Source(kind, id))
-                    .toList();
-            for (long workspaceId : index.workspacesWithSources(Set.of(kind), ids))
-                items.computeIfAbsent(workspaceId, ignored -> new HashSet<>())
-                        .addAll(index.idsOfSources(workspaceId, sources).keySet());
+            for(var selection:selections.selected(List.of(kind),ids.toArray(Long[]::new)))
+                items.computeIfAbsent(selection.workspaceId(),ignored -> new HashSet<>()).add(selection.itemId());
         });
         return items;
     }
@@ -212,8 +209,8 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
         return new ItemReadRule.Profile(person.status(), person.aiChoice());
     }
 
-    private static ItemReadRule.Writers writers(ItemRef item, SourceReadAudience audience, Facts facts) {
-        var subjects = facts.subjects(item.workspaceId(), item.kind(), Objects.requireNonNull(item.sourceId()));
+    private ItemReadRule.Writers writers(ItemRef item, SourceReadAudience audience, Facts facts) {
+        var subjects = facts.subjects(item.workspaceId(), item.kind(), items.rowId(item));
         var people = new ArrayList<ItemReadRule.Writer>();
         for (var identity : subjects) {
             var person = writer(identity, facts);
@@ -246,9 +243,9 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
         }
     }
 
-    private static Indexed indexed(ItemRef item, Facts facts) {
+    private Indexed indexed(ItemRef item, Facts facts) {
         facts.require(item);
-        Long source = item.sourceId();
+        long source = items.rowId(item);
         return new Indexed(item, facts.sourceSuppressed(item.workspaceId(), item.kind(), source));
     }
 
@@ -259,7 +256,7 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
     }
 
     private Optional<ItemReadRule.Repository> repository(Indexed source, Facts facts) {
-        return facts.repository(Objects.requireNonNull(source.item().sourceId()))
+        return facts.repository(items.rowId(source.item()))
                 .map(row -> {
                     // Monitoring or the connection can change between checks in the same batch.
                     var item = source.item();
@@ -274,8 +271,9 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
         var item = source.item();
         // A transfer can commit between checks of two items in the same read.
         return parentRepository(item, facts)
-                .flatMap(parent -> items.work(item.kind(), Objects.requireNonNull(item.sourceId()))
-                        .map(row -> new WorkRow(source, parent, row.deleted(), row.repositoryId())))
+                .flatMap(parent -> items.work(item.kind(), items.rowId(item))
+                        .filter(row -> Objects.equals(row.repositoryId(), items.rowId(parent.source().item())))
+                        .map(row -> new WorkRow(source, parent, row.deleted(), parent.source().item().itemId())))
                 .filter(row -> READS.workRefusal(row).isEmpty());
     }
 
@@ -285,8 +283,9 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
         if (READS.sourceRefusal(parent, Kind.PULL_REQUEST).isPresent()) return Optional.empty();
         // The parent contributes its current row, not its authors.
         return work(parent, facts)
-                .flatMap(pull -> facts.review(Objects.requireNonNull(item.sourceId()))
-                        .map(review -> new ItemReadRule.ReviewRow(source, pull, review.changeId())))
+                .flatMap(pull -> facts.review(items.rowId(item))
+                        .filter(review -> review.changeId()==items.rowId(parent.item()))
+                        .map(review -> new ItemReadRule.ReviewRow(source, pull, parent.item().itemId())))
                 .filter(row -> READS.reviewRefusal(row).isEmpty())
                 .map(row -> new ItemReadRule.Review(row, writers(item, audience, facts)));
     }
@@ -409,14 +408,14 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
                 wanted = wanted.stream()
                         .map(indexed::get)
                         .filter(Objects::nonNull)
-                        .map(row -> row.ref().parentId())
+                        .map(row -> index.parentId(row.ref()).orElse(null))
                         .filter(Objects::nonNull)
                         .filter(id -> !indexed.containsKey(id))
                         .collect(Collectors.toSet());
             }
             for (var row : indexed.values()) {
                 var ref = row.ref();
-                sources.computeIfAbsent(ref.kind(), ignored -> new HashSet<>()).add(ref.sourceId());
+                sources.computeIfAbsent(ref.kind(), ignored -> new HashSet<>()).add(items.rowId(ref));
             }
             var repositoryIds = sources.getOrDefault(ScmItemEvents.REPOSITORY, Set.of());
             if (!repositoryIds.isEmpty()) {

@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessag
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRows;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackHistory;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadProjector;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
@@ -114,13 +115,17 @@ class SlackDiscussion implements ThreadDiscussion {
         var page = admitted(accountId, item, purpose, null, false, grant -> page(grant, before))
                 .orElse(null);
         if (page == null) return Optional.empty();
-        if (page.details().isEmpty()) return Optional.of(page.part());
         var discussion = page.part().discussion();
+        boolean older = needsConfirmation(discussion);
+        if (!older && page.details().isEmpty()) return Optional.of(page.part());
         var verified = readers.confirm(page.part().team(), page.part().channel(), discussion);
+        if (older && discussion.messages().stream().anyMatch(turn -> !verified.containsKey(turn.ts())))
+            return Optional.empty();
         var at = clock.instant();
         // Another reader or an event may have changed a message or the selection during the network call.
         return admitted(accountId, item, purpose, null, false, grant -> page(grant, before))
                 .filter(after -> page.dependency().equals(after.dependency()))
+                .filter(after -> !older || discussion.equals(after.part().discussion()))
                 .map(after -> {
                     var shown = new ArrayList<Message>();
                     int remainingFiles = 20;
@@ -334,11 +339,30 @@ class SlackDiscussion implements ThreadDiscussion {
 
     @Override
     public Optional<Discussion> open(SourceOperations.Access access, ItemSnapshot pinned) {
-        return admitted(
-                access,
-                pinned.item(),
-                pinned.version().value(),
-                grant -> grant.team().ref().equals(pinned.integration()) ? discussion(grant, 100) : Optional.empty());
+        var page = pinnedPage(access, pinned).orElse(null);
+        if (page == null) return Optional.empty();
+        var discussion = page.part().discussion();
+        if (!needsConfirmation(discussion)) return Optional.of(discussion);
+        var verified = readers.confirm(page.part().team(), page.part().channel(), discussion);
+        if (discussion.messages().stream().anyMatch(turn -> !verified.containsKey(turn.ts()))) return Optional.empty();
+        return pinnedPage(access, pinned)
+                .filter(page::equals)
+                .map(after -> after.part().discussion());
+    }
+
+    private boolean needsConfirmation(Discussion discussion) {
+        return !SlackTs.isAfter(discussion.threadTs(), clock.instant().minus(SlackHistory.VISIBLE_HISTORY));
+    }
+
+    private Optional<Page> pinnedPage(SourceOperations.Access access, ItemSnapshot pinned) {
+        return admitted(access, pinned.item(), pinned.version().value(), grant -> {
+            if (!grant.team().ref().equals(pinned.integration())) return Optional.empty();
+            return discussion(grant, 100)
+                    .map(discussion -> new Page(
+                            grant.dependency(),
+                            new Part(grant.team(), grant.thread().getSlackChannelId(), discussion, null),
+                            Map.of()));
+        });
     }
 
     private Optional<Discussion> discussion(Grant grant, int limit) {

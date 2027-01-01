@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -95,7 +94,7 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
         when(candidates.liveTurnCountSince(7L, "T1", "C1", candidate.threadTs(), null))
                 .thenReturn(4L);
         when(manager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
-        when(items.importRoot(any(), eq(21L))).thenReturn(item);
+        when(candidates.itemId(7L, 19L)).thenReturn(Optional.of(41L));
         when(connections.shareActive(7L, 21L)).thenReturn(true);
         when(channels.hold(7L, "C1")).thenReturn(Optional.of(mock(SlackMonitoredChannel.class)));
         when(source.pin(item, null)).thenReturn(snapshot(version));
@@ -109,11 +108,11 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
         assertThat(captured.getValue().name()).isEqualTo(ThreadEvents.SETTLED);
         assertThat(captured.getValue().foundBy()).isEqualTo(FoundBy.SYNC);
         assertThat(captured.getValue().requestedById()).isNull();
-        var order = inOrder(workspaces, connections, channels, items, source);
+        var order = inOrder(workspaces, connections, channels, candidates, source);
         order.verify(workspaces).holdForErasure(List.of(7L));
         order.verify(connections).shareActive(7L, 21L);
         order.verify(channels).hold(7L, "C1");
-        order.verify(items).importRoot(any(), eq(21L));
+        order.verify(candidates).itemId(7L, 19L);
         order.verify(source).pin(item, null);
     }
 
@@ -131,7 +130,7 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
         when(candidates.liveTurnCountSince(7L, "T1", "C1", healthy.threadTs(), null))
                 .thenReturn(4L);
         when(manager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
-        when(items.importRoot(any(), eq(21L))).thenReturn(item);
+        when(candidates.itemId(7L, 19L)).thenReturn(Optional.of(41L));
         when(connections.shareActive(7L, 21L)).thenReturn(true);
         when(channels.hold(7L, "C1")).thenReturn(Optional.of(mock(SlackMonitoredChannel.class)));
         when(source.pin(item, null)).thenReturn(snapshot(version));
@@ -171,14 +170,13 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
                 .thenReturn(4L);
         var status = mock(TransactionStatus.class);
         when(manager.getTransaction(any())).thenReturn(status);
-        when(items.importRoot(any(), eq(21L))).thenReturn(item);
+        when(candidates.itemId(7L, 19L)).thenReturn(Optional.of(41L));
         when(connections.shareActive(7L, 21L)).thenReturn(true);
         when(channels.hold(7L, "C1")).thenReturn(Optional.of(mock(SlackMonitoredChannel.class)));
         when(source.pin(item, null))
                 .thenThrow(new ItemCaptureException(ItemCaptureCode.CONSENT_WITHHELD, "Consent ended"));
         assertThat(scheduler().sweepNow()).isZero();
         verify(items, never()).record(any());
-        // The import of the item is not kept.
         verify(status).setRollbackOnly();
     }
 

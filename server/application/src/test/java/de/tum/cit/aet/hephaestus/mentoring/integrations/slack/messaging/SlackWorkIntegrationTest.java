@@ -28,10 +28,9 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item.SlackActivity
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item.ThreadReferences;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.OpenWork;
 import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -90,9 +89,6 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private SlackMessageRepository messages;
 
     @Autowired
-    private ItemIndexService items;
-
-    @Autowired
     private SlackMessageService slack;
 
     @Autowired
@@ -135,7 +131,7 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         threads.upsertOnMessage(ws, team, "C1", root, reply, reader);
         var thread = threads.findByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackThreadTs(ws, team, "C1", root)
                 .orElseThrow();
-        var item = items.importRoot(new ItemRegistration(ws, ThreadEvents.THREAD, thread.getId(), null), connection);
+        var item = new ItemRef(ws, thread.getItemId(), ThreadEvents.THREAD, connection);
         String id = Long.toString(item.itemId());
 
         get(reader, ITEMS + "?tool=SLACK")
@@ -293,7 +289,7 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         threads.upsertOnMessage(ws, team, "C1", root, root, author);
         var thread = threads.findByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackThreadTs(ws, team, "C1", root)
                 .orElseThrow();
-        var item = items.importRoot(new ItemRegistration(ws, ThreadEvents.THREAD, thread.getId(), null), connection);
+        var item = new ItemRef(ws, thread.getItemId(), ThreadEvents.THREAD, connection);
         var query = new SourceActivityReader.Query(
                 ws, silent, new TimeRange(Instant.EPOCH, Instant.now()), false, null, null, 20);
 
@@ -559,9 +555,7 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
         var stored = threads.findByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackThreadTs(ws, team, "C1", root)
                 .orElseThrow();
-        return Long.toString(
-                items.importRoot(new ItemRegistration(ws, ThreadEvents.THREAD, stored.getId(), null), connection)
-                        .itemId());
+        return Long.toString(stored.getItemId());
     }
 
     private static void member(long ws, long connection, String team, String user) {

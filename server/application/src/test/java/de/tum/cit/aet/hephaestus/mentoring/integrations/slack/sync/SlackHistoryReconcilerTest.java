@@ -32,15 +32,18 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackIngest
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService.HistoryPage;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackSendException;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackHistory;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.conformance.ListingContract;
+import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -116,7 +119,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
                 .write(any(), any());
         service = serviceWith(properties(10, 5, 10));
         lenient().when(slack.connection(WS)).thenReturn(Optional.of(CONNECTION));
-        lenient().when(connections.retentionDays(WS)).thenReturn(30);
+        lenient().when(connections.retentionDays(WS)).thenReturn(OptionalInt.of(30));
         lenient().when(channels.databaseNow()).thenReturn(DATABASE_NOW);
         lenient().when(writes.stillActive(any())).thenReturn(true);
         lenient()
@@ -146,7 +149,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
                 threads,
                 slack,
                 ingest,
-                connections,
+                new SlackHistory(connections, new Retention(24, 90)),
                 new SlackHistoryReconciler(
                         messages, writes, channels, slack, ingest, properties, clock, new ObjectMapper()),
                 properties,

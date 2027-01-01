@@ -226,7 +226,7 @@ public class AccountService implements AccountDeletion {
     /**
      * The ids of the active links that the account may remove. A link of a type that signs people in stays until
      * another link has a provider that still accepts sign-in, also when its own provider is turned off: an admin can
-     * turn that provider on again. A link that cannot sign in (Slack, Outline) is removable at any time.
+     * turn that provider on again. A workspace link, Slack or Outline can be disconnected at any time.
      */
     public Set<Long> disconnectableIdentities(List<Identity> active) {
         var available = signInProviders.identityProviderIds();
@@ -240,6 +240,7 @@ public class AccountService implements AccountDeletion {
     }
 
     private boolean isSignInIdentity(Identity identity) {
+        if (providers.workspaceOnly(identity.getProviderId())) return false;
         String type = providers.providerTypeName(identity.getProviderId());
         return Arrays.stream(LoginProvider.ProviderType.values())
                 .anyMatch(provider -> provider.signsIn() && provider.name().equals(type));
