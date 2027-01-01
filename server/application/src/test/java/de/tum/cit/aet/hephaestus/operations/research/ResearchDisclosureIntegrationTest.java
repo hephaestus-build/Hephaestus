@@ -384,7 +384,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 workspace,
                 participant));
         long ownedProblems = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM sighting s JOIN result r ON r.id=s.result_id AND r.workspace_id=s.workspace_id"
+                "SELECT count(*) FROM finding s JOIN result r ON r.id=s.result_id AND r.workspace_id=s.workspace_id"
                         + " WHERE s.seen AND r.workspace_id=? AND r.about_account_id=?",
                 Long.class,
                 workspace,

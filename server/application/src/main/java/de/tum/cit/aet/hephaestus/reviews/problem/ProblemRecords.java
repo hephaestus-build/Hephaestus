@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.problem;
 
 import de.tum.cit.aet.hephaestus.reviews.model.Problem;
-import de.tum.cit.aet.hephaestus.reviews.model.Sighting;
+import de.tum.cit.aet.hephaestus.reviews.model.Finding;
 import de.tum.cit.aet.hephaestus.reviews.spi.About;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
@@ -15,22 +15,22 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 
-/** The problems of a piece of work with their sightings, and the state that the sightings give. */
+/** The problems of a piece of work with their findings, and the state that the findings give. */
 @Service
 @RequiredArgsConstructor
 @NamedInterface(name = "problem", propagate = false)
 public class ProblemRecords {
     private final ProblemRepository problems;
-    private final SightingRepository sightings;
+    private final FindingRepository findings;
 
-    /** One problem with each sighting that counts: none of a result that carries an active Incorrect mark. */
-    public record Tracked(Problem problem, List<ProblemStates.Placed> sightings) {
+    /** One problem with each finding that counts: none of a result that carries an active Incorrect mark. */
+    public record Tracked(Problem problem, List<ProblemStates.Placed> history) {
         public Tracked {
-            sightings = List.copyOf(sightings);
+            history = List.copyOf(history);
         }
 
         public Optional<ProblemState> state() {
-            return ProblemStates.of(sightings);
+            return ProblemStates.of(history);
         }
     }
 
@@ -43,27 +43,27 @@ public class ProblemRecords {
                 .toList();
     }
 
-    /** The sightings of each problem that has one. */
+    /** The findings of each problem that has one. */
     public Map<UUID, List<ProblemStates.Placed>> placed(long workspaceId, Collection<UUID> problemIds) {
         if (problemIds.isEmpty()) return Map.of();
-        return sightings.findPlaced(workspaceId, problemIds).stream()
+        return findings.findPlaced(workspaceId, problemIds).stream()
                 .collect(Collectors.groupingBy(
-                        SightingRepository.Placed::getProblemId,
+                        FindingRepository.Placed::getProblemId,
                         Collectors.mapping(ProblemStates.Placed::of, Collectors.toList())));
     }
 
     /** The severity of each result that saw a problem: that of the worst one. Nothing stores it. */
     public Map<UUID, Severity> worstSeen(long workspaceId, Collection<UUID> resultIds) {
         if (resultIds.isEmpty()) return Map.of();
-        return sightings.findSeen(workspaceId, resultIds).stream()
-                .filter(sighting -> sighting.getSeverity() != null)
+        return findings.findSeen(workspaceId, resultIds).stream()
+                .filter(finding -> finding.getSeverity() != null)
                 .collect(Collectors.toMap(
-                        Sighting::getResultId,
-                        Sighting::getSeverity,
+                        Finding::getResultId,
+                        Finding::getSeverity,
                         (left, right) -> left.rank() <= right.rank() ? left : right));
     }
 
-    /** The state of each problem that has a sighting. */
+    /** The state of each problem that has a finding. */
     public Map<UUID, ProblemState> states(long workspaceId, Collection<UUID> problemIds) {
         return placed(workspaceId, problemIds).entrySet().stream()
                 .collect(Collectors.toUnmodifiableMap(

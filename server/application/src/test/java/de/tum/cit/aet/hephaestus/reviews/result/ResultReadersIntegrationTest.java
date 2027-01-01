@@ -221,7 +221,7 @@ class ResultReadersIntegrationTest extends BaseIntegrationTest {
     void shouldGiveTheWordsOfATakenFindingOnlyToTheMentorOfItsPersonWhileTheyAreAMember() {
         var at = Instant.now();
         var result = data.resultWithCustody(scenario, ResultOutcome.NOT_MET, at, at, "version-1", CAPTURED);
-        UUID problem = jdbc.sql("SELECT problem_id FROM sighting WHERE workspace_id = :ws AND result_id = :result")
+        UUID problem = jdbc.sql("SELECT problem_id FROM finding WHERE workspace_id = :ws AND result_id = :result")
                 .param("ws", workspace)
                 .param("result", result.getId())
                 .query(UUID.class)

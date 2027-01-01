@@ -21,7 +21,7 @@ public record PlannedWords(long itemId, UUID problemId) {
     public static PlannedWords of(UUID resultId) {
         var owner = owner();
         var seen = owner.queryForMap("""
-                SELECT r.workspace_id, r.item_id, s.problem_id FROM result r JOIN sighting s ON s.result_id = r.id
+                SELECT r.workspace_id, r.item_id, s.problem_id FROM result r JOIN finding s ON s.result_id = r.id
                 WHERE r.id = ? ORDER BY s.position LIMIT 1
                 """, resultId);
         long workspace = ((Number) Objects.requireNonNull(seen.get("workspace_id"))).longValue();

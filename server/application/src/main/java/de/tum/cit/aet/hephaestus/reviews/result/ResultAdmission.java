@@ -6,11 +6,13 @@ import de.tum.cit.aet.hephaestus.reviews.contract.ResultsAdmitted;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeTrustMeters;
 import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.model.Sighting;
+import de.tum.cit.aet.hephaestus.reviews.model.Finding;
+import de.tum.cit.aet.hephaestus.reviews.model.ProblemAbsence;
+import de.tum.cit.aet.hephaestus.reviews.problem.ProblemAbsenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRecords;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemStates;
-import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewOrder;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ProblemComparison;
@@ -40,7 +42,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The one writer of results. Under the item's lock it stores what a workflow concluded for one target: the result, a
- * row for each quote, and a sighting for each problem of the item that the answer speaks about. No row that it
+ * row for each quote, and a finding for each problem of the item that the answer speaks about. No row that it
  * writes changes later. What holds now and the state of a problem are read from these rows, never stored.
  *
  * <p>A problem that the answer names is seen. A problem that the same workflow saw before and that the answer leaves
@@ -57,7 +59,8 @@ public class ResultAdmission {
     private final ResultRepository results;
     private final EvidenceRepository evidence;
     private final ProblemRepository problems;
-    private final SightingRepository sightings;
+    private final ProblemAbsenceRepository absences;
+    private final FindingRepository findings;
     private final ProblemRecords records;
     private final ResultProofMapper proof;
     private final ProblemComparison comparison;
@@ -119,7 +122,8 @@ public class ResultAdmission {
         var seen = new HashMap<Integer, UUID>();
         var news = new ArrayList<ResultsAdmitted.ProblemNews>();
         var named = new HashSet<UUID>();
-        var written = new ArrayList<Sighting>();
+        var absent = new ArrayList<ProblemAbsence>();
+        var written = new ArrayList<Finding>();
         for (var problem : answer.problems().stream()
                 .sorted(Comparator.comparingInt(ProblemCandidate::position))
                 .toList()) {
@@ -147,16 +151,15 @@ public class ResultAdmission {
             if (!named.add(id)) throw new IllegalArgumentException("The answer names one problem twice.");
             seen.put(problem.position(), id);
             var before = byId.get(id);
-            boolean again = before != null && before.sightings().stream().anyMatch(ProblemStates.Placed::seen);
+            boolean again = before != null && before.history().stream().anyMatch(ProblemStates.Placed::seen);
             news.add(new ResultsAdmitted.ProblemNews(
                     id,
                     again ? ResultsAdmitted.News.AGAIN : ResultsAdmitted.News.FIRST,
                     problem.severity().name()));
-            written.add(Sighting.builder()
+            written.add(Finding.builder()
                     .resultId(resultId)
                     .problemId(id)
                     .workspaceId(workspaceId)
-                    .seen(true)
                     .position(problem.position())
                     .severity(problem.severity())
                     .statement(problem.summary())
@@ -169,10 +172,10 @@ public class ResultAdmission {
         for (var record : known) {
             var id = record.problem().getId();
             if (named.contains(id)) continue;
-            var last = ProblemStates.lastOf(record.sightings(), closed.workflowKey(), order);
+            var last = ProblemStates.lastOf(record.history(), closed.workflowKey(), order);
             if (last.isEmpty() || !last.get().seen()) continue;
             var revision =
-                    ProblemStates.lastSeen(record.sightings()).orElseThrow().revision();
+                    ProblemStates.lastSeen(record.history()).orElseThrow().revision();
             boolean sameRevision = answer.revision().equals(revision);
             boolean proven = switch (answer.outcome()) {
                 case MET, DOES_NOT_APPLY -> true;
@@ -180,12 +183,7 @@ public class ResultAdmission {
                 case COULD_NOT_DETERMINE -> false;
             };
             if (!proven) continue;
-            written.add(Sighting.builder()
-                    .resultId(resultId)
-                    .problemId(id)
-                    .workspaceId(workspaceId)
-                    .seen(false)
-                    .build());
+            absent.add(new ProblemAbsence(resultId, id, workspaceId));
             news.add(new ResultsAdmitted.ProblemNews(
                     id, sameRevision ? ResultsAdmitted.News.WITHDRAWN : ResultsAdmitted.News.REPAIRED, null));
         }
@@ -215,7 +213,8 @@ public class ResultAdmission {
                 .recordedAt(at)
                 .build());
         if (review.getSealedAt() == null) results.recordFirstSeal(workspaceId, review.getId(), at);
-        sightings.saveAllAndFlush(written);
+        findings.saveAllAndFlush(written);
+        absences.saveAllAndFlush(absent);
         evidence.saveAllAndFlush(rows.evidence());
         var outcome = result.getOutcome();
         TransactionCallbacks.afterCommit(() -> trust.recorded(outcome));
@@ -242,7 +241,7 @@ public class ResultAdmission {
     }
 
     /**
-     * Each sighting of the problem can quote another text, because the workflow chooses the key. So every quote of the
+     * Each finding of the problem can quote another text, because the workflow chooses the key. So every quote of the
      * problem must be gone from the newer copy of the work, not only the last one. A quote whose text ended proves
      * nothing.
      */

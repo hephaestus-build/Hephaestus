@@ -30,7 +30,7 @@ public interface FeedbackBasisRepository extends JpaRepository<TextSource, UUID>
 
     @Query("""
         SELECT DISTINCT s.problemId FROM TextSource b
-        JOIN Sighting s ON s.resultId = b.resultId AND s.workspaceId = b.workspaceId AND s.seen = true
+        JOIN Finding s ON s.resultId = b.resultId AND s.workspaceId = b.workspaceId AND s.problemId IS NOT NULL
             AND (b.problemId IS NULL OR b.problemId = s.problemId)
         WHERE b.workspaceId = :workspaceId AND b.feedbackId = :feedbackId
         """)
@@ -40,7 +40,7 @@ public interface FeedbackBasisRepository extends JpaRepository<TextSource, UUID>
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackBasisRepository$StatedProblem(
             s.problemId, s.statement)
-        FROM Sighting s WHERE s.workspaceId = :workspaceId AND s.seen = true AND EXISTS (
+        FROM Finding s WHERE s.workspaceId = :workspaceId AND s.problemId IS NOT NULL AND EXISTS (
             SELECT 1 FROM TextSource b WHERE b.workspaceId = s.workspaceId AND b.feedbackId = :feedbackId
                 AND b.resultId = s.resultId AND (b.problemId IS NULL OR b.problemId = s.problemId))
         ORDER BY s.resultId, s.position, s.problemId

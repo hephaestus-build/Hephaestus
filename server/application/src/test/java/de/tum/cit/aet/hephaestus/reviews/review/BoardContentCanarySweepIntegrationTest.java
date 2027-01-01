@@ -1191,7 +1191,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                 "resultId", twinResult.toString(),
                 "problemId",
                         Objects.requireNonNull(jdbc.queryForObject(
-                                        "SELECT problem_id FROM sighting WHERE result_id = ? ORDER BY position LIMIT 1",
+                                        "SELECT problem_id FROM finding WHERE result_id = ? ORDER BY position LIMIT 1",
                                         UUID.class,
                                         twinResult))
                                 .toString(),
@@ -1337,7 +1337,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
     private void mark(UUID result, String marker) {
         replica("UPDATE result SET summary = ?, explanation = ? WHERE id = ?", marker, marker, result);
         replica(
-                "UPDATE sighting SET statement = ?, explanation = ?, next_step = ? WHERE result_id = ?",
+                "UPDATE finding SET statement = ?, explanation = ?, next_step = ? WHERE result_id = ?",
                 marker,
                 marker,
                 marker,

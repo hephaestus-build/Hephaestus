@@ -379,9 +379,9 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
                   SELECT gen_random_uuid(), workspace_id, item_id, practice_id, about_account_id, about_role,
                     'key:route-fallback' FROM copied RETURNING id),
                 seen AS (
-                  INSERT INTO sighting(workspace_id, result_id, problem_id, seen, position, severity, statement,
+                  INSERT INTO finding(id, workspace_id, result_id, problem_id, position, severity, statement,
                     explanation, basis)
-                  SELECT c.workspace_id, c.id, p.id, true, 0, 'MINOR', 'The route has no fallback',
+                  SELECT gen_random_uuid(), c.workspace_id, c.id, p.id, 0, 'MINOR', 'The route has no fallback',
                     'The route has no fallback', '{"type":"duty","criterionQuote":"Plan a fallback","event":0,
                     "explanation":"The route has no fallback"}'::jsonb
                   FROM copied c CROSS JOIN found p)
@@ -410,7 +410,7 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
 
     private UUID problemOf(UUID result) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT problem_id FROM sighting WHERE result_id = ? AND workspace_id = ?",
+                "SELECT problem_id FROM finding WHERE result_id = ? AND workspace_id = ?",
                 UUID.class,
                 result,
                 id(course)));

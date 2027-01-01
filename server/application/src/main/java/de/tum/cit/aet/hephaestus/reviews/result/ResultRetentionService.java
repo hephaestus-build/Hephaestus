@@ -87,8 +87,8 @@ public class ResultRetentionService {
                 for (var review : touched)
                     if (reviews.lockByIdAndWorkspaceId(review, workspaceId).isEmpty())
                         throw new IllegalStateException("The retained review is missing.");
-                // Then the items, as admission does: a result gives a problem a sighting only under its item's lock,
-                // so a problem that loses its last sighting below gets no new one before commit.
+                // Then the items, as admission does: a result gives a problem a finding only under its item's lock,
+                // so a problem that loses its last finding below gets no new one before commit.
                 for (long item : worked) items.lock(workspaceId, item);
                 // FOR UPDATE, in the id order of every deletion of results: unlike the lock of a mark (FOR NO KEY
                 // UPDATE), it keeps a new feedback citation out until commit, so the set chosen below is the set
@@ -100,7 +100,7 @@ public class ResultRetentionService {
                 erasure.forgetWords(workspaceId, new FeedbackErasure.Sighted(worked, sighted));
                 results.keepReplaced(workspaceId, deleted.toArray(UUID[]::new));
                 int removed = results.deleteWithoutFeedbackBasis(workspaceId, deleted.toArray(UUID[]::new));
-                problems.deleteWithoutSighting(workspaceId, sighted.toArray(UUID[]::new));
+                problems.deleteWithoutFinding(workspaceId, sighted.toArray(UUID[]::new));
                 return removed;
             });
         } while (erased != null && erased == RESULT_BATCH);

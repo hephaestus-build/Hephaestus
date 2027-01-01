@@ -986,7 +986,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
 
     private List<UUID> problems(UUID result) {
         return jdbc.query(
-                "SELECT problem_id FROM sighting WHERE result_id = ? AND seen ORDER BY position",
+                "SELECT problem_id FROM finding WHERE result_id = ? AND problem_id IS NOT NULL ORDER BY position",
                 (row, index) -> Objects.requireNonNull(row.getObject(1, UUID.class)),
                 result);
     }

@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRecords;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
-import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.EvidenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.NotReadLines;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultCommunicationRepository;
@@ -85,7 +85,7 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
             ResultMarkRepository.class,
             ProblemRepository.class,
             ProblemRecords.class,
-            SightingRepository.class,
+            FindingRepository.class,
             EvidenceRepository.class,
             ResultProofMapper.class,
             EvidenceAuthorization.class,

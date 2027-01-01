@@ -7,9 +7,9 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewBoundFeedbackDTO;
 import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.model.Sighting;
+import de.tum.cit.aet.hephaestus.reviews.model.Finding;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRecords;
-import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ProblemSummaryDTO;
@@ -49,7 +49,7 @@ public class ReviewLineageService {
     private final ReviewRepository reviews;
     private final WorkReadAccess access;
     private final ResultRepository results;
-    private final SightingRepository sightings;
+    private final FindingRepository findings;
     private final ProblemRecords problemRecords;
     private final ReviewLineageRepository lineage;
     private final ReviewSummaryQueryService reviewQuery;
@@ -105,9 +105,8 @@ public class ReviewLineageService {
         }
         if (kind == LineageKind.PROBLEM) {
             // A problem has one id in each result that saw it, so it leads to each of them that Practice reviews show.
-            var saw = sightings.findByWorkspaceIdAndProblemIdIn(ws, List.of(Objects.requireNonNull(problemId))).stream()
-                    .filter(Sighting::isSeen)
-                    .map(Sighting::getResultId)
+            var saw = findings.findByWorkspaceIdAndProblemIdIn(ws, List.of(Objects.requireNonNull(problemId))).stream()
+                    .map(Finding::getResultId)
                     .toArray(UUID[]::new);
             results.findIdsForStaff(ws, saw).stream().limit(LIMIT).forEach(resultIds::add);
             if (resultIds.isEmpty()) throw missing(root);
@@ -144,8 +143,8 @@ public class ReviewLineageService {
         var permitted = authorization.permitsAll(ws, facts, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW);
         var severities = problemRecords.worstSeen(ws, resultIds);
         var seen = resultIds.isEmpty()
-                ? Map.<UUID, List<Sighting>>of()
-                : sightings.findSeen(ws, resultIds).stream().collect(Collectors.groupingBy(Sighting::getResultId));
+                ? Map.<UUID, List<Finding>>of()
+                : findings.findSeen(ws, resultIds).stream().collect(Collectors.groupingBy(Finding::getResultId));
         for (var v : views.operatorViews(ws, facts)) {
             var r = v.result();
             var resultKey = key(LineageKind.RESULT, r.id());
@@ -162,7 +161,7 @@ public class ReviewLineageService {
             edges.add(new ReviewLineageEdgeDTO(key(LineageKind.REVIEW, r.reviewId()), resultKey, "RECORDED"));
             for (var child :
                     seen.getOrDefault(r.id(), List.of()).stream().limit(LIMIT).toList()) {
-                var childKey = key(LineageKind.PROBLEM, child.getProblemId());
+                var childKey = key(LineageKind.PROBLEM, child.requireProblemId());
                 // Each result that saw the problem leads to the same node. It shows the words of the first one reached.
                 nodes.putIfAbsent(
                         childKey,
@@ -173,7 +172,7 @@ public class ReviewLineageService {
                                 null,
                                 null,
                                 new ProblemSummaryDTO(
-                                        child.getProblemId(),
+                                        child.requireProblemId(),
                                         Objects.requireNonNull(child.getSeverity()),
                                         permitted.contains(r.id())
                                                 ? Objects.requireNonNullElse(

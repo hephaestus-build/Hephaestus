@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.result;
 import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
-import de.tum.cit.aet.hephaestus.reviews.model.Sighting;
+import de.tum.cit.aet.hephaestus.reviews.model.Finding;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeFilters;
 import de.tum.cit.aet.hephaestus.reviews.spi.About;
@@ -50,7 +50,7 @@ public class ResultQueriesImpl implements ResultQueries {
 
     private static final String RESULT_FROM = " FROM result r ";
     private static final String PROBLEM_JOIN = RESULT_FROM
-            + " JOIN sighting child ON child.result_id=r.id AND child.workspace_id=r.workspace_id AND child.seen ";
+            + " JOIN finding child ON child.result_id=r.id AND child.workspace_id=r.workspace_id AND child.problem_id IS NOT NULL ";
 
     private static final String INCORRECT =
             "EXISTS(SELECT 1 FROM result_mark m WHERE m.workspace_id=r.workspace_id AND m.result_id=r.id AND"
@@ -108,7 +108,7 @@ public class ResultQueriesImpl implements ResultQueries {
     }
 
     @Override
-    public Page<Sighting> problems(
+    public Page<Finding> problems(
             long workspaceId, ResultQueryFilter filter, ProblemQueryFilter child, Pageable page) {
         var selection = problemSelection(workspaceId, filter, child);
         long total = count(PROBLEM_JOIN, selection);
@@ -120,7 +120,7 @@ public class ResultQueriesImpl implements ResultQueries {
                                         ? "r.recorded_at ASC,r.id::text ASC"
                                         : "r.recorded_at DESC,r.id::text DESC")
                                 + ",child.position ASC LIMIT :limit OFFSET :offset",
-                        Sighting.class)
+                        Finding.class)
                 .setProperties(selection.params())
                 .setParameter("limit", page.getPageSize())
                 .setParameter("offset", page.getOffset())

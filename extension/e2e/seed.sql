@@ -300,11 +300,11 @@ BEGIN
         INSERT INTO problem (id, workspace_id, item_id, practice_id, about_account_id, about_role, key)
         VALUES (this_problem, 20, target.item_id, 923100 + f.ordinal, reader, 'AUTHOR', 'synthetic-problem')
         ON CONFLICT (id) DO NOTHING;
-        INSERT INTO sighting (result_id, problem_id, workspace_id, seen, position, severity, statement, explanation, basis)
-        VALUES (this_result, this_problem, 20, true, 0, 'MAJOR', 'Synthetic browser-test problem; no model reviewed this work.',
+        INSERT INTO finding (id, result_id, problem_id, workspace_id, position, severity, statement, explanation, basis)
+        VALUES (gen_random_uuid(), this_result, this_problem, 20, 0, 'MAJOR', 'Synthetic browser-test problem; no model reviewed this work.',
           'Synthetic explanation for deterministic browser validation only.',
           '{"type":"duty","criterionQuote":"Synthetic extension fixture only.","event":0,"explanation":"Synthetic basis."}'::jsonb)
-        ON CONFLICT (result_id, problem_id) DO NOTHING;
+        ON CONFLICT (result_id, workspace_id, problem_id) DO NOTHING;
       END IF;
       -- The first two results quote one line. The first one quotes it again for its problem.
       INSERT INTO evidence (id, workspace_id, result_id, problem_id, ordinal, use, item_id, revision, source, source_path, path,

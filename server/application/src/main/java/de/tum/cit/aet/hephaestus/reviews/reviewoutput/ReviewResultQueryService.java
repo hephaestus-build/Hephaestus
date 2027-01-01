@@ -8,9 +8,9 @@ import de.tum.cit.aet.hephaestus.reviews.model.Evidence;
 import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultMark;
-import de.tum.cit.aet.hephaestus.reviews.model.Sighting;
+import de.tum.cit.aet.hephaestus.reviews.model.Finding;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRecords;
-import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.EvidenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.PageReadSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemQueryFilter;
@@ -65,7 +65,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class ReviewResultQueryService {
     private final ResultRepository results;
-    private final SightingRepository sightings;
+    private final FindingRepository findings;
     private final ProblemRecords problemRecords;
     private final EvidenceRepository evidence;
     private final ResultViewQuery views;
@@ -281,7 +281,7 @@ public class ReviewResultQueryService {
                 // A row shows the place of the first quote and no quote.
                 QuoteAccess.CLOSED);
         return rows.map(p -> problemRow(
-                Objects.requireNonNull(shown.get(new Sighting.Key(p.getResultId(), p.getProblemId()))),
+                Objects.requireNonNull(shown.get(new Finding.ForProblem(p.getResultId(), p.requireProblemId()))),
                 Objects.requireNonNull(parents.get(p.getResultId()))));
     }
 
@@ -302,9 +302,8 @@ public class ReviewResultQueryService {
      * @param access of {@link ReviewResultDetails}, which each reader uses
      */
     public ReviewProblemDetailDTO problem(long ws, UUID id, QuoteAccess access) {
-        var seen = sightings.findByWorkspaceIdAndProblemIdIn(ws, List.of(id)).stream()
-                .filter(Sighting::isSeen)
-                .collect(Collectors.toMap(Sighting::getResultId, Function.identity()));
+        var seen = findings.findByWorkspaceIdAndProblemIdIn(ws, List.of(id)).stream()
+                .collect(Collectors.toMap(Finding::getResultId, Function.identity()));
         var shown = results.findIdsForStaff(ws, seen.keySet().toArray(UUID[]::new));
         var saw = results.findByWorkspaceIdAndIdIn(ws, shown);
         var orderedAt = reviews
@@ -380,9 +379,9 @@ public class ReviewResultQueryService {
     /**
      * The results of {@code rows}, each with its view, its evidence permission, and its active marks, read for all of them at once and keyed by result id.
      */
-    private Map<UUID, Parent> parents(long ws, List<Sighting> rows, SourceUsePurpose purpose) {
+    private Map<UUID, Parent> parents(long ws, List<Finding> rows, SourceUsePurpose purpose) {
         if (rows.isEmpty()) return Map.of();
-        var ids = rows.stream().map(Sighting::getResultId).distinct().toList();
+        var ids = rows.stream().map(Finding::getResultId).distinct().toList();
         var byId = results.findByWorkspaceIdAndIdIn(ws, ids).stream()
                 .collect(Collectors.toMap(Result::getId, Function.identity()));
         var loaded = ids.stream()

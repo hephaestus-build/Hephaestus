@@ -297,7 +297,7 @@ class DatabaseReaderDatabaseTest {
                 "SELECT summary FROM public.result",
                 "SELECT warrants FROM public.result",
                 "SELECT about_account_id FROM public.result",
-                "SELECT count(*) FROM public.sighting",
+                "SELECT count(*) FROM public.finding",
                 "SELECT count(*) FROM public.evidence",
                 "SELECT body FROM public.feedback",
                 "SELECT count(*) FROM public.learning_goal",

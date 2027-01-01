@@ -796,9 +796,9 @@ public class ReviewIntegrationData {
                 || jsonb_build_object('id', gen_random_uuid()::text, 'key', 'key:other'))).*
               FROM problem p WHERE p.id = ? RETURNING id),
             seen AS (
-              INSERT INTO sighting SELECT (jsonb_populate_record(NULL::sighting, to_jsonb(s)
-                || jsonb_build_object('problem_id', other.id::text, 'position', 1))).*
-              FROM sighting s, other WHERE s.result_id = ? AND s.problem_id = ? RETURNING problem_id, result_id)
+              INSERT INTO finding SELECT (jsonb_populate_record(NULL::finding, to_jsonb(s)
+                || jsonb_build_object('id', gen_random_uuid(), 'problem_id', other.id::text, 'position', 1))).*
+              FROM finding s, other WHERE s.result_id = ? AND s.problem_id = ? RETURNING problem_id, result_id)
             INSERT INTO evidence SELECT (jsonb_populate_record(NULL::evidence, to_jsonb(e)
               || jsonb_build_object('id', gen_random_uuid()::text, 'problem_id', seen.problem_id::text, 'ordinal',
                 (SELECT max(ordinal) + 1 FROM evidence last WHERE last.result_id = e.result_id)))).*

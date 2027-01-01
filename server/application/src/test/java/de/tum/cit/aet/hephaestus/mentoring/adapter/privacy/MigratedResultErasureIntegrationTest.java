@@ -162,7 +162,7 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("facts", null);
         assertThat(problemFacts(migrated)).as("its problems keep their facts").isEqualTo(problemFacts);
         assertThat(count(
-                        "SELECT count(*) FROM sighting WHERE result_id=?"
+                        "SELECT count(*) FROM finding WHERE result_id=?"
                                 + " AND num_nonnulls(statement,explanation,basis,next_step)>0",
                         migrated.getId()))
                 .as("no words about a problem stay")
@@ -270,7 +270,7 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
 
         assertThat(summary(current)).isEqualTo("Recorded result");
         assertThat(jdbc.queryForObject(
-                        "SELECT statement FROM sighting WHERE result_id=?", String.class, current.getId()))
+                        "SELECT statement FROM finding WHERE result_id=?", String.class, current.getId()))
                 .isEqualTo("A recorded problem");
     }
 
@@ -572,7 +572,7 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
         data.mark(migrated, ResultMarkKind.INCORRECT, developerId());
         erase(person());
         String result = row("result", "id", migrated.getId());
-        String problems = row("sighting", "result_id", migrated.getId());
+        String problems = row("finding", "result_id", migrated.getId());
         String quotes = row("evidence", "result_id", migrated.getId());
         String marks = row("result_mark", "result_id", migrated.getId());
 
@@ -583,7 +583,7 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
         eraseInOrder(again, person());
 
         assertThat(row("result", "id", migrated.getId())).isEqualTo(result);
-        assertThat(row("sighting", "result_id", migrated.getId())).isEqualTo(problems);
+        assertThat(row("finding", "result_id", migrated.getId())).isEqualTo(problems);
         assertThat(row("evidence", "result_id", migrated.getId())).isEqualTo(quotes);
         assertThat(row("result_mark", "result_id", migrated.getId())).isEqualTo(marks);
     }
@@ -784,7 +784,7 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
     private List<@Nullable String> problemFacts(Result result) {
         return jdbc.queryForList(
                 "SELECT jsonb_build_object('problem',problem_id,'seen',seen,'position',position,'severity',severity)::text"
-                        + " FROM sighting WHERE result_id=? ORDER BY position",
+                        + " FROM finding WHERE result_id=? ORDER BY position",
                 String.class,
                 result.getId());
     }

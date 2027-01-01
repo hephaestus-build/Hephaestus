@@ -4,8 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
-import de.tum.cit.aet.hephaestus.reviews.model.Sighting;
-import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
+import de.tum.cit.aet.hephaestus.reviews.model.Finding;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultFollowUpDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemBaselineState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -25,7 +25,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class ResultFollowUps {
-    private final SightingRepository sightings;
+    private final FindingRepository findings;
     private final ResultFactsQuery results;
     private final ResultVisibilityPolicy visibility;
     private final Evidence evidence;
@@ -59,14 +59,14 @@ class ResultFollowUps {
                 || !"AVAILABLE".equals(source.availability())) return Read.EMPTY;
         var head = evidence.reviewedHead(kind, version, review.getBaseVersion());
         long ws = prior.getWorkspaceId();
-        var links = sightings.findFollowUps(ws, prior.getId());
+        var links = findings.findFollowUps(ws, prior.getId());
         if (links.isEmpty()) return new Read(head, List.of());
         var linked =
                 results
                         .facts(
                                 ws,
                                 links.stream()
-                                        .map(SightingRepository.FollowUp::getResultId)
+                                        .map(FindingRepository.FollowUp::getResultId)
                                         .distinct()
                                         .toList())
                         .stream()
@@ -74,14 +74,14 @@ class ResultFollowUps {
                         .collect(Collectors.toMap(ResultFacts::id, Function.identity()));
         var admitted = visibility.permitsShown(ws, linked.values(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
         var words =
-                sightings
+                findings
                         .findSeen(
                                 ws,
                                 Stream.concat(Stream.of(prior.getId()), linked.keySet().stream())
                                         .toList())
                         .stream()
                         .collect(Collectors.toMap(
-                                sighting -> new Sighting.Key(sighting.getResultId(), sighting.getProblemId()),
+                                finding -> new Finding.ForProblem(finding.getResultId(), finding.requireProblemId()),
                                 Function.identity()));
         var followUps = new ArrayList<ResultFollowUpDTO>();
         for (var link : links) {
@@ -89,8 +89,8 @@ class ResultFollowUps {
             if (next == null || !admitted.contains(next.id())) continue;
             var pinned = next.revision();
             if (pinned == null || pinned.isBlank() || pinned.length() > 1024) continue;
-            var before = words.get(new Sighting.Key(prior.getId(), link.getProblemId()));
-            var after = words.get(new Sighting.Key(next.id(), link.getProblemId()));
+            var before = words.get(new Finding.ForProblem(prior.getId(), link.getProblemId()));
+            var after = words.get(new Finding.ForProblem(next.id(), link.getProblemId()));
             followUps.add(new ResultFollowUpDTO(
                     link.getProblemId(),
                     next.id(),
@@ -108,7 +108,7 @@ class ResultFollowUps {
     }
 
     /** Whether two results say the same about a problem that both saw, whatever lines their quotes are on. */
-    private static boolean sameWords(Sighting before, Sighting after) {
+    private static boolean sameWords(Finding before, Finding after) {
         return before.getSeverity() == after.getSeverity()
                 && Objects.equals(before.getStatement(), after.getStatement())
                 && Objects.equals(before.getExplanation(), after.getExplanation())

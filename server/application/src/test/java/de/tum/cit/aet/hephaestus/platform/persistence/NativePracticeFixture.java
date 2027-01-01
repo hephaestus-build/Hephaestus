@@ -131,8 +131,8 @@ final class NativePracticeFixture {
         var result = "'00000000-0000-0000-0000-000000978021'";
         var problem = "INSERT INTO problem(id,workspace_id,item_id,practice_id,about_account_id,about_role,key)"
                 + " VALUES('" + id + "',978001,978006,978004,978003,'AUTHOR','" + id + "');"
-                + "INSERT INTO sighting(result_id,problem_id,workspace_id,seen,position,severity,statement,explanation,basis)"
-                + " VALUES(" + result + ",'" + id + "',978001,true," + position + ",'" + severity
+                + "INSERT INTO finding(id,result_id,problem_id,workspace_id,position,severity,statement,explanation,basis)"
+                + " VALUES(gen_random_uuid()," + result + ",'" + id + "',978001," + position + ",'" + severity
                 + "','Missing purpose','Describe the purpose.','" + basis + "');";
         return quote == null
                 ? problem

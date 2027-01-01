@@ -22,7 +22,7 @@ import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewPeoplePersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
-import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.EvidenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
@@ -102,7 +102,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     private EvidenceRepository storedQuotes;
 
     @Autowired
-    private SightingRepository sightings;
+    private FindingRepository findings;
 
     @Autowired
     private ProblemRepository storedProblems;
@@ -396,7 +396,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 outside("the tool of the item", "tool"),
                 outside("the kind of the item", "pull_request"),
                 outside("a column of the result", "example_note"),
-                outside("a column of the sighting", "next_step"),
+                outside("a column of the finding", "next_step"),
                 outside("a column of the feedback", "composition"),
                 outside("a column of the copy", "chat_state"),
                 outside("a column of the quote", "source_path"),
@@ -443,10 +443,10 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 new Words("result", "example_note", null, "_merger-login_"),
                 new Words("result", "facts", "{read}", "[{\"source\":\"thread\",\"missed\":[\"merger-login\"]}]"),
                 new Words("problem", "key", null, "key:ask-merger-login"),
-                new Words("sighting", "statement", null, "Ask merger-login."),
-                new Words("sighting", "explanation", null, "Ask\nErika\r\nMuster."),
-                new Words("sighting", "basis", "{explanation}", "\"The change is Erika Musters work.\""),
-                new Words("sighting", "next_step", null, "Ask _merger-login_."),
+                new Words("finding", "statement", null, "Ask merger-login."),
+                new Words("finding", "explanation", null, "Ask\nErika\r\nMuster."),
+                new Words("finding", "basis", "{explanation}", "\"The change is Erika Musters work.\""),
+                new Words("finding", "next_step", null, "Ask _merger-login_."),
                 new Words("evidence", "quote", null, "Reviewed-by:\nMERGER-LOGIN"),
                 new Words("evidence", "source_path", null, "inputs/merger-login/diff.patch"),
                 new Words("evidence", "path", null, "docs/merger-login.md"),
@@ -471,7 +471,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         UUID feedback = feedback();
         record(feedback, true, identity().named());
         fileNote(feedback, "Ask the maintainer before you merge.");
-        boolean ofResult = Set.of("result", "problem", "sighting", "evidence").contains(words.table());
+        boolean ofResult = Set.of("result", "problem", "finding", "evidence").contains(words.table());
         asOwnerOfHistory(() -> assertThat(jdbc.update(
                         "UPDATE " + words.table() + " SET " + words.column() + "="
                                 + (words.path() == null
@@ -480,15 +480,15 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                                                 + "',CAST(? AS jsonb))")
                                 + " WHERE "
                                 + switch (words.table()) {
-                                    case "problem" -> "id=(SELECT problem_id FROM sighting WHERE result_id=?)";
-                                    case "sighting" -> "result_id=?";
+                                    case "problem" -> "id=(SELECT problem_id FROM finding WHERE result_id=?)";
+                                    case "finding" -> "result_id=?";
                                     case "evidence" -> "ordinal=0 AND result_id=?";
                                     case "feedback_copy" -> "kind='FILE_NOTE' AND feedback_id=?";
                                     default -> "id=?";
                                 },
                         words.value(),
                         switch (words.table()) {
-                            case "result", "problem", "sighting", "evidence" -> result.getId();
+                            case "result", "problem", "finding", "evidence" -> result.getId();
                             default -> feedback;
                         }))
                 .isOne());
@@ -652,14 +652,14 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         var elsewhere = data.result(data.inAnotherWorkspace(scenario), ResultOutcome.NOT_MET, Instant.now());
         var ids = List.of(result.getId(), elsewhere.getId());
         var problems = jdbc.query(
-                "SELECT problem_id FROM sighting WHERE result_id IN (?,?)",
+                "SELECT problem_id FROM finding WHERE result_id IN (?,?)",
                 (row, number) -> Objects.requireNonNull(row.getObject(1, UUID.class)),
                 ids.toArray());
         long workspace = Objects.requireNonNull(scenario.workspace().getId());
 
-        assertThat(sightings.findByWorkspaceIdAndResultIdIn(workspace, ids))
+        assertThat(findings.findByWorkspaceIdAndResultIdIn(workspace, ids))
                 .isNotEmpty()
-                .allSatisfy(sighting -> assertThat(sighting.getResultId()).isEqualTo(result.getId()));
+                .allSatisfy(finding -> assertThat(finding.getResultId()).isEqualTo(result.getId()));
         assertThat(storedQuotes.findByWorkspaceIdAndResultIdInOrderByResultIdAscOrdinalAsc(workspace, ids))
                 .isNotEmpty()
                 .allSatisfy(quote -> assertThat(quote.getResultId()).isEqualTo(result.getId()));
@@ -668,7 +668,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 .allSatisfy(problem -> assertThat(problem.getWorkspaceId()).isEqualTo(workspace));
         transactions.executeWithoutResult(status -> {
             owners.ofWorkspaceJob(workspace);
-            for (String table : List.of("problem", "sighting", "evidence"))
+            for (String table : List.of("problem", "finding", "evidence"))
                 assertThat(jdbc.queryForList("SELECT DISTINCT workspace_id FROM " + table, Long.class))
                         .as(table)
                         .containsExactly(workspace);
@@ -729,7 +729,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         named(other);
         asOwnerOfHistory(() -> {
             jdbc.update("UPDATE result SET summary=? WHERE id=?", text, result.getId());
-            jdbc.update("UPDATE sighting SET explanation=? WHERE result_id=?", text, other.getId());
+            jdbc.update("UPDATE finding SET explanation=? WHERE result_id=?", text, other.getId());
         });
 
         erase(mirrored("merger-login", "Erika \"Eri\" Muster (she)"));

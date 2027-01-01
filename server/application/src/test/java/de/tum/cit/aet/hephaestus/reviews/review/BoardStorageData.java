@@ -331,7 +331,7 @@ public class BoardStorageData {
 
     /** The one problem that a result saw. */
     public UUID problemOf(UUID result) {
-        return jdbc.sql("SELECT problem_id FROM sighting WHERE result_id = :result AND seen")
+        return jdbc.sql("SELECT problem_id FROM finding WHERE result_id = :result AND problem_id IS NOT NULL")
                 .param("result", result)
                 .query(UUID.class)
                 .single();

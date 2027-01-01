@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewLineageEdgeDTO;
@@ -73,7 +73,7 @@ class ReviewLineageIntegrationTest extends BaseIntegrationTest {
     JdbcTemplate jdbc;
 
     @Autowired
-    SightingRepository sightings;
+    FindingRepository findings;
 
     @Autowired
     FeedbackRepository feedback;
@@ -101,27 +101,27 @@ class ReviewLineageIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRetainExactProblemBasisWithoutAttributingFeedbackToItsSibling() {
         var result = data.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.now());
-        var problem = sightings
+        var problem = findings
                 .findSeen(result.getWorkspaceId(), List.of(result.getId()))
                 .getFirst();
-        var sibling = ReviewIntegrationData.seeAnotherProblem(jdbc, result.getId(), problem.getProblemId());
-        var specific = feedbackFrom(result, problem.getProblemId());
+        var sibling = ReviewIntegrationData.seeAnotherProblem(jdbc, result.getId(), problem.requireProblemId());
+        var specific = feedbackFrom(result, problem.requireProblemId());
         var wholeResult = feedbackFrom(result, null);
 
         var graph = lineage.graph(
                 result.getWorkspaceId(),
-                new ReviewLineageFilterParams(LineageKind.PROBLEM, null, null, null, problem.getProblemId(), null),
+                new ReviewLineageFilterParams(LineageKind.PROBLEM, null, null, null, problem.requireProblemId(), null),
                 reader());
 
         assertThat(graph.edges())
                 .contains(
-                        new ReviewLineageEdgeDTO("problem:" + problem.getProblemId(), "feedback:" + specific, "BASIS"),
+                        new ReviewLineageEdgeDTO("problem:" + problem.requireProblemId(), "feedback:" + specific, "BASIS"),
                         new ReviewLineageEdgeDTO("result:" + result.getId(), "feedback:" + specific, "BASIS"),
                         new ReviewLineageEdgeDTO("result:" + result.getId(), "feedback:" + wholeResult, "BASIS"));
         assertThat(graph.edges())
                 .noneMatch(edge -> edge.relation().equals("BASIS")
                         && (edge.from().equals("problem:" + sibling)
-                                || (edge.from().equals("problem:" + problem.getProblemId())
+                                || (edge.from().equals("problem:" + problem.requireProblemId())
                                         && edge.to().equals("feedback:" + wholeResult))));
     }
 

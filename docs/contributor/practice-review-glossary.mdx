@@ -96,7 +96,8 @@ The product calls a `Result` an observation, and the `Membership` that it concer
 | **Review person** | A person and role that the review includes. The server freezes this list when it plans the review. | review_person |
 | **Result facts** | What a workflow read, what capture lacked and how many agents ran or failed. These facts do not determine the outcome. | result.facts |
 | **Quiet window**        | The wait before the occasions of an item reach their readiness edge, so that newer occasions of the same item join them. The [operations guide](../admin/practice-review-operations#quiet-window) sets its length and its cap. | review_occasion.reason QUIET_WINDOW, review_occasion.retry_at |
-| **Sighting**            | What one result says about one problem of the item: seen, in the words of that review, or not seen. The [state of a problem](./practice-feedback-schema.mdx#results-and-problems) comes from its sightings. | sighting |
+| **Finding** | What a review found. A Finding has its own ID. It can name a problem that recurs across revisions. | finding |
+| **Problem absence** | A check proved that a known problem was absent. Silence leaves the [state of the problem](./practice-feedback-schema.mdx#results-and-problems) unchanged. | problem_absence |
 | **Problem key**         | What finds a problem again in the next review. It is the key that the workflow gives, or a hash of the source and quote of its first citation. It is unique for one item, practice and subject. | problem.key |
 | **Repeat**              | A text of the review on the work that cites a problem that another note already cites. That note is an earlier line note of the same draft. It can also be a note of an earlier review on the work that Hephaestus did not close, that cites the same problem. The mirror of the provider does not hold that note's thread as resolved. `check_package` lists it and does not refuse the draft. | check_package `repeats` |
 | **Thread resolution**   | Hephaestus's resolve of the thread that its note starts on the work, decided from the states of its problems. A person's change to the thread ends it for good. | feedback_thread_resolution, thread_message, WORK_THREAD |
@@ -109,7 +110,7 @@ The product calls a `Result` an observation, and the `Membership` that it concer
 
 A board review shows no content while a data restriction covers a member who sent the board.
 
-The results of item reviews record sightings, and the state of a problem resolves threads on the work ([ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md)).
+The results of item reviews record findings, and the state of a problem resolves threads on the work ([ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md)).
 
 Use Review as the short product name where the page establishes the practice context.
 Use practice review in prose that does not establish that context.

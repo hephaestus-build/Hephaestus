@@ -163,7 +163,7 @@ class DerivedResultEraser {
         // A session can still repeat what it read. Words of a result that reached its retention end at their own age.
         var worked = rows.itemsOf(ws, selected);
         if (cause != ResultErasureCause.RETENTION) tell(ws, worked);
-        // An admission that gives one of them a new sighting ends first. It takes the feedback plan after that.
+        // An admission that gives one of them a new finding ends first. It takes the feedback plan after that.
         var problems = rows.lockSightedProblems(ws, selected);
         var sighted = new FeedbackErasure.Sighted(
                 worked.stream().map(ErasedOfItem::getItemId).toList(), problems);
@@ -172,7 +172,7 @@ class DerivedResultEraser {
         rows.deleteJudgedItems(ws, selected);
         results.keepReplaced(ws, selected);
         erased += rows.deleteResults(ws, selected);
-        return erased + rows.deleteProblemsWithoutSighting(ws, problems.toArray(UUID[]::new));
+        return erased + rows.deleteProblemsWithoutFinding(ws, problems.toArray(UUID[]::new));
     }
 
     private void tell(long ws, List<ErasedOfItem> items) {

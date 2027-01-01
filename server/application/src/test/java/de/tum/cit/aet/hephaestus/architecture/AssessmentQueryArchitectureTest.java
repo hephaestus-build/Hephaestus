@@ -151,7 +151,7 @@ class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
         "result,explanation",
         "result,warrants",
         "result,example_note",
-        "sighting,severity",
+        "finding,severity",
         "evidence,quote",
         "result,coverage",
         "calibration_capture,note",

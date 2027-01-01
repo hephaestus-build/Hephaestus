@@ -213,7 +213,7 @@ enum TableScope {
                         "review_schedule",
                         "review_scope_repository",
                         "review_target",
-                        "sighting",
+                        "finding", "problem_absence",
                         "run_event",
                         "session",
                         "slack.channel_consent_event",

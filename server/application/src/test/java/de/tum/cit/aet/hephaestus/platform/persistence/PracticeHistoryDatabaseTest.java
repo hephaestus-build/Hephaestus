@@ -54,7 +54,7 @@ class PracticeHistoryDatabaseTest {
         var database = migratedDatabase(context);
         assertThat(column(database, """
             SELECT r.id::text || '|' || r.outcome || '|' || coalesce(s.severity,'NONE') || '|' || r.practice_version_id
-            FROM result r LEFT JOIN sighting s ON s.result_id=r.id AND s.workspace_id=r.workspace_id
+            FROM result r LEFT JOIN finding s ON s.result_id=r.id AND s.workspace_id=r.workspace_id
             WHERE r.id BETWEEN '00000000-0000-0000-0000-000000992521'::uuid
                 AND '00000000-0000-0000-0000-000000992526'::uuid ORDER BY r.id
             """))

@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.result;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
@@ -37,7 +37,7 @@ class ResultRepositoryIntegrationTest extends BaseIntegrationTest {
     ResultRepository results;
 
     @Autowired
-    SightingRepository sightings;
+    FindingRepository findings;
 
     @Test
     void resultKeepsItsScalarIdentityAndProofWithoutAJob() {
@@ -48,7 +48,7 @@ class ResultRepositoryIntegrationTest extends BaseIntegrationTest {
         assertThat(saved.getReviewId()).isEqualTo(r.getReviewId());
         assertThat(saved.getAboutAccountId()).isEqualTo(scenarioAccountId);
         assertThat(saved.getEvidenceVersion()).isEqualTo((short) 1);
-        assertThat(sightings.findSeen(saved.getWorkspaceId(), List.of(r.getId())))
+        assertThat(findings.findSeen(saved.getWorkspaceId(), List.of(r.getId())))
                 .hasSize(1);
     }
 
@@ -80,6 +80,6 @@ class ResultRepositoryIntegrationTest extends BaseIntegrationTest {
         var r = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
         data.mark(r, ResultMarkKind.ACCEPTED, scenarioAccountId);
         assertThat(results.findById(r.getId()).orElseThrow().getOutcome()).isEqualTo(ResultOutcome.NOT_MET);
-        assertThat(sightings.findSeen(r.getWorkspaceId(), List.of(r.getId()))).hasSize(1);
+        assertThat(findings.findSeen(r.getWorkspaceId(), List.of(r.getId()))).hasSize(1);
     }
 }

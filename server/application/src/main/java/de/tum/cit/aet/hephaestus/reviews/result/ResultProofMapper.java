@@ -6,9 +6,9 @@ import de.tum.cit.aet.hephaestus.reviews.model.Evidence;
 import de.tum.cit.aet.hephaestus.reviews.model.EvidenceUse;
 import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.model.Sighting;
+import de.tum.cit.aet.hephaestus.reviews.model.Finding;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
-import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedProblemSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
@@ -55,7 +55,7 @@ public class ResultProofMapper {
     public static final String CHOSEN_KEY = "key:";
 
     private final EvidenceRepository evidence;
-    private final SightingRepository sightings;
+    private final FindingRepository findings;
     private final ProblemRepository problems;
     private final JsonMapper json;
 
@@ -73,14 +73,14 @@ public class ResultProofMapper {
             @Nullable String wouldSettleIt,
             @Nullable Integer quote) {}
 
-    /** What a candidate stores beside its result row and its sightings. */
+    /** What a candidate stores beside its result row and its findings. */
     record Written(@Nullable JsonNode warrants, @Nullable String exampleNote, List<Evidence> evidence) {}
 
     /**
      * The rows of a candidate's quotes, in one order: the result's own, those of its open questions, its example, then
      * those of each problem.
      *
-     * @param problemOfPosition the stored problem that each problem of the candidate is a sighting of, by its position
+     * @param problemOfPosition the stored problem that each problem of the candidate is a finding of, by its position
      */
     Written rows(long workspaceId, UUID resultId, ResultCandidate candidate, Map<Integer, UUID> problemOfPosition) {
         var rows = new ArrayList<Evidence>();
@@ -271,16 +271,16 @@ public class ResultProofMapper {
         if (results.isEmpty()) return Map.of();
         var ids = results.stream().map(Result::getId).distinct().toList();
         var quotes = quotes(workspaceId, results);
-        var seen = sightings.findSeen(workspaceId, ids);
+        var seen = findings.findSeen(workspaceId, ids);
         var keys = seen.isEmpty()
                 ? Map.<UUID, String>of()
                 : problems
                         .findByWorkspaceIdAndIdIn(
                                 workspaceId,
-                                seen.stream().map(Sighting::getProblemId).collect(Collectors.toSet()))
+                                seen.stream().map(Finding::requireProblemId).collect(Collectors.toSet()))
                         .stream()
                         .collect(Collectors.toMap(Problem::getId, Problem::getKey));
-        var children = seen.stream().collect(Collectors.groupingBy(Sighting::getResultId));
+        var children = seen.stream().collect(Collectors.groupingBy(Finding::getResultId));
         var snapshots = new HashMap<UUID, AdmittedResultSnapshot>();
         for (var result : results)
             snapshots.computeIfAbsent(
@@ -293,26 +293,26 @@ public class ResultProofMapper {
         return snapshots;
     }
 
-    private AdmittedResultSnapshot snapshot(Result result, Quotes quotes, List<Sighting> seen, Map<UUID, String> keys) {
+    private AdmittedResultSnapshot snapshot(Result result, Quotes quotes, List<Finding> seen, Map<UUID, String> keys) {
         if (!result.isAdmissibleProof())
             throw new IllegalArgumentException("Archived or redacted proof cannot be admitted.");
         if (!quotes.complete()) throw new IllegalArgumentException("The text of a quote is gone.");
         var children = seen.stream()
-                .map(sighting -> {
-                    if (sighting.getBasis() == null)
+                .map(finding -> {
+                    if (finding.getBasis() == null)
                         throw new IllegalArgumentException("The problem has no verifiable basis.");
-                    var key = Objects.requireNonNull(keys.get(sighting.getProblemId()));
+                    var key = Objects.requireNonNull(keys.get(finding.requireProblemId()));
                     return new AdmittedProblemSnapshot(
-                            sighting.getProblemId(),
+                            finding.requireProblemId(),
                             new ProblemCandidate(
-                                    Objects.requireNonNull(sighting.getPosition()),
+                                    Objects.requireNonNull(finding.getPosition()),
                                     key.startsWith(CHOSEN_KEY) ? key.substring(CHOSEN_KEY.length()) : null,
-                                    Objects.requireNonNull(sighting.getSeverity()),
-                                    Objects.requireNonNull(sighting.getStatement()),
-                                    Objects.requireNonNull(sighting.getExplanation()),
-                                    quotes.ofProblem().getOrDefault(sighting.getProblemId(), List.of()),
-                                    json.convertValue(sighting.getBasis(), ClaimBasis.class),
-                                    sighting.getNextStep()));
+                                    Objects.requireNonNull(finding.getSeverity()),
+                                    Objects.requireNonNull(finding.getStatement()),
+                                    Objects.requireNonNull(finding.getExplanation()),
+                                    quotes.ofProblem().getOrDefault(finding.requireProblemId(), List.of()),
+                                    json.convertValue(finding.getBasis(), ClaimBasis.class),
+                                    finding.getNextStep()));
                 })
                 .toList();
         return new AdmittedResultSnapshot(

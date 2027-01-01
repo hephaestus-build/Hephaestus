@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.adapter.privacy;
 
+import de.tum.cit.aet.hephaestus.reviews.problem.ProblemHistory;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
@@ -94,7 +95,8 @@ import tools.jackson.databind.node.ObjectNode;
             "review_schedule"
         },
         dependents = {
-            @PersonDataStores.Dependent(table = "sighting", store = "result"),
+            @PersonDataStores.Dependent(table = "finding", store = "result"),
+            @PersonDataStores.Dependent(table = "problem_absence", store = "result"),
             @PersonDataStores.Dependent(table = "evidence", store = "result")
         })
 public class PracticesPersonDataCatalog
@@ -103,9 +105,9 @@ public class PracticesPersonDataCatalog
             "id,workspace_id,item_id,thread_ref,copy_id,resolved,state,generation,actor,provider,"
                     + "resolve_written,stop_reason,changed_at";
 
-    /** Whether a sighting {@code s} of the result {@code result} meets the condition, seen or not. */
-    private static String aSightingOf(String result, String condition) {
-        return "EXISTS(SELECT 1 FROM sighting s WHERE s.workspace_id=" + result + ".workspace_id AND s.result_id="
+    /** Whether a finding {@code s} of the result {@code result} meets the condition, seen or not. */
+    private static String aFindingOf(String result, String condition) {
+        return "EXISTS(SELECT 1 FROM finding s WHERE s.workspace_id=" + result + ".workspace_id AND s.result_id="
                 + result + ".id AND " + condition + ")";
     }
 
@@ -116,18 +118,21 @@ public class PracticesPersonDataCatalog
     }
 
     /**
-     * Whether the result {@code result} repeats one of {@code names}: in its own text, in a sighting, in the key of a
+     * Whether the result {@code result} repeats one of {@code names}: in its own text, in a finding, in the key of a
      * problem that it says something about, or in a quote. OFFSET 0 keeps PostgreSQL from reading the text of every
-     * sighting or quote once instead.
+     * finding or quote once instead.
      */
     private static String resultHolds(String names) {
         return "(" + SearchedText.RESULT.holds("result", names) + " OR "
-                + aSightingOf(
+                + aFindingOf(
                         "result",
-                        "(" + SearchedText.SIGHTING.holds("s", names)
+                        "(" + SearchedText.FINDING.holds("s", names)
                                 + " OR EXISTS(SELECT 1 FROM problem p WHERE p.workspace_id=s.workspace_id"
                                 + " AND p.id=s.problem_id AND " + SearchedText.PROBLEM.holds("p", names)
                                 + ")) OFFSET 0")
+                + " OR EXISTS(SELECT 1 FROM problem_absence a JOIN problem p ON p.workspace_id=a.workspace_id"
+                + " AND p.id=a.problem_id WHERE a.workspace_id=result.workspace_id AND a.result_id=result.id AND "
+                + SearchedText.PROBLEM.holds("p", names) + ")"
                 + " OR " + aQuoteOf("result", SearchedText.EVIDENCE.holds("e", names) + " OFFSET 0") + ")";
     }
 
@@ -261,9 +266,11 @@ public class PracticesPersonDataCatalog
     /** What a result {@code t} says about each problem, and its quotes, without the persons who wrote a quote. */
     private static final String PROOF_OF_RESULT = """
             jsonb_build_object('id', t.id,
-                'sightings', COALESCE((SELECT jsonb_agg(to_jsonb(s) - 'result_id' - 'workspace_id' ORDER BY s.position,
+                'findings', COALESCE((SELECT jsonb_agg(to_jsonb(s) - 'result_id' - 'workspace_id' ORDER BY s.position,
                         s.problem_id)
-                    FROM sighting s WHERE s.workspace_id=t.workspace_id AND s.result_id=t.id), '[]'),
+                    FROM finding s WHERE s.workspace_id=t.workspace_id AND s.result_id=t.id), '[]'),
+                'absentProblems', COALESCE((SELECT jsonb_agg(a.problem_id ORDER BY a.problem_id)
+                    FROM problem_absence a WHERE a.workspace_id=t.workspace_id AND a.result_id=t.id), '[]'),
                 'evidence', COALESCE((SELECT jsonb_agg(to_jsonb(e) - 'result_id' - 'workspace_id' - 'writer_keys'
                         - 'writer_account_ids' ORDER BY e.ordinal)
                     FROM evidence e WHERE e.workspace_id=t.workspace_id AND e.result_id=t.id), '[]'))::text
@@ -276,12 +283,12 @@ public class PracticesPersonDataCatalog
     private static final String MIGRATED_MARK_TEXT =
             "reason=" + ERASED + ",removal_reason=CASE WHEN removal_reason IS NULL THEN NULL ELSE " + ERASED + " END";
 
-    /** A migrated result {@code t} that still holds text, in itself, a sighting, a quote or a mark. */
+    /** A migrated result {@code t} that still holds text, in itself, a finding, a quote or a mark. */
     private static final String HOLDS_TEXT = "(t.summary<>" + ERASED
             + " OR t.explanation IS NOT NULL OR t.example_note IS NOT NULL OR t.facts IS NOT NULL"
             + " OR t.warrants IS NOT NULL"
             + " OR "
-            + aSightingOf(
+            + aFindingOf(
                     "t",
                     "(s.statement IS NOT NULL OR s.explanation IS NOT NULL OR s.basis IS NOT NULL"
                             + " OR s.next_step IS NOT NULL)")
@@ -530,7 +537,7 @@ public class PracticesPersonDataCatalog
                                 "workspace_id,review_id,practice_id,item_id,item_kind,item_version,state,job_id,attempted_at,reason,detail",
                                 "workspace_id,review_id,practice_id,item_id",
                                 ""),
-                        // Deleting a result deletes its quotes and its sightings (ON DELETE CASCADE) in the same
+                        // Deleting a result deletes its quotes and its findings (ON DELETE CASCADE) in the same
                         // commit.
                         // This step runs after the review items, which name whose words a result copied. A history read
                         // refuses each result that an active erasure froze here until the erasure completes, so a stop
@@ -558,7 +565,8 @@ public class PracticesPersonDataCatalog
                                 for (var row : rows) {
                                     var proof = proofs.get(row.path("id").asString());
                                     if (proof != null && row instanceof ObjectNode result)
-                                        result.set("sightings", proof.path("sightings"))
+                                        result.set("findings", proof.path("findings"))
+                                                .set("absentProblems", proof.path("absentProblems"))
                                                 .set("evidence", proof.path("evidence"));
                                 }
                                 return rows;
@@ -615,7 +623,7 @@ public class PracticesPersonDataCatalog
                                 Set<UUID> problems = new TreeSet<>();
                                 jdbc.query(
                                         "SELECT p.item_id,p.id FROM problem p WHERE p.workspace_id=:workspace AND p.id IN("
-                                                + "SELECT s.problem_id FROM sighting s WHERE s.workspace_id=:workspace"
+                                                + "SELECT s.problem_id FROM " + ProblemHistory.ROWS + " s WHERE s.workspace_id=:workspace"
                                                 + " AND s.result_id=ANY(:results))",
                                         Map.of("workspace", workspace, "results", results.toArray(UUID[]::new)),
                                         row -> {
@@ -626,16 +634,16 @@ public class PracticesPersonDataCatalog
                             }
                         },
                         // A problem belongs to its item and to no result, so the result step leaves it. This step
-                        // selects each problem about the person, and each one whose sightings, seen or not, are all of
+                        // selects each problem about the person, and each one whose findings, seen or not, are all of
                         // results that the result step deletes. It deletes a problem when no result says something
-                        // about it any more, so a problem that got a sighting since the selection stays.
+                        // about it any more, so a problem that got a finding since the selection stays.
                         new CopyingPersonDataStore(
                                 jdbc,
                                 mapper,
                                 bindings,
                                 "problem",
                                 "problem",
-                                "t.about_account_id=:account OR EXISTS(SELECT 1 FROM sighting x WHERE"
+                                "t.about_account_id=:account OR EXISTS(SELECT 1 FROM " + ProblemHistory.ROWS + " x WHERE"
                                         + " x.workspace_id=t.workspace_id AND x.problem_id=t.id GROUP BY x.problem_id"
                                         + " HAVING bool_and(x.result_id IN(" + RESULT_IDS + ")))",
                                 "id,workspace_id,item_id,practice_id,about_account_id,about_role,key",
@@ -646,7 +654,7 @@ public class PracticesPersonDataCatalog
                                 return eraseSelectedWhere(
                                         selection,
                                         frozenScope,
-                                        "NOT EXISTS(SELECT 1 FROM sighting x WHERE x.workspace_id=t.workspace_id"
+                                        "NOT EXISTS(SELECT 1 FROM " + ProblemHistory.ROWS + " x WHERE x.workspace_id=t.workspace_id"
                                                 + " AND x.problem_id=t.id)");
                             }
                         },
@@ -674,7 +682,7 @@ public class PracticesPersonDataCatalog
                         // goes and its facts stay:
                         // practice and version, item with its kind and revision, who it is about, outcome, the
                         // severity of each problem, and the date.
-                        // The text of its sightings, quotes and marks goes in the same transaction. The rows that the
+                        // The text of its findings, quotes and marks goes in the same transaction. The rows that the
                         // result step deletes are not selected. A person export lists these results by their keys
                         // alone.
                         new CopyingPersonDataStore(

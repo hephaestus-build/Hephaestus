@@ -61,7 +61,7 @@ public class Evidence {
     @Column(name = "result_id", nullable = false, updatable = false)
     private UUID resultId;
 
-    /** The problem whose sighting in this result the quote proves. */
+    /** The problem whose finding in this result the quote proves. */
     @Column(name = "problem_id", updatable = false)
     private @Nullable UUID problemId;
 

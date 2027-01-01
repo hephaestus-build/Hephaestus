@@ -43,9 +43,11 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.contract.ResultsAdmitted;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.model.Sighting;
+import de.tum.cit.aet.hephaestus.reviews.model.Finding;
+import de.tum.cit.aet.hephaestus.reviews.model.ProblemAbsence;
+import de.tum.cit.aet.hephaestus.reviews.problem.ProblemAbsenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRecords;
-import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.ItemEventState;
@@ -190,7 +192,10 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     ResultAdmission admission;
 
     @Autowired
-    SightingRepository sightings;
+    FindingRepository findings;
+
+    @Autowired
+    ProblemAbsenceRepository absences;
 
     @Autowired
     ProblemRecords records;
@@ -535,16 +540,15 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
 
     /** The problems that the result saw, in its order. */
     private List<UUID> seenBy(UUID result) {
-        return sightings.findSeen(scenario.workspace().getId(), List.of(result)).stream()
-                .map(Sighting::getProblemId)
+        return findings.findSeen(scenario.workspace().getId(), List.of(result)).stream()
+                .map(Finding::requireProblemId)
                 .toList();
     }
 
     /** The problems that the result recorded as not present any more. */
     private List<UUID> notSeenBy(UUID result) {
-        return sightings.findByWorkspaceIdAndResultIdIn(scenario.workspace().getId(), List.of(result)).stream()
-                .filter(sighting -> !sighting.isSeen())
-                .map(Sighting::getProblemId)
+        return absences.findByWorkspaceIdAndResultId(scenario.workspace().getId(), result).stream()
+                .map(ProblemAbsence::getProblemId)
                 .toList();
     }
 
@@ -683,11 +687,11 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 ResultOutcome.NOT_MET,
                 c -> withProblems(c, p -> problem(p, "It also skips the empty case.", "commit-2")),
                 CapturedTextProbe.NONE);
-        assertThat(sightings.findSeen(scenario.workspace().getId(), List.of(reworded)))
+        assertThat(findings.findSeen(scenario.workspace().getId(), List.of(reworded)))
                 .singleElement()
-                .satisfies(sighting -> {
-                    assertThat(sighting.getProblemId()).isEqualTo(problem);
-                    assertThat(sighting.getExplanation()).isEqualTo("It also skips the empty case.");
+                .satisfies(finding -> {
+                    assertThat(finding.requireProblemId()).isEqualTo(problem);
+                    assertThat(finding.getExplanation()).isEqualTo("It also skips the empty case.");
                 });
 
         var renamed = admitted(
@@ -711,13 +715,8 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         var problem = seenBy(admitted("v1", 30, ResultOutcome.NOT_MET, CapturedTextProbe.NONE))
                 .getFirst();
         var met = admitted(version, 20, ResultOutcome.MET, CapturedTextProbe.NONE);
-        assertThat(sightings.findByWorkspaceIdAndResultIdIn(scenario.workspace().getId(), List.of(met)))
-                .singleElement()
-                .satisfies(sighting -> {
-                    assertThat(sighting.isSeen()).isFalse();
-                    assertThat(sighting.getProblemId()).isEqualTo(problem);
-                    assertThat(sighting.getStatement()).isNull();
-                });
+        assertThat(findings.findByWorkspaceIdAndResultIdIn(scenario.workspace().getId(), List.of(met))).isEmpty();
+        assertThat(notSeenBy(met)).containsExactly(problem);
         assertThat(stateOf(problem)).isEqualTo(state);
         assertThat(applicationEvents.stream(
                                 ResultsAdmitted.class,
@@ -926,7 +925,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
 
         // The key that the workflow chose; without one it is the hash of the first citation.
         assertThat(jdbc.sql("""
-                        SELECT p.key FROM sighting s JOIN problem p ON p.id = s.problem_id AND p.workspace_id = s.workspace_id
+                        SELECT p.key FROM finding s JOIN problem p ON p.id = s.problem_id AND p.workspace_id = s.workspace_id
                         WHERE s.workspace_id = :ws AND s.result_id = :result ORDER BY s.position
                         """)
                         .param("ws", scenario.workspace().getId())

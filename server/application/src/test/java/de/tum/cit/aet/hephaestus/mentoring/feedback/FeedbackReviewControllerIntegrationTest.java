@@ -108,10 +108,10 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
         summary(parent, FeedbackCopyState.POSTED);
         var repeated = negativeResult();
         var other = result();
-        var problem = sightings
+        var problem = findings
                 .findSeen(workspace.getId(), List.of(repeated.getId()))
                 .getFirst()
-                .getProblemId();
+                .requireProblemId();
         edge(parent, repeated.getId(), null, 0);
         edge(parent, other.getId(), null, 1);
         edge(parent, repeated.getId(), problem, 2);

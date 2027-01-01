@@ -135,7 +135,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
         migrated(result);
         String semanticKey = "private-authentication-credential";
         var problemId = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT problem_id FROM sighting WHERE workspace_id = ? AND result_id = ?",
+                "SELECT problem_id FROM finding WHERE workspace_id = ? AND result_id = ?",
                 UUID.class,
                 scenario.workspace().getId(),
                 result.getId()));

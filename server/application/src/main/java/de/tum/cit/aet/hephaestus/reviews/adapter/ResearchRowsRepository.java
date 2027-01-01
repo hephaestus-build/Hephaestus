@@ -42,8 +42,8 @@ interface ResearchRowsRepository extends Repository<Result, UUID> {
     List<ResultRow> results(long workspaceId, Long[] accounts, Instant from, Instant to);
 
     @Query(value = """
-        SELECT s.problem_id AS id, s.result_id AS resultId, s.position, s.severity FROM sighting s
-         WHERE s.workspace_id = :workspaceId AND s.seen AND s.result_id IN (
+        SELECT s.problem_id AS id, s.result_id AS resultId, s.position, s.severity FROM finding s
+         WHERE s.workspace_id = :workspaceId AND s.problem_id IS NOT NULL AND s.result_id IN (
         """ + RESULTS + """
         )
         """, nativeQuery = true)

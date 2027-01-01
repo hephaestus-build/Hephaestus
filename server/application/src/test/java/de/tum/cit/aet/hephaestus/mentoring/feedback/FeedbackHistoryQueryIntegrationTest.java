@@ -720,7 +720,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
 
     private UUID problemOf(Result proof) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT problem_id FROM sighting WHERE workspace_id = ? AND result_id = ?",
+                "SELECT problem_id FROM finding WHERE workspace_id = ? AND result_id = ?",
                 UUID.class,
                 workspace.getId(),
                 proof.getId()));

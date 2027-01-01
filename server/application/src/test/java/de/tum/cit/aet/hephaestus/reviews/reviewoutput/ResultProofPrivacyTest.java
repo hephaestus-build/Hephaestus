@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.DeliveredWorkFeedbackCop
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRecords;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
-import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.EvidenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.NotReadLines;
 import de.tum.cit.aet.hephaestus.reviews.result.QuoteAccess;
@@ -29,7 +29,7 @@ class ResultProofPrivacyTest extends BaseUnitTest {
     private final JsonMapper json = new JsonMapper();
     private final ResultPresentation presentation = new ResultPresentation(
             mock(ResultMarkRepository.class),
-            mock(SightingRepository.class),
+            mock(FindingRepository.class),
             mock(ProblemRepository.class),
             mock(ProblemRecords.class),
             mock(EvidenceRepository.class),

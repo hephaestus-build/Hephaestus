@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.spi;
 
-/** Where a problem stands. It is computed from the problem's sightings at each read and is never stored. */
+/** Where a problem stands. It is computed from the problem's findings at each read and is never stored. */
 public enum ProblemState {
     /** The newest result that looked for it saw it. */
     OPEN,

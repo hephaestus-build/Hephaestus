@@ -3,10 +3,10 @@ package de.tum.cit.aet.hephaestus.reviews.result;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.model.Sighting;
+import de.tum.cit.aet.hephaestus.reviews.model.Finding;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRecords;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
-import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import java.time.Instant;
@@ -30,7 +30,7 @@ public class StoredResults {
     private final ResultRepository results;
     private final EvidenceRepository evidence;
     private final ProblemRepository problems;
-    private final SightingRepository sightings;
+    private final FindingRepository findings;
     private final ProblemRecords records;
     private final ResultProofMapper proof;
     private final JsonMapper json;
@@ -50,7 +50,7 @@ public class StoredResults {
                 .forEach(known ->
                         byKey.put(known.problem().getKey(), known.problem().getId()));
         var seen = new HashMap<Integer, UUID>();
-        var written = new ArrayList<Sighting>();
+        var written = new ArrayList<Finding>();
         for (var problem : answer.problems()) {
             var key = key(problem);
             var id = byKey.get(key);
@@ -68,11 +68,10 @@ public class StoredResults {
                         .build());
             }
             seen.put(problem.position(), id);
-            written.add(Sighting.builder()
+            written.add(Finding.builder()
                     .resultId(resultId)
                     .problemId(id)
                     .workspaceId(workspaceId)
-                    .seen(true)
                     .position(problem.position())
                     .severity(problem.severity())
                     .statement(problem.summary())
@@ -103,7 +102,7 @@ public class StoredResults {
                 .recordedSourceKinds(answer.sourceKinds().stream().sorted().toArray(String[]::new))
                 .recordedAt(at)
                 .build());
-        sightings.saveAllAndFlush(written);
+        findings.saveAllAndFlush(written);
         evidence.saveAllAndFlush(rows.evidence());
         return result;
     }

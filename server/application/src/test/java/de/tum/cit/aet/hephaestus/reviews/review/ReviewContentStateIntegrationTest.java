@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
@@ -49,7 +49,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     private ResultRepository results;
 
     @Autowired
-    private SightingRepository sightings;
+    private FindingRepository findings;
 
     private Scenario scm;
     private BoardReviewRows rows;
@@ -189,7 +189,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldAnswerABoardReviewsResultsAsUnknownAndLeaveThemOutOfTheLists() {
-        var problem = sightings.findSeen(ws, List.of(ofBoard.getId())).getFirst();
+        var problem = findings.findSeen(ws, List.of(ofBoard.getId())).getFirst();
         for (var path : List.of(
                 "/practices/reviews/results/" + ofBoard.getId(),
                 "/practices/reviews/results/" + ofBoard.getId() + "/marks",

@@ -7,7 +7,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
-import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultQueryFilter;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewFeedbackCounts;
@@ -50,7 +50,7 @@ class ReviewResultListVisibilityIntegrationTest extends BaseIntegrationTest {
     private ResultMarkService marks;
 
     @Autowired
-    private SightingRepository sightings;
+    private FindingRepository findings;
 
     @Autowired
     private ReviewResultListRepository listRows;
@@ -119,7 +119,7 @@ class ReviewResultListVisibilityIntegrationTest extends BaseIntegrationTest {
         assertThat(shown.problems()).singleElement().satisfies(problem -> {
             assertThat(problem.summary()).isEqualTo("A recorded problem");
             assertThat(problem.id())
-                    .isEqualTo(sightings
+                    .isEqualTo(findings
                             .findSeen(ws, List.of(visible.getId()))
                             .getFirst()
                             .getProblemId());
@@ -262,7 +262,7 @@ class ReviewResultListVisibilityIntegrationTest extends BaseIntegrationTest {
                 .update();
         basis(result, id, null, 0);
         if (duplicateBasis) {
-            var problem = sightings
+            var problem = findings
                     .findSeen(result.getWorkspaceId(), List.of(result.getId()))
                     .getFirst();
             basis(result, id, problem.getProblemId(), 1);

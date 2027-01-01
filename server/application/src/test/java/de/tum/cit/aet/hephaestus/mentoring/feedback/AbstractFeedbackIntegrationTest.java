@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.handler.AdmittedResultFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.StoredResults;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
@@ -122,7 +122,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
     protected ResultRepository results;
 
     @Autowired
-    protected SightingRepository sightings;
+    protected FindingRepository findings;
 
     @Autowired
     protected StoredResults stored;

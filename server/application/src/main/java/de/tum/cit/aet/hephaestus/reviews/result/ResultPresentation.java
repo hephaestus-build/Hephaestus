@@ -8,10 +8,10 @@ import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultMark;
-import de.tum.cit.aet.hephaestus.reviews.model.Sighting;
+import de.tum.cit.aet.hephaestus.reviews.model.Finding;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRecords;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
-import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.EvidenceCitationDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.OpenQuestionDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ProblemDTO;
@@ -50,7 +50,7 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class ResultPresentation {
     private final ResultMarkRepository marks;
-    private final SightingRepository sightings;
+    private final FindingRepository findings;
     private final ProblemRepository problems;
     private final ProblemRecords records;
     private final EvidenceRepository evidenceRows;
@@ -92,23 +92,23 @@ public class ResultPresentation {
     }
 
     /** The problems that the result saw, in its order. */
-    public List<Sighting> problems(Result result) {
-        return sightings.findSeen(result.getWorkspaceId(), List.of(result.getId()));
+    public List<Finding> problems(Result result) {
+        return findings.findSeen(result.getWorkspaceId(), List.of(result.getId()));
     }
 
     /**
      * The words of a problem that a result saw. An erasure takes the words of a problem of migrated history and keeps
      * its row.
      */
-    static String statement(Sighting seen) {
+    static String statement(Finding seen) {
         return Objects.requireNonNullElse(seen.getStatement(), EvidenceVersion.CLEARED_SUMMARY);
     }
 
     /** One problem as a result saw it. {@link #problems(long, Collection, Set, QuoteAccess)} reads many at once. */
-    public ProblemDTO problem(Sighting seen, boolean permitted, QuoteAccess access) {
+    public ProblemDTO problem(Finding seen, boolean permitted, QuoteAccess access) {
         var shown = problems(
                 seen.getWorkspaceId(), List.of(seen), permitted ? Set.of(seen.getResultId()) : Set.of(), access);
-        return Objects.requireNonNull(shown.get(new Sighting.Key(seen.getResultId(), seen.getProblemId())));
+        return Objects.requireNonNull(shown.get(new Finding.ForProblem(seen.getResultId(), seen.requireProblemId())));
     }
 
     /**
@@ -117,46 +117,47 @@ public class ResultPresentation {
      * {@code permitted}. A quote whose text ended is left out. A quote of work that the reader cannot open keeps its
      * place without its words.
      */
-    public Map<Sighting.Key, ProblemDTO> problems(
-            long workspaceId, Collection<Sighting> seen, Set<UUID> permitted, QuoteAccess access) {
+    public Map<Finding.ForProblem, ProblemDTO> problems(
+            long workspaceId, Collection<Finding> seen, Set<UUID> permitted, QuoteAccess access) {
         var readable = seen.stream()
-                .filter(sighting -> permitted.contains(sighting.getResultId()))
+                .filter(finding -> permitted.contains(finding.getResultId()))
                 .toList();
         Map<UUID, String> keys = new HashMap<>();
-        Map<Sighting.Key, List<EvidenceCitationDTO>> quotes = new HashMap<>();
+        Map<Finding.ForProblem, List<EvidenceCitationDTO>> quotes = new HashMap<>();
         if (!readable.isEmpty()) {
             problems.findByWorkspaceIdAndIdIn(
                             workspaceId,
-                            readable.stream().map(Sighting::getProblemId).collect(Collectors.toSet()))
+                            readable.stream().map(Finding::requireProblemId).collect(Collectors.toSet()))
                     .forEach(problem -> keys.put(problem.getId(), problem.getKey()));
             for (var row : evidenceRows.findByWorkspaceIdAndResultIdInOrderByResultIdAscOrdinalAsc(
                     workspaceId,
-                    readable.stream().map(Sighting::getResultId).distinct().toList())) {
+                    readable.stream().map(Finding::getResultId).distinct().toList())) {
                 var problemId = row.getProblemId();
                 if (problemId != null && row.getQuote() != null)
-                    quotes.computeIfAbsent(new Sighting.Key(row.getResultId(), problemId), ignored -> new ArrayList<>())
+                    quotes.computeIfAbsent(new Finding.ForProblem(row.getResultId(), problemId), ignored -> new ArrayList<>())
                             .add(citation(ResultProofMapper.citation(row), access));
             }
         }
-        Map<Sighting.Key, ProblemDTO> shown = new HashMap<>();
-        for (var sighting : seen) {
-            var id = new Sighting.Key(sighting.getResultId(), sighting.getProblemId());
-            boolean words = permitted.contains(sighting.getResultId());
+        Map<Finding.ForProblem, ProblemDTO> shown = new HashMap<>();
+        for (var finding : seen) {
+            var id = new Finding.ForProblem(finding.getResultId(), finding.requireProblemId());
+            boolean words = permitted.contains(finding.getResultId());
             shown.put(
                     id,
                     new ProblemDTO(
-                            sighting.getProblemId(),
-                            Objects.requireNonNull(sighting.getSeverity()),
-                            words ? statement(sighting) : "Evidence hidden",
-                            sighting.getResultId(),
-                            Objects.requireNonNull(sighting.getPosition()),
-                            words ? chosenKey(keys.get(sighting.getProblemId())) : null,
-                            words ? sighting.getExplanation() : null,
+                            finding.requireProblemId(),
+                            finding.getId(),
+                            Objects.requireNonNull(finding.getSeverity()),
+                            words ? statement(finding) : "Evidence hidden",
+                            finding.getResultId(),
+                            Objects.requireNonNull(finding.getPosition()),
+                            words ? chosenKey(keys.get(finding.requireProblemId())) : null,
+                            words ? finding.getExplanation() : null,
                             quotes.getOrDefault(id, List.of()),
-                            words && sighting.getBasis() != null
-                                    ? json.convertValue(sighting.getBasis(), ClaimBasis.class)
+                            words && finding.getBasis() != null
+                                    ? json.convertValue(finding.getBasis(), ClaimBasis.class)
                                     : null,
-                            words ? sighting.getNextStep() : null));
+                            words ? finding.getNextStep() : null));
         }
         return shown;
     }
@@ -180,7 +181,7 @@ public class ResultPresentation {
                 .collect(Collectors.groupingBy(ResultMark::getResultId));
         var severities = records.worstSeen(workspaceId, ids);
         var children =
-                sightings.findSeen(workspaceId, ids).stream().collect(Collectors.groupingBy(Sighting::getResultId));
+                findings.findSeen(workspaceId, ids).stream().collect(Collectors.groupingBy(Finding::getResultId));
         return views.stream()
                 .map(v -> list(
                         v,
@@ -196,7 +197,7 @@ public class ResultPresentation {
             boolean permitted,
             List<ResultMark> activeMarks,
             @Nullable Severity severity,
-            List<Sighting> children) {
+            List<Finding> children) {
         var r = v.result();
         var freshness = freshness(v);
         return new ResultListDTO(
@@ -218,7 +219,7 @@ public class ResultPresentation {
                 permitted
                         ? children.stream()
                                 .map(p -> new ProblemSummaryDTO(
-                                        p.getProblemId(), Objects.requireNonNull(p.getSeverity()), statement(p)))
+                                        p.requireProblemId(), Objects.requireNonNull(p.getSeverity()), statement(p)))
                                 .toList()
                         : List.of());
     }
@@ -270,7 +271,7 @@ public class ResultPresentation {
                 permitted ? notRead(r.getWorkspaceId(), List.of(r)).get(r.getId()) : null,
                 seen.stream()
                         .map(p -> Objects.requireNonNull(
-                                children.get(new Sighting.Key(p.getResultId(), p.getProblemId()))))
+                                children.get(new Finding.ForProblem(p.getResultId(), p.requireProblemId()))))
                         .toList(),
                 example(quotes, access),
                 facts(r, permitted),

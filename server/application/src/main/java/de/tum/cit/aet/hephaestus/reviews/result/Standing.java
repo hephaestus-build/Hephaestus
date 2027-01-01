@@ -5,9 +5,9 @@ import java.util.UUID;
 import org.springframework.modulith.NamedInterface;
 
 /**
- * Where one problem stands now, from its sightings.
+ * Where one problem stands now, from its findings.
  *
- * @param resultId the result whose sighting decides the state
+ * @param resultId the result whose finding decides the state
  */
 @NamedInterface(name = "result", propagate = false)
 public record Standing(UUID problemId, ProblemState state, UUID resultId) {}

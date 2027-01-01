@@ -7,12 +7,12 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
-import jakarta.persistence.IdClass;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
-import java.io.Serializable;
 import java.util.UUID;
+import java.util.Objects;
+import lombok.Builder.Default;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -24,46 +24,44 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 import tools.jackson.databind.JsonNode;
 
-/**
- * What one result says about one problem: seen at the result's revision, with the words and the severity of that
- * review, or not seen. A problem's state is computed from its sightings and is never stored.
- */
+/** What one review found. A problem can recur in findings of later reviews. */
 @Entity
 @Immutable
-@IdClass(Sighting.Key.class)
 @RawObservationAccess
 @Table(
-        name = "sighting",
+        name = "finding",
         uniqueConstraints =
                 @UniqueConstraint(
-                        name = "uk_sighting_problem",
+                        name = "uk_finding_problem",
                         columnNames = {"result_id", "workspace_id", "problem_id"}),
-        indexes = @Index(name = "idx_sighting_problem", columnList = "workspace_id,problem_id"))
+        indexes = @Index(name = "idx_finding_problem", columnList = "workspace_id,problem_id"))
 @Getter
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
 @NamedInterface(name = "model", propagate = false)
-public class Sighting {
+public class Finding {
 
-    /** One sighting for each problem in a result. */
-    public record Key(UUID resultId, UUID problemId) implements Serializable {}
+    public record ForProblem(UUID resultId, UUID problemId) {}
 
     @Id
+    @Default
+    @Column(name = "id", nullable = false, updatable = false)
+    private UUID id = UUID.randomUUID();
+
     @Column(name = "result_id", nullable = false, updatable = false)
     private UUID resultId;
 
-    @Id
-    @Column(name = "problem_id", nullable = false, updatable = false)
-    private UUID problemId;
+    @Column(name = "problem_id", updatable = false)
+    private @Nullable UUID problemId;
+
+    public UUID requireProblemId() {
+        return Objects.requireNonNull(problemId);
+    }
 
     @Column(name = "workspace_id", nullable = false, updatable = false)
     private long workspaceId;
 
-    @Column(name = "seen", nullable = false, updatable = false)
-    private boolean seen;
-
-    /** The problem's place among the problems of its result. Null when it was not seen. */
     @Column(name = "position", updatable = false)
     private @Nullable Integer position;
 

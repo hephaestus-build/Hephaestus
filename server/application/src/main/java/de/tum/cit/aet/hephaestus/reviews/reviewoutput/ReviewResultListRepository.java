@@ -24,7 +24,7 @@ public interface ReviewResultListRepository extends Repository<Result, UUID> {
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewResultListRepository$ProblemCount(
             s.resultId, COUNT(s))
-        FROM Sighting s WHERE s.workspaceId = :workspaceId AND s.resultId IN :ids AND s.seen = true
+        FROM Finding s WHERE s.workspaceId = :workspaceId AND s.resultId IN :ids AND s.problemId IS NOT NULL
         GROUP BY s.resultId
         """)
     List<ProblemCount> problemCounts(long workspaceId, Collection<UUID> ids);
@@ -34,7 +34,7 @@ public interface ReviewResultListRepository extends Repository<Result, UUID> {
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewResultListRepository$ProblemSummary(
             s.resultId, s.problemId, s.severity, s.statement)
-        FROM Sighting s WHERE s.workspaceId = :workspaceId AND s.resultId IN :ids AND s.seen = true
+        FROM Finding s WHERE s.workspaceId = :workspaceId AND s.resultId IN :ids AND s.problemId IS NOT NULL
         ORDER BY s.resultId, s.position
         """)
     List<ProblemSummary> problemSummaries(long workspaceId, Collection<UUID> ids);

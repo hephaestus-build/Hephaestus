@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.adapter.privacy;
 
+import de.tum.cit.aet.hephaestus.reviews.problem.ProblemHistory;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
@@ -134,7 +135,7 @@ final class CapturedPersonDataContributor implements PersonDataCatalog.Store {
         String owned = switch (table) {
             case "result" -> "SELECT t.id FROM result t WHERE " + ofThePerson + " AND t.id=ANY(:ids)";
             case "problem" ->
-                "SELECT DISTINCT s.problem_id AS id FROM sighting s JOIN result t ON t.id=s.result_id"
+                "SELECT DISTINCT s.problem_id AS id FROM " + ProblemHistory.ROWS + " s JOIN result t ON t.id=s.result_id"
                         + " AND t.workspace_id=s.workspace_id WHERE " + ofThePerson + " AND s.problem_id=ANY(:ids)";
             default -> "SELECT t.id FROM " + table + " t WHERE t.person_account_id=:account AND t.id=ANY(:ids)";
         };

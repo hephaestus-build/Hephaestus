@@ -535,7 +535,7 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
 
     private UUID problemOf(Result result) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT problem_id FROM sighting WHERE workspace_id = ? AND result_id = ?",
+                "SELECT problem_id FROM finding WHERE workspace_id = ? AND result_id = ?",
                 UUID.class,
                 result.getWorkspaceId(),
                 result.getId()));

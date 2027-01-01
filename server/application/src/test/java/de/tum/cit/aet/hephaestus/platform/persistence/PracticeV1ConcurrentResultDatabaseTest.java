@@ -35,7 +35,7 @@ class PracticeV1ConcurrentResultDatabaseTest {
             first.setTransactionIsolation(isolation);
             try (var statement = first.createStatement()) {
                 statement.execute("SET LOCAL statement_timeout='5s'");
-                statement.execute("DELETE FROM sighting WHERE problem_id='00000000-0000-0000-0000-000000978031'");
+                statement.execute("DELETE FROM finding WHERE problem_id='00000000-0000-0000-0000-000000978031'");
             }
             var second = executor.submit(() -> {
                 try (var connection =
@@ -44,14 +44,14 @@ class PracticeV1ConcurrentResultDatabaseTest {
                     connection.setTransactionIsolation(isolation);
                     try (var statement = connection.createStatement()) {
                         statement.execute("SET LOCAL statement_timeout='5s'");
-                        try (var rows = statement.executeQuery("SELECT count(*) FROM sighting WHERE"
+                        try (var rows = statement.executeQuery("SELECT count(*) FROM finding WHERE"
                                 + " result_id='00000000-0000-0000-0000-000000978021'")) {
                             assertThat(rows.next()).isTrue();
                             assertThat(rows.getInt(1)).isEqualTo(2);
                         }
                         secondSnapshot.countDown();
                         statement.execute(
-                                "DELETE FROM sighting WHERE problem_id='00000000-0000-0000-0000-000000978032'");
+                                "DELETE FROM finding WHERE problem_id='00000000-0000-0000-0000-000000978032'");
                         return commit(connection);
                     } catch (SQLException exception) {
                         connection.rollback();
@@ -67,7 +67,7 @@ class PracticeV1ConcurrentResultDatabaseTest {
         }
         assertThat(PracticeMigrationFixture.column(
                         database,
-                        "SELECT count(*)::text FROM sighting WHERE result_id='00000000-0000-0000-0000-000000978021'"))
+                        "SELECT count(*)::text FROM finding WHERE result_id='00000000-0000-0000-0000-000000978021'"))
                 .containsExactly("1");
     }
 

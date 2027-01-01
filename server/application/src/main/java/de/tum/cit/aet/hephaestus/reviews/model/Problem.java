@@ -18,8 +18,8 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
 /**
- * One problem of one item, over all its revisions. Each result that looked for it adds a {@link Sighting}. The row holds
- * no words, no severity and no state: those belong to a sighting, or are computed from the sightings.
+ * One problem of one item, over all its revisions. Each result that looked for it adds a {@link Finding}. The row holds
+ * no words, no severity and no state: those belong to a finding, or are computed from the findings.
  */
 @Entity
 @Immutable

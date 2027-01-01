@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
-import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemQueryFilter;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultQueryFilter;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -72,7 +72,7 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
     SqlStatementCounter statements;
 
     @Autowired
-    SightingRepository sightings;
+    FindingRepository findings;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -148,7 +148,7 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
         ReviewIntegrationData.seeAnotherProblem(
                 jdbc,
                 result.getId(),
-                sightings.findSeen(ws, List.of(result.getId())).getFirst().getProblemId());
+                findings.findSeen(ws, List.of(result.getId())).getFirst().requireProblemId());
         anotherResult();
         var filter = new ReviewFilterParams(null, null, null, null, slug, null, null, null, null, null);
         assertThat(reviewRows.search(ws, filter, PAGE).getContent())

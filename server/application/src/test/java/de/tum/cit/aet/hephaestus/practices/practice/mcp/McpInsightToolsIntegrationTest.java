@@ -219,7 +219,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
     private void bind(Result finding, UUID id, int position) {
         jdbc.sql("""
             INSERT INTO text_source(id,workspace_id,feedback_id,result_id,problem_id,person_account_id,ordinal)
-            SELECT gen_random_uuid(),workspace_id,:feedback,result_id,problem_id,:person,:position FROM sighting
+            SELECT gen_random_uuid(),workspace_id,:feedback,result_id,problem_id,:person,:position FROM finding
             WHERE workspace_id=:ws AND result_id=:result AND seen
             """)
                 .param("ws", finding.getWorkspaceId())

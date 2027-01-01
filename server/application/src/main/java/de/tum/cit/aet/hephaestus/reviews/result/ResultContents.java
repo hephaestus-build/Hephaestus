@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.reviews.result;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.model.Sighting;
+import de.tum.cit.aet.hephaestus.reviews.model.Finding;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRecords;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemStates;
-import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
@@ -24,7 +24,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class ResultContents {
-    private final SightingRepository sightings;
+    private final FindingRepository findings;
     private final ProblemRecords problems;
     private final ResultProofMapper proof;
     private final ResultsNow now;
@@ -50,14 +50,14 @@ class ResultContents {
     Words words(long workspaceId, List<Result> permitted) {
         var quotes = proof.quotes(workspaceId, permitted);
         var ids = permitted.stream().map(Result::getId).toList();
-        var seen = ids.isEmpty() ? List.<Sighting>of() : sightings.findSeen(workspaceId, ids);
+        var seen = ids.isEmpty() ? List.<Finding>of() : findings.findSeen(workspaceId, ids);
         return new Words(
                 quotes,
                 seen.stream()
                         .collect(Collectors.groupingBy(
-                                Sighting::getResultId,
+                                Finding::getResultId,
                                 Collectors.mapping(
-                                        sighting -> entry(sighting, quotes.get(sighting.getResultId())),
+                                        finding -> entry(finding, quotes.get(finding.getResultId())),
                                         Collectors.toList()))),
                 notRead.of(workspaceId, permitted));
     }
@@ -70,14 +70,14 @@ class ResultContents {
     }
 
     /** A problem as its result saw it, with the place of the first quote that still has its text. */
-    private static ProblemHistoryEntry entry(Sighting seen, ResultProofMapper.@Nullable Quotes rests) {
+    private static ProblemHistoryEntry entry(Finding seen, ResultProofMapper.@Nullable Quotes rests) {
         var citation = rests == null
                 ? null
-                : rests.ofProblem().getOrDefault(seen.getProblemId(), List.of()).stream()
+                : rests.ofProblem().getOrDefault(seen.requireProblemId(), List.of()).stream()
                         .findFirst()
                         .orElse(null);
         return new ProblemHistoryEntry(
-                seen.getProblemId(),
+                seen.requireProblemId(),
                 Objects.requireNonNull(seen.getSeverity()),
                 ResultPresentation.statement(seen),
                 citation == null ? null : citation.path(),

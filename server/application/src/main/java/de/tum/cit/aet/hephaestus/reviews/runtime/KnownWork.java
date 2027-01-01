@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.reviews.runtime;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.model.Evidence;
-import de.tum.cit.aet.hephaestus.reviews.model.Sighting;
+import de.tum.cit.aet.hephaestus.reviews.model.Finding;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRecords;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemStates;
-import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.EvidenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.About;
 import de.tum.cit.aet.hephaestus.work.evidence.EvidenceWriters.Writers;
@@ -27,7 +27,7 @@ import tools.jackson.databind.node.ObjectNode;
 /**
  * What a run is told about the work from before: the problems that the item already has for the target's practice and
  * subject, and what the run that it continues said about the same target. The workflow checks each problem as a claim.
- * A problem that cannot be told in the words of a sighting is left out: its words ended, or an earlier release recorded
+ * A problem that cannot be told in the words of a finding is left out: its words ended, or an earlier release recorded
  * no revision for it. Admission still finds such a problem by its key.
  */
 @Component
@@ -40,7 +40,7 @@ class KnownWork {
     private static final int QUOTE = 4096;
 
     private final ProblemRecords problems;
-    private final SightingRepository sightings;
+    private final FindingRepository findings;
     private final EvidenceRepository evidence;
     private final ReviewTargetRepository targets;
 
@@ -70,8 +70,8 @@ class KnownWork {
                                 .put("target", before.getTarget().toString())
                                 .put("revision", before.getRevision());
                         var named = last.putArray("problems");
-                        sightings.findSeen(workspace, List.of(before.getResult())).stream()
-                                .map(Sighting::getProblemId)
+                        findings.findSeen(workspace, List.of(before.getResult())).stream()
+                                .map(Finding::requireProblemId)
                                 .filter(told::contains)
                                 .forEach(problem -> named.add(problem.toString()));
                     });
@@ -84,21 +84,21 @@ class KnownWork {
         var tracked = problems.ofSubject(
                 workspace, target.getItemId(), target.getPracticeId(), new About(target.getPerson(), target.getRole()));
         var results = tracked.stream()
-                .flatMap(problem -> ProblemStates.lastSeen(problem.sightings()).stream())
+                .flatMap(problem -> ProblemStates.lastSeen(problem.history()).stream())
                 .map(ProblemStates.Placed::resultId)
                 .collect(Collectors.toSet());
         var told = new HashSet<UUID>();
         if (results.isEmpty()) return told;
-        var words = sightings.findSeen(workspace, results);
+        var words = findings.findSeen(workspace, results);
         var quotes = evidence.findByWorkspaceIdAndResultIdInOrderByResultIdAscOrdinalAsc(workspace, results);
         for (var problem : tracked) {
             var id = problem.problem().getId();
-            var first = ProblemStates.firstSeen(problem.sightings()).orElse(null);
-            var last = ProblemStates.lastSeen(problem.sightings()).orElse(null);
+            var first = ProblemStates.firstSeen(problem.history()).orElse(null);
+            var last = ProblemStates.lastSeen(problem.history()).orElse(null);
             if (first == null || last == null || !name(first.revision()) || !name(last.revision())) continue;
             var said = words.stream()
-                    .filter(sighting -> sighting.getProblemId().equals(id)
-                            && sighting.getResultId().equals(last.resultId()))
+                    .filter(finding -> finding.requireProblemId().equals(id)
+                            && finding.getResultId().equals(last.resultId()))
                     .findFirst()
                     .orElseThrow();
             var statement = said.getStatement();

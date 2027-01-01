@@ -30,7 +30,7 @@ enum SearchedText {
             "facts.model"),
     /** The key is searched: a workflow can choose it. */
     PROBLEM("about_role"),
-    SIGHTING("severity", "basis.type"),
+    FINDING("severity", "basis.type"),
     /**
      * A quote is searched with its paths, and with the id, the scope and the label of the part that it names. The
      * author of a diagram can choose the id of an element.

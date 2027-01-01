@@ -37,9 +37,9 @@ class ThreadEvidenceService implements ThreadEvidence {
     public List<Standing> standing(long workspaceId, Collection<UUID> problemIds) {
         var standings = new ArrayList<Standing>();
         problems.placed(workspaceId, problemIds)
-                .forEach((problem, sightings) -> ProblemStates.deciding(sightings)
+                .forEach((problem, findings) -> ProblemStates.deciding(findings)
                         .ifPresent(deciding -> standings.add(new Standing(
-                                problem, ProblemStates.of(sightings).orElseThrow(), deciding.resultId()))));
+                                problem, ProblemStates.of(findings).orElseThrow(), deciding.resultId()))));
         return standings;
     }
 }

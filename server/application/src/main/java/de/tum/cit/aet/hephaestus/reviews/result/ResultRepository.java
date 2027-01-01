@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.result;
 
 import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.problem.ProblemHistory;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
 import java.time.Instant;
@@ -327,8 +328,8 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
 
     /** The rank of the worst problem that result {@code r} saw, from 0 for critical; null when it saw none. */
     String SEVERITY_RANK = "(SELECT min(CASE worst.severity WHEN 'CRITICAL' THEN 0 WHEN 'MAJOR' THEN 1"
-            + " WHEN 'MINOR' THEN 2 WHEN 'TRIVIAL' THEN 3 END) FROM sighting worst"
-            + " WHERE worst.workspace_id = r.workspace_id AND worst.result_id = r.id AND worst.seen)";
+            + " WHEN 'MINOR' THEN 2 WHEN 'TRIVIAL' THEN 3 END) FROM finding worst"
+            + " WHERE worst.workspace_id = r.workspace_id AND worst.result_id = r.id AND worst.problem_id IS NOT NULL)";
 
     /** The severity of result {@code r}: that of the worst problem that it saw. Nothing stores it. */
     String SEVERITY = "(CASE " + SEVERITY_RANK
@@ -428,7 +429,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
             + " AND r.explanation IS NULL AND r.example_note IS NULL AND r.facts IS NULL AND r.warrants IS NULL"
             + " AND NOT EXISTS (SELECT 1 FROM evidence e WHERE e.workspace_id = r.workspace_id AND e.result_id = r.id"
             + " AND e.quote IS NOT NULL)"
-            + " AND NOT EXISTS (SELECT 1 FROM sighting s WHERE s.workspace_id = r.workspace_id AND s.result_id = r.id"
+            + " AND NOT EXISTS (SELECT 1 FROM finding s WHERE s.workspace_id = r.workspace_id AND s.result_id = r.id"
             + " AND s.statement IS NOT NULL)";
 
     /** What decides whether each result stands, read after the caller locked it, past the loaded entities. */
@@ -457,7 +458,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
     /** Share-locks the results, and those that sighted the problems, in id order, until the transaction ends. */
     @Query(
             value = "SELECT r.id FROM result r WHERE r.workspace_id=:workspaceId AND (r.id=ANY(CAST(:ids AS uuid[]))"
-                    + " OR r.id IN (SELECT s.result_id FROM sighting s WHERE s.workspace_id=:workspaceId"
+                    + " OR r.id IN (SELECT s.result_id FROM " + ProblemHistory.ROWS + " s WHERE s.workspace_id=:workspaceId"
                     + " AND s.problem_id=ANY(CAST(:problemIds AS uuid[]))))"
                     + " ORDER BY r.id FOR SHARE",
             nativeQuery = true)

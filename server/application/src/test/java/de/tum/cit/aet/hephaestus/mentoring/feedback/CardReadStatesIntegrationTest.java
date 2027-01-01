@@ -972,7 +972,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     private void assertStatedProblem(JsonNode problems, UUID resultId) {
         UUID problemId = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT problem_id FROM sighting WHERE result_id=?", UUID.class, resultId));
+                jdbc.queryForObject("SELECT problem_id FROM finding WHERE result_id=?", UUID.class, resultId));
         assertThat(problems.size()).isEqualTo(1);
         assertThat(fields(problems.get(0))).containsExactlyInAnyOrder("problemId", "label");
         assertThat(problems.get(0).path("problemId").asString()).isEqualTo(problemId.toString());

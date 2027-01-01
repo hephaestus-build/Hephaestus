@@ -18,7 +18,7 @@ public interface EvidenceRepository extends JpaRepository<Evidence, UUID> {
     List<Evidence> findByWorkspaceIdAndResultIdInOrderByResultIdAscOrdinalAsc(
             long workspaceId, Collection<UUID> resultIds);
 
-    /** The quotes that prove sightings of these problems, in any of their results. */
+    /** The quotes that prove findings of these problems, in any of their results. */
     List<Evidence> findByWorkspaceIdAndProblemIdInOrderByResultIdAscOrdinalAsc(
             long workspaceId, Collection<UUID> problemIds);
 

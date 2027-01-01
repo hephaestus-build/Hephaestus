@@ -84,7 +84,7 @@ class ResultSourceKindsIntegrationTest extends BaseIntegrationTest {
         // One statement, and it reads no quote.
         assertThat(read.sql())
                 .singleElement()
-                .satisfies(sql -> assertThat(sql).doesNotContainPattern("\\b(evidence|sighting)\\b"));
+                .satisfies(sql -> assertThat(sql).doesNotContainPattern("\\b(evidence|finding)\\b"));
 
         // Recorded kinds never change.
         assertThatThrownBy(() -> jdbc.update("UPDATE result SET source_kinds = '{docs.document}' WHERE id = ?", id))

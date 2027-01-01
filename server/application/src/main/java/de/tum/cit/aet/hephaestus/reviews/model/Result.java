@@ -30,7 +30,7 @@ import tools.jackson.databind.JsonNode;
 /**
  * What one target of one run concluded about one revision of an item. It never changes and has no end. Whether it
  * still holds, and whether the work changed since, is computed when somebody reads it. Its quotes are
- * {@link Evidence} rows and its problems are {@link Sighting} rows.
+ * {@link Evidence} rows and its problems are {@link Finding} rows.
  */
 @Entity
 @Immutable

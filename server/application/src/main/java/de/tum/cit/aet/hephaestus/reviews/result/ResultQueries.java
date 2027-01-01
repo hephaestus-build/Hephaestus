@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.result;
 
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
-import de.tum.cit.aet.hephaestus.reviews.model.Sighting;
+import de.tum.cit.aet.hephaestus.reviews.model.Finding;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultSort;
 import java.time.Instant;
 import java.util.Collection;
@@ -25,7 +25,7 @@ public interface ResultQueries {
     long countProblems(long workspaceId, ResultQueryFilter filter, ProblemQueryFilter child);
 
     /** The problems that the matching results saw: one row for each problem in each result. */
-    Page<Sighting> problems(long workspaceId, ResultQueryFilter filter, ProblemQueryFilter child, Pageable page);
+    Page<Finding> problems(long workspaceId, ResultQueryFilter filter, ProblemQueryFilter child, Pageable page);
 
     /**
      * The developers' results recorded from {@code since}, newest first.

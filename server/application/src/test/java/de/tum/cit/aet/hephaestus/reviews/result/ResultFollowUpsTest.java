@@ -9,8 +9,8 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.model.Sighting;
-import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
+import de.tum.cit.aet.hephaestus.reviews.model.Finding;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemBaselineState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
@@ -29,23 +29,23 @@ import org.junit.jupiter.api.Test;
 class ResultFollowUpsTest extends BaseUnitTest {
     @Test
     void shouldReadEachRecordedVersionAndDropTheLinkWhenTheLaterResultLosesAccess() {
-        var sightings = mock(SightingRepository.class);
+        var findings = mock(FindingRepository.class);
         var results = mock(ResultFactsQuery.class);
         var visibility = mock(ResultVisibilityPolicy.class);
         var evidence = mock(Evidence.class);
-        var query = new ResultFollowUps(sightings, results, visibility, evidence);
+        var query = new ResultFollowUps(findings, results, visibility, evidence);
         var prior = result("old");
         var next = result("new");
         var problem = UUID.randomUUID();
-        var link = mock(SightingRepository.FollowUp.class);
+        var link = mock(FindingRepository.FollowUp.class);
         when(link.getResultId()).thenReturn(next.getId());
         when(link.getProblemId()).thenReturn(problem);
         when(link.getSeen()).thenReturn(true);
         when(link.getBaseVersion()).thenReturn("base-2");
-        when(sightings.findFollowUps(1, prior.getId())).thenReturn(List.of(link));
-        when(sightings.findSeen(1, List.of(prior.getId(), next.getId())))
+        when(findings.findFollowUps(1, prior.getId())).thenReturn(List.of(link));
+        when(findings.findSeen(1, List.of(prior.getId(), next.getId())))
                 .thenReturn(List.of(
-                        sighting(prior, problem, "One caller fails"), sighting(next, problem, "Two callers fail")));
+                        finding(prior, problem, "One caller fails"), finding(next, problem, "Two callers fail")));
         when(results.facts(1, List.of(next.getId()))).thenReturn(List.of(next.facts()));
         when(visibility.permitsShown(eq(1L), anyCollection(), eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
                 .thenReturn(Set.of(next.getId()))
@@ -111,12 +111,11 @@ class ResultFollowUpsTest extends BaseUnitTest {
                 .build();
     }
 
-    private static Sighting sighting(Result result, UUID problem, String explanation) {
-        return Sighting.builder()
+    private static Finding finding(Result result, UUID problem, String explanation) {
+        return Finding.builder()
                 .workspaceId(1)
                 .resultId(result.getId())
                 .problemId(problem)
-                .seen(true)
                 .position(0)
                 .severity(Severity.MAJOR)
                 .statement("A recorded problem")

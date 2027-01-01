@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
+import de.tum.cit.aet.hephaestus.reviews.problem.ProblemHistory;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import java.time.Instant;
@@ -134,7 +135,8 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
     /** Locks the problems that these results say something about, seen or not. */
     @Query(value = """
         SELECT p.id FROM problem p WHERE p.workspace_id=:ws AND p.id IN(
-          SELECT s.problem_id FROM sighting s WHERE s.workspace_id=:ws AND s.result_id=ANY(CAST(:ids AS uuid[])))
+          SELECT s.problem_id FROM\s""" + ProblemHistory.ROWS + """
+        s WHERE s.workspace_id=:ws AND s.result_id=ANY(CAST(:ids AS uuid[])))
         ORDER BY p.id FOR UPDATE
         """, nativeQuery = true)
     List<UUID> lockSightedProblems(long ws, UUID[] ids);
@@ -143,9 +145,10 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
     @Modifying
     @Query(value = """
         DELETE FROM problem p WHERE p.workspace_id=:ws AND p.id=ANY(CAST(:problems AS uuid[]))
-          AND NOT EXISTS(SELECT 1 FROM sighting s WHERE s.workspace_id=p.workspace_id AND s.problem_id=p.id)
+          AND NOT EXISTS(SELECT 1 FROM\s""" + ProblemHistory.ROWS + """
+        s WHERE s.workspace_id=p.workspace_id AND s.problem_id=p.id)
         """, nativeQuery = true)
-    int deleteProblemsWithoutSighting(long ws, UUID[] problems);
+    int deleteProblemsWithoutFinding(long ws, UUID[] problems);
 
     /** Locks the workspace's reviews in id order, the order result retention takes them in. */
     @Query(value = "SELECT id FROM review WHERE workspace_id=:ws ORDER BY id FOR UPDATE", nativeQuery = true)
@@ -198,7 +201,7 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
 
     /**
      * Both accounts can hold a problem of one item, practice and role under one key. They were found as two problems
-     * and stay two: the moved one keeps its sightings and gets a key that no workflow gives.
+     * and stay two: the moved one keeps its findings and gets a key that no workflow gives.
      */
     @WorkspaceAgnostic("Moves the subject of each problem between two globally locked, verified accounts")
     @Modifying

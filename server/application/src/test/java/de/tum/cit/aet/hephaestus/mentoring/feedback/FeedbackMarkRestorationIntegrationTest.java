@@ -594,7 +594,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         return jdbc.queryForList("""
                 SELECT to_jsonb(r)::text FROM result r WHERE workspace_id = ?
                 UNION ALL SELECT to_jsonb(p)::text FROM problem p WHERE workspace_id = ?
-                UNION ALL SELECT to_jsonb(s)::text FROM sighting s WHERE workspace_id = ?
+                UNION ALL SELECT to_jsonb(s)::text FROM finding s WHERE workspace_id = ?
                 UNION ALL SELECT to_jsonb(e)::text FROM evidence e WHERE workspace_id = ?
                 UNION ALL SELECT to_jsonb(b)::text FROM text_source b WHERE workspace_id = ?
                 ORDER BY 1
@@ -1035,10 +1035,10 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     /** One result can have two problems, each in its own note. */
     @Test
     void shouldLeaveTheNoteAboutAnotherProblemOfTheSameResult() {
-        UUID problem = sightings
+        UUID problem = findings
                 .findSeen(workspace.getId(), List.of(supportingResult.getId()))
                 .getFirst()
-                .getProblemId();
+                .requireProblemId();
         UUID other = ReviewIntegrationData.seeAnotherProblem(jdbc, supportingResult.getId(), problem);
         prepare(
                 new FeedbackCompositionTrace(

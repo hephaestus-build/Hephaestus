@@ -19,6 +19,6 @@ public interface ThreadEvidence {
     /** The facts of the workspace's results among {@code resultIds}, which decide a standing, in no order. */
     List<ResultFacts> deciding(long workspaceId, Collection<UUID> resultIds);
 
-    /** Where each of {@code problemIds} stands now. A problem without a sighting that counts has no row. */
+    /** Where each of {@code problemIds} stands now. A problem without a finding that counts has no row. */
     List<Standing> standing(long workspaceId, Collection<UUID> problemIds);
 }

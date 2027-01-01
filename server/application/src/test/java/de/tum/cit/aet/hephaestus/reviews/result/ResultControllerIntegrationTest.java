@@ -156,9 +156,9 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
         var path = "/practices/results/" + prior.getId();
         get(path).expectStatus().isOk().expectBody().jsonPath("$.followUps").isEmpty();
         var problem = jdbc.sql("""
-            INSERT INTO sighting(workspace_id, result_id, problem_id, seen)
-            SELECT workspace_id, :next, problem_id, false
-            FROM sighting WHERE workspace_id=:ws AND result_id=:prior RETURNING problem_id
+            INSERT INTO problem_absence(workspace_id, result_id, problem_id)
+            SELECT workspace_id, :next, problem_id
+            FROM finding WHERE workspace_id=:ws AND result_id=:prior RETURNING problem_id
             """)
                 .param("ws", ws)
                 .param("prior", prior.getId())

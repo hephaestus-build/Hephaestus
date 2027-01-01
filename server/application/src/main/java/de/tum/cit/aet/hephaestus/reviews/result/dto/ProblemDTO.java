@@ -12,6 +12,7 @@ import org.jspecify.annotations.Nullable;
 @JsonInclude(JsonInclude.Include.ALWAYS)
 public record ProblemDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID findingId,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Severity severity,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String summary,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID resultId,

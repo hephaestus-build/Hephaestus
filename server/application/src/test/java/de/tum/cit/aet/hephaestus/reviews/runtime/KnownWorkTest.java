@@ -10,10 +10,10 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.reviews.model.Evidence;
 import de.tum.cit.aet.hephaestus.reviews.model.EvidenceUse;
 import de.tum.cit.aet.hephaestus.reviews.model.Problem;
-import de.tum.cit.aet.hephaestus.reviews.model.Sighting;
+import de.tum.cit.aet.hephaestus.reviews.model.Finding;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRecords;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
-import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.EvidenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.work.evidence.EvidenceWriters.Writers;
@@ -42,11 +42,11 @@ class KnownWorkTest {
     private final UUID erased = UUID.randomUUID();
 
     private final ProblemRepository problems = mock(ProblemRepository.class);
-    private final SightingRepository sightings = mock(SightingRepository.class);
+    private final FindingRepository findings = mock(FindingRepository.class);
     private final EvidenceRepository evidence = mock(EvidenceRepository.class);
     private final ReviewTargetRepository targets = mock(ReviewTargetRepository.class);
     private final KnownWork known =
-            new KnownWork(new ProblemRecords(problems, sightings), sightings, evidence, targets);
+            new KnownWork(new ProblemRecords(problems, findings), findings, evidence, targets);
 
     private final ReviewRun run = new ReviewRun(
             WORKSPACE,
@@ -63,8 +63,8 @@ class KnownWorkTest {
         when(problems.findOfSubject(WORKSPACE, ITEM, PRACTICE, PERSON, "AUTHOR"))
                 .thenReturn(List.of(problem(told), problem(erased)));
         var placed = List.of(placed(told, first, "v1", 1), placed(told, last, "v2", 2), placed(erased, last, "v2", 2));
-        when(sightings.findPlaced(eq(WORKSPACE), any())).thenReturn(placed);
-        when(sightings.findSeen(anyLong(), any()))
+        when(findings.findPlaced(eq(WORKSPACE), any())).thenReturn(placed);
+        when(findings.findSeen(anyLong(), any()))
                 .thenReturn(List.of(seen(told, "The change has no test."), seen(erased, null)));
         when(evidence.findByWorkspaceIdAndResultIdInOrderByResultIdAscOrdinalAsc(anyLong(), any()))
                 .thenReturn(
@@ -73,7 +73,7 @@ class KnownWorkTest {
     }
 
     @Test
-    void shouldTellAProblemInTheWordsOfItsLastSighting() {
+    void shouldTellAProblemInTheWordsOfItsLastFinding() {
         known.tell(run, List.of(target), ignored -> wire);
 
         assertThat(wire).isEqualTo(JsonMapper.shared().readTree("""
@@ -118,8 +118,8 @@ class KnownWorkTest {
                 .build();
     }
 
-    private static SightingRepository.Placed placed(UUID problem, UUID result, String revision, long at) {
-        var row = mock(SightingRepository.Placed.class);
+    private static FindingRepository.Placed placed(UUID problem, UUID result, String revision, long at) {
+        var row = mock(FindingRepository.Placed.class);
         when(row.getProblemId()).thenReturn(problem);
         when(row.getResultId()).thenReturn(result);
         when(row.getSeen()).thenReturn(true);
@@ -131,12 +131,11 @@ class KnownWorkTest {
         return row;
     }
 
-    private Sighting seen(UUID problem, @Nullable String statement) {
-        return Sighting.builder()
+    private Finding seen(UUID problem, @Nullable String statement) {
+        return Finding.builder()
                 .workspaceId(WORKSPACE)
                 .problemId(problem)
                 .resultId(last)
-                .seen(true)
                 .severity(Severity.MAJOR)
                 .statement(statement)
                 .build();

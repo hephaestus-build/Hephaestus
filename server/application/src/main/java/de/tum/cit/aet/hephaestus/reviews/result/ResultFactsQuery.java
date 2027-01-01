@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.reviews.result;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
-import de.tum.cit.aet.hephaestus.reviews.model.Sighting;
-import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
+import de.tum.cit.aet.hephaestus.reviews.model.Finding;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.StoredResults;
 import java.util.Collection;
 import java.util.List;
@@ -29,7 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 @NamedInterface(name = "result", propagate = false)
 public class ResultFactsQuery implements StoredResults {
     private final ResultRepository results;
-    private final SightingRepository sightings;
+    private final FindingRepository findings;
 
     /** The workspace's results among {@code ids}, in one read and in no order. */
     public List<ResultFacts> facts(long workspaceId, Collection<UUID> ids) {
@@ -46,9 +46,9 @@ public class ResultFactsQuery implements StoredResults {
     @Override
     public Map<UUID, List<UUID>> problemIds(long workspaceId, Collection<UUID> resultIds) {
         if (resultIds.isEmpty()) return Map.of();
-        return sightings.findSeen(workspaceId, resultIds).stream()
+        return findings.findSeen(workspaceId, resultIds).stream()
                 .collect(Collectors.groupingBy(
-                        Sighting::getResultId, Collectors.mapping(Sighting::getProblemId, Collectors.toList())));
+                        Finding::getResultId, Collectors.mapping(Finding::requireProblemId, Collectors.toList())));
     }
 
     /** The results among {@code ids} that Practice reviews shows to staff; it never shows a personal one. */

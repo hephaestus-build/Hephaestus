@@ -6,8 +6,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings;
 import de.tum.cit.aet.hephaestus.reviews.model.Evidence;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.model.Sighting;
-import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import java.util.Collection;
@@ -17,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import de.tum.cit.aet.hephaestus.reviews.model.Finding.ForProblem;
 import java.util.function.BinaryOperator;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -29,7 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class AdmittedFindingsService implements AdmittedFindings {
     private final ResultRepository results;
-    private final SightingRepository sightings;
+    private final FindingRepository findings;
     private final EvidenceRepository evidence;
     private final ReviewPracticeRepository practices;
 
@@ -45,12 +45,12 @@ class AdmittedFindingsService implements AdmittedFindings {
         return new Findings(
                 result.getRevision(),
                 automatic,
-                sightings.findSeen(workspaceId, List.of(resultId)).stream()
+                findings.findSeen(workspaceId, List.of(resultId)).stream()
                         .map(seen -> new Finding(
-                                seen.getProblemId(),
+                                seen.requireProblemId(),
                                 seen.getStatement(),
                                 quotes.stream()
-                                        .filter(quote -> seen.getProblemId().equals(quote.getProblemId())
+                                        .filter(quote -> seen.requireProblemId().equals(quote.getProblemId())
                                                 && namesLines(quote, result.getItemId()))
                                         .map(quote -> new Lines(
                                                 quote.getSource(),
@@ -65,28 +65,28 @@ class AdmittedFindingsService implements AdmittedFindings {
     @Transactional(readOnly = true)
     public Map<UUID, Said> newest(long workspaceId, Collection<UUID> problemIds) {
         if (problemIds.isEmpty()) return Map.of();
-        var order = Comparator.comparing(SightingRepository.Placed::getOrderedAt)
-                .thenComparing(SightingRepository.Placed::getRecordedAt)
+        var order = Comparator.comparing(FindingRepository.Placed::getOrderedAt)
+                .thenComparing(FindingRepository.Placed::getRecordedAt)
                 .thenComparing(placed -> placed.getReviewId().toString());
-        Map<UUID, SightingRepository.Placed> placed = sightings.findPlaced(workspaceId, problemIds).stream()
+        Map<UUID, FindingRepository.Placed> placed = findings.findPlaced(workspaceId, problemIds).stream()
                 .collect(Collectors.toMap(
-                        SightingRepository.Placed::getProblemId, Function.identity(), BinaryOperator.maxBy(order)));
+                        FindingRepository.Placed::getProblemId, Function.identity(), BinaryOperator.maxBy(order)));
         var ids = placed.values().stream()
-                .map(SightingRepository.Placed::getResultId)
+                .map(FindingRepository.Placed::getResultId)
                 .distinct()
                 .toList();
         if (ids.isEmpty()) return Map.of();
         Map<UUID, Result> rows = results.findByWorkspaceIdAndIdIn(workspaceId, ids).stream()
                 .collect(Collectors.toMap(Result::getId, Function.identity()));
-        Map<Sighting.Key, Sighting> words = sightings.findByWorkspaceIdAndResultIdIn(workspaceId, ids).stream()
+        var words = findings.findSeen(workspaceId, ids).stream()
                 .collect(Collectors.toMap(
-                        row -> new Sighting.Key(row.getResultId(), row.getProblemId()), Function.identity()));
+                        row -> new ForProblem(row.getResultId(), row.requireProblemId()), Function.identity()));
         var quotes = evidence.findByWorkspaceIdAndResultIdInOrderByResultIdAscOrdinalAsc(workspaceId, ids);
         Map<UUID, Said> answer = new HashMap<>();
         placed.forEach((problem, newest) -> {
             var result = rows.get(newest.getResultId());
-            var sighting = words.get(new Sighting.Key(newest.getResultId(), problem));
-            if (result == null || sighting == null) return;
+            var finding = words.get(new ForProblem(newest.getResultId(), problem));
+            if (result == null || (newest.getSeen() && finding == null)) return;
             answer.put(
                     problem,
                     new Said(
@@ -97,13 +97,13 @@ class AdmittedFindingsService implements AdmittedFindings {
                             result.getAboutAccountId(),
                             result.getAboutRole(),
                             result.isMigratedHistory(),
-                            sighting.isSeen(),
-                            sighting.getSeverity() == null
+                            newest.getSeen(),
+                            finding == null || finding.getSeverity() == null
                                     ? null
-                                    : sighting.getSeverity().name(),
-                            sighting.getStatement(),
-                            sighting.getExplanation(),
-                            sighting.getNextStep(),
+                                    : finding.getSeverity().name(),
+                            finding == null ? null : finding.getStatement(),
+                            finding == null ? null : finding.getExplanation(),
+                            finding == null ? null : finding.getNextStep(),
                             quotes.stream()
                                     .filter(quote -> result.getId().equals(quote.getResultId())
                                             && problem.equals(quote.getProblemId())

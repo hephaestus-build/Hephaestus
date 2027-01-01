@@ -283,7 +283,7 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
                     .jsonPath("$.content[0].disagreedAt")
                     .doesNotHaveJsonPath();
         }
-        var problem = jdbc.sql("SELECT problem_id FROM sighting WHERE workspace_id=? AND result_id=?")
+        var problem = jdbc.sql("SELECT problem_id FROM finding WHERE workspace_id=? AND result_id=?")
                 .params(scenario.workspace().getId(), result.getId())
                 .query(UUID.class)
                 .single();
@@ -300,7 +300,7 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
         var now = Instant.now();
         var last = data.operationalResult(scenario, ResultOutcome.NOT_MET, now.minusSeconds(30), now.minusSeconds(20));
         data.operationalResult(scenario, ResultOutcome.NOT_MET, now.minusSeconds(60), now.minusSeconds(10));
-        var problem = jdbc.sql("SELECT problem_id FROM sighting WHERE workspace_id=? GROUP BY problem_id"
+        var problem = jdbc.sql("SELECT problem_id FROM finding WHERE workspace_id=? GROUP BY problem_id"
                         + " HAVING count(*)=2")
                 .param(scenario.workspace().getId())
                 .query(UUID.class)

@@ -90,7 +90,7 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
 
         for (Result gone : new Result[] {ofDeleted, ofExpired, ofRemovedBoard}) {
             assertThat(rows("result", "id", gone.getId())).isZero();
-            assertThat(rows("sighting", "result_id", gone.getId())).isZero();
+            assertThat(rows("finding", "result_id", gone.getId())).isZero();
             assertThat(rows("review_item", "review_id", gone.getReviewId())).isZero();
             assertThat(rows("review", "id", gone.getReviewId())).isOne();
         }
