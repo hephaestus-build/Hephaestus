@@ -64,3 +64,34 @@ export const FigJam = meta.story({
 		},
 	},
 });
+
+export const Versions = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			parts: [{ kind: "TEXT", place: "41", content: "Mira · 2027-01-01T10:00:00Z Checkout" }],
+			gap: "INCOMPLETE",
+		},
+		history: { before: [], onEarlier: fn(), onNewer: fn() },
+	},
+	play: async ({ canvas, userEvent, args }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Show earlier versions" }));
+		await expect(args.history?.onEarlier).toHaveBeenCalledWith("41");
+		await expect(canvas.queryByRole("button", { name: "Show newer versions" })).toBeNull();
+	},
+});
+
+export const EarliestVersion = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			parts: [{ kind: "TEXT", place: "40", content: "Mira · 2026-12-31T10:00:00Z First draft" }],
+		},
+		history: { before: ["41"], onEarlier: fn(), onNewer: fn() },
+	},
+	play: async ({ canvas, userEvent, args }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Show newer versions" }));
+		await expect(args.history?.onNewer).toHaveBeenCalledOnce();
+		await expect(canvas.queryByRole("button", { name: "Show earlier versions" })).toBeNull();
+	},
+});
