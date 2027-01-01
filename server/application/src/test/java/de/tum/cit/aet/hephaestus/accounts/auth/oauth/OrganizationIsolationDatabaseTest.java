@@ -23,6 +23,35 @@ import org.springframework.transaction.support.TransactionTemplate;
 @ExtendWith(TestDatabaseCleanup.class)
 class OrganizationIsolationDatabaseTest {
     @Test
+    void shouldRefuseAConnectionOrItemFromAnotherOrganizationsServerEvenForTheSchemaOwner() {
+        var database = TestDatabaseCleanup.createMigratedDatabase("organization_links");
+        var owner = PostgreSQLTestContainer.ownerJdbc(database);
+        var a = organization(owner, "one.example.test");
+        var b = organization(owner, "two.example.test");
+        owner.update(
+                "INSERT INTO item(workspace_id,kind,server_id,source_tool,native_id) VALUES (?, 'github.repository', ?, 'GITHUB', '123')",
+                a.workspace(),
+                a.server());
+        refuse(owner, "UPDATE connection SET server_id = ? WHERE workspace_id = ?", b.server(), a.workspace());
+        refuse(owner, "UPDATE item SET server_id = ? WHERE workspace_id = ?", b.server(), a.workspace());
+        long workspaceServer = insert(owner, """
+                INSERT INTO integration_server(organization_id,workspace_id,type,server_url)
+                SELECT organization_id,id,'GITHUB','https://github.com' FROM workspace WHERE id=? RETURNING id
+                """, a.workspace());
+        long another = insert(owner, """
+                INSERT INTO workspace(organization_id, display_name, slug, status, created_at)
+                VALUES (?, 'Another', 'another', 'ACTIVE', now()) RETURNING id
+                """, a.id());
+        owner.update("UPDATE connection SET server_id = ? WHERE workspace_id = ?", workspaceServer, a.workspace());
+        owner.update("UPDATE item SET server_id = ? WHERE workspace_id = ?", workspaceServer, a.workspace());
+        refuse(owner, "UPDATE item SET workspace_id = ? WHERE server_id = ?", another, workspaceServer);
+        refuse(owner, """
+                INSERT INTO connection(workspace_id,server_id,kind,credentials_associated_data,state,config,origin,server_url)
+                VALUES (?,?,'GITHUB',gen_random_uuid()::text,'ACTIVE','{"mode":"GITHUB_PAT"}','https://github.com','https://github.com')
+                """, another, workspaceServer);
+    }
+
+    @Test
     void shouldKeepTheSamePersonAndProjectSeparateOnTwoHosts() {
         var database = TestDatabaseCleanup.createMigratedDatabase("organization_isolation");
         var owner = PostgreSQLTestContainer.ownerJdbc(database);
@@ -173,8 +202,10 @@ class OrganizationIsolationDatabaseTest {
                     account);
             owner.update("INSERT INTO auth_event(account_id,event_type,result) VALUES (?,'LOGIN','SUCCESS')", account);
             long connection = insert(owner, """
-                    INSERT INTO connection(workspace_id,kind,credentials_associated_data,state,config,origin,server_url)
-                    VALUES (?,'GITHUB',gen_random_uuid()::text,'ACTIVE','{"mode":"GITHUB_PAT"}','https://github.com','https://github.com') RETURNING id
+                    INSERT INTO connection(workspace_id,server_id,kind,credentials_associated_data,state,config,origin,server_url)
+                    SELECT w.id, s.id,'GITHUB',gen_random_uuid()::text,'ACTIVE','{"mode":"GITHUB_PAT"}',s.server_url,s.server_url
+                    FROM workspace w JOIN integration_server s ON s.organization_id=w.organization_id AND s.workspace_id IS NULL
+                    WHERE w.id=? RETURNING id
                     """, workspace);
             owner.update(
                     "INSERT INTO sync_job(workspace_id,connection_id,kind,type,trigger_source) VALUES (?,?,'GITHUB','INITIAL','SCHEDULED')",
