@@ -11,6 +11,7 @@ import {
 	DrawerHeader,
 	DrawerTitle,
 } from "@/components/ui/drawer";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { rendersContent } from "@/lib/react-node";
@@ -328,56 +329,59 @@ export function LevelHeaderView({
 			actions={actions}
 			personal={personal}
 		>
-			<div className="flex min-w-0 flex-wrap items-start gap-3">
-				<div className={cn("flex min-w-0 flex-1 flex-col gap-2", aside && "basis-64")}>
-					{facts === undefined ? (
-						<>
-							<div className="flex min-w-0 items-start gap-2">
-								{mark}
-								{heading}
-							</div>
-							{/* `empty:hidden`: a badge that renders nothing for its value leaves no gap behind. */}
-							{standing && (
-								<div className="flex flex-wrap items-center gap-x-2 gap-y-1 empty:hidden">
-									{chips}
+			{/* The path row stays in view. A head that is too tall scrolls, so the body keeps its room. */}
+			<ScrollArea viewportClassName="max-h-[40dvh]">
+				<div className="flex min-w-0 flex-wrap items-start gap-3">
+					<div className={cn("flex min-w-0 flex-1 flex-col gap-2", aside && "basis-64")}>
+						{facts === undefined ? (
+							<>
+								<div className="flex min-w-0 items-start gap-2">
+									{mark}
+									{heading}
 								</div>
-							)}
-						</>
-					) : (
-						<div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 @xl:gap-y-0.5">
-							{mark && <div className="flex self-start @xl:row-span-2">{mark}</div>}
-							<div
-								className={cn(
-									"flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1",
-									!mark && "col-span-2",
+								{/* `empty:hidden`: a badge that renders nothing for its value leaves no gap behind. */}
+								{standing && (
+									<div className="flex flex-wrap items-center gap-x-2 gap-y-1 empty:hidden">
+										{chips}
+									</div>
 								)}
-							>
-								{heading}
-								{standing && chips}
+							</>
+						) : (
+							<div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 @xl:gap-y-0.5">
+								{mark && <div className="flex self-start @xl:row-span-2">{mark}</div>}
+								<div
+									className={cn(
+										"flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1",
+										!mark && "col-span-2",
+									)}
+								>
+									{heading}
+									{standing && chips}
+								</div>
+								<div className={cn("col-span-2 min-w-0", mark && "@xl:col-span-1 @xl:col-start-2")}>
+									{loading ? (
+										<Skeleton aria-hidden className="h-5 w-full max-w-xs" />
+									) : (
+										<LevelFacts facts={facts} personal={personal} />
+									)}
+								</div>
 							</div>
-							<div className={cn("col-span-2 min-w-0", mark && "@xl:col-span-1 @xl:col-start-2")}>
-								{loading ? (
-									<Skeleton aria-hidden className="h-5 w-full max-w-xs" />
-								) : (
-									<LevelFacts facts={facts} personal={personal} />
-								)}
-							</div>
-						</div>
-					)}
-					{rendersContent(description) && (
-						<DrawerDescription render={<div />}>
-							<div className="flex flex-col gap-1">{description}</div>
-						</DrawerDescription>
-					)}
-					{info && !rendersContent(description) && (
-						<DrawerDescription render={<div />} className="sr-only">
-							<p>{info.lead}</p>
-							{info.content}
-						</DrawerDescription>
-					)}
+						)}
+						{rendersContent(description) && (
+							<DrawerDescription render={<div />}>
+								<div className="flex flex-col gap-1">{description}</div>
+							</DrawerDescription>
+						)}
+						{info && !rendersContent(description) && (
+							<DrawerDescription render={<div />} className="sr-only">
+								<p>{info.lead}</p>
+								{info.content}
+							</DrawerDescription>
+						)}
+					</div>
+					{aside && <div className="w-full min-w-0 @lg/drawer-heading:w-auto">{aside}</div>}
 				</div>
-				{aside && <div className="w-full min-w-0 @lg/drawer-heading:w-auto">{aside}</div>}
-			</div>
+			</ScrollArea>
 		</DetailDrawerHeaderView>
 	);
 }
