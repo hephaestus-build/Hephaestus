@@ -24,9 +24,9 @@ export default (async (kit) => {
 		let cursor: string | undefined;
 		const seen = new Set<string>();
 		for (;;) {
-			const part = await kit.read("source", {
-				op: "source",
-				scope,
+			const part = await kit.open({
+				item: kit.pin.work,
+				part: scope,
 				...(cursor === undefined ? {} : { cursor }),
 			});
 			evidence.push(part);
@@ -119,7 +119,7 @@ export default (async (kit) => {
 						value.kind === "check" && value.judgment.outcome !== "DOES_NOT_APPLY"
 							? undefined
 							: "Give a judgment for this commit.",
-					tools: { allow: ["diff", "range", "search"] },
+					tools: { allow: ["open", "search", "follow"] },
 				},
 			),
 		);

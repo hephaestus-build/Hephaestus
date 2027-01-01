@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { admission, start, query, answers, verifyQuotes, read } from "#src/schema.ts";
+import { admission, start, query, answers, verifyQuotes, read, pinnedRead } from "#src/schema.ts";
 
 export const pin = {
 	work: "work",
@@ -44,14 +44,14 @@ void test("reject ambiguous identity, mixed trials and traversal before reads", 
 	]) {
 		assert.equal(start.safeParse({ ...assignment, ...bad }).success, false);
 	}
-	assert.ok(query.safeParse({ op: "source", scope: "plan.fields" }).success);
+	assert.ok(query.safeParse({ op: "open", item: "work", part: "plan.fields" }).success);
 	for (const bad of [
-		{ op: "source", scope: " " },
-		{ op: "source", scope: "x".repeat(513) },
-		{ op: "list", root: "../x" },
-		{ op: "range", path: "a", from: 5, to: 1 },
-		{ op: "source", scope: "record", pin },
-		{ op: "search", scope: "tests", mode: "literal", pattern: "" },
+		{ op: "open", item: "work", part: " " },
+		{ op: "open", item: "work", part: "x".repeat(1025) },
+		{ op: "find", filter: "" },
+		{ op: "follow", item: "work", part: "record", relation: "" },
+		{ op: "open", item: "work", part: "record", pin },
+		{ op: "search", item: "work", part: "tests", text: "" },
 	]) {
 		assert.equal(query.safeParse(bad).success, false);
 	}
@@ -95,7 +95,7 @@ void test("a real quote on the wrong side of a revision or outside its lines is 
 	const receipt = {
 		pin,
 		id: "r",
-		query: { op: "source", scope: "change" },
+		query: { op: "open", item: "work", part: "change" },
 		scope: "change",
 		status: "complete",
 		omitted: [],
@@ -135,4 +135,30 @@ void test("an admission must identify the same target without disclosing recipie
 		schema.safeParse({ kind: "trial", report: { id: "a", digest: "d" } }).success,
 		false,
 	);
+});
+void test("only a complete candidate list can substantiate an empty search", () => {
+	const receipt = {
+		pin,
+		id: "r",
+		query: { op: "search", item: pin.work, part: "files", text: "init" },
+		scope: "files",
+		status: "complete",
+		omitted: [],
+		matches: 0,
+		total: 1,
+		scanned: 1,
+	};
+	const schema = pinnedRead("search");
+	const empty = { state: "candidates", items: [], completeAt: pin.revision };
+	const result = { receipt, pages: [], result: empty };
+	assert.ok(schema.safeParse(result).success);
+	for (const invalid of [
+		{ ...empty, completeAt: undefined },
+		{ ...empty, cursor: "next" },
+		{ ...empty, gap: "incomplete" },
+		{ state: "gap", reason: "refused" },
+	]) {
+		assert.equal(schema.safeParse({ ...result, result: invalid }).success, false);
+	}
+	assert.equal(schema.safeParse({ ...result, receipt: { ...receipt, matches: 1 } }).success, false);
 });

@@ -1,3 +1,5 @@
+import type { ReadName, ReadInput, ReadResult } from "./work.ts";
+
 export type Some<T> = readonly [T, ...T[]];
 export interface Ref {
 	id: string;
@@ -89,21 +91,8 @@ export type Reason =
 
 // The integration names the parts. Java checks each one against the authorized item.
 export type Scope = string;
-export type Query = (
-	| { op: "source"; scope: Scope }
-	| { op: "list"; root: string; glob?: string }
-	| {
-			op: "search";
-			scope: Scope;
-			mode: "literal" | "regex" | "issueReference";
-			pattern: string;
-			glob?: string;
-	  }
-	| { op: "range"; path: string; from: number; to: number }
-	| { op: "diff"; base: string; glob?: string }
-	| { op: "history"; path: string }
-	| { op: "references"; symbol: string; index: string }
-) & { cursor?: string };
+export type Query = { [K in ReadName]: { op: K } & ReadInput<K> }[ReadName];
+export type PinnedRead<K extends ReadName = ReadName> = Read & { result: ReadResult<K> };
 export interface Span {
 	source: string;
 	revision: string;
