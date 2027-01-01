@@ -21,7 +21,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.annotation.PostConstruct;
 import java.time.Instant;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -219,9 +218,8 @@ public class PersonDataService implements AccountErasure {
         if (Objects.equals(person.accountId(), administratorId))
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT, "Another organization admin must authorize this erasure.");
-        hold.acquire(TeamPersonAddresses.heldForErasure(jdbc, person));
-        if (!runner.lockAccountsAndReadEligibility(
-                administratorId, person.accountId(), TeamPersonAddresses.unclaimedAccounts(jdbc, person)))
+        hold.acquire(person.identities());
+        if (!runner.lockAccountsAndReadEligibility(administratorId, person.accountId()))
             throw new ResponseStatusException(
                     HttpStatus.FORBIDDEN, "An active organization admin must authorize erasure.");
         PersonDataRequest r = requests.lock(id).orElseThrow(() -> notFound());
@@ -296,7 +294,6 @@ public class PersonDataService implements AccountErasure {
         }
         hold.suppress(person, id, externalCopiesRemoved, externalCopiesUnconfirmed);
         if (person.accountId() != null) accounts.startErasure(person.accountId());
-        TeamPersonAddresses.unclaimedAccounts(jdbc, person).forEach(accounts::startErasureOnce);
         r.startErasure(administratorId);
         registry.admit(selected, scopes.forErasure(person));
         if (unresolved != null) {
@@ -315,11 +312,9 @@ public class PersonDataService implements AccountErasure {
 
     private @Nullable PersonDataRequest admitAccount(long accountId) {
         PersonScope held = scopes.resolve(accountId, List.of());
-        hold.acquire(TeamPersonAddresses.heldForErasure(jdbc, held));
-        var accountIds = new HashSet<>(TeamPersonAddresses.unclaimedAccounts(jdbc, held));
-        accountIds.add(accountId);
-        TeamPersonAddresses.lockAccounts(jdbc, accountIds);
-        var accountStatus = jdbc.queryForObject("SELECT status FROM account WHERE id=?", String.class, accountId);
+        hold.acquire(held.identities());
+        var accountStatus =
+                jdbc.queryForObject("SELECT status FROM account WHERE id=? FOR NO KEY UPDATE", String.class, accountId);
         var active = jdbc.query(
                 """
                 SELECT id FROM person_data_request WHERE state IN ('ERASING','FAILED')
@@ -351,7 +346,6 @@ public class PersonDataService implements AccountErasure {
         requests.saveAndFlush(request);
         hold.suppress(person, request.getId(), false, false);
         registry.admit(selected, scopes.forErasure(person));
-        TeamPersonAddresses.unclaimedAccounts(jdbc, person).forEach(accounts::startErasureOnce);
         // Hephaestus deletes its own replies during the erasure; only the other copies stop a self-deletion here.
         boolean waits;
         try {

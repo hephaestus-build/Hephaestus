@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.provider;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AppRegistrations.AppConnectionDTO;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
@@ -39,31 +38,6 @@ class IntegrationAppRepository {
                 .stream()
                 .map(Objects::requireNonNull)
                 .toList();
-    }
-
-    List<AppConnectionDTO> connections(UUID app, @Nullable Long workspace) {
-        return jdbc
-                .sql("""
-             SELECT c.workspace_id,c.id AS connection_id FROM connection c
-             JOIN workspace w ON w.id=c.workspace_id
-             WHERE c.app_id=:app AND w.organization_id=current_organization() AND c.state='ACTIVE'
-               AND (CAST(:workspace AS bigint) IS NULL OR c.workspace_id=:workspace)
-             ORDER BY c.workspace_id,c.id
-             """)
-                .param("app", app)
-                .param("workspace", workspace)
-                .query(AppConnectionDTO.class)
-                .list()
-                .stream()
-                .map(Objects::requireNonNull)
-                .toList();
-    }
-
-    long connectionCount(UUID app) {
-        return jdbc.sql("SELECT public.app_connection_count(?)")
-                .param(app)
-                .query(Long.class)
-                .single();
     }
 
     void lockOrganization() {

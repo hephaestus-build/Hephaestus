@@ -1,16 +1,13 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -46,8 +43,6 @@ public class PersonRemovals implements Removals {
     }
 
     private boolean identityErased(long providerId, String subject, @Nullable String teamId) {
-        // The one check, shared with the erasure triggers (#6185). Each equivalent provider row carries the
-        // restriction, so a new provider row cannot reset a permanent native control.
         return Boolean.TRUE.equals(jdbc.queryForObject(
                 "SELECT public.person_identity_erased(?,?,?)",
                 Boolean.class,
@@ -108,8 +103,6 @@ public class PersonRemovals implements Removals {
     @Override
     public Set<Long> removedAccounts(Collection<Long> accountIds) {
         if (accountIds.isEmpty()) return Set.of();
-        // Restrictions already cover each alias. Joining back through every provider on the same host
-        // would let a bare login origin connect two different legacy GitLab paths.
         return Set.copyOf(
                 new NamedParameterJdbcTemplate(jdbc).queryForList("""
             SELECT DISTINCT a.id
@@ -206,51 +199,27 @@ public class PersonRemovals implements Removals {
         }
     }
 
-    private record NativeKey(String providerType, String providerOrigin, String subject) {}
-
-    /**
-     * An erasure also covers a team's other addresses ({@link TeamPersonAddresses}), so they share a second lock, with
-     * no origin. The lock with the origin stays: a server of an earlier release takes only that one.
-     */
-    private static Stream<NativeKey> lockedKeys(NativeKey exact) {
-        return IdentityProviderType.providerTeamIdFor(exact.providerType())
-                        == IdentityProviderType.ProviderTeamId.OPTIONAL
-                ? Stream.of(exact, new NativeKey(exact.providerType(), "", exact.subject()))
-                : Stream.of(exact);
-    }
+    private record NativeKey(long serverId, String subject) {}
 
     private void lock(List<PersonIdentity> identities, boolean shared) {
-        // Team variants share only a lock, not a suppression decision. This also covers Outline's
-        // canonical provider-wide subject control. Hash collisions can only add serialization.
-        // Sort the actual lock keys, not their inputs, to keep one lock order even on collisions.
-        // Equivalent provider rows share the same native lock, including rows registered after
-        // preview. Otherwise a new alias could commit while erasure checks the old provider row.
+        // A team-specific writer must wait for an erasure that covers the subject on the whole server.
         var nativeKeys = jdbc.query(
                 """
-                SELECT p.type,p.server_url,i.subject
+                SELECT p.id,i.subject
                 FROM jsonb_to_recordset(CAST(? AS jsonb)) AS i("providerId" bigint,subject text)
                 JOIN integration_server p ON p.id=i."providerId"
                 """,
-                (rs, row) -> new NativeKey(
-                        Objects.requireNonNull(rs.getString(1)),
-                        ScmOrigin.of(rs.getString(2))
-                                .orElseThrow(() ->
-                                        new IllegalStateException("Native admission requires a valid provider origin")),
-                        Objects.requireNonNull(rs.getString(3))),
+                (rs, row) -> new NativeKey(rs.getLong(1), Objects.requireNonNull(rs.getString(2))),
                 mapper.writeValueAsString(identities));
         if (nativeKeys.size() != identities.size())
             throw new IllegalStateException("Native admission requires existing exact provider keys");
-        var keys = jdbc.query(
-                """
+        var keys = jdbc.query("""
             SELECT DISTINCT hashtextextended(
-                jsonb_build_array(i."providerType",i."providerOrigin",i.subject)::text,0) AS lock_key
+                jsonb_build_array(i."serverId",i.subject)::text,0) AS lock_key
             FROM jsonb_to_recordset(CAST(? AS jsonb))
-                AS i("providerType" text,"providerOrigin" text,subject text)
+                AS i("serverId" bigint,subject text)
             ORDER BY lock_key
-            """,
-                (rs, row) -> rs.getLong(1),
-                mapper.writeValueAsString(
-                        nativeKeys.stream().flatMap(PersonRemovals::lockedKeys).toList()));
+            """, (rs, row) -> rs.getLong(1), mapper.writeValueAsString(nativeKeys));
         String function = shared ? "pg_advisory_xact_lock_shared" : "pg_advisory_xact_lock";
         for (long key : keys) {
             jdbc.query("SELECT " + function + "(?)", rs -> {}, key);

@@ -1817,6 +1817,7 @@ CREATE FUNCTION public.delete_feedback_copy_locations(p_workspace bigint, cutoff
     AS $$
     WITH ended AS (
         DELETE FROM public.feedback_copy_location WHERE workspace_id = p_workspace
+            AND EXISTS (SELECT FROM public.workspace w WHERE w.id=p_workspace AND w.organization_id=public.current_organization())
             AND recorded_at <= cutoff AND recorded_at <= statement_timestamp() - interval '360 hours' RETURNING 1
     ) SELECT count(*) FROM ended
 $$;
@@ -1908,7 +1909,8 @@ CREATE FUNCTION public.erase_calibration_captures(ws bigint, captures uuid[]) RE
     LANGUAGE sql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
-    WITH locked AS MATERIALIZED (SELECT c.id FROM public.calibration_capture c WHERE c.workspace_id=ws AND c.id=ANY(captures) ORDER BY c.id FOR UPDATE),
+    WITH locked AS MATERIALIZED (SELECT c.id FROM public.calibration_capture c JOIN public.workspace w ON w.id=c.workspace_id AND w.organization_id=public.current_organization()
+        WHERE c.workspace_id=ws AND c.id=ANY(captures) ORDER BY c.id FOR UPDATE OF c),
     gone AS (DELETE FROM public.calibration_capture c USING locked l
              WHERE c.workspace_id=ws AND c.id=l.id RETURNING 1)
     SELECT count(*) FROM gone
@@ -2800,15 +2802,16 @@ CREATE FUNCTION public.keep_feedback_copy_locations(p_workspace bigint, copy_ids
     WITH place AS MATERIALIZED (
         SELECT c.workspace_id, c.id, f.review_id, f.reviewed_item_id, f.person_account_id, named.locator
         FROM unnest(copy_ids, locators) AS named(id, locator)
+        JOIN public.workspace w ON w.id=p_workspace AND w.organization_id=public.current_organization()
         JOIN public.feedback_copy c ON c.id = named.id AND c.workspace_id = p_workspace
         JOIN public.feedback f ON f.id = c.feedback_id AND f.workspace_id = c.workspace_id
         ORDER BY f.id FOR NO KEY UPDATE OF f
     ), kept AS (
         INSERT INTO public.feedback_copy_location (workspace_id, copy_id, locator, recorded_at, person_account_id,
-            provider_type, provider_origin, subject, team_id)
+            provider_type, server_id, subject, team_id)
         SELECT p.workspace_id, p.id, p.locator, recorded, p.person_account_id, NULL, NULL, NULL, NULL FROM place p
         UNION ALL
-        SELECT DISTINCT p.workspace_id, p.id, p.locator, recorded, NULL, i.provider_type, i.provider_origin, i.subject, i.team_id
+        SELECT DISTINCT p.workspace_id, p.id, p.locator, recorded, NULL, i.provider_type, i.server_id, i.subject, i.team_id
         FROM place p JOIN public.review_item_copied_identity i
             ON i.review_id = p.review_id AND i.item_id = p.reviewed_item_id AND i.workspace_id = p.workspace_id
         RETURNING copy_id
@@ -3204,12 +3207,13 @@ CREATE FUNCTION public.person_calibration_captures(person_account bigint, people
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
     SELECT c.workspace_id,c.id FROM public.calibration_capture c
+    JOIN public.workspace w ON w.id=c.workspace_id AND w.organization_id=public.current_organization()
     WHERE c.account_id=person_account OR EXISTS (
         SELECT 1 FROM jsonb_to_recordset(c.dependencies->'identities')
-            AS k("providerType" text,"providerOrigin" text,subject text,"teamId" text)
+            AS k("providerType" text,"serverId" bigint,subject text,"teamId" text)
         JOIN jsonb_to_recordset(people)
-            AS i("providerType" text,"providerOrigin" text,subject text,"teamId" text)
-        ON k."providerType"=i."providerType" AND k."providerOrigin"=i."providerOrigin" AND k.subject=i.subject
+            AS i("providerType" text,"serverId" bigint,subject text,"teamId" text)
+        ON k."providerType"=i."providerType" AND k."serverId"=i."serverId" AND k.subject=i.subject
         WHERE COALESCE(k."teamId",'')=COALESCE(i."teamId",'') OR (i."providerType"='OUTLINE' AND i."teamId" IS NULL))
     OR EXISTS (SELECT 1 FROM jsonb_array_elements((c.dependencies->'roles') ||
                   COALESCE(c.dependencies->'partWriters','[]'::jsonb)) r
@@ -3229,11 +3233,13 @@ CREATE FUNCTION public.person_feedback_copy_locations(identities jsonb) RETURNS 
     AS $$
     SELECT copy.id, copy.workspace_id, copy.copy_id, copy.locator, copy.recorded_at, true
     FROM public.feedback_copy_location copy
+    JOIN public.workspace w ON w.id=copy.workspace_id AND w.organization_id=public.current_organization()
     WHERE copy.person_account_id = public.current_owner_account()
     UNION
     SELECT copy.id, copy.workspace_id, copy.copy_id, copy.locator, copy.recorded_at, false
     FROM jsonb_array_elements(identities) person JOIN public.feedback_copy_location copy
-      ON (copy.provider_type = person->>'providerType' AND copy.provider_origin = person->>'providerOrigin' AND copy.subject = person->>'subject' AND (copy.team_id IS NOT DISTINCT FROM person->>'teamId' OR (copy.provider_type = 'OUTLINE' AND person->>'teamId' IS NULL)))
+      ON (copy.provider_type = person->>'providerType' AND copy.server_id = CAST(person->>'serverId' AS bigint) AND copy.subject = person->>'subject' AND (copy.team_id IS NOT DISTINCT FROM person->>'teamId' OR (copy.provider_type = 'OUTLINE' AND person->>'teamId' IS NULL)))
+    JOIN public.workspace w ON w.id=copy.workspace_id AND w.organization_id=public.current_organization()
 $$;
 
 ALTER FUNCTION public.person_feedback_copy_locations(identities jsonb) OWNER TO hephaestus_owner;
@@ -4451,7 +4457,9 @@ CREATE FUNCTION public.workspaces_with_expired_copy_locations(cutoff timestamp w
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
-    SELECT DISTINCT workspace_id FROM public.feedback_copy_location WHERE recorded_at <= cutoff
+    SELECT DISTINCT l.workspace_id FROM public.feedback_copy_location l
+    JOIN public.workspace w ON w.id=l.workspace_id AND w.organization_id=public.current_organization()
+    WHERE l.recorded_at <= cutoff
 $$;
 
 ALTER FUNCTION public.workspaces_with_expired_copy_locations(cutoff timestamp with time zone) OWNER TO hephaestus_owner;
@@ -6198,11 +6206,11 @@ CREATE TABLE public.feedback_copy_location (
     recorded_at timestamp(6) with time zone,
     person_account_id bigint,
     provider_type character varying(16),
-    provider_origin character varying(1024),
+    server_id bigint,
     subject character varying(255),
     team_id character varying(255),
     CONSTRAINT ck_feedback_copy_location_answer CHECK (((recorded_at IS NOT NULL) OR ((person_account_id IS NOT NULL) AND starts_with(locator, 'slack:'::text)))),
-    CONSTRAINT ck_feedback_copy_location_person CHECK ((((person_account_id IS NOT NULL) AND (provider_type IS NULL) AND (provider_origin IS NULL) AND (subject IS NULL) AND (team_id IS NULL)) OR ((person_account_id IS NULL) AND (provider_type IS NOT NULL) AND (provider_origin IS NOT NULL) AND (subject IS NOT NULL)))),
+    CONSTRAINT ck_feedback_copy_location_person CHECK ((((person_account_id IS NOT NULL) AND (provider_type IS NULL) AND (server_id IS NULL) AND (subject IS NULL) AND (team_id IS NULL)) OR ((person_account_id IS NULL) AND (provider_type IS NOT NULL) AND (server_id IS NOT NULL) AND (subject IS NOT NULL)))),
     CONSTRAINT ck_feedback_copy_location_provider_type CHECK (((provider_type)::text = ANY ((ARRAY['GITHUB'::character varying, 'GITLAB'::character varying, 'SLACK'::character varying, 'OUTLINE'::character varying])::text[])))
 );
 
@@ -7739,7 +7747,7 @@ CREATE TABLE public.review_item_copied_identity (
     id bigint NOT NULL,
     item_id bigint NOT NULL,
     practice_id bigint NOT NULL,
-    provider_origin character varying(1024) NOT NULL,
+    server_id bigint NOT NULL,
     provider_type character varying(16) NOT NULL,
     review_id uuid NOT NULL,
     subject character varying(255) NOT NULL,
@@ -9985,7 +9993,7 @@ CREATE INDEX idx_feedback_copy_location_account ON public.feedback_copy_location
 
 CREATE INDEX idx_feedback_copy_location_expiry ON public.feedback_copy_location USING btree (workspace_id, recorded_at);
 
-CREATE INDEX idx_feedback_copy_location_person ON public.feedback_copy_location USING btree (provider_type, provider_origin, subject);
+CREATE INDEX idx_feedback_copy_location_person ON public.feedback_copy_location USING btree (provider_type, server_id, subject);
 
 CREATE INDEX idx_feedback_copy_workspace_id ON public.feedback_copy USING btree (workspace_id);
 
@@ -10199,7 +10207,7 @@ CREATE INDEX idx_review_item ON public.review USING btree (workspace_id, item_id
 
 CREATE INDEX idx_review_item_copied_identity_member ON public.review_item_copied_identity USING btree (review_id, practice_id, item_id, workspace_id);
 
-CREATE INDEX idx_review_item_copied_identity_person ON public.review_item_copied_identity USING btree (provider_type, provider_origin, subject);
+CREATE INDEX idx_review_item_copied_identity_person ON public.review_item_copied_identity USING btree (provider_type, server_id, subject);
 
 CREATE INDEX idx_review_item_item ON public.review_item USING btree (workspace_id, item_id, review_id);
 
@@ -13734,6 +13742,17 @@ END $$;
 
 CREATE TRIGGER provider_event_server_owner AFTER INSERT OR UPDATE OF workspace_id,server_id ON public.provider_event
     FOR EACH ROW WHEN (NEW.workspace_id IS NOT NULL) EXECUTE FUNCTION public.check_workspace_server();
+ALTER TABLE public.integration_server ADD CONSTRAINT uk_copy_server_type UNIQUE (id,type);
+
+ALTER TABLE public.feedback_copy_location ADD CONSTRAINT fk_feedback_copy_location_server
+    FOREIGN KEY (server_id,provider_type) REFERENCES public.integration_server(id,type);
+CREATE TRIGGER feedback_copy_location_server_owner AFTER INSERT OR UPDATE OF workspace_id,server_id ON public.feedback_copy_location
+    FOR EACH ROW EXECUTE FUNCTION public.check_workspace_server();
+
+ALTER TABLE public.review_item_copied_identity ADD CONSTRAINT fk_review_item_copied_identity_server
+    FOREIGN KEY (server_id,provider_type) REFERENCES public.integration_server(id,type);
+CREATE TRIGGER review_item_copied_identity_server_owner AFTER INSERT OR UPDATE OF workspace_id,server_id ON public.review_item_copied_identity
+    FOR EACH ROW EXECUTE FUNCTION public.check_workspace_server();
 
 CREATE TRIGGER connection_server_owner AFTER INSERT OR UPDATE OF workspace_id,server_id ON public.connection
     FOR EACH ROW EXECUTE FUNCTION public.check_workspace_server();

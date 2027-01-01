@@ -46,7 +46,7 @@ class DocumentCaseAccessTest {
                 Set.of(),
                 Set.of(),
                 List.of());
-        when(identities.accountsAtOtherAddresses(writer)).thenReturn(List.of(23L));
+        when(identities.accountFor(writer)).thenReturn(Optional.of(23L));
         when(people.findAll(Set.of(23L)))
                 .thenReturn(Map.of(
                         23L, new People.AccountView(23, Account.Status.ACTIVE, "Pat", AiChoice.CLOUD, null, true)))

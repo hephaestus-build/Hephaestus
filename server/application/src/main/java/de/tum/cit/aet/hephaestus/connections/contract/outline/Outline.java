@@ -16,14 +16,15 @@ public interface Outline {
 
     Optional<Server> recorded(long workspaceId, long connectionId);
 
-    List<Server> at(Set<String> origins);
+    List<Server> at(Set<Long> serverIds);
 
     record Server(
             Connection connection,
             boolean active,
             @Nullable String serverUrl,
             @Nullable String origin,
-            @Nullable RateLimitSnapshot limit) {
+            @Nullable RateLimitSnapshot limit,
+            @Nullable Long serverId) {
         public long workspaceId() {
             return connection.workspaceId();
         }
@@ -57,7 +58,7 @@ public interface Outline {
         Connection source();
     }
 
-    record Access(Connection.Grant grant, String teamId, String serverUrl) implements Delivery {
+    record Access(Connection.Grant grant, String teamId, String serverUrl, long serverId) implements Delivery {
         @Override
         public Connection source() {
             return grant.connection();

@@ -285,7 +285,7 @@ public class PracticeModelTestFixtures {
         jdbc.update(
                 """
                 INSERT INTO review_item_copied_identity
-                    (workspace_id,review_id,practice_id,item_id,provider_type,provider_origin,subject,team_id,
+                    (workspace_id,review_id,practice_id,item_id,provider_type,server_id,subject,team_id,
                      only_named,made_change)
                 VALUES (?,?,?,?,?,?,?,?,?,?)
                 """,
@@ -294,7 +294,7 @@ public class PracticeModelTestFixtures {
                 check.getPracticeId(),
                 check.getItemId(),
                 person.providerType(),
-                person.providerOrigin(),
+                person.serverId(),
                 person.subject(),
                 person.teamId(),
                 person.onlyNamed(),

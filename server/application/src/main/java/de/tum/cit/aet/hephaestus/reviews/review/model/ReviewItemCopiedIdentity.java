@@ -28,9 +28,7 @@ import org.jspecify.annotations.Nullable;
             @Index(
                     name = "idx_review_item_copied_identity_member",
                     columnList = "review_id, practice_id, item_id, workspace_id"),
-            @Index(
-                    name = "idx_review_item_copied_identity_person",
-                    columnList = "provider_type, provider_origin, subject"),
+            @Index(name = "idx_review_item_copied_identity_person", columnList = "provider_type, server_id, subject"),
         })
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -55,8 +53,8 @@ public class ReviewItemCopiedIdentity {
     @Column(name = "provider_type", nullable = false, length = 16)
     private String providerType;
 
-    @Column(name = "provider_origin", nullable = false, length = 1024)
-    private String providerOrigin;
+    @Column(name = "server_id", nullable = false)
+    private long serverId;
 
     @Column(name = "subject", nullable = false, length = 255)
     private String subject;
@@ -85,7 +83,7 @@ public class ReviewItemCopiedIdentity {
         copy.practiceId = member.getPracticeId();
         copy.itemId = member.getItemId();
         copy.providerType = identity.providerType();
-        copy.providerOrigin = identity.providerOrigin();
+        copy.serverId = identity.serverId();
         copy.subject = identity.subject();
         copy.teamId = identity.teamId();
         copy.onlyNamed = identity.onlyNamed();
@@ -94,7 +92,7 @@ public class ReviewItemCopiedIdentity {
     }
 
     public PersonCopyIdentity identity() {
-        return new PersonCopyIdentity(providerType, providerOrigin, subject, teamId, onlyNamed, madeChange);
+        return new PersonCopyIdentity(providerType, serverId, subject, teamId, onlyNamed, madeChange);
     }
 
     public ReviewItem.Id member() {

@@ -39,16 +39,6 @@ public class IdentityProviderQuery implements IdentityProviderLookup {
     }
 
     @Override
-    public List<Provider> atOrigins(IdentityProviderType type, Set<String> origins) {
-        if (origins.isEmpty()) return List.of();
-        return providers.findViewsByType(type).stream()
-                .filter(row -> type.sourceOrigin(row.serverUrl())
-                        .filter(origins::contains)
-                        .isPresent())
-                .toList();
-    }
-
-    @Override
     public Optional<Long> findId(IdentityProviderType type, String serverUrl) {
         return providers.findViewByTypeAndServerUrl(type, serverUrl).map(Provider::id);
     }

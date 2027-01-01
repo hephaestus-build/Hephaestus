@@ -41,7 +41,12 @@ public final class ConnectedWorkspaces extends StoredCredentials {
     public record Row(
             ConnectionFencingToken fence,
             ConnectionConfig config,
-            @Nullable AccessToken token) {
+            @Nullable AccessToken token,
+            @Nullable Long serverId) {
+        public Row(ConnectionFencingToken fence, ConnectionConfig config, @Nullable AccessToken token) {
+            this(fence, config, token, null);
+        }
+
         public Row(ActiveConnection source, @Nullable AccessToken token) {
             this(source.fencingToken(), configOf(source), token);
         }
@@ -137,7 +142,8 @@ public final class ConnectedWorkspaces extends StoredCredentials {
                 new Row(
                         connection.fencingToken(),
                         connection.config(),
-                        token == null ? null : new BearerToken(token, null)));
+                        token == null ? null : new BearerToken(token, null),
+                        connection.serverId()));
     }
 
     /** Every workspace that has no row of its own has this one. */
@@ -194,6 +200,7 @@ public final class ConnectedWorkspaces extends StoredCredentials {
     private Connection stored(long workspaceId, Row row) {
         var fence = row.fence();
         var connection = new Connection(workspaceId, fence.kind(), row.config());
+        if (row.serverId() != null) connection.bindServer(row.serverId());
         boolean over = ended.contains(workspaceId);
         ConnectionFixtures.reachState(connection, over ? ConnectionState.DISCONNECTED : ConnectionState.ACTIVE);
         ReflectionTestUtils.setField(connection, "id", fence.connectionId());

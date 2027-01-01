@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.commit;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasedAddresses;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAddresses;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import java.util.List;
@@ -16,7 +15,6 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class CommitPersonAddresses implements PersonAddresses {
     private final CommitErasureRepository erasures;
-    private final ErasedAddresses erasedAddresses;
     private final List<CommitAddressRules> rules;
 
     @Override
@@ -38,7 +36,6 @@ class CommitPersonAddresses implements PersonAddresses {
         String lower = address.toLowerCase(Locale.ROOT);
         return rules.stream().noneMatch(rule -> rule.isWebCommitter(lower) || rule.isTool(lower))
                 && CommitAuthorResolver.extractNativeIdFromNoreply(address) == null
-                && erasedAddresses.rowsOfSameProvider(providerId).stream()
-                        .noneMatch(row -> erasures.heldBySomeoneNotErased(row, address));
+                && !erasures.heldBySomeoneNotErased(providerId, address);
     }
 }

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.outline.sync;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
@@ -40,7 +39,6 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true")
 @RequiredArgsConstructor
 class OutlineMembershipSync {
-    private final GitProviderRegistry providers;
     private final AccountIdentityQuery identities;
     private final Removals removals;
     private final ConnectionLocks locks;
@@ -92,8 +90,7 @@ class OutlineMembershipSync {
             Instant requestedAt,
             Memberships listed,
             Map<OutlineDocumentSnapshot, List<DocumentUser>> users) {
-        var provider = providers.findProviderId("OUTLINE", grant.serverUrl()).orElse(null);
-        if (provider == null) return Optional.empty();
+        long provider = grant.serverId();
         String team = grant.teamId();
         var subjects = new LinkedHashSet<>(listed.subjects());
         users.values().forEach(page -> page.forEach(user -> subjects.add(user.id())));

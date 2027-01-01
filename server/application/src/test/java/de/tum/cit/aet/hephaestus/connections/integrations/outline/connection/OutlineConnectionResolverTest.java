@@ -85,7 +85,8 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
                 true,
                 new OutlineConfig(serverUrl, team),
                 true,
-                null);
+                null,
+                31L);
     }
 
     @Test
@@ -227,7 +228,12 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
         var admitted = resolver.require(WORKSPACE_ID, CONNECTION_ID);
         assertThat(admitted.toString()).doesNotContain("ol_key");
         assertThat(credentials.tokenReads()).isZero();
-        var otherAddress = new Access(admitted.grant(), admitted.teamId(), "https://other.example.com");
+        var otherServer =
+                new Access(admitted.grant(), admitted.teamId(), admitted.serverUrl(), admitted.serverId() + 1);
+        assertThatThrownBy(() -> resolver.keyOf(otherServer)).isInstanceOf(ConnectionEndedException.class);
+        assertThat(credentials.tokenReads()).isZero();
+        var otherAddress =
+                new Access(admitted.grant(), admitted.teamId(), "https://other.example.com", admitted.serverId());
         var otherTool = OutlineClientFixture.access(
                 WORKSPACE_ID,
                 admitted.teamId(),

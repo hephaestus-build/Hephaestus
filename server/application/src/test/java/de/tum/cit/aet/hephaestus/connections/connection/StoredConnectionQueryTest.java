@@ -192,6 +192,7 @@ class StoredConnectionQueryTest extends BaseUnitTest {
                         active,
                         new OutlineConfig("https://wiki.example.com", "team-1"),
                         true,
+                        null,
                         null)));
     }
 

@@ -35,7 +35,10 @@ public final class OutlineClientFixture {
         var connection =
                 new Connection(workspace, token.connectionId(), token.kind().path(), team);
         return new Access(
-                new Connection.Grant(connection, token.lifecycleGeneration(), token.credentialGeneration()), team, url);
+                new Connection.Grant(connection, token.lifecycleGeneration(), token.credentialGeneration()),
+                team,
+                url,
+                31L);
     }
 
     public static Server server(
@@ -45,7 +48,7 @@ public final class OutlineClientFixture {
             @Nullable String url,
             @Nullable String origin,
             @Nullable String team) {
-        return new Server(new Connection(workspace, id, "outline", team), active, url, origin, null);
+        return new Server(new Connection(workspace, id, "outline", team), active, url, origin, null, 31L);
     }
 
     public static OutlineApiClient client(ExchangeFunction outline, String... allowedOrigins) {
@@ -81,7 +84,8 @@ public final class OutlineClientFixture {
                 true,
                 new OutlineConfig(grant.serverUrl(), grant.teamId()),
                 true,
-                null);
+                null,
+                grant.serverId());
     }
 
     static WebClientResponseException.TooManyRequests refusal(String retryAfter, String limit) {

@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule.Board;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule.Document;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule.DocumentSource;
-import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule.DocumentWriter;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule.Header;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule.Identity;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule.Indexed;
@@ -86,9 +85,6 @@ class ItemReadRuleTest {
         assertThat(RULE.decide(new Work(ROW, new Writers(PROCESSING, 1, List.of()))))
                 .isEqualTo(Refusal.UNAVAILABLE);
         assertThat(RULE.decide(new Document(SOURCE, PROCESSING, 1, List.of()))).isEqualTo(Refusal.UNAVAILABLE);
-        var partial = new DocumentWriter(Identity.UNLINKED, 1, List.of());
-        assertThat(RULE.decide(new Document(SOURCE, PROCESSING, 1, List.of(partial))))
-                .isEqualTo(Refusal.UNAVAILABLE);
     }
 
     @Test
@@ -139,8 +135,7 @@ class ItemReadRuleTest {
                 new Case(Identity.REMOVED, Optional.of(Refusal.REMOVED)),
                 new Case(NO_AI, Optional.of(Refusal.NO_AI)))) {
             for (var audience : SourceReadAudience.values()) {
-                var document =
-                        new Document(SOURCE, audience, 1, List.of(new DocumentWriter(test.writer(), 0, List.of())));
+                var document = new Document(SOURCE, audience, 1, List.of(test.writer()));
                 var work = new Work(ROW, new Writers(audience, 1, List.of(test.writer())));
                 for (var answer : List.of(RULE.decide(document), RULE.decide(work))) {
                     if (test.refusal().isEmpty()
@@ -157,9 +152,8 @@ class ItemReadRuleTest {
     }
 
     @Test
-    void shouldCheckTheDocumentConnectionAndTheChoiceAtAnotherAddress() {
-        var people = List.of(
-                new DocumentWriter(Identity.UNLINKED, 2, List.of(Optional.empty(), Optional.of(AiChoice.NO_AI))));
+    void shouldCheckTheDocumentConnectionAndTheWritersChoice() {
+        List<ItemReadRule.Writer> people = List.of(NO_AI);
         assertThat(RULE.decide(new Document(SOURCE, PROCESSING, 1, people))).isEqualTo(Refusal.NO_AI);
         assertThat(RULE.decide(new Document(SOURCE, HUMAN_RECORDED_STANDING, 1, people))
                         .allowed())

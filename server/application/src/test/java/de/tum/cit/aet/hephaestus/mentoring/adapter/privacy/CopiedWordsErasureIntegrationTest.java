@@ -1124,14 +1124,14 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         jdbc.update(
                 """
                 INSERT INTO review_item_copied_identity
-                    (workspace_id,review_id,practice_id,item_id,provider_type,provider_origin,subject,team_id)
+                    (workspace_id,review_id,practice_id,item_id,provider_type,server_id,subject,team_id)
                 VALUES (?,?,?,?,'GITLAB',?,?,NULL)
                 """,
                 by.getWorkspaceId(),
                 by.getReviewId(),
                 by.getPracticeId(),
                 by.getItemId(),
-                provider.getServerUrl(),
+                provider.getId(),
                 subject);
     }
 

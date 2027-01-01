@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SourceConnectionRow;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Reader;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Request;
@@ -38,7 +37,6 @@ class ConnectionReaders implements ItemReaders {
     private final IntegrationCatalog catalog;
     private final ObjectProvider<Integration<?, ?, ?, ?>> integrations;
     private final AccountIdentityQuery accounts;
-    private final IdentityProviderLookup providers;
     private final Workspaces workspaces;
     private final StandingWorkspaceAccess access;
     private final Members members;
@@ -215,17 +213,13 @@ class ConnectionReaders implements ItemReaders {
 
     private Set<String> subjects(SourceConnectionRow row, long account) {
         var type = row.kind().providerType();
-        if (account == 0 || type == null) return Set.of();
+        if (account == 0 || type == null || row.serverId() == null) return Set.of();
         var team = row.config()
                 .accountLink()
                 .map(ConnectionConfig.AccountLink::teamId)
                 .orElse("");
-        var origin = row.config().sourceOrigin(row.kind()).orElseThrow(SecurityException::new);
-        var ids = providers.atOrigins(type, Set.of(origin)).stream()
-                .map(IdentityProviderLookup.Provider::id)
-                .collect(Collectors.toSet());
         return accounts.activeLinksForAccount(account).stream()
-                .filter(link -> ids.contains(link.providerId()) && team.equals(link.providerTeamId()))
+                .filter(link -> link.providerId().equals(row.serverId()) && team.equals(link.providerTeamId()))
                 .map(AccountIdentityQuery.IdentityView::providerUserKey)
                 .collect(Collectors.toUnmodifiableSet());
     }

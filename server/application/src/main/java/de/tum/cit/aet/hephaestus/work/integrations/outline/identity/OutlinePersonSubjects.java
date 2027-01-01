@@ -7,10 +7,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Server;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -23,39 +21,27 @@ public class OutlinePersonSubjects {
     private final IdentityProviderLookup providers;
     private final Outline sources;
 
-    public record At(long workspaceId, long connectionId, String origin, String team, String subject) {}
+    public record At(long workspaceId, long connectionId, String subject) {}
 
     /** An identity without a team is the same person in each team of its server. */
     public List<At> of(PersonScope person) {
-        Map<String, List<PersonIdentity>> byOrigin = person.identities().stream()
-                .flatMap(identity -> origin(identity).map(origin -> Map.entry(origin, identity)).stream())
-                .collect(Collectors.groupingBy(
-                        Map.Entry::getKey, Collectors.mapping(Map.Entry::getValue, Collectors.toList())));
-        return sources.at(byOrigin.keySet()).stream()
-                .flatMap(source -> at(source, byOrigin).stream())
+        var byServer = person.identities().stream()
+                .filter(identity -> providers
+                        .findById(identity.providerId())
+                        .filter(provider -> provider.type() == IdentityProviderType.OUTLINE)
+                        .isPresent())
+                .collect(Collectors.groupingBy(PersonIdentity::providerId));
+        return sources.at(byServer.keySet()).stream()
+                .flatMap(source -> at(source, byServer).stream())
                 .toList();
     }
 
-    /** The same canonical origin that a connection stores. */
-    public Optional<String> origin(PersonIdentity identity) {
-        return providers
-                .findById(identity.providerId())
-                .filter(provider -> provider.type() == IdentityProviderType.OUTLINE)
-                .flatMap(provider -> ScmOrigin.of(provider.serverUrl()));
-    }
-
-    private static List<At> at(Server source, Map<String, List<PersonIdentity>> byOrigin) {
-        String origin = source.origin();
-        if (origin == null) return List.of();
-        return byOrigin.getOrDefault(origin, List.of()).stream()
+    private static List<At> at(Server source, Map<Long, List<PersonIdentity>> byServer) {
+        if (source.serverId() == null) return List.of();
+        return byServer.getOrDefault(source.serverId(), List.of()).stream()
                 .filter(identity -> identity.providerTeamId().isEmpty()
                         || identity.providerTeamId().equals(source.providerTeamId()))
-                .map(identity -> new At(
-                        source.workspaceId(),
-                        source.connectionId(),
-                        origin,
-                        source.providerTeamId(),
-                        identity.subject()))
+                .map(identity -> new At(source.workspaceId(), source.connectionId(), identity.subject()))
                 .distinct()
                 .toList();
     }

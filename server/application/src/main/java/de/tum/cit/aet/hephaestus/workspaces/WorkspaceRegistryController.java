@@ -9,6 +9,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
@@ -28,7 +30,13 @@ public class WorkspaceRegistryController {
 
     @GetMapping
     @Operation(summary = "List all workspaces")
-    @ApiResponse(responseCode = "404", description = "The organization is unavailable at this address")
+    @ApiResponse(
+            responseCode = "404",
+            description = "The organization is unavailable at this address",
+            content =
+                    @Content(
+                            mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "200",
             description = "Workspace list",

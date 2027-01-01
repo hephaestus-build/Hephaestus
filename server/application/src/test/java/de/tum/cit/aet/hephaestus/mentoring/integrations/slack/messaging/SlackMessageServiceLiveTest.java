@@ -65,8 +65,8 @@ class SlackMessageServiceLiveTest {
         connection.setCredentials(new BearerToken(botToken, null), converter);
 
         ConnectionRepository connections = mock(ConnectionRepository.class);
-        var stored =
-                new StoredConnection(workspaceId, connection.fencingToken(), true, connection.getConfig(), true, null);
+        var stored = new StoredConnection(
+                workspaceId, connection.fencingToken(), true, connection.getConfig(), true, null, null);
         when(connections.findStored(workspaceId, IntegrationKind.SLACK, ConnectionState.ACTIVE))
                 .thenReturn(List.of(stored));
         when(connections.findStored(workspaceId, IntegrationKind.SLACK, 42L)).thenReturn(Optional.of(stored));

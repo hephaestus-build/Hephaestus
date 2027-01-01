@@ -186,7 +186,7 @@ final class CapturedPersonDataContributor implements PersonDataCatalog.Store {
                         .filter(provider -> provider.id() == identity.providerId()
                                 && PersonCopyIdentity.PROVIDER_TYPES.contains(provider.type()))
                         .map(provider -> new PersonCopyIdentity(
-                                provider.type(), provider.serverUrl(), identity.subject(), identity.teamId())))
+                                provider.type(), provider.id(), identity.subject(), identity.teamId())))
                 .distinct()
                 .toList();
     }

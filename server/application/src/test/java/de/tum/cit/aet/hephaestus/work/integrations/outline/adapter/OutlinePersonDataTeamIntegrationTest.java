@@ -189,11 +189,15 @@ class OutlinePersonDataTeamIntegrationTest extends BaseIntegrationTest {
         return before;
     }
 
-    private static Outline.Access grant(Connection connection) {
+    private Outline.Access grant(Connection connection) {
         String team = Objects.requireNonNull(connection.getProviderAccountId());
         var source = new de.tum.cit.aet.hephaestus.connections.contract.Connection(
                 connection.getWorkspaceId(), connection.getId(), "outline", team);
-        return new Outline.Access(new Grant(source, 1, 1), team, "https://wiki.example.com");
+        var row = connections
+                .findByIdAndWorkspaceId(connection.getId(), connection.getWorkspaceId())
+                .orElseThrow();
+        return new Outline.Access(
+                new Grant(source, 1, 1), team, "https://wiki.example.com", Objects.requireNonNull(row.getServerId()));
     }
 
     @ParameterizedTest

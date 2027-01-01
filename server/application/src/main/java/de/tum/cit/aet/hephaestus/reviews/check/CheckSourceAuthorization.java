@@ -109,8 +109,7 @@ public class CheckSourceAuthorization implements CheckProofAccess {
         if (lookups.held(check.id())) return false;
         if (!CheckWorkRefusals.developerPermits(check, audience, lookups)) return false;
         if (!sourceAuthorized(check, facts, purpose, audience, lookups)) return false;
-        return custodyAuthorized(
-                check.workspaceId(), CheckWorkRefusals.developers(check), facts, purpose, audience, lookups);
+        return custodyAuthorized(check.workspaceId(), facts, purpose, audience, lookups);
     }
 
     /**
@@ -251,7 +250,6 @@ public class CheckSourceAuthorization implements CheckProofAccess {
         private final Map<UUID, Boolean> heldChecks = new HashMap<>();
         private final Map<PersonKey, Boolean> suppressedPeople = new HashMap<>();
         private final Map<PersonKey, Optional<Optional<Long>>> owners = new HashMap<>();
-        private final Map<PersonKey, List<People.AccountView>> accountsElsewhere = new HashMap<>();
         private final Map<UUID, Boolean> runCustody = new HashMap<>();
         // The sources that each practice version declares; empty when its definition cannot be read.
         private final Map<Long, Optional<Set<SourceKind>>> declaredSources = new HashMap<>();
@@ -551,11 +549,10 @@ public class CheckSourceAuthorization implements CheckProofAccess {
                     person, key -> removals.isRemoved(key.providerId(), key.subject(), key.teamId()));
         }
 
-        /** Whom a copy names on this server; empty when no provider, or more than one, has the copy's origin. */
+        /** Whom a copy names on a server registered in this organization. */
         Optional<PersonKey> person(PersonCopyIdentity copy) {
             var matches = providers().stream()
-                    .filter(p -> p.type().equals(copy.providerType())
-                            && p.serverUrl().equals(copy.providerOrigin()))
+                    .filter(p -> p.type().equals(copy.providerType()) && p.id() == copy.serverId())
                     .toList();
             return matches.size() == 1
                     ? Optional.of(new PersonKey(matches.getFirst().id(), copy.subject(), copy.teamId()))
@@ -577,17 +574,6 @@ public class CheckSourceAuthorization implements CheckProofAccess {
                     return Optional.empty();
                 }
             });
-        }
-
-        /** The person's other accounts in the same team at another address: only their AI choice counts here. */
-        List<People.AccountView> accountsAtOtherAddresses(PersonKey person) {
-            return accountsElsewhere.computeIfAbsent(
-                    person,
-                    key -> people
-                            .accountsAtOtherAddresses(new PersonIdentity(key.providerId(), key.subject(), key.teamId()))
-                            .stream()
-                            .flatMap(id -> account(id).stream())
-                            .toList());
         }
 
         List<PersonIdentityResolver.Provider> providers() {
@@ -618,10 +604,8 @@ public class CheckSourceAuthorization implements CheckProofAccess {
     private record PersonKey(
             long providerId, String subject, @Nullable String teamId) {}
 
-    /** @param developers the people whom the reader's text is about */
     private boolean custodyAuthorized(
             long workspaceId,
-            Set<Long> developers,
             HistoryCustody facts,
             SourceUsePurpose purpose,
             SourceReadAudience audience,
@@ -644,12 +628,6 @@ public class CheckSourceAuthorization implements CheckProofAccess {
                 if (copied.status() == Account.Status.DELETING
                         || copied.status() == Account.Status.DELETED
                         || lookups.accountSuppressed(copied.id())) return false;
-                // The developer's own account is asked for every check. Only the identity in this copy leads to their
-                // account at another address of the team, and there only the AI choice counts.
-                if (developers.contains(copied.id())
-                        && lookups.accountsAtOtherAddresses(person).stream()
-                                .anyMatch(other -> CheckWorkRefusals.refusesAi(audience, other.aiChoice())))
-                    return false;
             }
         }
         for (var repositoryId : facts.repositoryIds()) {

@@ -107,10 +107,11 @@ public class SlackThreadProjector implements ThreadProjection {
     public void forEachWorkspaceMessage(long workspaceId, Consumer<ObjectNode> consumer) {
         var team = connections.findActive(workspaceId).orElse(null);
         if (team == null) return;
+        long serverId = slackServer();
         try (var messages = messageRepository.streamWorkspaceMessages(
                 workspaceId, team.connection().connectionId(), team.teamId())) {
             messages.forEach(message -> {
-                recordNative(message.getAuthorSlackUserId(), message.getSlackTeamId());
+                recordNative(serverId, message.getAuthorSlackUserId(), message.getSlackTeamId());
                 ObjectNode record = objectMapper.createObjectNode();
                 record.put("id", message.getId().toString());
                 record.put("channel", message.getSlackChannelId());
@@ -394,9 +395,15 @@ public class SlackThreadProjector implements ThreadProjection {
         return keys;
     }
 
-    private void recordNative(@Nullable String subject, String teamId) {
+    private long slackServer() {
+        return providers
+                .findProviderId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL)
+                .orElseThrow(() -> new IllegalStateException("The Slack server is missing."));
+    }
+
+    private void recordNative(long serverId, @Nullable String subject, String teamId) {
         if (subject != null && !subject.isBlank())
-            personCopies.recordWriter(new PersonCopyIdentity("SLACK", "https://slack.com", subject, teamId));
+            personCopies.recordWriter(new PersonCopyIdentity("SLACK", serverId, subject, teamId));
     }
 
     private boolean appendThreadMessages(long workspaceId, String team, ThreadKey key, ArrayNode messages) {
@@ -423,6 +430,7 @@ public class SlackThreadProjector implements ThreadProjection {
                 .map(SlackThreadMessageRow::authorAccountId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet()));
+        long serverId = slackServer();
         for (SlackThreadMessageRow row : turns) {
             ObjectNode node = messages.addObject();
             if (row.text() == null) {
@@ -430,7 +438,7 @@ public class SlackThreadProjector implements ThreadProjection {
                 node.put("text", LeftOutWords.MARKER);
                 continue;
             }
-            recordNative(row.authorSlackUserId(), row.slackTeamId());
+            recordNative(serverId, row.authorSlackUserId(), row.slackTeamId());
             // Even a picture alone contributes its author and time.
             CapturedReferences.include(Kind.MESSAGE, row.id());
             node.put("ts", row.slackTs());

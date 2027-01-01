@@ -557,8 +557,8 @@ final class PersonErasureAllStoresFixture {
         // The capture of the person's review copied the person's own words: a copied identity of its review item.
         Long copiedIdentity = jdbc.queryForObject("""
                 INSERT INTO review_item_copied_identity (workspace_id, review_id, practice_id, item_id, provider_type,
-                    provider_origin, subject, team_id)
-                SELECT m.workspace_id, m.review_id, m.practice_id, m.item_id, p.type, p.server_url, i.provider_user_key,
+                    server_id, subject, team_id)
+                SELECT m.workspace_id, m.review_id, m.practice_id, m.item_id, p.type, p.id, i.provider_user_key,
                     NULL
                 FROM review_item m, identity i JOIN integration_server p ON p.id=i.provider_id
                 WHERE m.review_id=(SELECT review_id FROM review_check WHERE id=? AND workspace_id=?) AND m.workspace_id=?

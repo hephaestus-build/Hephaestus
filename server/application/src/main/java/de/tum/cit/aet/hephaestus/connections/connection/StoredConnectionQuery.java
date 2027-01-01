@@ -109,8 +109,8 @@ public class StoredConnectionQuery {
     }
 
     /** The connections of every workspace to these servers, in any state, for the export and the erasure of a person. */
-    public List<StoredConnection> findAt(IntegrationKind kind, Collection<String> origins) {
-        return origins.isEmpty() ? List.of() : connections.findStoredAt(kind, origins);
+    public List<StoredConnection> findAt(IntegrationKind kind, Collection<Long> serverIds) {
+        return serverIds.isEmpty() ? List.of() : connections.findStoredAt(kind, serverIds);
     }
 
     /** The workspace of the only active connection to this account. Two of them name no workspace. */
@@ -184,7 +184,8 @@ public class StoredConnectionQuery {
             boolean active,
             ConnectionConfig config,
             boolean hasCredentials,
-            @Nullable Instant activatedAt) {
+            @Nullable Instant activatedAt,
+            @Nullable Long serverId) {
         static StoredConnection of(Connection connection) {
             return new StoredConnection(
                     connection.getWorkspaceId(),
@@ -192,7 +193,8 @@ public class StoredConnectionQuery {
                     connection.getState() == ConnectionState.ACTIVE,
                     connection.getConfig(),
                     connection.hasCredentials(),
-                    connection.getActivatedAt());
+                    connection.getActivatedAt(),
+                    connection.getServerId());
         }
 
         StoredConnection(
@@ -204,14 +206,16 @@ public class StoredConnectionQuery {
                 ConnectionState state,
                 ConnectionConfig config,
                 boolean hasCredentials,
-                @Nullable Instant activatedAt) {
+                @Nullable Instant activatedAt,
+                @Nullable Long serverId) {
             this(
                     workspaceId,
                     new ConnectionFencingToken(id, kind, lifecycleGeneration, credentialGeneration),
                     state == ConnectionState.ACTIVE,
                     config,
                     hasCredentials,
-                    activatedAt);
+                    activatedAt,
+                    serverId);
         }
 
         public long id() {

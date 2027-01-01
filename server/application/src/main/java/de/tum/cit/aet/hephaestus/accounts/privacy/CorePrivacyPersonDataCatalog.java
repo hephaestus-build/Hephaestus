@@ -96,7 +96,7 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                 .flatMap(identity -> providers.stream()
                         .filter(provider -> provider.id() == identity.providerId())
                         .map(provider -> new PersonDataRecovery.NativeIdentity(
-                                provider.type(), provider.serverUrl(), identity.subject(), identity.teamId())))
+                                provider.type(), provider.id(), identity.subject(), identity.teamId())))
                 .toList();
     }
 
@@ -123,15 +123,14 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                         OR (t.kind = 'RESEARCH_DATASET_RELEASED' AND t.entry_id = ANY(:researchReleases))
                         OR EXISTS (
                             SELECT 1 FROM jsonb_to_recordset(CAST(:nativeTargets AS jsonb))
-                                AS p("providerType" text, "serverUrl" text, subject text, "teamId" text)
+                                AS p("providerType" text, "serverId" bigint, subject text, "teamId" text)
                             WHERE EXISTS (
                                 SELECT 1 FROM jsonb_to_recordset(COALESCE(t.refs->'identities', '[]'::jsonb))
-                                    AS r("providerType" text, "serverUrl" text, subject text, "teamId" text)
-                                WHERE (r."providerType", r."serverUrl", r.subject) =
-                                      (p."providerType", p."serverUrl", p.subject)
+                                    AS r("providerType" text, "serverId" bigint, subject text, "teamId" text)
+                                WHERE (r."providerType", r."serverId", r.subject) =
+                                      (p."providerType", p."serverId", p.subject)
                                   AND r."teamId" IS NOT DISTINCT FROM p."teamId"
                             ) OR (t.kind = 'SLACK_PARTICIPANT_WITHDRAWN' AND p."providerType" = 'SLACK'
-                                  AND p."serverUrl" = 'https://slack.com'
                                   AND t.refs->'slackUserIds' @> to_jsonb(p.subject)
                                   AND p."teamId" = t.refs->>'slackTeamId')
                         )
@@ -391,8 +390,6 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                                 + " jsonb_array_elements((t.scope_json::jsonb)->'identities') stored"
                                 + " JOIN jsonb_array_elements(CAST(:identities AS jsonb)) chosen ON"
                                 + " stored=chosen))",
-                        // Not counts_json: a preview also counts the rows at other addresses, which only an erasure may
-                        // use.
                         "id,state,created_at,expires_at,completed_at,completed_json,failure_code",
                         "id",
                         "scope_json=CASE WHEN state IN ('ERASING','FAILED') THEN scope_json"

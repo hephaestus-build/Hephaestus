@@ -613,6 +613,7 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
                         true,
                         new GitHubAppConfig(installationId, APP, "https://github.com"),
                         false,
+                        null,
                         null)));
     }
 
@@ -626,6 +627,7 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
                         true,
                         new GitHubPatConfig(null),
                         true,
+                        null,
                         null)));
     }
 

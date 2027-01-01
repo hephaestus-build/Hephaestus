@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
 
 import java.util.Collection;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.LongFunction;
@@ -24,7 +23,4 @@ public interface ErasedAddresses {
 
     /** Keeps the hash for good. Requires the caller's proof that the address is the erased person's and nobody else's. */
     void keep(long providerId, String address);
-
-    /** The rows of the provider of this row, itself included. {@link #keep} keeps a hash at each of them. */
-    List<Long> rowsOfSameProvider(long providerId);
 }

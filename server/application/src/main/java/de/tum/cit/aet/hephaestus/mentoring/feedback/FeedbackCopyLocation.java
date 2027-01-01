@@ -25,7 +25,7 @@ import org.jspecify.annotations.Nullable;
         indexes = {
             @Index(name = "idx_feedback_copy_location_expiry", columnList = "workspace_id, recorded_at"),
             @Index(name = "idx_feedback_copy_location_account", columnList = "person_account_id"),
-            @Index(name = "idx_feedback_copy_location_person", columnList = "provider_type, provider_origin, subject"),
+            @Index(name = "idx_feedback_copy_location_person", columnList = "provider_type, server_id, subject"),
         })
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -55,8 +55,8 @@ public class FeedbackCopyLocation {
     @Column(name = "provider_type", length = 16)
     private @Nullable String providerType;
 
-    @Column(name = "provider_origin", length = 1024)
-    private @Nullable String providerOrigin;
+    @Column(name = "server_id")
+    private @Nullable Long serverId;
 
     @Column(name = "subject", length = 255)
     private @Nullable String subject;

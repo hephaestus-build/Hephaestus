@@ -11,13 +11,13 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.json.JsonMapper;
 
-/** A stored receipt keeps these identities as JSON, and releases before {@code onlyNamed} wrote it without the field. */
+/** A stored receipt keeps these identities as JSON, and omits false values of {@code onlyNamed}. */
 class PersonCopyIdentityTest extends BaseUnitTest {
     private static final String STORED =
-            "{\"providerType\":\"GITLAB\",\"providerOrigin\":\"https://gitlab.example.com\",\"subject\":\"7\",\"teamId\":null";
+            "{\"providerType\":\"GITLAB\",\"serverId\":13,\"subject\":\"7\",\"teamId\":null";
 
     private final JsonMapper json = JsonMapper.builder().build();
-    private final PersonCopyIdentity wrote = new PersonCopyIdentity("GITLAB", "https://gitlab.example.com", "7", null);
+    private final PersonCopyIdentity wrote = new PersonCopyIdentity("GITLAB", 13L, "7", null);
 
     @Test
     void shouldReadAnIdentityWithoutTheFieldAsOneWithWords() {
@@ -69,7 +69,7 @@ class PersonCopyIdentityTest extends BaseUnitTest {
 
     @Test
     void shouldTellWhoMadeTheChangeOnlyWhenEveryEntryKnowsIt() {
-        var other = new PersonCopyIdentity("GITLAB", "https://gitlab.example.com", "8", null);
+        var other = new PersonCopyIdentity("GITLAB", 13L, "8", null);
 
         assertThat(tellsWhoMadeTheChange(wrote.withMadeChange(false), other.withMadeChange(true)))
                 .isTrue();

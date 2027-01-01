@@ -181,7 +181,13 @@ class DocumentItemSourceTest extends BaseUnitTest {
     @Test
     void shouldSayADocumentOfADisconnectedOutlineIsNotVisible() {
         readyDocument();
-        var inactive = new Server(connection.connection(), false, connection.serverUrl(), connection.origin(), null);
+        var inactive = new Server(
+                connection.connection(),
+                false,
+                connection.serverUrl(),
+                connection.origin(),
+                null,
+                connection.serverId());
         when(activeServers.recorded(7L, 21L)).thenReturn(Optional.of(inactive));
         assertThat(catchThrowableOfType(ItemCaptureException.class, () -> source.currentState(item)))
                 .returns(ItemCaptureCode.ITEM_NOT_VISIBLE, ItemCaptureException::code);

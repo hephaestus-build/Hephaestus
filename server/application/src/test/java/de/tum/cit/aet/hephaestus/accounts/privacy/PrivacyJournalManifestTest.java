@@ -140,7 +140,7 @@ class PrivacyJournalManifestTest {
 
     @Test
     void shouldPreserveExactNativeIdentityWhenThereIsNoAccount() {
-        var identity = new PersonDataRecovery.NativeIdentity("SLACK", "https://slack.example.test", "U123", "T123");
+        var identity = new PersonDataRecovery.NativeIdentity("SLACK", 21L, "U123", "T123");
         Map<String, Object> refs = Map.of("identities", List.of(identity), "externalCopiesRemoved", true);
 
         assertThat(readBack(PrivacyJournalKind.PERSON_ERASED, refs)).isEqualTo(refs);
@@ -150,8 +150,8 @@ class PrivacyJournalManifestTest {
     void shouldReadBackTheIdentitiesOfAFactAboutAnAccountAndAcceptAFactWithoutThem() {
         var identities = List.of(
                 new PersonDataRecovery.NativeIdentity(
-                        "GITHUB", "https://github.com", "42", null, Instant.parse("2026-02-01T09:30:00.123456Z")),
-                new PersonDataRecovery.NativeIdentity("SLACK", "https://slack.com", "U123", "T123"));
+                        "GITHUB", 21L, "42", null, Instant.parse("2026-02-01T09:30:00.123456Z")),
+                new PersonDataRecovery.NativeIdentity("SLACK", 21L, "U123", "T123"));
         Map<PrivacyJournalKind, Map<String, Object>> facts = Map.of(
                 PrivacyJournalKind.ACCOUNT_SUSPENDED,
                 Map.of("accountId", 37L),
@@ -189,7 +189,7 @@ class PrivacyJournalManifestTest {
     @Test
     void shouldRefuseAnUnknownFieldInANativeIdentity() {
         var refs = mapper.readTree("""
-                {"identities":[{"providerType":"GITHUB","serverUrl":"https://github.com","subject":"42",
+                {"identities":[{"providerType":"GITHUB","serverId":21,"subject":"42",
                  "displayName":"Private name"}],"externalCopiesRemoved":false}
                 """);
 
@@ -199,11 +199,11 @@ class PrivacyJournalManifestTest {
     @Test
     void shouldKeepAFactWithoutALinkTimeAsItWasAndNoticeALinkInTheFuture() {
         var now = Instant.parse("2026-12-24T18:00:00Z");
-        var identity = new PersonDataRecovery.NativeIdentity("GITHUB", "https://github.com", "42", null);
+        var identity = new PersonDataRecovery.NativeIdentity("GITHUB", 21L, "42", null);
         assertThat(mapper.writeValueAsString(identity))
                 .as("a hand fact without an entry ID takes its name from this text")
                 .isEqualTo("""
-                        {"providerType":"GITHUB","serverUrl":"https://github.com","subject":"42","teamId":null}""");
+                        {"providerType":"GITHUB","serverId":21,"subject":"42","teamId":null}""");
 
         assertThat(PrivacyJournalReferences.hasFutureEvent(
                         PrivacyJournalKind.ACCOUNT_SUSPENDED,
@@ -237,7 +237,7 @@ class PrivacyJournalManifestTest {
      */
     @Test
     void shouldRecordAndReplayAnErasureWhoseExternalCopiesAreNotConfirmedGone() {
-        var identity = new PersonDataRecovery.NativeIdentity("SLACK", "https://slack.example.test", "U123", "T123");
+        var identity = new PersonDataRecovery.NativeIdentity("SLACK", 21L, "U123", "T123");
         Map<String, Object> refs = Map.of(
                 "identities", List.of(identity), "externalCopiesRemoved", false, "externalCopiesUnconfirmed", true);
 

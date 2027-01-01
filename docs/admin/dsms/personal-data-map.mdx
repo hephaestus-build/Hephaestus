@@ -90,7 +90,7 @@ The self-service account export is a separate, narrower operation. Self-service 
 | PostgreSQL Slack direct message permissions — the table `slack.direct_message_grant`. Its store is `slack_direct_message_grant` | Permission for Hephaestus to start a direct message in Slack. The record contains the workspace, account, connection, Slack user ID and time of the change. Account export and person export | Disconnect, a removal of the Slack app and workspace purge delete it at once. Leaving the workspace, unlinking Slack and recovery after a restore revoke it | Account purge and instance-admin person erasure delete it | `server/application/src/test/java/de/tum/cit/aet/hephaestus/mentoring/integrations/slack/preferences/SlackDirectMessageGrantIntegrationTest.java` |
 | PostgreSQL personal message delivery — the stores `personal_message_place` and `personal_message_delivery` | Account, Slack address, message IDs, revision, removal flag, delivery status and time. The account export includes the removal flag, delivery status and time. The person export includes the address and IDs. Neither store contains the message text. | Deletion of the connection or workspace removes both records. | Account erasure and person erasure remove both records, also after the person unlinks Slack. | `server/application/src/test/java/de/tum/cit/aet/hephaestus/accounts/auth/export/AccountContentExportIntegrationTest.java` |
 | PostgreSQL connected Figma files — the stores `figma_file_author`, `figma.file_access` and `figma.member_grant` | Person export includes the version attributed to the person, the file access expiry and the connection IDs. It excludes credentials and authorization state. | Workspace purge removes the connection, its selections, files, grants and access records. | Erasure removes the attribution and deletes the person's access records and grants. Unlinking the account also removes the grants and access records. | The file name and native version stay with the workspace. A board sent from the plugin has its own copy. |
-| PostgreSQL Outline mirror — the tables `outline.document` and `outline.collection`. Their stores are `outline_document` and `outline_collection` | Documents and attribution. Person export | Collection removal, disconnect and workspace purge | Erasure removes the person's attribution as a creator, editor, collaborator, collection reader, revision author or comment resolver. It also removes the author, text and anchor of their comments. A document is the team's work, so its title, slug and body stay readable to the team and to Hephaestus. After an erasure, the sync writes back no creator, editor or collaborator under its restriction. The same team ID and user ID are one person at each Outline address of the instance ([Outline at more than one address](#outline-at-more-than-one-address)) | `server/application/src/test/java/de/tum/cit/aet/hephaestus/work/integrations/outline/lifecycle/OutlinePurgeContributorIntegrationTest.java`. |
+| PostgreSQL Outline mirror — the tables `outline.document` and `outline.collection`. Their stores are `outline_document` and `outline_collection` | Documents and attribution. Person export | Collection removal, disconnect and workspace purge | Erasure removes the person's attribution as a creator, editor, collaborator, collection reader, revision author or comment resolver. It also removes the author, text and anchor of their comments. A document is the team's work, so its title, slug and body stay readable to the team and to Hephaestus. After an erasure, the sync writes back no creator, editor or collaborator under its restriction. The server ID determines which Outline connections the erasure covers ([Outline at more than one address](#outline-at-more-than-one-address)) | `server/application/src/test/java/de/tum/cit/aet/hephaestus/work/integrations/outline/lifecycle/OutlinePurgeContributorIntegrationTest.java`. |
 | PostgreSQL practice versions — `practice_version` | Each saved version of a workspace's practice definition, and the account that saved it. Person export lists the versions that the person saved | Workspace purge removes the workspace's practices and their versions | Person erasure clears the author reference. The practice definition remains, because the workspace and its reviews still use it | `server/application/src/test/java/de/tum/cit/aet/hephaestus/accounts/privacy/AccountErasureIntegrationTest.java` |
 | PostgreSQL publications of practice versions — `practice_version_publication` | For each published practice version, the account that published it, the time and the channel. The row also has the answer about the expectation, its written reason, and if the version was tested. Person export lists the publications of the person | Workspace purge removes them with the practices | Person erasure clears the account reference. The answer and its written reason remain until the version or the workspace is deleted, because the workspace's results depend on them. This is a deliberate exception: an erasure redacts the other reasons that an admin writes | `server/application/src/test/java/de/tum/cit/aet/hephaestus/accounts/privacy/AccountErasureIntegrationTest.java` |
 | PostgreSQL workflow decisions — `workflow_decision` | The workflow, revision, time and admin account for each adoption setting or change of version. The export lists the workflow, revision and time. | Workspace purge removes the decisions with the workflow. | Person erasure clears the account. The workspace keeps the version history. | `server/application/src/test/java/de/tum/cit/aet/hephaestus/accounts/privacy/AccountErasureIntegrationTest.java` |
@@ -469,7 +469,6 @@ A `HIDE_PUBLIC` row in `identity_restriction` retains only the provider id and p
 An earlier release wrote it when a person who was hidden on the public activity pages disconnected an identity.
 It also wrote it when any person with a GitHub or GitLab identity was erased.
 Now a disconnect or an erasure writes no such row, and no page reads the stored rows.
-If the same provider is registered under another address, Hephaestus copies the stored rows to that address.
 The person export includes a stored row, and erasure does not delete it.
 
 An `ERASED_ADDRESS` row in `identity_restriction` retains the provider ID and a keyed hash of an email of an erased person.
@@ -638,27 +637,13 @@ Preparation that waits for capture admission does not block release.
 
 ### Outline at more than one address
 
-An Outline workspace can have more than one server address on an instance, for example before and after a move.
-For what restricts or erases, the same team ID and the same Outline user ID are the same person at each address.
-This applies to the restriction of an erasure, to the rows that an erasure selects, and to the No AI choice.
-It never gives a sign-in, an account link, an export or a delivery: these use the exact address.
-After an erasure, the restriction refuses a sign-in and an account link at each address that the erasure covers.
+Each identity belongs to one server.
+A verified team ID limits the identity to that team on the server.
+An identity without a team ID covers each team on the server.
+An export or erasure covers the workspaces that use that server in the organization, including imported work.
+A second server can report the same team and user IDs.
+Those IDs do not extend an erasure, a restriction or a No AI choice to a separate account on the second server.
 
-An erasure leaves out an address where somebody signed in to another account that links the same Outline user.
-That account ends only with an erasure of its own.
-A listed account that nobody signed in to ends with the person.
-An identity without a team ID stays at its own address.
-
-Outline states its own team ID and user IDs.
-So a server that the operator approved or set up for account linking can state the IDs of another team.
-An erasure of a person on that server then also covers the person with the same IDs in the other team.
-A No AI choice then also keeps that person's documents from AI.
-It does not let anyone read data of the other team.
-Approve only Outline servers that you trust with this.
-
-A restriction from an earlier release reaches another address when a workspace next connects Outline at that address.
-It does not erase what that address already holds of the person.
-An instance admin can erase that with a request for the identity at that address.
 `server/application/src/test/java/de/tum/cit/aet/hephaestus/accounts/privacy/PersonAtTwoTeamAddressesIntegrationTest.java` tests these rules.
 
 ### Copied evidence and secondary subjects

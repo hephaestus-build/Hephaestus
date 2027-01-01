@@ -1263,7 +1263,8 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     void shouldRecordEveryCopiedIdentityOfACaptureThatCopiedMoreThanTheDetailHolds() {
         // About 90 identities filled the 8 KiB detail of a review item before they moved to their own rows.
         var copies = IntStream.range(0, 100)
-                .mapToObj(n -> new PersonCopyIdentity("GITHUB", "https://github.com", "copied-" + n, null))
+                .mapToObj(n -> new PersonCopyIdentity(
+                        "GITHUB", Objects.requireNonNull(scenario.item().getServerId()), "copied-" + n, null))
                 .map(copy -> copy.subject().endsWith("7") ? copy.named() : copy)
                 .map(copy -> copy.subject().endsWith("1") ? copy : copy.withMadeChange(copy.onlyNamed()))
                 .toList();
@@ -1271,16 +1272,19 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
         var detail = Objects.requireNonNull(member.getDetail());
         assertThat(detail.path("custody").has("copiedIdentities")).isFalse();
-        assertThat(jdbcTemplate.queryForObject(
-                        "SELECT count(*) FROM review_item_copied_identity WHERE workspace_id=? AND review_id=?"
-                                + " AND practice_id=? AND item_id=?",
-                        Long.class,
-                        member.getWorkspaceId(),
-                        member.getReviewId(),
-                        member.getPracticeId(),
-                        member.getItemId()))
-                .isEqualTo(100L);
-        assertThat(custodies.read(member).orElseThrow().copiedIdentities()).containsExactlyInAnyOrderElementsOf(copies);
+        new TransactionTemplate(transactions).executeWithoutResult(ignored -> {
+            assertThat(jdbcTemplate.queryForObject(
+                            "SELECT count(*) FROM review_item_copied_identity WHERE workspace_id=? AND review_id=?"
+                                    + " AND practice_id=? AND item_id=?",
+                            Long.class,
+                            member.getWorkspaceId(),
+                            member.getReviewId(),
+                            member.getPracticeId(),
+                            member.getItemId()))
+                    .isEqualTo(100L);
+            assertThat(custodies.read(member).orElseThrow().copiedIdentities())
+                    .containsExactlyInAnyOrderElementsOf(copies);
+        });
     }
 
     /**
@@ -1292,9 +1296,17 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldReadACustodyWholeOrNotAtAllWhileAnErasureDeletesItsMember(boolean erasedBeforeTheRead) {
+        long workspaceId = scenario.workspace().getId();
+        long connection = WorkFixtures.active(workspaceId, new ItemKind("chat.thread"));
+        long slack = Objects.requireNonNull(new TransactionTemplate(transactions)
+                .execute(ignored -> jdbc.sql("SELECT server_id FROM connection WHERE workspace_id=? AND id=?")
+                        .params(workspaceId, connection)
+                        .query(Long.class)
+                        .single()));
         var copies = List.of(
-                new PersonCopyIdentity("GITHUB", "https://github.com", "copied-a", null),
-                new PersonCopyIdentity("SLACK", "https://slack.com", "U-copied-b", "T-copied"));
+                new PersonCopyIdentity(
+                        "GITHUB", Objects.requireNonNull(scenario.item().getServerId()), "copied-a", null),
+                new PersonCopyIdentity("SLACK", slack, "U-copied-b", "T-copied"));
         var member = capturedMember(copies);
         var reader = mock(ReviewItemCopiedIdentityRepository.class, delegatesTo(copiedIdentities));
         Runnable erasure = () -> new TransactionTemplate(

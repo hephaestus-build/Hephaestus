@@ -37,7 +37,7 @@ class StoredConnectionLocks implements ConnectionLocks, RepositorySourceLocks {
                         .lockRepositoryAnswer(
                                 workspaceId,
                                 provider.kind().name(),
-                                provider.serverUrl(),
+                                providerId,
                                 connectionId,
                                 credentialGeneration,
                                 lifecycleGeneration)

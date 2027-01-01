@@ -66,13 +66,17 @@ public class OutlineConnectionResolver implements OutlineKeys {
         return new Access(
                 new Grant(source, fence.lifecycleGeneration(), fence.credentialGeneration()),
                 team,
-                Objects.requireNonNull(config.serverUrl()));
+                Objects.requireNonNull(config.serverUrl()),
+                Objects.requireNonNull(connection.serverId()));
     }
 
     @Override
     public Optional<BearerToken> keyOf(Access grant) {
         return credentials.requireToken(
-                grant.grant(), IntegrationKind.OUTLINE, ConnectionPurpose.WORK, row -> grant.equals(grantOf(row)));
+                grant.grant(),
+                IntegrationKind.OUTLINE,
+                ConnectionPurpose.WORK,
+                row -> row.serverId() != null && grant.equals(grantOf(row)));
     }
 
     public boolean isUsable(Access grant) {
@@ -145,6 +149,7 @@ public class OutlineConnectionResolver implements OutlineKeys {
 
     private boolean admits(StoredConnection connection) {
         return connection.config() instanceof OutlineConfig config
+                && connection.serverId() != null
                 && isNamed(config.teamId())
                 && isNamed(config.serverUrl())
                 && credentials.admits(connection, ConnectionPurpose.WORK);

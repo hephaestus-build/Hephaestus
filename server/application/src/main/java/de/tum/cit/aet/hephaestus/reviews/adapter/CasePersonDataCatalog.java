@@ -195,13 +195,13 @@ public class CasePersonDataCatalog implements PersonDataCatalog {
     private List<PersonCopyIdentity> copyIdentities(PersonScope person) {
         return jdbc.query(
                 """
-                SELECT p.type,p.server_url,i.subject,i."teamId"
+                SELECT p.type,p.id,i.subject,i."teamId"
                 FROM jsonb_to_recordset(CAST(? AS jsonb)) AS i("providerId" bigint,subject text,"teamId" text)
                 JOIN integration_server_view p ON p.id=i."providerId"
                 WHERE p.type=ANY(?)
                 """,
                 (rs, row) -> new PersonCopyIdentity(
-                        Objects.requireNonNull(rs.getString(1)), Objects.requireNonNull(rs.getString(2)),
+                        Objects.requireNonNull(rs.getString(1)), rs.getLong(2),
                         Objects.requireNonNull(rs.getString(3)), rs.getString(4)),
                 mapper.writeValueAsString(person.identities()),
                 new SqlArrayValue("text", PersonCopyIdentity.PROVIDER_TYPES.toArray()));

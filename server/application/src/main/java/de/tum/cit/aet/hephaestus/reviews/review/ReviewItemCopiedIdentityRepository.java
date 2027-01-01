@@ -42,7 +42,7 @@ public interface ReviewItemCopiedIdentityRepository extends JpaRepository<Review
         String getProviderType();
 
         @Nullable
-        String getProviderOrigin();
+        Long getServerId();
 
         @Nullable
         String getSubject();
@@ -64,7 +64,7 @@ public interface ReviewItemCopiedIdentityRepository extends JpaRepository<Review
     @Query(value = """
                     SELECT m.review_id AS "reviewId", m.practice_id AS "practiceId", m.item_id AS "itemId",
                            CAST(m.detail->'custody' AS text) AS "custody", c.provider_type AS "providerType",
-                           c.provider_origin AS "providerOrigin", c.subject AS "subject", c.team_id AS "teamId",
+                           c.server_id AS "serverId", c.subject AS "subject", c.team_id AS "teamId",
                            c.only_named AS "onlyNamed", c.made_change AS "madeChange"
                     FROM jsonb_to_recordset(CAST(:members AS jsonb)) AS wanted(review_id uuid, practice_id bigint,
                                                                                  item_id bigint)
@@ -73,7 +73,7 @@ public interface ReviewItemCopiedIdentityRepository extends JpaRepository<Review
                     LEFT JOIN review_item_copied_identity c ON c.review_id = m.review_id
                       AND c.practice_id = m.practice_id AND c.item_id = m.item_id AND c.workspace_id = m.workspace_id
                     WHERE jsonb_typeof(m.detail->'custody') = 'object'
-                    ORDER BY m.review_id, m.practice_id, m.item_id, c.provider_type, c.provider_origin, c.subject,
+                    ORDER BY m.review_id, m.practice_id, m.item_id, c.provider_type, c.server_id, c.subject,
                       c.team_id NULLS FIRST, c.only_named
                     """, nativeQuery = true)
     List<CustodyRow> findCustody(@Param("workspaceId") long workspaceId, @Param("members") String members);

@@ -367,7 +367,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
                             Instant.now(),
                             "identities",
                             List.of(new PersonDataRecovery.NativeIdentity(
-                                    "SLACK", "https://slack.com", "U123", "T123", Instant.now()))));
+                                    "SLACK", providerId, "U123", "T123", Instant.now()))));
             journal.record(
                     otherTeam,
                     PrivacyJournalKind.PERSON_ERASED,
@@ -502,7 +502,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
                         Map.of(
                                 "identities",
                                 List.of(new PersonDataRecovery.NativeIdentity(
-                                        "SLACK", "https://slack.com", "native-person-42", "native-team-42")),
+                                        "SLACK", 42L, "native-person-42", "native-team-42")),
                                 "externalCopiesRemoved",
                                 false));
             });

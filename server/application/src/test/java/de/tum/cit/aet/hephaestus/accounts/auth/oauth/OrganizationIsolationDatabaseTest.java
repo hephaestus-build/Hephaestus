@@ -47,6 +47,31 @@ class OrganizationIsolationDatabaseTest {
         refuse(owner, insertEvent, a.id(), a.workspace(), b.server());
         refuse(owner, insertEvent.replace("VALUES (?,?,?", "VALUES (?,NULL,?"), a.id(), b.server());
         owner.update(insertEvent, a.id(), a.workspace(), a.server());
+        String insertCopy = """
+                INSERT INTO feedback_copy_location(workspace_id, copy_id, locator, recorded_at, provider_type, server_id, subject)
+                VALUES (?,gen_random_uuid(),'copy',now(),'GITHUB',?,'42')
+                """;
+        refuse(owner, insertCopy, a.workspace(), b.server());
+        refuse(owner, insertCopy.replace("'GITHUB'", "'GITLAB'"), a.workspace(), a.server());
+        owner.update(insertCopy, a.workspace(), a.server());
+        owner.update(insertCopy, b.workspace(), b.server());
+        var app = PostgreSQLTestContainer.asApplication(database);
+        try (var source = new SingleConnectionDataSource(app.jdbcUrl(), app.username(), app.password(), true)) {
+            var jdbc = new JdbcTemplate(source);
+            var tx = new TransactionTemplate(new JdbcTransactionManager(source));
+            for (var customer : List.of(a, b)) {
+                tx.executeWithoutResult(status -> {
+                    bind(jdbc, "hephaestus.organization_id", customer.id());
+                    assertThat(jdbc.queryForList("""
+                        SELECT workspace_id FROM person_feedback_copy_locations(CAST(? AS jsonb))
+                        """, Long.class, """
+                        [{"providerType":"GITHUB","serverId":%d,"subject":"42"},
+                         {"providerType":"GITHUB","serverId":%d,"subject":"42"}]
+                        """.formatted(a.server(), b.server())))
+                            .containsExactly(customer.workspace());
+                });
+            }
+        }
         assertThatThrownBy(() -> owner.update("""
                 INSERT INTO integration_server(organization_id,workspace_id,type,server_url)
                 SELECT organization_id,id,'GITHUB','https://github.com' FROM workspace WHERE id=?
@@ -70,6 +95,7 @@ class OrganizationIsolationDatabaseTest {
         owner.update(insertItem, a.workspace(), workspaceServer);
         refuse(owner, insertItem, another, workspaceServer);
         refuse(owner, insertEvent, a.id(), another, workspaceServer);
+        refuse(owner, insertCopy, another, workspaceServer);
         refuse(owner, """
                 INSERT INTO connection(workspace_id,server_id,kind,credentials_associated_data,state,config,origin,server_url)
                 VALUES (?,?,'GITHUB',gen_random_uuid()::text,'ACTIVE','{"mode":"GITHUB_PAT"}','https://github.com','https://github.com')

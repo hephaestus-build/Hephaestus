@@ -73,7 +73,8 @@ class OutlineTransport implements ProviderTransport {
         String url = origin.toString();
         String key = bearer.token();
         var source = new Connection(receiver.workspaceId(), receiver.connectionId(), provider(), team);
-        var access = new Access(new Connection.Grant(source, version.lifecycle(), version.credential()), team, url);
+        var access =
+                new Access(new Connection.Grant(source, version.lifecycle(), version.credential()), team, url, server);
         var identity = OutlineKeys.Attempt.call(keys, access, () -> client.validateToken(url, key));
         String owner = identity.activeOwner().orElseThrow(SecurityException::new);
         if (!team.equals(identity.teamId()))

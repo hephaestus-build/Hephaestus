@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ProviderPersonLookup;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.security.ProviderNamespace;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -18,7 +17,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
@@ -58,17 +56,12 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
     @Override
     @Transactional(readOnly = true)
     public List<Provider> providersOf(PersonScope person) {
-        return jdbc.query(
-                "SELECT id,type,server_url FROM integration_server WHERE id = ANY(?)",
-                ExactPersonIdentityResolver::provider,
-                providerIds(person.identities()));
+        return providersFor(person.identities());
     }
 
-    /** Every provider of a type that {@code identities} have: only these can be another row of the same provider. */
-    private List<Provider> providersLike(Collection<PersonIdentity> identities) {
+    private List<Provider> providersFor(Collection<PersonIdentity> identities) {
         return jdbc.query(
-                "SELECT id,type,server_url FROM integration_server"
-                        + " WHERE type IN (SELECT type FROM integration_server WHERE id = ANY(?))",
+                "SELECT id,type,server_url FROM integration_server WHERE id = ANY(?)",
                 ExactPersonIdentityResolver::provider,
                 providerIds(identities));
     }
@@ -91,11 +84,7 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
             isolation = Isolation.REPEATABLE_READ,
             noRollbackFor = ResponseStatusException.class)
     public Optional<Long> accountFor(PersonIdentity identity) {
-        Set<PersonIdentity> identities = new LinkedHashSet<>(List.of(identity));
-        var providers = providersLike(identities);
-        includeEquivalentProviders(identities, providers);
-        Set<Long> owners = new LinkedHashSet<>();
-        for (var exact : identities) owners.addAll(linkedOwners(exact, providers));
+        var owners = linkedOwners(identity, List.of(providerRow(identity.providerId())));
         if (owners.size() > 1) throw conflict("The exact provider identity is linked to different accounts.");
         return owners.stream().findFirst();
     }
@@ -113,8 +102,7 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
             throw invalid("The account id does not exist");
         }
         Set<PersonIdentity> identities = new LinkedHashSet<>(supplied);
-        var providers = providersLike(identities);
-        includeEquivalentProviders(identities, providers);
+        var providers = providersFor(identities);
         Set<Long> owners = new LinkedHashSet<>();
         if (accountId != null) {
             owners.add(accountId);
@@ -135,10 +123,7 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
                             rs.getString("team_id")),
                     resolvedAccount));
         }
-        // A provider alias committed since the first read joins the scope. Provider rows are only ever added, and their
-        // type and origin never change, so every later check against these rows answers as a lookup of its row would.
-        providers = providersLike(identities);
-        includeEquivalentProviders(identities, providers);
+        providers = providersFor(identities);
         // An account-only request also covers Outline mirrors without a team key.
         // A supplied scope, including one used to revalidate a preview, keeps its team keys.
         if (supplied.isEmpty()) {
@@ -174,67 +159,6 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
         return modules.getObject().withSources(Owner.WORK, new PersonScope(resolvedAccount, ordered, userIds, names));
     }
 
-    @Override
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public PersonScope atEveryAddress(PersonScope person) {
-        var others = person.identities().stream()
-                .flatMap(identity -> TeamPersonAddresses.others(jdbc, identity, person.accountId()).stream())
-                .filter(identity -> !person.identities().contains(identity))
-                .distinct()
-                .toList();
-        if (others.isEmpty()) return person;
-        var sources = modules.getObject().withSources(Owner.WORK, new PersonScope(null, others, List.of()));
-        return new PersonScope(
-                person.accountId(),
-                union(person.identities(), others),
-                person.userIds(),
-                union(person.conversationIds(), sources.conversationIds()),
-                union(person.outlineDocumentIds(), sources.outlineDocumentIds()),
-                union(person.scmArtifactIds(), sources.scmArtifactIds()),
-                person.derivedJobIds(),
-                person.names(),
-                person.derivedCheckIds());
-    }
-
-    private static <T> List<T> union(List<T> first, List<T> second) {
-        return Stream.concat(first.stream(), second.stream()).distinct().toList();
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public List<Long> accountsAtOtherAddresses(PersonIdentity identity) {
-        return TeamPersonAddresses.accounts(jdbc, identity);
-    }
-
-    /** Provider rows may retain different spellings of the same exact network origin. */
-    private void includeEquivalentProviders(Set<PersonIdentity> identities, List<Provider> instances) {
-        for (var identity : List.copyOf(identities)) {
-            validateProvider(identity, instances);
-            var selected = instances.stream()
-                    .filter(provider -> provider.id() == identity.providerId())
-                    .findFirst()
-                    .orElseThrow(() -> invalid("The provider instance id does not exist"));
-            var origin = ProviderNamespace.of(selected.type(), selected.serverUrl());
-            if (origin.isEmpty())
-                throw conflict("The provider instance has no valid origin. Repair its exact instance key.");
-            // Copies of a person's words are keyed by origin. Two paths can address the same copies
-            // even if no login ever registered the bare origin.
-            var aliases = instances.stream()
-                    .filter(candidate -> candidate.type().equals(selected.type())
-                            && origin.equals(ProviderNamespace.of(candidate.type(), candidate.serverUrl())))
-                    .toList();
-            if (aliases.stream()
-                    .anyMatch(alias -> aliases.stream()
-                            .anyMatch(other ->
-                                    !ProviderNamespace.same(selected.type(), alias.serverUrl(), other.serverUrl())))) {
-                throw conflict("The login origin matches multiple paths. Check the stored provider URLs.");
-            }
-            for (var alias : aliases) {
-                identities.add(new PersonIdentity(alias.id(), identity.subject(), identity.teamId()));
-            }
-        }
-    }
-
     private List<Long> linkedOwners(PersonIdentity identity, List<Provider> providers) {
         String type = validateProvider(identity, providers);
         // An instance-only Outline request checks all verified teams; a supplied team stays exact.
@@ -255,16 +179,11 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
                 .isEmpty();
     }
 
-    /**
-     * Validates {@code identity} against provider rows that the read already holds. A row is only ever added, and its type
-     * and origin never change, so this answers as a lookup of the identity's own row would. A row those rows lack may
-     * have committed since they were read, so it is looked up on its own, as every check did before.
-     */
     private String validateProvider(PersonIdentity identity, List<Provider> providers) {
         var provider = providers.stream()
                 .filter(candidate -> candidate.id() == identity.providerId())
                 .findFirst()
-                .orElseGet(() -> providerRow(identity.providerId()));
+                .orElseThrow(() -> invalid("The provider instance id does not exist"));
         String type = provider.type();
         var providerTeamId = IdentityProviderType.providerTeamIdFor(type);
         if (providerTeamId == IdentityProviderType.ProviderTeamId.REQUIRED) {

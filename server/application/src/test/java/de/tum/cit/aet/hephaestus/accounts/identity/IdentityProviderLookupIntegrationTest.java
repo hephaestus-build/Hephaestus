@@ -5,10 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProviderInstanceRegistered;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -37,9 +35,6 @@ class IdentityProviderLookupIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private IdentityProviderLookup.Registration registration;
 
-    @Autowired
-    private SharedEventRecorder events;
-
     @PersistenceContext
     private @Nullable EntityManager entityManager;
 
@@ -57,7 +52,6 @@ class IdentityProviderLookupIntegrationTest extends BaseIntegrationTest {
         assertThat(lookup.findId(IdentityProviderType.GITLAB, url)).isEmpty();
     }
 
-    /** A mirror's provider row is a new instance row too, so it is registered once and inherits the restrictions. */
     @Test
     void shouldRetainTheMirrorProviderSpellingAndRegisterItsInstance() {
         String spelling = "HTTPS://mirror-" + UUID.randomUUID() + ".example.test:443/";
@@ -65,9 +59,6 @@ class IdentityProviderLookupIntegrationTest extends BaseIntegrationTest {
         assertThat(lookup.findId(IdentityProviderType.GITLAB, spelling)).contains(id);
         assertThat(lookup.findById(id))
                 .contains(new IdentityProviderLookup.Provider(id, IdentityProviderType.GITLAB, spelling));
-        assertThat(events.stream(
-                        PersonProviderInstanceRegistered.class, PersonProviderInstanceRegistered::providerId, id))
-                .hasSize(1);
     }
 
     @Test

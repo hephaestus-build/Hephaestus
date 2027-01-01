@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.integrations.outline.documentation;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
@@ -13,7 +11,6 @@ import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule;
-import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule.DocumentWriter;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule.Identity;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
 import java.util.ArrayList;
@@ -38,7 +35,6 @@ public class OutlineDocumentPermission {
 
     private final OutlineDocumentRepository documents;
     private final Outline connections;
-    private final GitProviderRegistry providers;
     private final PersonIdentityResolver identities;
     private final People accounts;
     private final Removals removals;
@@ -63,21 +59,11 @@ public class OutlineDocumentPermission {
         var document = new ItemReadRule.DocumentSource(
                 source.header(), url, connection.active(), connection.active() && url != null && origins.allows(url));
         if (ItemReadRule.connectionRefusal(document).isPresent()) return false;
-        var writers = new ArrayList<DocumentWriter>();
+        var writers = new ArrayList<ItemReadRule.Writer>();
         for (var identity : source.people()) {
             var primary = writer(identity);
             if (ItemReadRule.writerRefusal(primary, audience).isPresent()) return false;
-            // Another address of the team contributes only its choice, even for an unlinked writer.
-            var addresses = audience == SourceReadAudience.PROCESSING
-                    ? identities.accountsAtOtherAddresses(identity)
-                    : List.<Long>of();
-            var choices = new ArrayList<Optional<AiChoice>>();
-            for (long account : addresses) {
-                var choice = accounts.find(account).map(People.AccountView::aiChoice);
-                if (ItemReadRule.choiceRefusal(choice.orElse(null), audience).isPresent()) return false;
-                choices.add(choice);
-            }
-            writers.add(new DocumentWriter(primary, addresses.size(), choices));
+            writers.add(primary);
         }
         return READS.decide(new ItemReadRule.Document(
                         document, audience, source.people().size(), writers))
@@ -119,8 +105,7 @@ public class OutlineDocumentPermission {
         return connections.recorded(workspaceId, access.connectionId()).flatMap(connection -> {
             var url = connection.serverUrl();
             if (ItemReadRule.serverRefusal(url).isPresent()) return Optional.empty();
-            return providers
-                    .findProviderId("OUTLINE", Objects.requireNonNull(url))
+            return Optional.ofNullable(connection.serverId())
                     .map(providerId -> new Context(
                             header,
                             connection,

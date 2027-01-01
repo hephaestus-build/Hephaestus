@@ -129,7 +129,8 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
         var copying = modelFixtures.work(workspace, "export-pending-practice", "github.pull_request", 56_221L);
         copyingCheck = modelFixtures.checkWithProblem(copying, teammate, "Derived check", DERIVED);
         // Admission records the people that a copying check's receipt names as the check's own copied identities.
-        modelFixtures.copied(copyingCheck, new PersonCopyIdentity("GITLAB", provider.getServerUrl(), "5622", null));
+        modelFixtures.copied(
+                copyingCheck, new PersonCopyIdentity("GITLAB", Objects.requireNonNull(provider.getId()), "5622", null));
         derived = data.commentAt(copyingCheck, AT);
         response(derived, RESPONSE, AT.plusSeconds(20));
 
