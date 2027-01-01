@@ -97,6 +97,7 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncRequests;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRuns;
+import de.tum.cit.aet.hephaestus.work.sync.SyncTestSchedules;
 import de.tum.cit.aet.hephaestus.work.sync.api.SyncStatusService;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.RecentWindow;
@@ -727,7 +728,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 requests,
                 transactions,
                 new TaskExecutorAdapter(Runnable::run),
-                List.of(runner),
+                SyncTestSchedules.of(connections, Map.of(IntegrationKind.GITLAB, runner)),
                 new SimpleMeterRegistry());
     }
 
