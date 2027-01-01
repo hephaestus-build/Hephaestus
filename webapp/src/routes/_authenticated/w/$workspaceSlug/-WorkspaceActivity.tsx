@@ -34,7 +34,7 @@ import { ToolWork, toolPageOf } from "./-ToolWork";
 import { useWorkConnections } from "./-use-work-connections";
 import { useWorkFrame, type WorkFrameOf } from "./-use-work-frame";
 import { WorkLevels } from "./-WorkLevels";
-import { WorkTablePart } from "./-WorkTablePart";
+import { useWorkTablePart } from "./-WorkTablePart";
 
 const HEADING_ID = "workspace-activity-heading";
 
@@ -80,12 +80,13 @@ export function WorkspaceActivity() {
 /** The work in the tools that share one list. */
 function SharedWork({ workspaceSlug, frame }: { workspaceSlug: string; frame: WorkFrameOf }) {
 	const search = Route.useSearch();
+	const { list, listFailed } = useWorkTablePart(workspaceSlug);
 	return frame({
 		// The charts count all work of everyone, not that of a chosen person or a part of a tool.
-		insights: queryOf(search).person === undefined && !narrowsTool(search) && (
+		insights: !listFailed && queryOf(search).person === undefined && !narrowsTool(search) && (
 			<WorkspaceCharts workspaceSlug={workspaceSlug} />
 		),
-		list: <WorkTablePart workspaceSlug={workspaceSlug} />,
+		list,
 	});
 }
 

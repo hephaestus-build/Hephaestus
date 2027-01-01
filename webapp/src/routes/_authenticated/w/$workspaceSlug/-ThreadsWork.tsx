@@ -21,7 +21,7 @@ import { ThreadTable } from "@/areas/work/slack/ThreadTable";
 import { useNow } from "@/hooks/use-now";
 import { itemLevel } from "@/integrations/levels/level-kinds";
 import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
-import { panelState } from "@/lib/panel-state";
+import { combineReadFailures, panelState } from "@/lib/panel-state";
 import { useSearchPatch } from "@/lib/search-params";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { nextCursorOf } from "@/runtime/tanstack-query/list-pages";
@@ -81,11 +81,23 @@ export default function ThreadsWork({ workspaceSlug, search, frame }: ToolWorkPr
 	const channels = useQuery({ ...listReadableSlackChannelsOptions({ path }), queryKeyHashFn });
 	const readable = channels.data ?? [];
 
+	const list = infiniteListState(
+		threads,
+		(pages) => ({
+			threads: pages.flatMap(({ content }) => content),
+			// Numbers that can miss threads claim no total.
+			total: insights.data?.complete === true ? insights.data.threads : undefined,
+		}),
+		paused,
+	);
+	// One alert and one Retry for one failure: the list says it, also for the numbers over it.
+	const listFailure =
+		list.status === "error" ? combineReadFailures([threads, insights]) : undefined;
 	return frame({
 		filters: (
 			<ThreadFilters channels={readable} filter={filter} onChange={(change) => setSearch(change)} />
 		),
-		insights: (
+		insights: !(listFailure && insights.isError) && (
 			<ThreadNumbers
 				state={panelState(insights, (data) => ({ status: "ready" as const, insights: data }))}
 				channels={readable}
@@ -94,15 +106,7 @@ export default function ThreadsWork({ workspaceSlug, search, frame }: ToolWorkPr
 		),
 		list: (
 			<ThreadTable
-				state={infiniteListState(
-					threads,
-					(pages) => ({
-						threads: pages.flatMap(({ content }) => content),
-						// Numbers that can miss threads claim no total.
-						total: insights.data?.complete === true ? insights.data.threads : undefined,
-					}),
-					paused,
-				)}
+				state={listFailure ?? list}
 				importing={importing}
 				itemLink={(id, type) => <WorkLevelLink level={itemLevel(id, type)} />}
 				channelLink={(id) => filterLink({ ...filter, channel: [id] })}

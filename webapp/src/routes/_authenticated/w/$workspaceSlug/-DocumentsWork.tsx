@@ -168,6 +168,17 @@ export default function DocumentsWork({ workspaceSlug, tool, search, frame }: To
 			: { status: "loading" as const };
 	const numbers = failure ?? ready;
 
+	const list = infiniteListState(
+		documents,
+		(pages) => ({
+			documents: pages.flatMap(({ content }) => content),
+			total: total.data?.documents,
+		}),
+		paused,
+	);
+	// One alert and one Retry for one failure: the list says it, also for the numbers over it.
+	const listFailure =
+		list.status === "error" ? combineReadFailures([documents, inPeriod, now]) : undefined;
 	return frame({
 		filters: (
 			<DocumentFilters
@@ -176,7 +187,7 @@ export default function DocumentsWork({ workspaceSlug, tool, search, frame }: To
 				onChange={(change) => setSearch(change)}
 			/>
 		),
-		insights: (
+		insights: !(listFailure && numbers.status === "error") && (
 			<DocumentNumbers
 				state={numbers}
 				span={{ from: new Date(days.from), to: new Date(days.to) }}
@@ -185,14 +196,7 @@ export default function DocumentsWork({ workspaceSlug, tool, search, frame }: To
 		),
 		list: (
 			<DocumentTable
-				state={infiniteListState(
-					documents,
-					(pages) => ({
-						documents: pages.flatMap(({ content }) => content),
-						total: total.data?.documents,
-					}),
-					paused,
-				)}
+				state={listFailure ?? list}
 				current={current}
 				importing={importing}
 				firstImport={firstImport}

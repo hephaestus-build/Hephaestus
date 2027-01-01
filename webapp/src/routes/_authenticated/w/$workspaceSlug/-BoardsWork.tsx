@@ -16,7 +16,7 @@ import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { useNow } from "@/hooks/use-now";
 import { itemLevel } from "@/integrations/levels/level-kinds";
 import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
-import { panelState } from "@/lib/panel-state";
+import { combineReadFailures, panelState } from "@/lib/panel-state";
 import { useSearchPatch } from "@/lib/search-params";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { nextCursorOf } from "@/runtime/tanstack-query/list-pages";
@@ -83,6 +83,19 @@ export default function BoardsWork({ tool, workspaceSlug, search, frame }: ToolW
 			),
 		});
 	}
+	const boardList = includeBoards
+		? infiniteListState(
+				boards,
+				(pages) => ({
+					boards: pages.flatMap(({ content }) => content),
+					total: insights.data?.boards,
+				}),
+				paused,
+			)
+		: undefined;
+	// One alert and one Retry for one failure: the list says it, also for the numbers over it.
+	const boardFailure =
+		boardList?.status === "error" ? combineReadFailures([boards, insights]) : undefined;
 	return frame({
 		filters: includeFiles && (
 			<form
@@ -131,7 +144,7 @@ export default function BoardsWork({ tool, workspaceSlug, search, frame }: ToolW
 				)}
 			</form>
 		),
-		insights: includeBoards && (
+		insights: includeBoards && !(boardFailure && insights.isError) && (
 			<BoardNumbers
 				state={panelState(insights, (data) => ({ status: "ready" as const, insights: data }))}
 				span={{ from: new Date(days.from), to: new Date(days.to) }}
@@ -160,22 +173,14 @@ export default function BoardsWork({ tool, workspaceSlug, search, frame }: ToolW
 							: undefined
 					}
 					state={
-						includeBoards
-							? infiniteListState(
-									boards,
-									(pages) => ({
-										boards: pages.flatMap(({ content }) => content),
-										total: insights.data?.boards,
-									}),
-									paused,
-								)
-							: {
-									status: "ready",
-									boards: [],
-									hasMore: false,
-									isLoadingMore: false,
-									onLoadMore: () => undefined,
-								}
+						boardFailure ??
+						boardList ?? {
+							status: "ready",
+							boards: [],
+							hasMore: false,
+							isLoadingMore: false,
+							onLoadMore: () => undefined,
+						}
 					}
 					itemLink={(id, type) => <WorkLevelLink level={itemLevel(id, type)} />}
 				/>

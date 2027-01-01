@@ -31,8 +31,13 @@ const GROUP_LABELS = {
 	person: "Person",
 } satisfies Record<WorkGroup, string>;
 
-/** The table under the charts: the work of the page in the groups that its address names. */
-export function WorkTablePart({ workspaceSlug }: { workspaceSlug: string }) {
+/**
+ * The table under the charts: the work of the page in the groups that its address names.
+ * `listFailed` says that its read failed with nothing to show. The table then says so, and the
+ * page mounts no part over it: the page has one alert for one failure. When the table reads
+ * again, the parts mount, and a read of them that failed starts again.
+ */
+export function useWorkTablePart(workspaceSlug: string) {
 	const search = Route.useSearch();
 	const setSearch = useSearchState();
 	const today = new Date(useNow());
@@ -81,8 +86,9 @@ export function WorkTablePart({ workspaceSlug }: { workspaceSlug: string }) {
 			.join(" · "),
 		people: !own,
 	});
-	return (
-		state && (
+	return {
+		listFailed: state?.status === "error",
+		list: state && (
 			<WorkTable
 				groupBy={by}
 				options={groupsOf(search)
@@ -114,6 +120,6 @@ export function WorkTablePart({ workspaceSlug }: { workspaceSlug: string }) {
 				action={copy && <CopyWorkAction {...copy} />}
 				itemLink={(id, type) => <WorkLevelLink level={itemLevel(id, type)} />}
 			/>
-		)
-	);
+		),
+	};
 }

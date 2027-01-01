@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { getWorkspaceOptions } from "@/api/@tanstack/react-query.gen";
 import type { Workspace } from "@/api/types.gen";
@@ -40,7 +40,7 @@ import { ToolWork, toolPageOf } from "./-ToolWork";
 import { useWorkConnections } from "./-use-work-connections";
 import { useWorkFrame, type WorkFrameOf } from "./-use-work-frame";
 import { WorkLevels } from "./-WorkLevels";
-import { WorkTablePart } from "./-WorkTablePart";
+import { useWorkTablePart } from "./-WorkTablePart";
 import { YourAttention } from "./-YourAttention";
 
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
@@ -88,22 +88,44 @@ function OwnWork({ workspaceSlug, frame }: { workspaceSlug: string; frame: WorkF
 		const hasCode = workspace?.activitySources.some((site) => isAvailableReference(site)) === true;
 		return frame({ list: <NoCodeAccount settingsLink={hasCode ? ACCOUNT_LINK : undefined} /> });
 	}
+	return (
+		<OwnWorkParts
+			workspaceSlug={workspaceSlug}
+			frame={frame}
+			notice={
+				isAdmin && workspace?.practicesEnabled === false ? (
+					<PracticeReviewsOffNote
+						workspaceName={workspace.displayName}
+						settingsLink={<Link to="/w/$workspaceSlug/admin/settings" params={{ workspaceSlug }} />}
+					/>
+				) : undefined
+			}
+		/>
+	);
+}
+
+/** What waits for the reader, the reader's charts and the reader's work. They read only with an account. */
+function OwnWorkParts({
+	workspaceSlug,
+	frame,
+	notice,
+}: {
+	workspaceSlug: string;
+	frame: WorkFrameOf;
+	notice: ReactNode;
+}) {
+	const search = Route.useSearch();
+	const { list, listFailed } = useWorkTablePart(workspaceSlug);
 	return frame({
-		notice:
-			isAdmin && workspace?.practicesEnabled === false ? (
-				<PracticeReviewsOffNote
-					workspaceName={workspace.displayName}
-					settingsLink={<Link to="/w/$workspaceSlug/admin/settings" params={{ workspaceSlug }} />}
-				/>
-			) : undefined,
-		insights: (
+		notice,
+		insights: !listFailed && (
 			<>
 				<YourAttention workspaceSlug={workspaceSlug} />
 				{/* The charts count all your work, not that of a chosen part of a tool. */}
 				{!narrowsTool(search) && <OwnCharts workspaceSlug={workspaceSlug} />}
 			</>
 		),
-		list: <WorkTablePart workspaceSlug={workspaceSlug} />,
+		list,
 	});
 }
 

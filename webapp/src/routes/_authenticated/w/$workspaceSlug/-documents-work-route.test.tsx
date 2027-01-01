@@ -165,6 +165,27 @@ it("keeps the filter for a collection when a failed list is read again", async (
 	expect(lists.at(-1)?.getAll("collection")).toStrictEqual(["field-notes"]);
 });
 
+const failed = () => HttpResponse.json({ status: 503 }, { status: 503 });
+
+it("says one failure once when neither the documents nor their numbers load, and reads both again", async () => {
+	serveOutline();
+	server.use(
+		http.get("*/workspaces/acme/work/outline/documents", failed),
+		http.get("*/workspaces/acme/work/outline/insights", failed),
+	);
+	const user = userEvent.setup();
+	renderRouteAtWithRouter("/w/acme/work?view=workspace&tool=outline");
+
+	await screen.findByText("We could not load the documents", undefined, ROUTE_RENDER_WAIT);
+	await waitFor(() => expect(screen.getAllByText(/^We could not load/u)).toHaveLength(1));
+
+	serveOutline();
+	await user.click(screen.getByRole("button", { name: /^Retry/u }));
+	await screen.findByRole("table", { name: "Documents" });
+	await screen.findByRole("table", { name: "Collections" });
+	expect(screen.queryByText(/^We could not load/u)).toBeNull();
+});
+
 it("shows on the page of a document what one revision changed", async () => {
 	serveOutline();
 	const { item } = documentPage.work;

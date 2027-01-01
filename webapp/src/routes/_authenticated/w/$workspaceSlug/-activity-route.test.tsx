@@ -269,6 +269,17 @@ describe("Your activity", () => {
 
 	const readsOf = (path: string) => reads.filter((url) => apiPathOf(url).endsWith(path));
 
+	it("says once that it could not read your work, not once for each part of the page", async () => {
+		server.use(
+			http.get("*/workspaces/acme/work/*", () =>
+				HttpResponse.json({ status: 503 }, { status: 503 }),
+			),
+		);
+		renderRouteAtWithRouter("/w/acme/work");
+		await screen.findByText("We could not load work", undefined, ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(screen.getAllByText(/^We could not load/u)).toHaveLength(1));
+	});
+
 	it("starts with what connected tools counted for you, without a code account", async () => {
 		server.use(
 			http.get("*/workspaces", () => HttpResponse.json([connectedWorkspace])),
@@ -1965,14 +1976,18 @@ describe("Workspace activity", () => {
 		server.use(
 			http.get("*/workspaces", () => HttpResponse.json([connectedWorkspace])),
 			serveOverview([countOf("github.pull_request", "PULL_REQUEST_OPENED", 17)]),
-			// The counts of the year fail, so the page also shows a failure of these reads.
 			http.get("*/workspaces/acme/tools", () => HttpResponse.json([GITHUB_TOOL])),
+		);
+		const user = userEvent.setup();
+		const { queryClient } = renderRouteAtWithRouter("/w/acme/work?view=workspace&tool=github");
+		await waitFor(() => expect(countsIn("acme")).toHaveLength(1), ROUTE_RENDER_WAIT);
+		// The counts of the year fail, so the page also shows a failure of these reads. The table
+		// has its count already: without its work the page would show no chart.
+		server.use(
 			http.get("*/workspaces/acme/work/counts", () =>
 				HttpResponse.json({ status: 503 }, { status: 503 }),
 			),
 		);
-		const user = userEvent.setup();
-		const { queryClient } = renderRouteAtWithRouter("/w/acme/work?view=workspace&tool=github");
 		// The charts stand behind the cards of the tools.
 		await showAllCharts(user);
 		const activity = await screen.findByRole("table", { name: "Activity" });
@@ -1993,6 +2008,30 @@ describe("Workspace activity", () => {
 		// A read that is switched off keeps its last answer: the page must not show it.
 		await waitFor(() => expect(screen.queryByRole("table", { name: "Activity" })).toBeNull());
 		expect(screen.queryByText("We could not load all charts")).toBeNull();
+	});
+
+	it("says once that it could not read the work, and reads the cards again with the work", async () => {
+		server.use(
+			http.get("*/workspaces", () => HttpResponse.json([connectedWorkspace])),
+			http.get("*/workspaces/acme/tools", () => HttpResponse.json([GITHUB_TOOL])),
+			http.get("*/workspaces/acme/work/*", () =>
+				HttpResponse.json({ status: 503 }, { status: 503 }),
+			),
+		);
+		const user = userEvent.setup();
+		renderRouteAtWithRouter("/w/acme/work?view=workspace&tool=github");
+		await screen.findByText("We could not load work", undefined, ROUTE_RENDER_WAIT);
+		// The cards could not be read either. The page says the one failure once.
+		await waitFor(() => expect(screen.getAllByText(/^We could not load/u)).toHaveLength(1));
+
+		server.use(
+			serveOverview([countOf("github.pull_request", "PULL_REQUEST_OPENED", 17)]),
+			http.get("*/workspaces/acme/work/counts", () => HttpResponse.json(NO_COUNT)),
+		);
+		await user.click(screen.getByRole("button", { name: /^Retry/u }));
+		// One Retry reads the cards too: no second alert asks for a second one.
+		await screen.findByRole("button", { name: "Show all charts" });
+		expect(screen.queryByText(/^We could not load/u)).toBeNull();
 	});
 
 	it("drops the counts of a tool that left the workspace under all tools, also in the detail of the chart", async () => {
