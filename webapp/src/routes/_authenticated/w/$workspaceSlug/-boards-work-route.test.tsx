@@ -34,9 +34,7 @@ function serveBoards() {
 			HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 }),
 		),
 		http.get("*/workspaces/acme/tools", () => HttpResponse.json([figma])),
-		http.get("*/workspaces/acme/work/figma/files", () =>
-			HttpResponse.json({ files: [], incomplete: false }),
-		),
+		http.get("*/workspaces/acme/work/figma/files", () => HttpResponse.json({ content: [] })),
 		http.get("*/workspaces/acme/work/figma/insights", () => HttpResponse.json(boardInsights)),
 		http.get("*/workspaces/acme/work/figma/boards", ({ request }) => {
 			lists.push(new URL(request.url).searchParams);
@@ -199,7 +197,7 @@ it("filters connected designs by project without showing a personal submission a
 	server.use(
 		http.get("*/workspaces/acme/work/figma/files", ({ request }) => {
 			names.push(new URL(request.url).searchParams.get("name"));
-			return HttpResponse.json({ files: [design], incomplete: false });
+			return HttpResponse.json({ content: [design] });
 		}),
 	);
 	const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace&tool=figma&project=362");
@@ -215,6 +213,33 @@ it("filters connected designs by project without showing a personal submission a
 	expect(names.at(-1)).toBe("");
 	const sent = await screen.findAllByText(/Sent by you/u, {}, ROUTE_RENDER_WAIT);
 	expect(sent.length).toBeGreaterThan(0);
+});
+
+function servePagedFiles() {
+	const cursors: URLSearchParams[] = [];
+	server.use(
+		http.get("*/workspaces/acme/work/figma/files", ({ request }) => {
+			const params = new URL(request.url).searchParams;
+			const cursor = params.get("cursor");
+			cursors.push(params);
+			if (cursor === null) {
+				return HttpResponse.json({ content: [], nextCursor: "20" });
+			}
+			return HttpResponse.json({ content: [design] });
+		}),
+	);
+	return cursors;
+}
+
+it("keeps the project filter while loading the next page of files", async () => {
+	serveBoards();
+	const cursors = servePagedFiles();
+	renderRouteAtWithRouter("/w/acme/work?view=workspace&tool=figma&project=362");
+	const more = await screen.findByRole("button", { name: /more files/iu }, ROUTE_RENDER_WAIT);
+	await userEvent.setup().click(more);
+	await screen.findByRole("link", { name: /Checkout/u }, ROUTE_RENDER_WAIT);
+	expect(cursors.map((params) => params.get("cursor"))).toStrictEqual([null, "20"]);
+	expect(cursors.map((params) => params.get("name"))).toStrictEqual(["folder:362", "folder:362"]);
 });
 
 function serveFrame(revision: string) {

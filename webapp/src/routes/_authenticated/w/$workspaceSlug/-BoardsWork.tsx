@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 
 import {
 	getFigJamInsightsOptions,
-	listFigmaFilesOptions,
+	listFigmaFilesInfiniteOptions,
 	listFigJamBoardsInfiniteOptions,
 } from "@/api/@tanstack/react-query.gen";
 import { periodFromSearch, periodUtcDays } from "@/areas/work/activity/activity-period";
@@ -41,17 +41,22 @@ export default function BoardsWork({ workspaceSlug, search, frame }: ToolWorkPro
 		(origin) => origin.provider === "FIGMA" && /^[1-9]\d*$/u.test(origin.sourceKey),
 	);
 	const [name, setName] = useState("");
-	const [offset, setOffset] = useState(0);
-	const filter = { name: project === undefined ? name : `folder:${project}`, offset };
+
+	const filter = { name: project === undefined ? name : `folder:${project}`, size: SIZE };
 	const includeFiles =
 		enabled && (!search.type || search.type.length === 0 || search.type.includes("figma.file"));
 	const includeBoards =
 		enabled &&
 		(!includeFiles || !filter.name) &&
 		(!search.type || search.type.length === 0 || search.type.includes("figma.board"));
-	const options = listFigmaFilesOptions({ path, query: filter });
-	const files = useQuery({ ...options, enabled: includeFiles, gcTime: 0, staleTime: 0 });
+	const options = {
+		...listFigmaFilesInfiniteOptions({ path, query: filter }),
+		initialPageParam: { path, query: { cursor: undefined } },
+		getNextPageParam: nextCursorOf,
+	};
+	const files = useInfiniteQuery({ ...options, enabled: includeFiles, gcTime: 0, staleTime: 0 });
 	useQueryReadRefusal(options.queryKey, files.isError, files.error);
+	const filesPaused = usePausedNextPage(options.queryKey, files.fetchStatus);
 	const boardsOptions = {
 		...listFigJamBoardsInfiniteOptions({ path, query: { ...days, size: SIZE } }),
 		initialPageParam: { path, query: { cursor: undefined } },
@@ -89,7 +94,7 @@ export default function BoardsWork({ workspaceSlug, search, frame }: ToolWorkPro
 					const typed = value.trim();
 					const id = /^\d{1,30}$/u.test(typed) ? typed : undefined;
 					setName(id === undefined ? typed : "");
-					setOffset(0);
+
 					if (id !== project) {
 						setSearch({ project: id === undefined ? undefined : [id] });
 					}
@@ -113,7 +118,7 @@ export default function BoardsWork({ workspaceSlug, search, frame }: ToolWorkPro
 						variant="ghost"
 						onClick={() => {
 							setName("");
-							setOffset(0);
+
 							if (project !== undefined) {
 								setSearch({ project: undefined });
 							}
@@ -144,14 +149,11 @@ export default function BoardsWork({ workspaceSlug, search, frame }: ToolWorkPro
 				<BoardTable
 					files={
 						includeFiles
-							? panelState(files, ({ files: items, incomplete, nextOffset }) => ({
-									status: "ready" as const,
-									items,
-									incomplete: incomplete === true,
-									previous:
-										filter.offset > 0 ? () => setOffset(Math.max(0, offset - SIZE)) : undefined,
-									next: nextOffset === undefined ? undefined : () => setOffset(nextOffset),
-								}))
+							? infiniteListState(
+									files,
+									(pages) => ({ items: pages.flatMap((page) => page.content) }),
+									filesPaused,
+								)
 							: undefined
 					}
 					state={

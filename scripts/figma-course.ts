@@ -215,7 +215,7 @@ async function course() {
 	const setup = `${endpoint}/figma`;
 	const designs = `${place}/work/figma/files`;
 	const list = async () =>
-		asArray(asRecord(await owner.json("GET", designs), "designs").files, "files").map((v) =>
+		asArray(asRecord(await owner.json("GET", designs), "designs").content, "content").map((v) =>
 			asRecord(v, "file"),
 		);
 	await owner.json("GET", `${setup}/check?scope=file:${file}`);
