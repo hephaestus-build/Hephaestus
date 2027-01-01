@@ -1198,8 +1198,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         Project project = discoveredRepository();
         long projectId = project.getNativeId();
         long item = issueWithWords(connected, projectId);
-        long issue = Objects.requireNonNull(
-                StoredWorkFixtures.mirrorId(eventJdbc, connected.getId(), item));
+        long issue = StoredWorkFixtures.mirrorId(eventJdbc, connected.getId(), item);
         long own = connectionId(connected);
         var hook = registeredHooks.getLast();
         var second = new Connection(

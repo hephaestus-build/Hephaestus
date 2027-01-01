@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.adapter;
 
+import java.util.Objects;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -108,7 +110,7 @@ class ItemReadersAdapterTest extends BaseUnitTest {
             List<Long> ids = call.getArgument(1);
             return ids.stream().map(id -> {
                 var node = mock(ScmItemQueryRepository.Node.class);
-                var item = stored.get(id);
+                var item = Objects.requireNonNull(stored.get(id));
                 long repository = item.parentId() == null ? id : item.parentId();
                 lenient().when(node.getId()).thenReturn(id);
                 lenient().when(node.getRepositoryId()).thenReturn(source(repository));

@@ -37,19 +37,16 @@ import tools.jackson.databind.ObjectMapper;
 
 public final class ScmReviewFixtures {
     private final JdbcTemplate jdbc;
-    private final ItemIndexService items;
     private final PeopleRegistry people;
     private final TransactionTemplate transactions;
     private final ObjectMapper mapper;
 
     public ScmReviewFixtures(
             JdbcTemplate jdbc,
-            ItemIndexService items,
             PeopleRegistry people,
             TransactionTemplate transactions,
             ObjectMapper mapper) {
         this.jdbc = jdbc;
-        this.items = items;
         this.people = people;
         this.transactions = transactions;
         this.mapper = mapper;
@@ -326,7 +323,6 @@ public final class ScmReviewFixtures {
         else WorkspaceTestFixtures.connectGitLab(connections, other, provider.getServerUrl());
         var fixtures = new ScmReviewFixtures(
                 context.getBean(JdbcTemplate.class),
-                context.getBean(ItemIndexService.class),
                 context.getBean(PeopleRegistry.class),
                 context.getBean(TransactionTemplate.class),
                 context.getBean(ObjectMapper.class));

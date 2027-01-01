@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention;
 
+import java.util.Arrays;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
@@ -335,7 +337,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
                 threadTs,
                 "1700000000.000000",
                 1,
-                java.util.Arrays.toString(members).replace('[', '{').replace(']', '}'));
+                Arrays.toString(members).replace('[', '{').replace(']', '}'));
         return Objects.requireNonNull(slackThreadRepository.threadId(item));
     }
 

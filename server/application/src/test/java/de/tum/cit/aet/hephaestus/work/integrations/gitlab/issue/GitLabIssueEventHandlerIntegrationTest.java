@@ -157,8 +157,6 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private JdbcTemplate fixtureJdbc;
 
-    @Autowired
-    private ItemIndexService fixtureItems;
 
     @Autowired
     private PeopleRegistry fixturePeople;
@@ -671,7 +669,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
                 var current = issueRepository.findWithProjectById(issue.getId()).orElseThrow();
                 var at = Instant.now();
                 var recorded = new ScmReviewFixtures(
-                                fixtureJdbc, fixtureItems, fixturePeople, transactionTemplate, objectMapper)
+                                fixtureJdbc, fixturePeople, transactionTemplate, objectMapper)
                         .result(
                                 savedWorkspace.getId(),
                                 Objects.requireNonNull(savedWorkspace.getMembershipConnectionId()),

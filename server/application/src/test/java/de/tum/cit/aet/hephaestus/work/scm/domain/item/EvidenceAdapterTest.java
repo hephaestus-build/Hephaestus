@@ -182,7 +182,7 @@ class EvidenceAdapterTest extends BaseUnitTest {
         review.setAuthor(new User());
         review.setPullRequest(work);
         when(reviews.findAllByIdWithPeople(List.of(REVIEW))).thenReturn(List.of(review));
-        item(ScmItemEvents.PULL_REQUEST_REVIEW, REVIEW);
+        item(ScmItemEvents.PULL_REQUEST_REVIEW);
         var parent = new ItemRef(WORKSPACE, PARENT, ScmItemEvents.PULL_REQUEST, 5L);
         when(index.find(WORKSPACE, PARENT)).thenReturn(Optional.of(new IndexedItem(parent, false)));
 
@@ -242,10 +242,8 @@ class EvidenceAdapterTest extends BaseUnitTest {
         return evidence.place(WORKSPACE, ITEM, version.value(), version.baseVersion());
     }
 
-    private String tool = "GITHUB";
 
     private void provider(IdentityProviderType type) {
-        tool = type.name();
         when(providers.findById(PROVIDER))
                 .thenReturn(Optional.of(new IdentityProviderLookup.Provider(PROVIDER, type, SERVER)));
     }
@@ -253,10 +251,10 @@ class EvidenceAdapterTest extends BaseUnitTest {
     private void stored(boolean pullRequest) {
         if (pullRequest) {
             when(pullRequests.findStored(WORK)).thenReturn(Optional.of(work(new PullRequest())));
-            item(ScmItemEvents.PULL_REQUEST, WORK);
+            item(ScmItemEvents.PULL_REQUEST);
         } else {
             when(issues.findStored(WORK)).thenReturn(Optional.of(work(new Issue())));
-            item(ScmItemEvents.ISSUE, WORK);
+            item(ScmItemEvents.ISSUE);
         }
     }
 
@@ -273,7 +271,7 @@ class EvidenceAdapterTest extends BaseUnitTest {
         return work;
     }
 
-    private void item(ItemKind kind, long sourceId) {
+    private void item(ItemKind kind) {
         var item = new ItemRef(WORKSPACE, ITEM, kind, 5L);
         when(index.find(WORKSPACE, ITEM)).thenReturn(Optional.of(new IndexedItem(item, false)));
     }

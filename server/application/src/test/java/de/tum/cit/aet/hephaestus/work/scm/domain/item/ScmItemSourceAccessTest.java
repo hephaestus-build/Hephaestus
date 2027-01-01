@@ -105,7 +105,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
     @Test
     void shouldRefuseWorkWhileItsSourceNamesARemovedPerson() {
         var fixture = fixture();
-        var ref = pull(5, 6L);
+        var ref = pull(5);
         fixture.store(ref);
         var pull = stored(3L, false);
         when(fixture.stored().revision(6L)).thenReturn(Optional.of(pull));
@@ -119,7 +119,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
     @Test
     void shouldRecheckEveryCurrentSubjectWithoutCreatingAccountsOrCopyReceipts() {
         var fixture = fixture();
-        var ref = pull(5, 6L);
+        var ref = pull(5);
         fixture.store(ref);
         var pull = stored(3L, false);
         when(fixture.stored().revision(6L)).thenReturn(Optional.of(pull));
@@ -203,7 +203,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
     @Test
     void shouldDecideASubmittedReviewByItsReviewerAndNotByThePullRequestAuthor() {
         var fixture = fixture();
-        var pullRequestRef = pull(10, 11L);
+        var pullRequestRef = pull(10);
         var reviewRef = new ItemRef(1, 12, ScmItemEvents.PULL_REQUEST_REVIEW, GRANT.connectionId());
         fixture.store(pullRequestRef);
         fixture.store(reviewRef);
@@ -244,9 +244,9 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
     @Test
     void shouldWithholdOnlyTheChangeWhenSomeoneWhoWroteItChoseNoAi() {
         var fixture = fixture();
-        var theirs = pull(5, 6L);
-        var alsoTheirs = pull(7, 8L);
-        var ofOthers = pull(9, 10L);
+        var theirs = pull(5);
+        var alsoTheirs = pull(7);
+        var ofOthers = pull(9);
         var coAuthor = new PersonIdentity(7, "coauthor", null);
         var other = new PersonIdentity(7, "other", null);
         when(fixture.contributors().changeSubjects(1, "scm.pull_request", Set.of(6L, 8L, 10L)))
@@ -276,7 +276,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
     @Test
     void shouldWithholdTheChangeOfAnAccountThatIsRemovedFromEveryAudience() {
         var fixture = fixture();
-        var theirs = pull(5, 6L);
+        var theirs = pull(5);
         var author = new PersonIdentity(7, "author", null);
         when(fixture.contributors().changeSubjects(1, "scm.pull_request", Set.of(6L)))
                 .thenReturn(Map.of(6L, List.of(author)));
@@ -310,7 +310,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
     }
 
     private ItemRef pullRequestWithNoAiCoAuthor(Fixture fixture) {
-        var ref = pull(5, 6L);
+        var ref = pull(5);
         fixture.store(ref);
         var pull = stored(3L, false);
         when(fixture.stored().revision(6L)).thenReturn(Optional.of(pull));
@@ -332,7 +332,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
     @Test
     void shouldRefuseWorkThatIsDeletedOfAnotherTypeOrInAnotherRepository() {
         var fixture = fixture();
-        var ref = pull(5, 6L);
+        var ref = pull(5);
         fixture.store(ref);
         var deleted = stored(3L, true);
         var issue = new StoredRevision(6L, false, 3L, false, null, null, null, null, null);
@@ -351,7 +351,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         return new StoredRevision(6L, true, repositoryId, deleted, null, null, null, null, null);
     }
 
-    private static ItemRef pull(long itemId, long sourceId) {
+    private static ItemRef pull(long itemId) {
         return new ItemRef(1L, itemId, ScmItemEvents.PULL_REQUEST, GRANT.connectionId());
     }
 

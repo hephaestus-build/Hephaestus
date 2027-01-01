@@ -430,7 +430,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                   AND t.relkind IN ('r','p') AND NOT t.relispartition AND NOT a.attisdropped AND a.attnum>0
                   AND a.atttypid IN ('text'::regtype,'varchar'::regtype,'jsonb'::regtype,'text[]'::regtype)
                 """, String.class);
-        for (var column : text) {
+        for (var value : text) {
+            var column = Objects.requireNonNull(value);
             var dot = column.lastIndexOf('.');
             var table = column.substring(0, dot);
             String name = column.substring(dot + 1);

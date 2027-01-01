@@ -173,8 +173,6 @@ import tools.jackson.databind.ObjectMapper;
 class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     private static final String URL = "https://gitlab.example.test";
 
-    @Autowired
-    private ItemIndexService writer;
 
     @Autowired
     private IdentityProviderRepository providers;

@@ -1049,7 +1049,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         return jdbc.queryForList("SELECT i.id FROM item i JOIN " + table
                 + " w ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id"
                 + " WHERE i.workspace_id=? AND i.kind=? AND w.id=?",
-                Long.class, workspaceId, table.equals("gitlab.issue") ? ItemKind.GITLAB_WORK_ITEM : table, rowId);
+                Long.class, workspaceId, table.equals("gitlab.issue") ? ItemKind.GITLAB_WORK_ITEM : table, rowId).stream().map(Objects::requireNonNull).toList();
     }
 
     private long memberId(Workspace workspace, ItemKind kind, long rowId, long parentId) {
@@ -1074,7 +1074,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
 
     private List<Long> places(long workspaceId, Place place) {
         return jdbc.queryForList("SELECT id FROM item WHERE workspace_id=? AND server_id=? AND kind=? AND native_id=?",
-                Long.class, workspaceId, place.providerId(), place.table(), Long.toString(place.nativeId()));
+                Long.class, workspaceId, place.providerId(), place.table(), Long.toString(place.nativeId())).stream().map(Objects::requireNonNull).toList();
     }
 
     private List<Long> repositoryItemIds(Fixture fixture) {

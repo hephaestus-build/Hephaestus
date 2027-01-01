@@ -127,7 +127,7 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
                 mock(ConnectionProblemRecorder.class));
         OutlineMirrorWriter mirrorWriter = new OutlineMirrorWriter(new OutlineMirrorTransactions(
                 OutlineClientFixture.sources(access),
-                mock(ItemImports.class, org.mockito.Mockito.RETURNS_DEEP_STUBS),
+                mock(ItemImports.class, Mockito.RETURNS_DEEP_STUBS),
                 locks,
                 mock(SyncRunFence.class),
                 documentRepository,

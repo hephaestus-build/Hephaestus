@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
+import java.util.concurrent.ThreadLocalRandom;
+
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.UUID;
@@ -18,7 +20,7 @@ public final class ConversationFeedbackRows {
                         WorkFixtures.active(workspaceId, selectedKind),
                         selectedKind,
                         Long.toString(
-                                java.util.concurrent.ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)),
+                                ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)),
                         null)
                 .itemId();
         UUID review = UUID.randomUUID();

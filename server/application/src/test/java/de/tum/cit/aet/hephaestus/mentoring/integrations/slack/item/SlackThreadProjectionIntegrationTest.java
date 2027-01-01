@@ -117,7 +117,7 @@ class SlackThreadProjectionIntegrationTest extends BaseIntegrationTest {
     private void seedThread(
             long workspaceId,
             String channelId,
-            @Nullable String threadTs,
+            String threadTs,
             String lastTs,
             int messageCount,
             String participants) {

@@ -3621,7 +3621,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 "SELECT connection_id FROM item_connection WHERE workspace_id=? AND item_id=?",
                 Long.class,
                 workspaceId,
-                item);
+                item).stream().map(Objects::requireNonNull).toList();
     }
 
     /** An earlier release recorded the receipt as the entry ID and omitted the connection. */

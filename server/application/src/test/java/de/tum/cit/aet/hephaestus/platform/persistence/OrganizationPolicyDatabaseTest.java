@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.platform.persistence;
 
+import java.util.Objects;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
@@ -59,6 +61,6 @@ class OrganizationPolicyDatabaseTest {
                       AND (NOT p.polpermissive OR NOT EXISTS (
                           SELECT FROM pg_policy other WHERE other.polrelid=c.oid AND other.oid<>p.oid
                           AND other.polpermissive)))
-                """, String.class);
+                """, String.class).stream().map(Objects::requireNonNull).toList();
     }
 }

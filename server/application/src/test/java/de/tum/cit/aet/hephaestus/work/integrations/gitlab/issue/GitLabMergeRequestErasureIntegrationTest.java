@@ -81,11 +81,11 @@ class GitLabMergeRequestErasureIntegrationTest extends GitLabTablesIntegrationTe
             long projectItem = StoredWorkFixtures.selectPlace(workspace, WorkspaceTestFixtures.sourceId(workspace), project.getId())
                     .itemId();
             kept.add(projectItem);
-            kept.add(item(workspace, ScmItemEvents.ISSUE, issue.getId(), projectItem));
-            long mergeRequestItem = item(workspace, ScmItemEvents.PULL_REQUEST, mergeRequest.getId(), projectItem);
+            kept.add(item(workspace, issue.getId(), projectItem));
+            long mergeRequestItem = item(workspace, mergeRequest.getId(), projectItem);
             erased.add(mergeRequestItem);
             for (long review : reviews)
-                erased.add(item(workspace, ScmItemEvents.PULL_REQUEST_REVIEW, review, mergeRequestItem));
+                erased.add(item(workspace, review, mergeRequestItem));
         }
 
         assertThat(eraseEveryMergeRequest().numbers()).containsExactly(NUMBER);
@@ -122,7 +122,7 @@ class GitLabMergeRequestErasureIntegrationTest extends GitLabTablesIntegrationTe
                 .getId());
     }
 
-    private long item(long workspace, ItemKind kind, long source, long parent) {
+    private long item(long workspace, long source, long parent) {
         return StoredWorkFixtures.selectWork(workspace, parent, source)
                 .itemId();
     }

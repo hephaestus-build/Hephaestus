@@ -589,7 +589,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                         String.class,
                         administered.getId().toString(),
                         receipt))
-                .containsExactly(Objects.requireNonNull(repositoryId).toString());
+                .containsExactly(Long.toString(repositoryId));
         assertThat(stoppedProjectRemovals(administered))
                 .containsExactly(new ConfigAuditRows.Row(
                         "7702", "DELETED", "{\"gitlabProjectId\":7702}", null, accountId(mentor)));

@@ -64,8 +64,6 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private QueryPlans plans;
 
-    @Autowired
-    private PlatformTransactionManager transactions;
 
     @Autowired
     private PracticeVersionService versions;

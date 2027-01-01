@@ -71,8 +71,6 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private JsonMapper json;
 
-    @Autowired
-    private PlatformTransactionManager transactions;
 
     @MockitoBean
     private EvidenceAuthorization evidenceAuthorization;

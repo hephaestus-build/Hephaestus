@@ -46,8 +46,6 @@ class WorkOfTeamsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
-    @Autowired
-    private ItemIndexService index;
 
     private final AtomicLong nativeIds = new AtomicLong(430_000);
 

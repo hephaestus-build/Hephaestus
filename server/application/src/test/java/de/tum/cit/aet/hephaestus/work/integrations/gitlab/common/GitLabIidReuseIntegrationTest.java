@@ -108,7 +108,7 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
         @ValueSource(longs = {86400, 0, -60})
         void shouldKeepTheOriginalIssueWhenAnotherTakesItsNumber(long secondsNewer) throws IOException {
             Row original = storeIssueA(true);
-            long itemId = recordItem(ScmItemEvents.ISSUE, original);
+            long itemId = recordItem(original);
             var replacement = issueSync(itemB, "The new issue", CREATED.plusSeconds(secondsNewer));
 
             var result = issueProcessor.processFromSync(replacement, syncContext());
@@ -468,7 +468,7 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
         @ValueSource(longs = {86400, 0, -60})
         void shouldKeepTheOriginalMergeRequestWhenAnotherTakesItsNumber(long secondsNewer) throws IOException {
             Row original = storeMergeRequestA(true);
-            long itemId = recordItem(ScmItemEvents.PULL_REQUEST, original);
+            long itemId = recordItem(original);
             var replacement = mergeRequestSync(itemB, "Another merge request", CREATED.plusSeconds(secondsNewer));
             assertThat(mergeRequestProcessor.processFromSync(replacement, syncContext()))
                     .isInstanceOf(GitLabItemWrite.Stored.class);
@@ -609,7 +609,7 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
         assertThat(rows(kind, itemB)).as("the new item stays unstored").isEmpty();
     }
 
-    private long recordItem(ItemKind kind, Row original) {
+    private long recordItem(Row original) {
         return StoredWorkFixtures.selectWork(workspaceId, root.itemId(), original.id())
                 .itemId();
     }

@@ -151,7 +151,7 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest {
     void shouldCaptureAnIssueWithItsCommentsAtTheRevisionThatWasPinned() {
         var issue = issue(9, 1);
         comment(issue, null, "It fails twice.");
-        var pinned = sources.pin(item(ScmItemEvents.ISSUE, issue), null);
+        var pinned = sources.pin(item(issue), null);
         var kinds = Set.of(IssueContentSource.CORE, IssueContentSource.COMMENTS);
 
         var captured = capture(pinned, kinds);
@@ -171,7 +171,7 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest {
         comment(null, pull, "Please look at the names.");
         lineComment(pull, PullRequestReview.State.COMMENTED, "This name says nothing.");
         lineComment(pull, PullRequestReview.State.PENDING, "A draft that nobody sent.");
-        var pinned = sources.pin(item(ScmItemEvents.PULL_REQUEST, pull), null);
+        var pinned = sources.pin(item(pull), null);
         var kinds = Set.of(
                 PullRequestContentSource.CORE, PullRequestContentSource.COMMENTS, ReviewThreadContentSource.KIND);
 
@@ -195,7 +195,7 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest {
         comment(issue, null, "One of two.");
 
         var captured =
-                capture(sources.pin(item(ScmItemEvents.ISSUE, issue), null), Set.of(IssueContentSource.COMMENTS));
+                capture(sources.pin(item(issue), null), Set.of(IssueContentSource.COMMENTS));
 
         assertThat(captured.completeness()).containsEntry(IssueContentSource.COMMENTS, SourceCompleteness.PARTIAL);
         assertThat(captured.captureLimitations())
@@ -207,7 +207,7 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest {
         var pull = pullRequest(7, null);
 
         var captured = capture(
-                sources.pin(item(ScmItemEvents.PULL_REQUEST, pull), null), Set.of(PullRequestContentSource.COMMENTS));
+                sources.pin(item(pull), null), Set.of(PullRequestContentSource.COMMENTS));
 
         assertThat(captured.completeness())
                 .containsEntry(PullRequestContentSource.COMMENTS, SourceCompleteness.PARTIAL);
@@ -219,8 +219,8 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest {
     @ValueSource(booleans = {true, false})
     void shouldCaptureNothingAfterTheWorkspaceStoppedTheRepository(boolean change) {
         var item = change
-                ? item(ScmItemEvents.PULL_REQUEST, pullRequest(7, true))
-                : item(ScmItemEvents.ISSUE, issue(9, 0));
+                ? item(pullRequest(7, true))
+                : item(issue(9, 0));
         var pinned = sources.pin(item, null);
 
         jdbc.update("DELETE FROM github.connected_repository WHERE workspace_id = ?", workspaceId);
@@ -331,7 +331,7 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest {
     void shouldAnswerNothingForWorkWithoutARowOfGitHub(boolean change) {
         GitHubWork work = change ? pullRequest(7, true) : issue(9, 0);
         long id = Objects.requireNonNull(work.getId());
-        var item = item(change ? ScmItemEvents.PULL_REQUEST : ScmItemEvents.ISSUE, work);
+        var item = item(work);
         var pinned = sources.pin(item, null);
 
         jdbc.update("DELETE FROM github." + (change ? "pull_request" : "issue") + " WHERE id = ?", id);
@@ -370,7 +370,7 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest {
                 .collect(Collectors.joining("\n"));
     }
 
-    private ItemRef item(ItemKind kind, GitHubWork work) {
+    private ItemRef item(GitHubWork work) {
         return StoredWorkFixtures.selectWork(workspaceId, root.itemId(), work.getId());
     }
 

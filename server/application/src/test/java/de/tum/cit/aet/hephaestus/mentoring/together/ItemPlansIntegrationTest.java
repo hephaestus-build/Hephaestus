@@ -65,8 +65,6 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private OwnerScope owners;
 
-    @Autowired
-    private JdbcTemplate jdbc;
 
     @Autowired
     private TransactionTemplate transactions;

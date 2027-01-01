@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.auth;
 
+import org.mockito.Mockito;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -445,7 +447,7 @@ class AccountServiceTest extends BaseUnitTest {
         assertThat(target.isOrganizationAdmin()).isFalse();
         verify(sessionRevocation).revokeAccount(2L, IssuedJwt.RevokedReason.ADMIN_REVOKE, null, null);
         var event = ArgumentCaptor.forClass(AuthEventData.class);
-        verify(auditWriter, org.mockito.Mockito.times(2)).write(event.capture());
+        verify(auditWriter, Mockito.times(2)).write(event.capture());
         assertThat(event.getAllValues())
                 .extracting(AuthEventData::type)
                 .containsOnly(AuthEvent.EventType.ORGANIZATION_ROLE_CHANGED);

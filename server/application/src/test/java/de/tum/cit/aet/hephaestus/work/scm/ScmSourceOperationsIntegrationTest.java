@@ -315,7 +315,6 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
         if (change)
             StoredWorkFixtures.change(
                     jdbc, work, Map.of(gitlab ? "discussions_read_whole" : "discussion_read_whole", true));
-        var kind = change ? ScmItemEvents.PULL_REQUEST : ScmItemEvents.ISSUE;
         var item = StoredWorkFixtures.selectWork(space, root.itemId(), work.id());
         var access = new SourceOperations.Access(space, accountId(author), "review", "fixture", 1, "PERSONAL");
         var fixture = new Discussed(work, item, author, other, access);

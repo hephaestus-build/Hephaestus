@@ -92,6 +92,6 @@ class PageSupportWorkDisplayIntegrationTest extends BaseIntegrationTest {
         if (!place.gitHub()) WorkspaceTestFixtures.enabledGitLabFeatures(jdbc, place.id());
         var work =
                 StoredWorkFixtures.work(jdbc, place, true, 900, "Earlier work with the same concern", "Earlier work.");
-        return work.select(current.workspaceId(), current.connectionId());
+        return work.select(current.workspaceId(), Objects.requireNonNull(current.connectionId()));
     }
 }

@@ -326,17 +326,6 @@ class PracticesAcrossWorkspaceServiceTest {
             int daysAgo,
             CheckOutcome outcome,
             @Nullable FeedbackMode sealedFeedbackMode) {
-        check(practice, developer, item, daysAgo, outcome, sealedFeedbackMode, false);
-    }
-
-    private void check(
-            PracticeFacts practice,
-            long developer,
-            long item,
-            int daysAgo,
-            CheckOutcome outcome,
-            @Nullable FeedbackMode sealedFeedbackMode,
-            boolean earlierReview) {
         var base = ReviewTestData.view(
                 item,
                 UUID.randomUUID(),

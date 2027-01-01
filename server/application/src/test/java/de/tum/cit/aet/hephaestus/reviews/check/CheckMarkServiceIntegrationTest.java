@@ -75,11 +75,7 @@ class CheckMarkServiceIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private Checks holds;
 
-    @Autowired
-    private List<PersonDataCatalog> catalogs;
 
-    @Autowired
-    private JdbcTemplate jdbc;
 
     @Autowired
     private MeetingTransactions meetings;

@@ -93,7 +93,7 @@ class SourceWriterReadTest extends BaseUnitTest {
 
     private void document() {
         when(documents.findAccess(1, 2))
-                .thenReturn(Optional.of(new OutlineDocumentAccess(1, 2, 3, "author", null, null, null)));
+                .thenReturn(Optional.of(new OutlineDocumentAccess(1, 2, 3, "author", null, new String[0], null)));
         when(history.recorded(1, 3)).thenReturn(Optional.of(OutlineClientFixture.server(3, 1, true, URL, URL, "team")));
         when(providers.findProviderId("OUTLINE", URL)).thenReturn(Optional.of(7L));
     }
@@ -140,8 +140,8 @@ class SourceWriterReadTest extends BaseUnitTest {
     @Test
     void shouldStopBeforeResolvingAnUnrelatedDocumentOrABlankAddress() {
         when(documents.findAccess(1, 2))
-                .thenReturn(Optional.of(new OutlineDocumentAccess(1, 4, 3, "author", null, null, null)))
-                .thenReturn(Optional.of(new OutlineDocumentAccess(1, 2, 3, "author", null, null, null)));
+                .thenReturn(Optional.of(new OutlineDocumentAccess(1, 4, 3, "author", null, new String[0], null)))
+                .thenReturn(Optional.of(new OutlineDocumentAccess(1, 2, 3, "author", null, new String[0], null)));
         assertThat(outline.permits(1, 2)).isFalse();
         verifyNoInteractions(history);
         when(history.recorded(1, 3)).thenReturn(Optional.of(OutlineClientFixture.server(3, 1, true, " ", URL, "team")));

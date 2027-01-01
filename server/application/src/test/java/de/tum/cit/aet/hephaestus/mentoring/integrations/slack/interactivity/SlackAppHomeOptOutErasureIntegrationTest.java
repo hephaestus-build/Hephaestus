@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.interactivity;
 
+import java.util.Arrays;
+
 import static de.tum.cit.aet.hephaestus.accounts.auth.oauth.VerifiedAccountClaimFixture.verifiedClaim;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -739,7 +741,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
                         threadTs,
                         "1700000000.000000",
                         1,
-                        java.util.Arrays.toString(members).replace('[', '{').replace(']', '}'));
+                        Arrays.toString(members).replace('[', '{').replace(']', '}'));
         return Objects.requireNonNull(threadRepository.threadId(item));
     }
 

@@ -541,7 +541,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
         Project stopped = repository(source, NATIVE_ID, NAME);
         syncTargets.reconcileSyncTargetIdentity(monitor(own, NATIVE_ID).getId(), NATIVE_ID, NAME);
         long root = itemWriter
-                .findNative(own.getId(), source.getId(), new ItemKind(ItemKind.GITLAB_PROJECT), Long.toString(NATIVE_ID))
+                .findNative(own.getId(), Objects.requireNonNull(source.getId()), new ItemKind(ItemKind.GITLAB_PROJECT), Long.toString(NATIVE_ID))
                 .orElseThrow();
         monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
         assertThat(projects.findById(stopped.getId())).isPresent();

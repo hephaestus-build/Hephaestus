@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
+import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.any;
@@ -116,7 +118,7 @@ class ConnectionReviewsTest {
         reviews.choose(1, 2, 3, true);
         reviews.choose(1, 2, 3, false);
         assertThat(connection.getAllowedActions()).containsExactly(Operation.DIRECT_MESSAGE);
-        verify(audit, times(2)).record(any(de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry.class));
+        verify(audit, times(2)).record(any(ConfigAuditEntry.class));
     }
 
     @Test

@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook;
 
+import org.mockito.Mockito;
+
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -55,8 +57,8 @@ public record OutlineDeliveryFixture(OutlineDeliveryProof proof, long workspaceI
         if (connection == null) return new EventHandler.Answer.Skipped();
         var steps = mock(EventSteps.class);
         when(steps.eventId()).thenReturn(1L);
-        org.mockito.Mockito.lenient().when(steps.claim(anyString())).thenReturn(true);
-        org.mockito.Mockito.lenient().when(steps.claimEvent()).thenReturn(true);
+        Mockito.lenient().when(steps.claim(anyString())).thenReturn(true);
+        Mockito.lenient().when(steps.claimEvent()).thenReturn(true);
         return handler.handle(
                 new Event(
                         handler.tool(),

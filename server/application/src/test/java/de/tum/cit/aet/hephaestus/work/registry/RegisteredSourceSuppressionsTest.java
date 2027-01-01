@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.registry;
 
+import java.util.Optional;
+
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -65,8 +67,8 @@ class RegisteredSourceSuppressionsTest extends BaseUnitTest {
         when(other.tool()).thenReturn("QUILLROOM");
         var first = new ItemRef(WORKSPACE, 41L, kind, 21L);
         var second = new ItemRef(WORKSPACE, 42L, alternate, 22L);
-        when(outline.documentId(first)).thenReturn(java.util.Optional.of(101L));
-        when(other.documentId(second)).thenReturn(java.util.Optional.of(102L));
+        when(outline.documentId(first)).thenReturn(Optional.of(101L));
+        when(other.documentId(second)).thenReturn(Optional.of(102L));
         when(outline.sourcesOfErasedAuthors(WORKSPACE, kind.value(), List.of(101L)))
                 .thenReturn(Set.of(101L));
         var checked = new RegisteredSourceSuppressions(List.of(outline, other), people);
