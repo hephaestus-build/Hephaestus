@@ -110,9 +110,9 @@ class SessionComments {
 
     Answer<Intent> send(
             long ws, long item, ItemSends.Send send, String name, Map<String, String> inputs, @Nullable String model) {
-        var current = OnWork.CURRENT.orElse(null);
-        if (current == null
-                || current.owner().workspace() != ws
+        if (!OnWork.CURRENT.isBound()) return refuse(ws, item, send);
+        var current = OnWork.CURRENT.get();
+        if (current.owner().workspace() != ws
                 || current.item() != item
                 || !Sessions.shared(item).equals(send.by())
                 || !current.thread().equals(Optional.ofNullable(inputs.get("thread")))
