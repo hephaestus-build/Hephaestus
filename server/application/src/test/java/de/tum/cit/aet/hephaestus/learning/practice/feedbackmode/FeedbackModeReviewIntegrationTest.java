@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.learning.practice.feedbackmode;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.learning.practice.CatalogOriginPresenter;
 import de.tum.cit.aet.hephaestus.learning.practice.GroupAttributes;
@@ -199,7 +199,7 @@ class FeedbackModeReviewIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     /** A practice can name only a kind of work that a connected tool of its workspace offers. */
     private Workspace connectedWorkspace(
-            String slug, String displayName, String accountLogin, AccountType accountType, User owner) {
+            String slug, String displayName, String accountLogin, AccountType accountType, ProviderUser owner) {
         var workspace = createWorkspace(slug, displayName, accountLogin, accountType, owner);
         connectActivitySource(workspace, ensureGitHubProvider());
         return workspace;
