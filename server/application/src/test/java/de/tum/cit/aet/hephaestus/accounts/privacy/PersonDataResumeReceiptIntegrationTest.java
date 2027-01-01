@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
@@ -508,6 +509,7 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
                 new SimpleMeterRegistry(),
                 mock(PrivacyJournal.class),
                 mock(PrivacyJournalShipping.class),
-                replyDeletions);
+                replyDeletions,
+                mock(TextErasure.class));
     }
 }

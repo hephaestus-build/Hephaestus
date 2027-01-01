@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.Mockito.mock;
 
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -51,6 +52,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredSlackParticipants;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredWorkspacePurges;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestrictedRowRepair;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -2243,7 +2245,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 beans.getBean(MeterRegistry.class),
                 journal,
                 shipping,
-                replyDeletions);
+                replyDeletions,
+                mock(TextErasure.class));
         var initialized = beans.getAutowireCapableBeanFactory()
                 .initializeBean(unadvised, "recoveryService" + System.identityHashCode(unadvised));
         return PersonDataService.class.cast(initialized);

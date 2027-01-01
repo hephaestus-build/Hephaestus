@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RunningActions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.LoggedEvents;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -58,6 +59,7 @@ import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -115,6 +117,8 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private List<PersonDataCatalog> catalogs;
 
+    private TextErasure textErasure = mock(TextErasure.class);
+
     /** The steps in the order in which they ran, and where the erasure took the copy fence and gave it back. */
     private final List<String> events = new ArrayList<>();
 
@@ -142,6 +146,35 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
         var administrator = new Account("Administrator");
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
         adminId = Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+    }
+
+    @Test
+    void shouldKeepTheOriginalsWhenTheTextSearchFailsAndSearchAgainOnResume() {
+        var source = new Step("original");
+        source.rows.add(row("words"));
+        textErasure = (requestId, person) -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive())
+                    .isFalse();
+            assertThat(person.accountId()).isEqualTo(personId);
+            assertThat(source.rows).containsExactly(row("words"));
+            events.add("search " + requestId);
+            if (events.stream().filter(event -> event.startsWith("search ")).count() == 1)
+                throw new IllegalStateException("Search failed");
+        };
+        var erasure = service(new SimpleMeterRegistry(), source);
+        UUID id = admit(erasure);
+        erasure.run(id);
+
+        assertThat(events)
+                .containsSubsequence("fence taken", "search " + id, "fence free")
+                .doesNotContain("original");
+        assertThat(source.rows).containsExactly(row("words"));
+        assertStopped(id, "STORE_ERASURE_FAILED");
+        events.add("resume");
+        confirm(erasure, id);
+        erasure.run(id);
+        assertThat(events).containsSubsequence("resume", "fence taken", "search " + id, "original", "fence free");
+        assertThat(source.rows).isEmpty();
     }
 
     /** A receipt without its erasure would keep the rows for ever, and an erasure without its receipt hides its count. */
@@ -575,7 +608,8 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
                 meters,
                 mock(PrivacyJournal.class),
                 mock(PrivacyJournalShipping.class),
-                replyDeletions);
+                replyDeletions,
+                textErasure);
     }
 
     /** A step that deletes its rows, which the test keeps in memory. */

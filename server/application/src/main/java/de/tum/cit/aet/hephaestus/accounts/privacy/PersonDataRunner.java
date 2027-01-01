@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.platform.errors.JournalPendingException;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -66,6 +67,7 @@ final class PersonDataRunner {
     private final MeterRegistry meters;
     private final PrivacyJournalShipping shipping;
     private final PersonDataReplyDeletions replies;
+    private final TextErasure textErasure;
 
     private record FrozenErasure(
             Map<String, PersonDataSelection> selections, PersonScope scope, Set<String> inventory) {}
@@ -224,6 +226,8 @@ final class PersonDataRunner {
             Map<String, PersonDataSelection> frozen = admitted.selections();
             Set<String> inventory = admitted.inventory();
             for (var store : registry.stores()) prepare(store, admitted, activeStore);
+            // The search needs the original words. No source may disappear until all copies have been checked.
+            textErasure.erase(id, admitted.scope());
             for (var store : registry.stores()) {
                 // Before the step, which holds the account and the request: an ask waits for an attempt that is
                 // ending. The admission has committed, so no newer answer can follow. No outbox runs during a

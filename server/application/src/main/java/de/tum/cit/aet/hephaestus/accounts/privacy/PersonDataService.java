@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.platform.errors.JournalPendingException;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -71,7 +72,8 @@ public class PersonDataService implements AccountErasure {
             MeterRegistry meters,
             PrivacyJournal journal,
             PrivacyJournalShipping shipping,
-            PersonDataReplyDeletions replies) {
+            PersonDataReplyDeletions replies,
+            TextErasure textErasure) {
         this.scopes = scopes;
         this.registry = registry;
         this.requests = requests;
@@ -85,7 +87,7 @@ public class PersonDataService implements AccountErasure {
         this.shipping = shipping;
         this.replies = replies;
         this.runner = new PersonDataRunner(
-                scopes, registry, requests, hold, transactions, mapper, jdbc, meters, shipping, replies);
+                scopes, registry, requests, hold, transactions, mapper, jdbc, meters, shipping, replies, textErasure);
     }
 
     @PostConstruct
