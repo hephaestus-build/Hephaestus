@@ -210,7 +210,7 @@ public class WorkspaceContextFilter implements Filter {
             boolean emergency = !workspace.isPersonal()
                     && SecurityUtils.isSuperAdmin()
                     && SecurityUtils.getCurrentAccountId()
-                            .filter(id -> workspaceMembershipRepository.hasEmergencyAccess(workspace.getId(), id))
+                            .filter(id -> hasEmergencyAccess(workspace.getId(), id))
                             .isPresent();
             if (emergency
                     && !WorkspaceAdmission.grants(roles, WorkspaceRole.ADMIN)
@@ -296,7 +296,7 @@ public class WorkspaceContextFilter implements Filter {
         if (!SecurityUtils.isSuperAdmin()
                 || !WorkspaceAdmission.admitsOwnerAppointment(workspace)
                 || SecurityUtils.getCurrentAccountId()
-                        .filter(id -> workspaceMembershipRepository.hasEmergencyAccess(workspace.getId(), id))
+                        .filter(id -> hasEmergencyAccess(workspace.getId(), id))
                         .isEmpty()) return false;
         if ("POST".equalsIgnoreCase(method)) return "/members/owner".equals(remainingPath);
         return "GET".equalsIgnoreCase(method)
@@ -304,6 +304,11 @@ public class WorkspaceContextFilter implements Filter {
                 && workspaceMembershipRepository
                         .findOwnerAccountIds(workspace.getId())
                         .isEmpty();
+    }
+
+    private boolean hasEmergencyAccess(long workspace, long account) {
+        return OrganizationJobs.workspace(workspace)
+                .call(() -> workspaceMembershipRepository.hasEmergencyAccess(workspace, account));
     }
 
     /** Whether the workspace is the one that the host's authenticator verified, active, and the account still a member. */

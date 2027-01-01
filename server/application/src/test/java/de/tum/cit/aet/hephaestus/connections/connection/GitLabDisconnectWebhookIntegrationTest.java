@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Duration;
@@ -184,6 +185,7 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
         assertThat(webhooksAtRevocation).containsExactly(Map.of());
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldForgetTheHookAtOnceAndRemoveItWhenGitLabAcceptsTheTokenAgain() {
         long group = id();
@@ -209,6 +211,7 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
         assertThat(gitlab.get(group)).isEmpty();
     }
 
+    @UnboundEntryPoint
     @Test
     @ExtendWith(OutputCaptureExtension.class)
     void shouldDisconnectAndKeepTheRemovalOpenWhenTheStoredTokenIsUnreadable(CapturedOutput output) {

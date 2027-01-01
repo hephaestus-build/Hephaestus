@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles;
 import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryListing;
 import de.tum.cit.aet.hephaestus.testconfig.TestAsyncConfiguration;
 import de.tum.cit.aet.hephaestus.testconfig.TestSecurityConfig;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.sql.Timestamp;
@@ -149,6 +150,7 @@ class ScheduledWorkAcrossReplicasIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The real proxied job of one context, while the other context holds its lock, does not run its body. */
+    @UnboundEntryPoint
     @Test
     void shouldSkipARealJobWhileTheOtherContextHoldsItsLock() {
         String name = "oauth-state-nonce-cleanup";
@@ -192,6 +194,7 @@ class ScheduledWorkAcrossReplicasIntegrationTest extends BaseIntegrationTest {
      * A GitHub redelivery run that starts while another replica's run holds the lock does not start its body, so
      * two runs never redeliver the same events. A run that starts takes the lock, which moves {@code locked_at}.
      */
+    @UnboundEntryPoint
     @Test
     void shouldSkipAGitHubRedeliveryRunWhileTheOtherContextHoldsItsLock() {
         String name = "github-webhook-redelivery";

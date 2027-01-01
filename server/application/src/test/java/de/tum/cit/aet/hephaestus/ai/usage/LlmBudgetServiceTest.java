@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.ai.usage;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -13,6 +14,7 @@ import java.math.BigDecimal;
 import java.sql.Connection;
 import java.time.Instant;
 import java.time.YearMonth;
+import java.util.Optional;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -344,6 +346,26 @@ class LlmBudgetServiceTest extends BaseUnitTest {
             caps(null, "1.00");
             spend("0", "0", false, "0", "0", false);
             assertThat(hold(UsageFundingSource.WORKSPACE, null)).isEqualTo(LlmBudgetHold.UNBOUNDED);
+        }
+
+        @Test
+        void shouldAlsoHoldTheInstallationBudgetForSharedModelsOnly() {
+            caps("50.00", "50.00");
+            spend("2.00", "0", false, "0", "0", false);
+            assertThat(hold(UsageFundingSource.WORKSPACE, "0.10")).isEqualTo(LlmBudgetHold.FITS);
+            verifyNoInteractions(totals);
+
+            var limit = BigDecimal.TEN;
+            when(totals.lockInstallationBudget()).thenReturn(Optional.of(new LlmBudget.Choice(limit, "ADMIN")));
+            when(totals.installationBalance(null))
+                    .thenReturn(Optional.of(
+                            balance("INSTALLATION", limit, new BigDecimal("9.95"), BigDecimal.ZERO, false)));
+            assertThat(hold(UsageFundingSource.INSTANCE, "0.10")).isEqualTo(LlmBudgetHold.EXHAUSTED);
+            assertThat(hold(UsageFundingSource.INSTANCE, "0.05")).isEqualTo(LlmBudgetHold.FITS);
+            var order = inOrder(totals, balances);
+            order.verify(totals).lockInstallationBudget();
+            order.verify(balances).lock(WORKSPACE_ID, UsageFundingSource.INSTANCE);
+            order.verify(totals).installationBalance(null);
         }
 
         @Test

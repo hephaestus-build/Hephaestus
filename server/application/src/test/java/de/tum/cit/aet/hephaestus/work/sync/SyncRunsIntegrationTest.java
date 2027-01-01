@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitH
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.work.sync.metrics.SyncMetrics;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -297,6 +298,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .getStatus();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldContinueTheJobOfAStoppedServerInTheSameRow() {
         var stopped = new Server[1];
@@ -328,6 +330,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(ended.getLost()).isZero();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldRefuseEachWriteOfAServerThatLostItsJob() throws Exception {
         var paused = new CompletableFuture<SyncExecutionHandle>();
@@ -368,6 +371,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(ended.getLost()).isOne();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldNotTakeAJobWhileItsServerStoresAPage() throws Exception {
         long id = lostJob(0, false);
@@ -406,6 +410,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         page.commitAfter(others, () -> assertThat(others).isCompleted());
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @CsvSource({"0,false,PENDING", "1,false,PENDING", "2,false,FAILED", "0,true,CANCELLED", "2,true,CANCELLED"})
     void shouldEndAJobThatLosesItsServerAgainAndAgainOrThatAnAdminCancelled(
@@ -425,6 +430,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     /** The previous release wrote no hold, and it only marked a waiting job that an admin canceled. */
+    @UnboundEntryPoint
     @ParameterizedTest
     @CsvSource({"RUNNING,false,1,SUCCEEDED", "PENDING,true,0,CANCELLED"})
     void shouldTakeAJobOfThePreviousReleaseOnceWhenTwoServersLookAtTheSameTime(
@@ -466,6 +472,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     /** After a pause of the database, the row of a healthy job is old until the next heartbeat. */
+    @UnboundEntryPoint
     @Test
     void shouldNotTakeItsOwnLiveJob() {
         var alone = new Server[1];
@@ -482,6 +489,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(onlyJob().getLost()).isZero();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldEndAWaitingJobAtOnceWhenAnAdminCancelsIt() {
         var busy = server();
@@ -501,6 +509,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     /** The stop interrupts the thread, so a call to the provider can throw. */
+    @UnboundEntryPoint
     @Test
     void shouldContinueAJobWhoseBodyThrowsWhileItsServerStops() {
         var stopped = new Server[1];
@@ -560,6 +569,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(server.reads).containsExactly(WAITING);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldWaitWhileTheWorkspaceIsPausedAndContinueAfterIt() {
         var server = new Server[1];
@@ -587,6 +597,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(onlyJob().getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldNeverContinueAJobOfAConnectionThatEnded() {
         var busy = server();
@@ -601,6 +612,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(onlyJob().getStatus()).isEqualTo(SyncJobStatus.CANCELLED);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldTakeTheNextJobWhenOneCannotBeTaken() {
         var other = createWorkspace(
@@ -628,6 +640,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(onlyJob().getStatus()).isEqualTo(SyncJobStatus.PENDING);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldReleaseALostJobEvenWhenThisServerHasNoRunnerForItsTool() {
         long id = lostJob(0, false);
@@ -643,6 +656,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(guard.reasonToWait(workspace.getId())).isEmpty();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldPurgeAWorkspaceWhoseJobWaits() {
         var busy = server();
@@ -696,6 +710,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     /** The schedule fires at three each night. */
+    @UnboundEntryPoint
     @Test
     void shouldAskForTheScheduledReadOnceItsTimePassed() {
         var server = server();
@@ -722,6 +737,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(server.reads).containsExactly(FULL, WAITING, FULL);
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @CsvSource({
         "SUCCEEDED,1 minute,false",
@@ -747,6 +763,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(server.reads).hasSize(expected ? 2 : 1);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldReportHowLongAJobWaitsThatAServerCanTake() {
         var server = new Server(handle -> {}, handle -> {});

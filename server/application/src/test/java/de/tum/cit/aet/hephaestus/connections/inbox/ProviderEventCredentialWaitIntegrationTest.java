@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -116,6 +117,7 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(strings = {"GITLAB", "GITHUB", "SLACK", "OUTLINE"})
     void shouldKeepTheEventUnspentUntilTheProviderAcceptsACredential(IntegrationKind kind) {
@@ -341,6 +343,7 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
         assertThat(store.deleteWaiting(cutoff)).isEqualTo(new ProviderEventStore.Expired(1, 1));
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldDeleteAnEventThatWaitedForTheRetentionOfAFailedEvent() {
         var connection = connected(IntegrationKind.GITLAB);
@@ -363,6 +366,7 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(ids.get(1), ids.get(2), due);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldDeleteAnEventThatWaitedAsLongForTheResumeOfItsWorkspaceButNeverARemoval() {
         var suspended = connected(IntegrationKind.SLACK);

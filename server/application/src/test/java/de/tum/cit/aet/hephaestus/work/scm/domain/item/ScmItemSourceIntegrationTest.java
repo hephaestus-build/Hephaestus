@@ -479,7 +479,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         long replacement = WorkspaceTestFixtures.sourceId(id);
         jdbc.update("""
             UPDATE gitlab.connected_project SET connection_id=?, proof_connection_id=NULL,
-                proof_access_generation=NULL, public_check_at=NULL, repository_visibility_confirmed_at=NULL
+                proof_access_generation=NULL, public_observation_at=NULL, repository_visibility_confirmed_at=NULL
             WHERE workspace_id=?
             """, replacement, id);
         confirmPublic(id);
@@ -498,7 +498,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         for (String connected : List.of("github.connected_repository", "gitlab.connected_project"))
             jdbc.update(
                     "UPDATE " + connected
-                            + " SET repository_visibility_confirmed_at=now(), public_check_at=now(), "
+                            + " SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
                             + WorkspaceTestFixtures.withCurrentAccess(connected) + " WHERE workspace_id=?",
                     workspace);
     }

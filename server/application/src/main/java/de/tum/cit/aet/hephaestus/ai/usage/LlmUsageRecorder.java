@@ -174,10 +174,15 @@ public class LlmUsageRecorder {
         return insert(call, null);
     }
 
-    /** After the draft claim locks, before the model lock. */
+    /** Lock before any local budget that this call can charge. */
     @Transactional(propagation = Propagation.MANDATORY)
     public LlmBudget.Choice lockInstallationBudget() {
         return budgetRepository.lockInstallationBudget().orElse(LlmBudget.Choice.NOT_CHOSEN);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean fitsPersonalIncrease(LlmBudget.Choice choice, BigDecimal increment, Instant at) {
+        return budgetService.installationHold(choice, increment, at) == LlmBudgetHold.FITS;
     }
 
     /** Use one database instant for the month and the insert, even if the lock waited across midnight. */

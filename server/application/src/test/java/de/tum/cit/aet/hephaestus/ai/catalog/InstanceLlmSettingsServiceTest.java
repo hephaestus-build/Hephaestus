@@ -1,13 +1,17 @@
 package de.tum.cit.aet.hephaestus.ai.catalog;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
+import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.math.BigDecimal;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -27,6 +31,19 @@ class InstanceLlmSettingsServiceTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         settingsService = new InstanceLlmSettingsService(settingsRepository, llmSettingsAudit);
+    }
+
+    @Test
+    void shouldRefuseMoreThanTheInstallationAllowsWithoutChangingTheGlobalSettings() {
+        when(settingsRepository.lockInstallationLimit()).thenReturn(Optional.of(BigDecimal.TEN));
+        assertThatThrownBy(() -> settingsService.setPersonalBudgets(new BigDecimal("10.01"), BigDecimal.ONE))
+                .isInstanceOf(InvalidInputException.class);
+        verify(settingsRepository, never()).setPersonalCaps(any(), any());
+        settingsService.setPersonalBudgets(BigDecimal.TEN, BigDecimal.ONE);
+        verify(settingsRepository).setPersonalCaps(BigDecimal.TEN, BigDecimal.ONE);
+        settingsService.setPersonalBudgets(null, null);
+        verify(settingsRepository).setPersonalCaps(null, null);
+        verify(settingsRepository, never()).save(any());
     }
 
     @Nested

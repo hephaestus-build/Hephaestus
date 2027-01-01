@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitL
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.LiveGitLabTest;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
@@ -113,6 +114,7 @@ class GitLabWebhookDeliveryLiveTest extends BaseIntegrationTest {
     private @Nullable Long workspaceId;
     private @Nullable Long projectId;
 
+    @UnboundEntryPoint
     @Test
     void shouldMirrorTheIssueAndMergeRequestThatGitLabDeliversToTheConnectionRoute() throws Exception {
         String host = Objects.requireNonNull(System.getenv("HEPHAESTUS_LIVE_GITLAB_WEBHOOK_HOST"));

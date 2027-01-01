@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesWorkspacePurgeAdapter;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRetentionService;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -448,6 +449,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
      * Slack keeps answering "not now". The deletes go on until the last time of the removal, 24 hours after the erasure
      * asked for it, however many attempts that takes. Then the erasure stops and lists the reply.
      */
+    @UnboundEntryPoint
     @Test
     void shouldTryAReplyUntilItsLastTimeAndThenListIt() {
         int attempts = 31;
@@ -653,6 +655,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
      * answer the Resume: the pass after it asks again with a new last time. Resume needs no confirmation for a reply
      * that Hephaestus deletes; the delete then runs, and the erasure completes.
      */
+    @UnboundEntryPoint
     @Test
     void shouldStopARecoveryRunForAReplyThatNoDeleteSettledAndDeleteItAfterResume() {
         Asked asked = delivered();

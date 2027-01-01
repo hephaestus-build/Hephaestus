@@ -76,6 +76,7 @@ export interface Tool {
 	order?: number;
 	/** This site is implicit when the tool is named. Keep the host for every other installation. */
 	publicHost?: string;
+	evidenceKinds?: { change: string; issue: string };
 	/** A page can name these without workspace options. The labels confer no capabilities. */
 	nouns?: ReadonlyMap<string, WorkNoun>;
 	/** Other names that open the tool in Integrations. */

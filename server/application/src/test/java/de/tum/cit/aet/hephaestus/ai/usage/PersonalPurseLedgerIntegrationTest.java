@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -105,6 +106,7 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
      * The gauge counts this month's calls of unknown cost by source. Rows of this month would refuse other tests'
      * personal calls, so the rows and both reads share one transaction that rolls back.
      */
+    @UnboundEntryPoint
     @Test
     void shouldCountThisMonthsCallsOfUnknownCostBySource() {
         long ada = accountId(persistUser("purse-gauge"));

@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.ai.catalog.LlmModel;
 import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelRepository;
+import de.tum.cit.aet.hephaestus.ai.catalog.ModelVisibility;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
@@ -31,7 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@WorkspaceAgnostic("Personal conversations have no workspace; the instance provides their models and budgets")
+@WorkspaceAgnostic("The organization chooses personal models and budgets outside workspaces")
 public class PersonalAiSettingsService {
     private final InstanceLlmSettingsService settings;
     private final PersonalModelAssignmentRepository assignments;
@@ -80,7 +81,9 @@ public class PersonalAiSettingsService {
             return;
         }
         if (current != null && modelId.equals(current.getModel().getId())) return;
-        LlmModel model = models.findByIdForUpdate(modelId).orElseThrow(PersonalModelUnusableException::gone);
+        LlmModel model = models.findByIdForUpdate(modelId)
+                .filter(candidate -> candidate.getVisibility() == ModelVisibility.PUBLIC)
+                .orElseThrow(PersonalModelUnusableException::gone);
         DataHandlingTier declared = model.getDataHandlingTier();
         if (declared != tier) throw PersonalModelUnusableException.declaredAs(declared);
         PersonalModelProblem problem = PersonalAdmissionPolicy.problem(PersonalAdmissionPolicy.Slot.of(
@@ -93,6 +96,7 @@ public class PersonalAiSettingsService {
     private PersonalAiSettingsDTO view(PersonalCaps instance) {
         Map<DataHandlingTier, Long> chosen = chosen();
         List<LlmModel> offered = models.findAllWithConnection().stream()
+                .filter(model -> model.getVisibility() == ModelVisibility.PUBLIC)
                 .filter(model -> model.getDataHandlingTier() != DataHandlingTier.UNDECLARED
                         || chosen.containsValue(model.getId()))
                 .toList();

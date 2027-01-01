@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -274,6 +275,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         assertThat(replay.event().payload()).containsExactly(first.event().payload());
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void endsPersistentContentionAndReleasesTheNextEventInTheScope(boolean writeFence) {
@@ -343,6 +345,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
                 .value();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldCountAnEventAsDueAndNotBehindALockOnceItsWorkspaceIsPausedBeforeTheNextClaim() {
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("paused-lock-wait"));
@@ -364,6 +367,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         assertThat(oldest(InboxMetricNames.OLDEST_DUE_SECONDS)).isGreaterThanOrEqualTo(1200);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldCountARemovalNoticeOfAPausedWorkspaceBehindItsLock() {
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("paused-notice-lock"));
@@ -444,6 +448,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         assertThat(nextAttempt(interrupted.id()).transientSince()).isNull();
     }
 
+    @UnboundEntryPoint
     @Test
     void aProviderWaitReplacesTheLockWait() {
         store.store(List.of(arrival("github.?.?.installation", "rate-limited")));
@@ -750,6 +755,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
                 .hasValueSatisfying(next -> assertThat(delivery(next)).isEqualTo("x-2"));
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldReportWhenTheNewestFailedEventEndedAlsoAfterARestart() {
         store.store(List.of(arrival("github.?.?.installation", "d-1")));

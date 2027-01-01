@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.actions.notification.email.EmailRenderer;
 import de.tum.cit.aet.hephaestus.actions.notification.email.Emails;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -84,6 +85,7 @@ class ClosedWorkspaceEmailsIntegrationTest extends AbstractWorkspaceIntegrationT
         SilentModeRows.turnOff(fixtureSql);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldEmailEachOwnerOnceAndAgainThirtyDaysAfterTheLastEmail() throws Exception {
         User owner = persistUser("closed-notice-owner");
@@ -136,6 +138,7 @@ class ClosedWorkspaceEmailsIntegrationTest extends AbstractWorkspaceIntegrationT
                 .containsExactlyInAnyOrder(accountId(owner), accountId(late));
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldEmailNobodyOnceAnOwnerSetTheErasureDate() {
         User owner = persistUser("decided-notice-owner");
@@ -150,6 +153,7 @@ class ClosedWorkspaceEmailsIntegrationTest extends AbstractWorkspaceIntegrationT
         assertThat(recipients(workspace)).isEmpty();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldAskNobodyAboutAWorkspaceThatAnOwnerDeleted() {
         User owner = persistUser("deleted-notice-owner");
