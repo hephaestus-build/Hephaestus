@@ -146,8 +146,8 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
         for (long shared : new long[] {root, work})
             assertThat(readersOf(shared)).containsExactlyInAnyOrder(first.getId(), peer.getId());
         jdbc.update("""
-                INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by,evidence,evidence_expires_at)
-                VALUES (gen_random_uuid(),?,?,'gitlab.merge_request.opened','v1',now(),'WEBHOOK','{"title":"review"}',now()+interval '1 day')
+                INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by,evidence)
+                VALUES (gen_random_uuid(),?,?,'gitlab.merge_request.opened','v1',now(),'WEBHOOK','{"title":"review"}')
                 """, ws, work);
 
         if (restore) {

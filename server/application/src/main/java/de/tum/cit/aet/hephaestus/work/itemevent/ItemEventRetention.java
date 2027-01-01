@@ -28,7 +28,6 @@ class ItemEventRetention {
 
     void retire(Instant now) {
         int limit = timing.sweepBatchSize();
-        transactions.executeWithoutResult(status -> events.forgetExpiredEvidence(now, limit));
         deleteExpired(now.minus(timing.historyFor()), limit);
     }
 

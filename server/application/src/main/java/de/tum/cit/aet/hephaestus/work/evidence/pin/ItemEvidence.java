@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.evidence.pin;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders.Purpose;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
@@ -20,6 +21,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
@@ -86,7 +88,7 @@ class ItemEvidence implements WorkReads {
         }
     }
 
-    record Body(ItemContent content, Optional<Gap> gap) {}
+    record Body(ItemContent content, Optional<Gap> gap, List<PersonIdentity> writers) {}
 
     private static String identity(Authorized reader, Address address, String visibility) {
         return new CanonicalDigest()
@@ -122,7 +124,10 @@ class ItemEvidence implements WorkReads {
             if (answer instanceof Gap gap) return new Unread(gap);
             var content = (Content) answer;
             var exact = address.at(content.value().version());
-            var body = JSON.writeValueAsString(new Body(content.value(), content.gap()));
+            var writers = content.writers().stream()
+                    .sorted(Comparator.comparing(SourceDependencies::writer))
+                    .toList();
+            var body = JSON.writeValueAsString(new Body(content.value(), content.gap(), writers));
             if (body.getBytes(StandardCharsets.UTF_8).length > ObjectKey.CAPACITY) return new Unread(Gap.TOO_LARGE);
             var dependencies = new TreeSet<String>();
             dependencies.add(
@@ -179,7 +184,7 @@ class ItemEvidence implements WorkReads {
                 authority(read),
                 JSON.valueToTree(new Occurrence(reader.connectionId(), address, targets)),
                 read.owner() == Owner.WORK ? reader.connectionId() : null);
-        return new Opened(reference, body.content(), body.gap());
+        return new Opened(reference, body.content(), body.gap(), body.writers());
     }
 
     @Override
@@ -187,11 +192,37 @@ class ItemEvidence implements WorkReads {
         index.release(workspaceId, kind.name(), ownerId);
     }
 
-    @Override
-    public List<Reference> references(Read read) {
+    private List<Reference> recorded(Read read) {
         return index.reads(read.reader().workspaceId(), authority(read)).stream()
                 .map(node -> JSON.treeToValue(node, Reference.class))
-                .filter(ref -> read.reader().visibility(ref.address()).isPresent())
+                .toList();
+    }
+
+    @Override
+    public Optional<Reference> previous(Read read, Address address) {
+        var matches = recorded(read).stream()
+                .filter(ref -> {
+                    var prior = ref.address();
+                    return prior.kind().equals(address.kind())
+                            && prior.item().equals(address.item())
+                            && prior.part().equals(address.part())
+                            && prior.member().equals(address.member());
+                })
+                .limit(2)
+                .toList();
+        if (matches.isEmpty()) return Optional.empty();
+        var prior = matches.getFirst();
+        if (matches.size() != 1
+                || !read.reader().covers(prior.address())
+                || (address.version().isPresent()
+                        && !address.version().equals(prior.address().version()))) throw new SecurityException();
+        return Optional.of(prior);
+    }
+
+    @Override
+    public List<Reference> references(Read read) {
+        return recorded(read).stream()
+                .filter(ref -> read.reader().covers(ref.address()))
                 .toList();
     }
 
