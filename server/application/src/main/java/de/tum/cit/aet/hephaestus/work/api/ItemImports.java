@@ -38,12 +38,12 @@ public class ItemImports {
                 .params(workspace, connection, tool, version.lifecycle(), version.credential())
                 .query(Long.class).optional().orElseThrow(() -> new IllegalStateException("Connection changed"));
         if (parentItemId != null) {
-            jdbc.sql("""
+            if (jdbc.sql("""
                     SELECT item_id FROM item_connection
                     WHERE workspace_id=? AND connection_id=? AND item_id=? FOR KEY SHARE
                     """)
                     .params(workspace, connection, parentItemId)
-                    .query(Long.class).optional().orElseThrow(() -> new IllegalStateException("Parent not selected"));
+                    .query(Long.class).optional().isEmpty()) throw new IllegalStateException("Parent not selected");
         }
         // A separate statement sees a concurrent insertion after ON CONFLICT waits for its commit.
         jdbc.sql("""
@@ -62,12 +62,12 @@ public class ItemImports {
                 INSERT INTO item_connection(workspace_id,connection_id,item_id,server_id,source_tool,parent_item_id)
                 VALUES (?,?,?,?,?,?) ON CONFLICT (workspace_id,connection_id,item_id) DO NOTHING
                 """)
-                .params(workspace, connection, item, server, tool, parentItemId).update();
+                .params(workspace, connection, item, server, tool).param(parentItemId).update();
         if (inserted == 0) {
             boolean sameParent = jdbc.sql("""
                     SELECT parent_item_id IS NOT DISTINCT FROM CAST(? AS bigint) FROM item_connection
                     WHERE workspace_id=? AND connection_id=? AND item_id=?
-                    """).params(parentItemId, workspace, connection, item).query(Boolean.class).single();
+                    """).param(parentItemId).params(workspace, connection, item).query(Boolean.class).single();
             if (!sameParent) throw new IllegalStateException("Withdraw the old copy before moving the item");
         } else {
             // The first selection chooses the root. A second copy can never take over a pin.
@@ -81,7 +81,7 @@ public class ItemImports {
                                    AND parent.id=? AND parent.acting_connection_id=?)
                             THEN ? ELSE i.acting_connection_id END
                     WHERE i.workspace_id=? AND i.id=?
-                    """).params(parentItemId, connection, parentItemId, connection, connection, workspace, item).update();
+                    """).param(parentItemId).param(connection).param(parentItemId).params(connection, connection, workspace, item).update();
         }
         return new ItemRef(workspace, item, kind, connection);
     }

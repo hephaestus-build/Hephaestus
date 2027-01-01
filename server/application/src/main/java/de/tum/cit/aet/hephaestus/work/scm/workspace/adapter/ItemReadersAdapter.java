@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.adapter;
 
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
+
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.contract.ItemReaders;
@@ -33,7 +35,7 @@ class ItemReadersAdapter implements ItemReaders {
     private static final Set<String> PLACES = Set.of(ScmItemEvents.ISSUE.value(), ScmItemEvents.PULL_REQUEST.value());
 
     private final WorkItems work;
-    private final de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository places;
+    private final ScmItemQueryRepository places;
     private final RepositoryReadAccess access;
     private final StoredWorkReader stored;
     private final IdentityProviderLookup providers;

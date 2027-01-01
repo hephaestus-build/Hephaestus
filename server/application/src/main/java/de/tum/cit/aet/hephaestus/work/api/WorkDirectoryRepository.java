@@ -13,6 +13,7 @@ import org.springframework.data.repository.Repository;
 
 interface WorkDirectoryRepository extends Repository<Item, Long> {
 
+    @SuppressWarnings("ArrayRecordComponent") // The query returns parallel PostgreSQL arrays. Rows are never compared.
     record Candidate(
             long workspaceId,
             long id,

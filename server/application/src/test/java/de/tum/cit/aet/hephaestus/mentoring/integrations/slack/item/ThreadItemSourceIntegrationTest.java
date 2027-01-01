@@ -1126,7 +1126,6 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         long second = human(workspace, Objects.requireNonNull(provider.getId()), teamId, "U2");
         channels.flush();
         String root = "1700000000.000000";
-        WorkspaceTestFixtures.providerOf(workspaceId, connection.getId());
         var item =
                 WorkFixtures.supply(workspaceId, connection.getId(), ThreadEvents.THREAD, teamId + "/C1/" + root, null);
         threads.upsertOnMessage(workspaceId, teamId, "C1", root, root, first);

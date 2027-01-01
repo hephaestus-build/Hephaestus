@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.integrations;
 
+import java.util.concurrent.atomic.AtomicBoolean;
+
 import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
 import java.util.Objects;
 import java.util.Set;

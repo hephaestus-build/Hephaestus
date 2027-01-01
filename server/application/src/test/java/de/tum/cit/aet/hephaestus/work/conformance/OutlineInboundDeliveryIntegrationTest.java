@@ -12,6 +12,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook.OutlineWebhookSigningSecret;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -123,6 +125,13 @@ class OutlineInboundDeliveryIntegrationTest extends InboundDeliveryContract {
         document.setWorkspaceId(connection.getWorkspaceId());
         document.setConnectionId(Objects.requireNonNull(connection.getId()));
         document.setDocumentId("document-1");
+        document.setItemId(WorkFixtures.supply(
+                        document.getWorkspaceId(),
+                        document.getConnectionId(),
+                        DocumentEvents.DOCUMENT,
+                        document.getDocumentId(),
+                        null)
+                .itemId());
         document.setCollectionId("collection-1");
         long row = Objects.requireNonNull(databaseTestUtils
                 .saveInWorkspace(connection.getWorkspaceId(), documents, document)

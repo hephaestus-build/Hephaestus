@@ -17,7 +17,7 @@ public interface DocumentProjection {
 
     /**
      * The agent-facing view of one mirrored document. {@code bodyMarkdown} is {@code null} when the
-     * document was removed upstream or its body was evicted under the size cap.
+     * document was removed upstream.
      *
      * <p>{@code createdByName}/{@code updatedByName} are untrusted third-party text and must ride inside
      * quarantined content, never as trusted metadata. {@code *AccountId} resolves lazily through the
@@ -49,7 +49,7 @@ public interface DocumentProjection {
             boolean archived,
             @Nullable String collectionName,
             @Nullable Instant syncedAt,
-            @Nullable String sourceId,
+            @Nullable String documentId,
             @Nullable String url,
             @Nullable OutlineSource outlineSource,
             long mirrorId) {

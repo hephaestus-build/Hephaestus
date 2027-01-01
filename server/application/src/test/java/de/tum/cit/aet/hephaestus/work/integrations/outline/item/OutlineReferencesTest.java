@@ -75,13 +75,15 @@ class OutlineReferencesTest {
         var now = Instant.parse("2026-12-29T05:00:00Z");
         var admitted =
                 new OutlineReaders.Reader(List.of("reader"), List.of(1L), now.minus(OutlineReaders.MAX_AGE), now, 3, 4);
+        when(documents.bindings(7, new Long[] {41L}))
+                .thenReturn(List.of(new OutlineDocumentRepository.Binding(19L, 41L, 21L)));
         when(sources.active(7)).thenReturn(List.of(other, importing));
         when(viewers.viewer(7, 5, other)).thenReturn(Optional.of(admitted));
         when(viewers.viewer(7, 5, importing)).thenReturn(Optional.empty());
 
         assertThat(references.preview(7, 5, List.of(item))).isEmpty();
         verify(viewers).viewer(7, 5, importing);
-        verifyNoInteractions(documents, activities);
+        verifyNoInteractions(activities);
     }
 
     @Test
@@ -101,6 +103,8 @@ class OutlineReferencesTest {
         when(row.getTitle()).thenReturn("Guide");
         when(row.getVisibleCollection()).thenReturn(10L);
         when(row.getCollection()).thenReturn("Docs");
+        when(documents.bindings(7, new Long[] {41L}))
+                .thenReturn(List.of(new OutlineDocumentRepository.Binding(19L, 41L, 21L)));
         when(sources.active(7)).thenReturn(List.of(source));
         when(viewers.viewer(7, 5, source)).thenReturn(Optional.of(viewer));
         when(words.name("OUTLINE", DocumentEvents.DOCUMENT.value()))
