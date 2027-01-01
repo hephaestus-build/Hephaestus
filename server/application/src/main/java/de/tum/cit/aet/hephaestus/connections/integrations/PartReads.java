@@ -139,8 +139,8 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
                     && (!search.root().item().equals(item.item())
                             || !search.root().kind().equals(item.kind())
                             || !search.root().part().equals(item.part())
-                            || search.root().version().isPresent()
-                                    && !search.root().version().equals(item.version()))) return gap(Gap.UNAVAILABLE);
+                            || (search.root().version().isPresent()
+                                    && !search.root().version().equals(item.version())))) return gap(Gap.UNAVAILABLE);
             if (visibility(item).isEmpty()) return gap(Gap.REFUSED);
         }
         return page;

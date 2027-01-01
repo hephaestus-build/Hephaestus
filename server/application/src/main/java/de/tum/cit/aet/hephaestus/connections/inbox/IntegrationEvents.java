@@ -13,10 +13,11 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
+import lombok.RequiredArgsConstructor;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** The verified inbox owns ordering, retries and the step receipt. A refused route rolls back its claim. */
-@lombok.RequiredArgsConstructor
+@RequiredArgsConstructor
 public abstract class IntegrationEvents<E> implements EventHandler {
     private final Integration<?, ?, E, ?> integration;
     private final Function<Event, E> decode;

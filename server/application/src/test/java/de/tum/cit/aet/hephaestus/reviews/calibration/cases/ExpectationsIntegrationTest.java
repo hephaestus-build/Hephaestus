@@ -253,7 +253,7 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldLeaveNothingOfAPersonInTestCasesWhenTheirAccountIsDeleted(@Autowired AccountService service) {
         var account = accounts.findById(second).orElseThrow();
-        var answer = new Expectations.Answer(version, ResultOutcome.MET, "The issue has it.", 0);
+        var answer = new Expectations.Answer(version, CheckOutcome.MET, "The issue has it.", 0);
         var own = new Expectations.Key(
                 savedCase(new Scenario(scenario.workspace(), account, scenario.practice(), scenario.item())),
                 work.practiceId(),
