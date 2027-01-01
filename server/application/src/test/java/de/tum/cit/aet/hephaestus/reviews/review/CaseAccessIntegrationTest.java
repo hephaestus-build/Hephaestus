@@ -91,8 +91,9 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest implements ServiceWo
         var scenario = monitored.of(data.scenario());
         long account = Objects.requireNonNull(scenario.account().getId());
         long ws = scenario.workspace().getId();
-        OrganizationJobs.workspace(ws).run(() -> {
-            item = items.require(ws, Objects.requireNonNull(scenario.item().getId()));
+        var scope = OrganizationJobs.workspace(ws);
+        item = scope.call(() -> items.require(ws, Objects.requireNonNull(scenario.item().getId())));
+        capture = scope.call(() -> {
             pullRequest = StoredWorkFixtures.mirrorId(fixtureRows, ws, item.itemId());
             comment = Objects.requireNonNull(fixtureRows.queryForObject("""
             INSERT INTO github.comment(native_id,provider_id,pull_request_id,body,html_url,created_at,author_id)
@@ -120,7 +121,7 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest implements ServiceWo
                     Set.of(repository),
                     List.of());
             var now = clock.instant();
-            capture = new Capture(
+            var saved = new Capture(
                     UUID.randomUUID(),
                     ws,
                     account,
@@ -131,10 +132,11 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest implements ServiceWo
                     dependencies);
             transactions.run(() -> {
                 owners.ofJob(account);
-                cases.insert(capture, "A note");
+                cases.insert(saved, "A note");
             });
-            assertThat(decision()).isEqualTo(Access.AVAILABLE);
+            return saved;
         });
+        assertThat(scope.call(this::decision)).isEqualTo(Access.AVAILABLE);
     }
 
     @Test
