@@ -14,7 +14,7 @@ import {
 	replaceConnectionTokenMutation,
 } from "@/api/@tanstack/react-query.gen";
 import { createConnection, type Options } from "@/api/sdk.gen";
-import type { CreateConnectionData } from "@/api/types.gen";
+import type { IntegrationCatalogEntry, CreateConnectionData } from "@/api/types.gen";
 import type { OutlineConnectInput } from "@/areas/connections/admin/integrations/outline/OutlineConnectCard";
 import { useConnectionCollections } from "@/areas/connections/hooks/use-connection-collections";
 import { useConnectionSync } from "@/areas/connections/hooks/use-connection-sync";
@@ -25,6 +25,17 @@ import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-ref
 
 const API_KEY_STATUS_STALE_MS = 5 * 60_000;
 
+function outlineEntry(
+	catalog: readonly IntegrationCatalogEntry[] | undefined,
+	selectedId: number | undefined,
+) {
+	// Without an ID the page adds a connection: the offer beside the connections, or else the one row.
+	const offer =
+		selectedId === undefined
+			? catalog?.find((entry) => entry.kind === "OUTLINE" && entry.connectionId === undefined)
+			: undefined;
+	return offer ?? selectedConnection(catalog, selectedId, (entry) => entry.kind === "OUTLINE");
+}
 export function useOutlineIntegration(
 	workspaceSlug: string,
 	{
@@ -54,13 +65,7 @@ export function useOutlineIntegration(
 	});
 	useQueryReadRefusal(catalogQueryOptions.queryKey, catalogQuery.isError, catalogQuery.error);
 	const catalog = retainedRead(catalogQuery).data;
-	// Without an ID the page adds a connection: the offer beside the connections, or else the one row.
-	const offer =
-		selectedId === undefined
-			? catalog?.find((entry) => entry.kind === "OUTLINE" && entry.connectionId === undefined)
-			: undefined;
-	const catalogEntry =
-		offer ?? selectedConnection(catalog, selectedId, (entry) => entry.kind === "OUTLINE");
+	const catalogEntry = outlineEntry(catalog, selectedId);
 	const liveId = liveConnectionId(catalogEntry);
 
 	const outlineConnection = connections?.find(

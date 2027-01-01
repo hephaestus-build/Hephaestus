@@ -317,7 +317,7 @@ export async function everyRecordWithClient() {
 	const client = await AiClient.of(owner, base.workspace);
 	const [grant] = asArray(await owner.json("GET", `${base.place}/mcp-grants`), "grants");
 	// Nobody finishes this one at Slack.
-	await registerSlackApp(
+	const { registration } = await registerSlackApp(
 		async (method, path, body) => owner.json(method, path, body),
 		base.place,
 		`A${randomBytes(6).toString("hex").toUpperCase()}`,
@@ -329,6 +329,7 @@ export async function everyRecordWithClient() {
 	);
 	const values: Values = {
 		...base.values,
+		appRegistration: registration,
 		reconnect: await disconnectedGitHub(base.workspace),
 		grant: idOf(asRecord(grant, "grant")),
 		setup: idOf(asRecord(setup, "started setup")),

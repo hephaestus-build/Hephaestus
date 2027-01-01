@@ -132,6 +132,11 @@ async function openDialog(action: string) {
 
 const refused = () => HttpResponse.json({ status: 500 }, { status: 500 });
 
+async function renderPersonalAiRoute() {
+	queryClient = renderRouteAt("/admin/personal-ai");
+	return screen.findByRole("heading", { name: "Questions outside a workspace" }, ROUTE_RENDER_WAIT);
+}
+
 describe("instance AI models route", () => {
 	it("links the staged model setup in the admin guide", async () => {
 		mockPage();
@@ -964,15 +969,6 @@ describe("instance AI models route", () => {
 
 	describe("questions outside a workspace", () => {
 		beforeAll(async () => loadRouteCode("/admin/personal-ai"), ROUTE_RENDER_WAIT.timeout);
-		async function renderPersonalAiRoute() {
-			queryClient = renderRouteAt("/admin/personal-ai");
-			return screen.findByRole(
-				"heading",
-				{ name: "Questions outside a workspace" },
-				ROUTE_RENDER_WAIT,
-			);
-		}
-
 		const PERSON_BUDGET = "Monthly budget for each person (USD)";
 
 		async function clearPersonBudgetAndSave(user: ReturnType<typeof userEvent.setup>) {

@@ -21,7 +21,7 @@ export const AppUnavailable = meta.story({
 	args: { entry: { displayName: "Slack", kind: "SLACK", noActionReason: "APP_UNAVAILABLE" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("The Slack app is unavailable")).toBeVisible();
-		await expect(canvas.getByText(/allow the same app/)).toBeVisible();
+		await expect(canvas.getByText(/allowu the same app/u)).toBeVisible();
 	},
 });
 

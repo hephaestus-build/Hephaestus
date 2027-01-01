@@ -70,6 +70,6 @@ class FigmaCourseIntegrationTest {
         app.setScopes(
                 "current_user:read file_content:read file_metadata:read file_versions:read file_comments:read file_comments:write webhooks:read webhooks:write");
         transactions.executeWithoutResult(status -> entities.persist(app));
-        COURSE.run(server, directory, Map.of());
+        COURSE.assertCourseCompletes(server, directory, Map.of());
     }
 }

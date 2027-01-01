@@ -148,8 +148,8 @@ export const AppUnavailable = meta.story({
 		nextAction: "NONE",
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/Outline paused/)).toBeVisible();
-		await expect(canvas.getByRole("button", { name: /Disconnect Outline/ })).toBeEnabled();
+		await expect(canvas.getByText(/Outline paused/u)).toBeVisible();
+		await expect(canvas.getByRole("button", { name: /Disconnect Outline/u })).toBeEnabled();
 	},
 });
 
