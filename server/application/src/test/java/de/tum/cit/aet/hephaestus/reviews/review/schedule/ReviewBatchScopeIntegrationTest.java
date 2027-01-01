@@ -40,7 +40,7 @@ class ReviewBatchScopeIntegrationTest extends BaseIntegrationTest {
         var batch = batches.saveAndFlush(ReviewBatch.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(r.getWorkspaceId())
-                .kind("scm.pull_request")
+                .kind("github.pull_request")
                 .origin(ReviewBatchOrigin.BACKFILL)
                 .fromAt(Instant.now().minusSeconds(60))
                 .toAt(Instant.now())

@@ -104,8 +104,8 @@ class PracticeReviewCoverageServiceTest extends BaseUnitTest {
                 ReviewScopeMode.ALL,
                 List.of(new ReviewRepositoryTarget(2L, List.of("main")), new ReviewRepositoryTarget(3L, List.of())),
                 List.of());
-        var pull = new ItemRef(1L, 20L, new ItemKind("scm.pull_request"), null);
-        var issue = new ItemRef(1L, 21L, new ItemKind("scm.issue"), null);
+        var pull = new ItemRef(1L, 20L, new ItemKind("github.pull_request"), null);
+        var issue = new ItemRef(1L, 21L, new ItemKind("github.issue"), null);
         when(items.repositoryItemId(1L, 20L)).thenReturn(2L);
         when(items.repositoryItemId(1L, 21L)).thenReturn(2L);
         when(items.repositoryItemId(1L, 30L)).thenReturn(3L);

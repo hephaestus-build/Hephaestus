@@ -347,7 +347,7 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     private void review(Workspace workspace, UUID id) {
         long item = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at) VALUES (?,'scm.pull_request','GITHUB',?,now())"
+                "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at) VALUES (?,'github.pull_request','GITHUB',?,now())"
                         + " RETURNING id",
                 Long.class,
                 workspace.getId(),

@@ -99,16 +99,17 @@ public final class DefinitionTestFixtures {
     }
 
     public static PracticeDefinition definition(ItemKind kind, String name, String criteria, @Nullable String script) {
-        String event = switch (kind.value()) {
-            case "docs.document" -> "published";
-            case "chat.thread" -> "settled";
+        String event = switch (kind.common()) {
+            case "document" -> "published";
+            case "conversation" -> "settled";
+            case "review" -> "submitted";
             default -> "opened";
         };
-        String source = switch (kind.value()) {
-            case "scm.pull_request", "scm.pull_request_review" -> "scm.pull-request.core";
-            case "scm.issue" -> "scm.issue.core";
-            case "chat.thread" -> "slack.conversation.thread";
-            case "docs.document" -> "docs.document.core";
+        String source = switch (kind.common()) {
+            case "change", "review" -> "scm.pull-request.core";
+            case "issue" -> "scm.issue.core";
+            case "conversation" -> "slack.conversation.thread";
+            case "document" -> "docs.document.core";
             default -> throw new IllegalArgumentException("Unsupported fixture kind");
         };
         return new PracticeDefinition(
@@ -120,7 +121,7 @@ public final class DefinitionTestFixtures {
                 new ReviewedBy(ReviewedByKind.HEPHAESTUS, null, List.of()),
                 criteria,
                 script,
-                kind.value().equals("scm.pull_request"),
+                kind.isChange(),
                 new PracticeGuidance(null, null, null, null, null));
     }
 

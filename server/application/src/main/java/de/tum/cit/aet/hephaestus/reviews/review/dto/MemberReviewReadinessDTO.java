@@ -18,7 +18,7 @@ public record MemberReviewReadinessDTO(
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "The sorted, distinct item events (such as scm.pull_request.opened) that can start a"
+                description = "The distinct practice events (such as change.opened) that can start a"
                         + " review of the member's work, from the practices that Hephaestus reviews about the person"
                         + " who did the work. A review also needs the work's repository and the practice's own"
                         + " conditions to match, and a null blocker.")

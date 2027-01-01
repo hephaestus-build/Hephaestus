@@ -81,7 +81,7 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
                 """
                 INSERT INTO calibration_capture(id,workspace_id,account_id,item_id,item_version,captured_at,digest,dependencies)
                 VALUES(?,?,?,?,'version',now(),repeat('a',64),
-                  jsonb_build_object('practiceId',?,'kind','scm.pull_request','identities','[]'::jsonb,
+                  jsonb_build_object('practiceId',?,'kind','github.pull_request','identities','[]'::jsonb,
                     'repositories','[]'::jsonb,'roles','[]'::jsonb,'writers','[]'::jsonb))
                 """,
                 id,

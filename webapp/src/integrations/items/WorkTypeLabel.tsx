@@ -24,7 +24,10 @@ export function WorkTypeLabel({
 	fallbackLabel,
 	className,
 }: WorkTypeLabelProps) {
-	const options = useWorkOptions().filter((option) => option.kind === itemKind);
+	const options = useWorkOptions().filter(
+		(option) =>
+			itemKind !== undefined && (option.kind === itemKind || option.practiceKind === itemKind),
+	);
 	const providers = [
 		...new Set(
 			options.length > 0

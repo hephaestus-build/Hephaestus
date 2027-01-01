@@ -4,15 +4,12 @@ import de.tum.cit.aet.hephaestus.ai.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
-import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
 import java.time.Clock;
 import java.util.Objects;
 import java.util.Set;
-import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
@@ -37,7 +34,6 @@ class PersonalCallbacks implements SessionCallbacks {
     private final SessionModel models;
     private final SessionCalls calls;
     private final SessionProfile profiles;
-    private final PinnedEvidence evidence;
     private final PersonalSubjects subjects;
     private final PersonalChecks checks;
     private final ObjectProvider<SessionReplies> replies;
@@ -69,11 +65,11 @@ class PersonalCallbacks implements SessionCallbacks {
         var caller = new SessionCalls.Caller(
                 b.workspace(),
                 PersonalSessionOperations.address(b.workspace(), b.account()),
+                b.account(),
                 () -> hold(b),
                 go -> models.find(b.workspace(), RunModelUse.CONVERSATION, b.account(), go.models()));
         return switch (op) {
             case "profile" -> profile(b, caller, body);
-            case "resolve", "read" -> read(b, op, body);
             case "checks" -> held(b, () -> checks.read(b.workspace(), b.account(), body.path("request")));
             case "about" -> held(b, () -> subjects.now(b.workspace(), b.account(), body.path("subject")));
             case "reply" -> calls.held(caller, go -> reply(b, body));
@@ -105,15 +101,6 @@ class PersonalCallbacks implements SessionCallbacks {
             hold(b);
             return saved;
         }));
-    }
-
-    private JsonNode read(Binding b, String op, JsonNode body) {
-        var source = new PinnedSources.Access(
-                b.workspace(), b.account(), kind(), Long.toString(b.account()), b.generation(), b.audience());
-        Supplier<JsonNode> work = op.equals("read")
-                ? () -> evidence.read(source, body)
-                : () -> evidence.resolve(source, UUID.randomUUID().toString(), body);
-        return held(b, work);
     }
 
     /** The source can answer slowly, so no transaction stays open meanwhile. */

@@ -45,7 +45,7 @@ class CalibrationCallbacks implements SessionCallbacks {
 
     @Override
     public String kind() {
-        return "case";
+        return "calibration";
     }
 
     private UUID session(Binding binding) {
@@ -77,7 +77,7 @@ class CalibrationCallbacks implements SessionCallbacks {
         long ws = b.workspace();
         long account = b.account();
         if (!id.toString().equals(body.at("/owner/id").asString(""))
-                || !kind().equals(body.at("/owner/kind").asString(""))) throw CalibrationSessions.denied();
+                || !"case".equals(body.at("/owner/kind").asString(""))) throw CalibrationSessions.denied();
         var input = body.required("input");
         if (!(input instanceof ObjectNode data)) throw CalibrationSessions.denied();
         var row = sessions.held(ws, account, id, op.equals("cancel"), Function.identity());
@@ -119,14 +119,14 @@ class CalibrationCallbacks implements SessionCallbacks {
                 if (saved != null) view.set("pin", trials.pin(ws, account, saved));
                 yield view;
             }
-            case "read" -> {
-                if (saved == null) throw CalibrationSessions.denied();
+            case "find", "open", "search", "follow" -> {
+                if (saved == null || data.has("op")) throw CalibrationSessions.denied();
                 var pin = trials.pin(ws, account, saved);
                 var result = evidence.readCase(
                         new PinnedSources.Access(ws, account, "case", saved.toString(), 1, "OPERATIONAL"),
                         saved,
                         pin,
-                        data.required("query"));
+                        data.deepCopy().put("op", op));
                 sessions.scope(ws, account, id, workflow, saved);
                 yield result;
             }

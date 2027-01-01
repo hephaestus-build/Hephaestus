@@ -35,7 +35,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 
 class ReviewBatchSubmitterTest extends BaseUnitTest {
-    private static final ItemRef PULL_REQUEST = new ItemRef(1, 7, new ItemKind("scm.pull_request"), null);
+    private static final ItemRef PULL_REQUEST = new ItemRef(1, 7, new ItemKind("github.pull_request"), null);
 
     final ProductItemQuery items = mock(ProductItemQuery.class);
     final ReviewService reviews = mock(ReviewService.class);
@@ -84,7 +84,7 @@ class ReviewBatchSubmitterTest extends BaseUnitTest {
         return ReviewBatch.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(1)
-                .kind("scm.pull_request")
+                .kind("github.pull_request")
                 .origin(ReviewBatchOrigin.BACKFILL)
                 .build();
     }

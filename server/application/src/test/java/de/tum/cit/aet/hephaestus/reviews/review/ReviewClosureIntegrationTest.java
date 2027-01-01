@@ -87,7 +87,7 @@ class ReviewClosureIntegrationTest extends AbstractCheckAdmissionIntegrationTest
         var event = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO item_event (id,workspace_id,item_id,name,item_version,occurred_at,found_by)"
-                        + " VALUES (?,?,?,'scm.pull_request.synchronized','new-head',?,'WEBHOOK')",
+                        + " VALUES (?,?,?,'github.pull_request.synchronized','new-head',?,'WEBHOOK')",
                 event,
                 workspace,
                 review.getItemId(),
@@ -230,7 +230,7 @@ class ReviewClosureIntegrationTest extends AbstractCheckAdmissionIntegrationTest
             jdbc.execute("SET LOCAL session_replication_role = 'replica'");
             jdbc.update("""
                 WITH repository AS (INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at)
-                  VALUES (?,'scm.repository','GITHUB',4242,now()) RETURNING id)
+                  VALUES (?,'github.repository','GITHUB',4242,now()) RETURNING id)
                 UPDATE item SET parent_id=(SELECT id FROM repository) WHERE workspace_id=? AND id=?
                 """, workspace, workspace, itemId);
         });

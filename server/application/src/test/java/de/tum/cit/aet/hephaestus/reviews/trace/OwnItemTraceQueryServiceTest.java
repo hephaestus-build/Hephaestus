@@ -86,7 +86,7 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
 
     @Test
     void shouldCheckEvidenceBeforeShowingAnswersOfAnOpenReview() {
-        var ref = givenReview("scm.pull_request", ReviewOrigin.EVENT, DEVELOPER, List.of(check(DEVELOPER, ITEM)));
+        var ref = givenReview("github.pull_request", ReviewOrigin.EVENT, DEVELOPER, List.of(check(DEVELOPER, ITEM)));
         when(reviews.ownRef(any(Review.class))).thenReturn(ref);
         when(live.requireOwn(WORKSPACE, ITEM, reviewId, DEVELOPER))
                 .thenReturn(new ReviewLiveQueryService.OwnState(
@@ -137,7 +137,7 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
     void shouldAuthorizeOnlyTheCurrentDevelopersResultsForTheRequestedItem() {
         var own = check(DEVELOPER, ITEM);
         givenReview(
-                "scm.pull_request",
+                "github.pull_request",
                 ReviewOrigin.EVENT,
                 DEVELOPER,
                 List.of(own, check(DEVELOPER + 1, ITEM), check(DEVELOPER, ITEM + 1)));
@@ -158,7 +158,7 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
     @Test
     void shouldKeepAnOwnEventReviewReadableWithoutItsResultsAndEventsWhenItsEvidenceIsNotPermitted() {
         var own = check(DEVELOPER, ITEM);
-        var review = givenReview("scm.pull_request", ReviewOrigin.EVENT, DEVELOPER, List.of(own));
+        var review = givenReview("github.pull_request", ReviewOrigin.EVENT, DEVELOPER, List.of(own));
         when(authorization.permitsAll(WORKSPACE, facts(List.of(own)), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .thenReturn(Set.of());
         givenProjection(review, List.of(), Set.of());
@@ -173,7 +173,7 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseAnotherDevelopersEventReview() {
-        givenReview("scm.pull_request", ReviewOrigin.EVENT, DEVELOPER, List.of(check(DEVELOPER + 1, ITEM)));
+        givenReview("github.pull_request", ReviewOrigin.EVENT, DEVELOPER, List.of(check(DEVELOPER + 1, ITEM)));
         when(authorization.permitsAll(WORKSPACE, List.of(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .thenReturn(Set.of());
 
@@ -183,7 +183,7 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
 
     @Test
     void shouldKeepAnOwnRequestedReviewReadableWithoutExposingEventsWhenItHasNoVisibleCheck() {
-        var review = givenReview("scm.pull_request", ReviewOrigin.REQUEST, DEVELOPER, List.of());
+        var review = givenReview("github.pull_request", ReviewOrigin.REQUEST, DEVELOPER, List.of());
         when(authorization.permitsAll(WORKSPACE, List.of(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .thenReturn(Set.of());
         givenProjection(review, List.of(), Set.of());
@@ -197,7 +197,7 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseAnotherDevelopersRequestedReviewWithoutVisibleChecks() {
-        givenReview("scm.pull_request", ReviewOrigin.REQUEST, DEVELOPER + 1, List.of());
+        givenReview("github.pull_request", ReviewOrigin.REQUEST, DEVELOPER + 1, List.of());
         when(authorization.permitsAll(WORKSPACE, List.of(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .thenReturn(Set.of());
 

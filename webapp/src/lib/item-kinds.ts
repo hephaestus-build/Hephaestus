@@ -65,7 +65,7 @@ const practiceKinds = new Map<string, WorkNoun>([
 ]);
 
 function nounOf(kind: string, options: readonly WorkOption[]) {
-	const matching = options.filter((option) => option.kind === kind);
+	const matching = options.filter((option) => option.kind === kind || option.practiceKind === kind);
 	if (matching.length > 0) {
 		const noun = workNames(matching.map(({ name }) => ({ key: kind, name })));
 		if (noun.one !== "work") {
@@ -95,7 +95,7 @@ export function itemKindNoun(
 export function workKindFilterLabel(kind: string, options: readonly WorkOption[]) {
 	const names = new Set(
 		options
-			.filter((option) => option.kind === kind)
+			.filter((option) => option.kind === kind || option.practiceKind === kind)
 			.map((option) => option.name.many)
 			.filter(hasText),
 	);
@@ -114,7 +114,7 @@ export function itemKindLabel(
 	return noun ? capitalise(count === 1 ? noun.one : noun.many) : "Other work";
 }
 export function collective(kind?: string): WorkNoun {
-	if (kind === "scm.pull_request_review") {
+	if (kind === "review" || kind === ITEM_KIND.pullRequestReview) {
 		return { one: "review", many: "reviews" };
 	}
 	return { one: "work", many: "work" };

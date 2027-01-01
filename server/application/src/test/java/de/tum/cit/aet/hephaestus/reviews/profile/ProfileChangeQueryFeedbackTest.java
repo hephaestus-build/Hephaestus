@@ -107,13 +107,13 @@ class ProfileChangeQueryFeedbackTest extends BaseUnitTest {
     }
 
     private static Work work(Instant at) {
-        return new Work(new ItemKind("scm.issue"), 11L, UUID.randomUUID(), UUID.randomUUID(), at);
+        return new Work(new ItemKind("github.issue"), 11L, UUID.randomUUID(), UUID.randomUUID(), at);
     }
 
     private static CheckView view() {
         var practice = ReviewTestData.practice(1, 1, "tests");
         var item = mock(ItemRefDTO.class, withSettings().strictness(Strictness.LENIENT));
-        when(item.kind()).thenReturn("scm.issue");
+        when(item.kind()).thenReturn("github.issue");
         var check = mock(CheckFacts.class, withSettings().strictness(Strictness.LENIENT));
         when(check.itemId()).thenReturn(11L);
         when(check.reviewId()).thenReturn(UUID.randomUUID());

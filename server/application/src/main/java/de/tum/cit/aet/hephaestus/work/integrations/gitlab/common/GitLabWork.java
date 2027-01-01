@@ -30,6 +30,6 @@ public interface GitLabWork {
     Instant getDeletedAt();
 
     default ItemKind itemKind() {
-        return this instanceof MergeRequest ? ScmItemEvents.PULL_REQUEST : ScmItemEvents.ISSUE;
+        return this instanceof MergeRequest ? ScmItemEvents.MERGE_REQUEST : ScmItemEvents.WORK_ITEM;
     }
 }

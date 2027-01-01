@@ -1526,7 +1526,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         return new ItemEventInput(
                 workspace,
                 ref.itemId(),
-                new ItemEventName("scm.pull_request.opened"),
+                new ItemEventName("github.pull_request.opened"),
                 version.value(),
                 Instant.now().minusSeconds(30),
                 FoundBy.WEBHOOK,
@@ -1606,7 +1606,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
     @Test
     void shouldSayThatTheWorkIsGoneAndStartNoReviewWhenAnScmDeletionIsRecorded() {
-        var kind = new ItemKind("scm.issue");
+        var kind = new ItemKind("github.issue");
         scenario = data.scenario(
                 kind,
                 DefinitionTestFixtures.definition(kind, "Explain the issue", "Explain the requested work.", null));
@@ -1620,7 +1620,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             return itemIndex.record(new ItemEventInput(
                     workspace,
                     item,
-                    new ItemEventName("scm.issue.deleted"),
+                    new ItemEventName("github.issue.deleted"),
                     Objects.requireNonNull(current.getRevision()),
                     at,
                     FoundBy.WEBHOOK,

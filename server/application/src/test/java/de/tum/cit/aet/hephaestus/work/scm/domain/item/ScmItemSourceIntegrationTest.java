@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import static de.tum.cit.aet.hephaestus.reviews.check.CheckTestFixtures.facts;
 import static de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.change;
 import static de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.message;
@@ -83,7 +85,6 @@ import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Work;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
-import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.api.WorkRelationDTO.WorkRelationKind;
@@ -121,7 +122,6 @@ import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemMergeTimeQuery;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
@@ -1477,7 +1477,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
         for (var purpose : SourceUsePurpose.values()) {
             assertThat(sourceAccess.permits(item, purpose)).isFalse();
-            assertThat(authorization.permits(workspaceId, row.getId(), purpose)).isFalse();
+            assertThat(authorization.permits(workspaceId, row.getId(), purpose))
+                    .isFalse();
         }
         assertThat(sourceAccess.permits(
                         item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, SourceReadAudience.HUMAN_RECORDED_STANDING))

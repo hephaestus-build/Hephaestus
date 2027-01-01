@@ -135,7 +135,7 @@ class WorkCallbacks implements SessionCallbacks {
     private JsonNode invokeSession(long workspace, String session, String op, JsonNode body) {
         return calls.invoke(
                 new SessionCalls.Caller(
-                        workspace, session, () -> hold(workspace, session).go(), _ -> {
+                        workspace, session, b.account(), () -> hold(workspace, session).go(), _ -> {
                             var held = hold(workspace, session);
                             return models.find(
                                     workspace,

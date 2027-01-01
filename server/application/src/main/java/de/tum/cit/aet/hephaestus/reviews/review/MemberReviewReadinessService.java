@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.MemberReviewReadinessDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewReadinessBlocker;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -40,11 +39,7 @@ public class MemberReviewReadinessService {
     public MemberReviewReadinessDTO readiness(long workspaceId, long accountId) {
         var workspace = workspaces.findById(workspaceId).orElseThrow();
         var reviewing = reviewingPractices(workspaceId);
-        var events = reviewing.stream()
-                .flatMap(practice -> practice.reviewOn().events().stream())
-                .distinct()
-                .sorted()
-                .toList();
+        var events = reviewing.stream().flatMap(List::stream).distinct().sorted().toList();
         return new MemberReviewReadinessDTO(blocker(workspace, accountId, !reviewing.isEmpty()), events);
     }
 
@@ -79,11 +74,14 @@ public class MemberReviewReadinessService {
      * offered by their item kind, and with an About role. A practice of an item kind that no integration registers
      * reviews nothing.
      */
-    private List<PracticeDefinition> reviewingPractices(long workspaceId) {
+    private List<List<String>> reviewingPractices(long workspaceId) {
         return practices.inUse(workspaceId).stream()
                 .flatMap(practice -> practice.kind().descriptors(items.all()).stream()
-                            .flatMap(descriptor -> gate.selectable(practice, descriptor).stream())
-                            .filter(definition -> definition.about() != null))
+                        .flatMap(descriptor -> gate.selectable(practice, descriptor).stream())
+                        .filter(definition -> definition.about() != null)
+                        .map(definition -> definition.reviewOn().events().stream()
+                                .map(event -> practice.kind().value() + "." + event)
+                                .toList()))
                 .toList();
     }
 }

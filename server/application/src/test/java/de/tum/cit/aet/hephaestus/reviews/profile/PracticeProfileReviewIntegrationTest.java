@@ -118,16 +118,16 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
     void shouldListOnlyOwnDirectReviewChildrenWithTheirParentPullRequest() {
         var at = Instant.now();
         var parentCheck = data.check(scenario, CheckOutcome.MET, at);
-        var first = historyItem(scenario.account(), "scm.pull_request_review", scenario.item());
+        var first = historyItem(scenario.account(), "github.pull_request_review", scenario.item());
         var firstCheck = data.check(first, CheckOutcome.NOT_MET, at.plusSeconds(1));
-        var second = historyItem(scenario.account(), "scm.pull_request_review", scenario.item());
+        var second = historyItem(scenario.account(), "github.pull_request_review", scenario.item());
         var secondCheck = data.check(second, CheckOutcome.MET, at.plusSeconds(2));
         var anotherDeveloper =
-                historyItem(data.member(scenario.workspace().getId()), "scm.pull_request_review", scenario.item());
+                historyItem(data.member(scenario.workspace().getId()), "github.pull_request_review", scenario.item());
         data.check(anotherDeveloper, CheckOutcome.NOT_MET, at.plusSeconds(3));
-        var otherParent = historyItem(scenario.account(), "scm.pull_request", scenario.item());
+        var otherParent = historyItem(scenario.account(), "github.pull_request", scenario.item());
         data.check(
-                historyItem(scenario.account(), "scm.pull_request_review", otherParent.item()),
+                historyItem(scenario.account(), "github.pull_request_review", otherParent.item()),
                 CheckOutcome.NOT_MET,
                 at.plusSeconds(5));
         data.check(data.scenario(), CheckOutcome.NOT_MET, at.plusSeconds(6));
@@ -161,7 +161,7 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepReviewChildEvidenceHiddenInParentHistoryWhenNotAuthorized() {
-        var child = historyItem(scenario.account(), "scm.pull_request_review", scenario.item());
+        var child = historyItem(scenario.account(), "github.pull_request_review", scenario.item());
         var check = data.check(child, CheckOutcome.NOT_MET, Instant.now());
         Mockito.when(evidenceAuthorization.permitsAll(
                         ArgumentMatchers.anyLong(), ArgumentMatchers.anyCollection(), ArgumentMatchers.any()))
@@ -190,7 +190,7 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
         var item = items.findByIdAndWorkspaceId(ref.itemId(), ref.workspaceId()).orElseThrow();
         var definition = DefinitionTestFixtures.definition(
                 item.getKind(), "Historical readback", "Check the captured work.", null);
-        if (kind.equals("scm.pull_request_review")) {
+        if (kind.equals("github.pull_request_review")) {
             definition = DefinitionTestFixtures.withAbout(
                     DefinitionTestFixtures.withReviewOn(
                             definition,
@@ -490,7 +490,7 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 scenario,
                 ReviewStatus.QUEUED,
                 Objects.requireNonNull(scenario.account().getId()));
-        var other = historyItem(scenario.account(), "scm.pull_request", scenario.item());
+        var other = historyItem(scenario.account(), "github.pull_request", scenario.item());
         get("/practices/items/" + other.item().getId() + "/own-trace?reviewId=" + review.getId())
                 .expectStatus()
                 .isNotFound()
@@ -668,7 +668,7 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
         var at = Instant.now();
         var first = data.check(scenario, CheckOutcome.NOT_MET, at);
         var second = data.check(scenario, CheckOutcome.MET, at.plusSeconds(1));
-        var other = historyItem(scenario.account(), "scm.issue", scenario.item());
+        var other = historyItem(scenario.account(), "github.issue", scenario.item());
         data.check(other, CheckOutcome.MET, at.plusSeconds(2));
 
         get("/practice-profile/reviews?itemId=" + scenario.item().getId() + "&size=1")

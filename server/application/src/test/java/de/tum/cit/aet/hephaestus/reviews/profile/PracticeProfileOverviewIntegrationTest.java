@@ -63,7 +63,7 @@ class PracticeProfileOverviewIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
         scenario = data.scenario();
         reader = Objects.requireNonNull(scenario.account().getId());
-        when(source.kinds()).thenReturn(Set.of(new ItemKind("scm.pull_request")));
+        when(source.kinds()).thenReturn(Set.of(new ItemKind("github.pull_request")));
         when(source.permits(any(), any())).thenReturn(true);
     }
 
@@ -264,7 +264,7 @@ class PracticeProfileOverviewIntegrationTest extends BaseIntegrationTest {
     void shouldShowNoAttemptForAnOutOfScopeAuthorWhenOnlyTheReviewerWasReviewed() {
         var ws = scenario.workspace().getId();
         var reviewer = data.member(ws);
-        var kind = new ItemKind("scm.pull_request_review");
+        var kind = new ItemKind("github.pull_request_review");
         when(source.kinds()).thenReturn(Set.of(scenario.item().getKind(), kind));
         var work = data.onOtherWork(scenario, kind, scenario.item().getId()).item();
         var definition = DefinitionTestFixtures.withReviewOn(
@@ -484,7 +484,7 @@ class PracticeProfileOverviewIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.reviewReadiness.blocker")
                 .isEqualTo("NO_MODEL")
                 .jsonPath("$.reviewReadiness.events[0]")
-                .isEqualTo("scm.pull_request.opened");
+                .isEqualTo("change.opened");
     }
 
     @Test

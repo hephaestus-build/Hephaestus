@@ -42,7 +42,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** The routes behind the workflow of a practice: read it, save a draft, publish it, use it and go back. */
 class PracticeWorkflowRoutesIntegrationTest extends BaseIntegrationTest {
-    private static final ItemKind KIND = new ItemKind("scm.pull_request");
+    private static final ItemKind KIND = new ItemKind("github.pull_request");
     private static final PracticeDefinition DEFINITION = DefinitionTestFixtures.definition();
 
     @Autowired

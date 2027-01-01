@@ -378,7 +378,7 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
     private UUID batch(ReviewCheck check) {
         var id = UUID.randomUUID();
         jdbc.sql("INSERT INTO review_batch(id, workspace_id, kind, from_at, to_at, requested_by_account_id)"
-                        + " VALUES(:id, :ws, 'scm.pull_request', :from, :to, :account)")
+                        + " VALUES(:id, :ws, 'github.pull_request', :from, :to, :account)")
                 .param("id", id)
                 .param("ws", ws)
                 .param("from", Timestamp.from(DAY.minus(7, ChronoUnit.DAYS)))
