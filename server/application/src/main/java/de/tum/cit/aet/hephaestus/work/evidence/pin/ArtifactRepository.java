@@ -65,8 +65,7 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
             String requestKey,
             @Nullable Instant expiresAt,
             String metadata,
-            @Nullable UUID reviewId,
-            ObjectKey objectKey) {}
+            @Nullable UUID reviewId) {}
 
     @NativeQuery("""
             SELECT a.id,a.expires_at AS expiresAt,a.state,a.object_version AS objectVersion,
@@ -105,7 +104,7 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
                 INSERT INTO artifact(workspace_id,id,request_key,state,created_at,expires_at,metadata,review_id,object_key,unreferenced_at)
                 VALUES (:workspaceId,:#{#copy.id()},:#{#copy.requestKey()},
                         'pending',now(),:#{#copy.expiresAt()},
-                        CAST(:#{#copy.metadata()} AS jsonb),CAST(:#{#copy.reviewId()} AS uuid),:#{#copy.objectKey().encoded()},now())
+                        CAST(:#{#copy.metadata()} AS jsonb),CAST(:#{#copy.reviewId()} AS uuid),:sealed,now())
                 ON CONFLICT (workspace_id,request_key) DO NOTHING
                 RETURNING workspace_id,id
             )
@@ -119,6 +118,7 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
     int reserve(
             @Param("workspaceId") long workspaceId,
             @Param("copy") Reservation copy,
+            @Param("sealed") byte[] sealed,
             @Param("sources") String[] sources,
             @Param("accounts") Long[] accounts);
 
@@ -336,4 +336,21 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
             ON CONFLICT (workspace_id,artifact_id,owner_kind,owner_id) DO NOTHING
             """)
     int move(@Param("workspaceId") long workspaceId, @Param("id") UUID id, @Param("replacement") UUID replacement);
+
+    interface KeyRow {
+        UUID getId();
+
+        byte[] getObjectKey();
+    }
+
+    @NativeQuery("""
+            SELECT id,object_key AS objectKey FROM artifact
+            WHERE workspace_id=:workspaceId AND object_key IS NOT NULL AND id>:after
+            ORDER BY id LIMIT 256 FOR UPDATE
+            """)
+    List<KeyRow> lockKeys(@Param("workspaceId") long workspaceId, @Param("after") UUID after);
+
+    @Modifying
+    @NativeQuery("UPDATE artifact SET object_key=:sealed WHERE workspace_id=:workspaceId AND id=:id AND object_key IS NOT NULL")
+    int reseal(@Param("workspaceId") long workspaceId, @Param("id") UUID id, @Param("sealed") byte[] sealed);
 }

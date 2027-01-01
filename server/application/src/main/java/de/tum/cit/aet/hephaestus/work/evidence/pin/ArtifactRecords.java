@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.evidence.pin;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.work.evidence.ArtifactsRetiring;
 import de.tum.cit.aet.hephaestus.work.evidence.ArtifactsRetiring.Reason;
 import de.tum.cit.aet.hephaestus.work.evidence.CopiedItems;
@@ -40,6 +41,7 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
     record Details(String requestDigest, String authority, JsonNode pin, int bytes) {}
 
     private final ArtifactRepository rows;
+    private final SystemSecrets secrets;
     private final ObjectMapper mapper;
     private final OwnerScope owners;
     private final ApplicationEventPublisher events;
@@ -62,10 +64,10 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
         bind(workspaceId);
         return rows.find(workspaceId, request)
                 .map(row -> new Stored(
-                        row.getId(), row.getExpiresAt(), row.getState(), row.getObjectVersion(), metadata(row)));
+                        row.getId(), row.getExpiresAt(), row.getState(), row.getObjectVersion(), metadata(workspaceId, row)));
     }
 
-    private @Nullable Metadata metadata(ArtifactRepository.StoredRow row) {
+    private @Nullable Metadata metadata(long workspaceId, ArtifactRepository.StoredRow row) {
         String json = row.getMetadata();
         if (json == null) return null;
         var details = mapper.readValue(json, Details.class);
@@ -76,7 +78,8 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
                 details.bytes(),
                 List.of(row.getPeople()),
                 List.of(row.getSources()),
-                row.getReviewId(), new ObjectKey(Objects.requireNonNull(row.getObjectKey())));
+                row.getReviewId(),
+                ObjectKey.open(secrets, workspaceId, row.getId(), Objects.requireNonNull(row.getObjectKey())));
     }
 
     @Override
@@ -141,7 +144,8 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
         var details = new Details(metadata.requestDigest(), metadata.authority(), metadata.pin(), metadata.bytes());
         return rows.reserve(
                         workspaceId,
-                        new Reservation(id, request, expires, mapper.writeValueAsString(details), metadata.reviewId(), metadata.key()),
+                        new Reservation(id, request, expires, mapper.writeValueAsString(details), metadata.reviewId()),
+                        metadata.key().seal(secrets, workspaceId, id),
                         metadata.dependencies().toArray(String[]::new),
                         metadata.accounts().toArray(Long[]::new))
                 > 0;
