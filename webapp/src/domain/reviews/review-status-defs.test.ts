@@ -67,7 +67,7 @@ describe("reasons for withholding a review", () => {
 		["MODEL_UNAVAILABLE", "This practice could not run because no review model was available."],
 		[
 			"MODEL_PURPOSE_UNKNOWN",
-			"Not reviewed: this practice needs a kind of model that this version of Hephaestus does not know. It says nothing about the work.",
+			"Not reviewed: the workflow of this practice needs a kind of model that this version of Hephaestus does not know. Ask a workspace admin to choose another workflow in Practice setup. It says nothing about the work.",
 		],
 		["WORKSPACE_INACTIVE", "The workspace was not active when the candidate check arrived."],
 		[
@@ -92,18 +92,24 @@ describe("reasons for withholding a review", () => {
 });
 
 describe("the tone of a withheld practice", () => {
-	it.each(["PRACTICES_DISABLED", "PRACTICE_STOPPED", "ROLE_UNAVAILABLE", "BUDGET", null])(
-		"is neutral for %s, which nobody has to repair",
-		(reason) => {
-			const def = reviewPracticeStatusDef("WITHHELD", reason);
-			expect(def.label).toBe("Withheld");
-			expect(def.badgeVariant).toBe("outline");
-		},
-	);
+	it.each([
+		"PRACTICES_DISABLED",
+		"PRACTICE_STOPPED",
+		"ROLE_UNAVAILABLE",
+		"BUDGET",
+		"MODEL_UNAVAILABLE",
+		"NO_SANDBOX_ROOM",
+		null,
+	])("is neutral for %s, which nobody has to repair", (reason) => {
+		const def = reviewPracticeStatusDef("WITHHELD", reason);
+		expect(def.label).toBe("Withheld");
+		expect(def.badgeVariant).toBe("outline");
+	});
 	it.each([
 		"source_contract_unsupported",
 		"item_capability_unsupported",
 		"CHECKS_AWAITING_APPROVAL",
+		"MODEL_PURPOSE_UNKNOWN",
 	])("is amber for %s, whose sentence names who has to act", (reason) => {
 		const def = reviewPracticeStatusDef("WITHHELD", reason);
 		expect(def.label).toBe("Withheld, needs action");

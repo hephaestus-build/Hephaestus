@@ -253,7 +253,7 @@ const REVIEW_WITHHELD_REASON_SENTENCES: Readonly<Record<string, string>> = {
 		"Not reviewed: reviews were turned off before the review reached this practice. It says nothing about the work.",
 	MODEL_UNAVAILABLE: "This practice could not run because no review model was available.",
 	MODEL_PURPOSE_UNKNOWN:
-		"Not reviewed: this practice needs a kind of model that this version of Hephaestus does not know. It says nothing about the work.",
+		"Not reviewed: the workflow of this practice needs a kind of model that this version of Hephaestus does not know. Ask a workspace admin to choose another workflow in Practice setup. It says nothing about the work.",
 	WORKSPACE_INACTIVE: "The workspace was not active when the candidate check arrived.",
 	VERSION_UNAVAILABLE: "The submitted version that it reviewed is no longer available.",
 	COPY_AUTHORITY_UNAVAILABLE:
@@ -319,6 +319,7 @@ const WITHHELD_UNTIL_SOMEBODY_ACTS = new Set([
 	"source_contract_unsupported",
 	"item_capability_unsupported",
 	"CHECKS_AWAITING_APPROVAL",
+	"MODEL_PURPOSE_UNKNOWN",
 ]);
 
 /** Whether a practice of a review stays withheld until somebody acts, by its recorded reason. */
