@@ -37,6 +37,8 @@
 	--provider-meta: light-dark(#616061, #ababad);
 	--provider-edge: light-dark(#dedede, #404346);
 }
+.paper[data-source="OL"].frame,
+.paper[data-source="OL"] figure > div > [role="group"],
 .paper[data-source="OUTLINE"].frame,
 .paper[data-source="OUTLINE"] figure > div > [role="group"] {
 	--provider-paper: light-dark(#fff, #111319);
