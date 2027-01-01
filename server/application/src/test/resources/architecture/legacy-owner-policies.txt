@@ -26,8 +26,6 @@ mcp_client_grant
 membership
 notification_subscription
 oauth_state_nonce
-outline.collection
-outline.document
 passkey_challenge
 passkey_credential
 passkey_recovery_code

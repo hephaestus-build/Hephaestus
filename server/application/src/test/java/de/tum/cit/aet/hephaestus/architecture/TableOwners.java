@@ -36,8 +36,14 @@ final class TableOwners {
             Map.entry("github.pull_request_commit", "work"),
             Map.entry("github.stopped_repository", "work"),
             Map.entry("github.workspace_team", "work"),
-            Map.entry("item_connection", "work"),
-            Map.entry("item_stale", "work"),
+            Map.entry("outline.collection_group_membership", "work"),
+            Map.entry("outline.collection_membership", "work"),
+            Map.entry("outline.comment", "work"),
+            Map.entry("outline.document_collaborator", "work"),
+            Map.entry("outline.document_user", "work"),
+            Map.entry("outline.group", "work"),
+            Map.entry("outline.group_membership", "work"),
+            Map.entry("outline.revision", "work"),
             // The Slack tables of channels and messages belong to Work, whose package this still is.
             Map.entry("slack.channel_member", "mentoring.integrations.slack.domain"),
             Map.entry("card_command", "mentoring"));
