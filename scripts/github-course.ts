@@ -44,11 +44,13 @@ const installation = {
 	permissions: {
 		metadata: "read",
 		contents: "read",
+		checks: "read",
+		statuses: "read",
 		pull_requests: "write",
 		issues: "write",
 		members: "read",
 	},
-	events: ["pull_request", "pull_request_review_comment"],
+	events: ["pull_request", "pull_request_review_comment", "status"],
 	repository_selection: "selected",
 	html_url: "https://github.com/organizations/course/settings/installations/123",
 };
@@ -107,6 +109,7 @@ const courseModel = new CourseModel({
 const comments: Record<string, unknown>[] = [];
 const edits: string[] = [];
 const unknown = new Set<string>();
+let checkedHead: string | undefined;
 
 function graphOperation(query: string) {
 	if (query.includes("...CommitEnrichmentFields")) {
@@ -157,7 +160,8 @@ function commitMetadata(query: string) {
 }
 
 function graph(raw: string): unknown {
-	const query = asString(asRecord(parseJson(raw), "GitHub GraphQL request").query, "query");
+	const request = asRecord(parseJson(raw), "GitHub GraphQL request");
+	const query = asString(request.query, "query");
 	const operation = graphOperation(query);
 	const project = {
 		id: repository.node_id,
@@ -196,30 +200,77 @@ function graph(raw: string): unknown {
 		remaining: 4900,
 		resetAt: new Date(Date.now() + 3_600_000).toISOString(),
 	};
-	switch (operation) {
-		case "GetOrganization":
-		case "GetOrganizationMembers":
-		case "GetOrganizationTeams":
-		case "GetOrganizationIssueTypes": {
-			return {
-				data: {
-					rateLimit,
-					organization: {
-						...project.owner,
-						name: "Course",
-						url: "https://github.com/course",
-						createdAt: now,
-						updatedAt: now,
-						membersWithRole: {
-							totalCount: 1,
-							pageInfo: empty.pageInfo,
-							edges: [{ role: "MEMBER", node: writer }],
-						},
-						teams: empty,
-						issueTypes: empty,
+	if (
+		[
+			"GetOrganization",
+			"GetOrganizationMembers",
+			"GetOrganizationTeams",
+			"GetOrganizationIssueTypes",
+		].includes(operation)
+	) {
+		return {
+			data: {
+				rateLimit,
+				organization: {
+					...project.owner,
+					name: "Course",
+					url: "https://github.com/course",
+					createdAt: now,
+					updatedAt: now,
+					membersWithRole: {
+						totalCount: 1,
+						pageInfo: empty.pageInfo,
+						edges: [{ role: "MEMBER", node: writer }],
 					},
+					teams: empty,
+					issueTypes: empty,
+				},
+			},
+		};
+	}
+	switch (operation) {
+		case "GetCommitCheckRuns": {
+			const variables = asRecord(request.variables, "check variables");
+			assert.equal(variables.owner, account.login);
+			assert.equal(variables.name, repository.name);
+			assert.equal(variables.oid, pull.head.sha);
+			checkedHead = pull.head.sha;
+			const app = { name: "Course CI", databaseId: 23 };
+			const suite = {
+				status: "COMPLETED",
+				conclusion: "SUCCESS",
+				app,
+				checkRuns: { totalCount: 1 },
+			};
+			const check = {
+				__typename: "CheckRun",
+				id: "CR_queue",
+				name: "Queue unit tests",
+				status: suite.status,
+				conclusion: suite.conclusion,
+				detailsUrl: `${repository.html_url}/actions/runs/42`,
+				startedAt: now,
+				completedAt: now,
+				checkSuite: { app },
+			};
+			const status = {
+				__typename: "StatusContext",
+				id: "SC_queue",
+				context: "Queue compatibility",
+				state: "FAILURE",
+				targetUrl: "https://ci.example.org/builds/23",
+				createdAt: now,
+			};
+			const object = {
+				__typename: "Commit",
+				oid: pull.head.sha,
+				checkSuites: { pageInfo: empty.pageInfo, nodes: [suite] },
+				statusCheckRollup: {
+					state: status.state,
+					contexts: { pageInfo: empty.pageInfo, nodes: [check, status] },
 				},
 			};
+			return { data: { rateLimit, repository: { object } } };
 		}
 		case "GetRepository":
 		case "GetRepositoryCollaborators":
@@ -576,6 +627,11 @@ async function course() {
 		criteria: "Explain why the code uses this fallback value.",
 	});
 	await review(owner, place, String(connection.id));
+	await webhook("status", { sha: pull.head.sha, state: "failure", context: "Queue compatibility" });
+	await eventually(
+		"the check runs of the selected head",
+		async () => checkedHead === pull.head.sha || undefined,
+	);
 	const question = {
 		text: "Which default limit protects the queue?",
 		filter: "protect the queue",
@@ -587,6 +643,14 @@ async function course() {
 	};
 	courseModel.expectQuestion(question);
 	await askCourseQuestion(owner, place, question);
+	for (const [prompt, answer] of [
+		["Which check run passed on this change?", "Queue unit tests"],
+		["Which commit status failed on this change?", "Queue compatibility"],
+	] as const) {
+		const checks = { ...question, text: prompt, part: "checks", answer };
+		courseModel.expectQuestion(checks);
+		await askCourseQuestion(owner, place, checks);
+	}
 }
 
 const server = createServer((request, response) => {
