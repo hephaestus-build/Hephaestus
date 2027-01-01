@@ -88,24 +88,28 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
         StoredWorkFixtures.change(fixtureRows, mirrored.work(), Map.of("node_id", "PR_lookup"));
         var target = lookup.register(scenario.workspace(), mirrored);
         String url = lookup.url(target);
-        var before = reads.measure(() -> items.atUrl(target.workspaceId(), url));
-        assertThat(before.value()).contains(target);
-        assertThat(items.atUrl(target.workspaceId(), url + "/files?diff=split#discussion_r1")).contains(target);
-        assertThat(items.atUrl(target.workspaceId(), url, Long.toString(Objects.requireNonNull(target.connectionId()))))
-                .contains(target);
-        assertThat(items.atUrl(target.workspaceId(), url, "0")).isEmpty();
-        for (var kind : List.of(ScmItemEvents.PULL_REQUEST, ThreadEvents.THREAD, DocumentEvents.DOCUMENT)) {
-            for (int n = 0; n < 12; n++) {
-                data.onOtherWork(scenario, kind, ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
+        OrganizationJobs.workspace(target.workspaceId()).run(() -> {
+            var before = reads.measure(() -> items.atUrl(target.workspaceId(), url));
+            assertThat(before.value()).contains(target);
+            assertThat(items.atUrl(target.workspaceId(), url + "/files?diff=split#discussion_r1")).contains(target);
+            assertThat(items.atUrl(target.workspaceId(), url, Long.toString(Objects.requireNonNull(target.connectionId()))))
+                    .contains(target);
+            assertThat(items.atUrl(target.workspaceId(), url, "0")).isEmpty();
+            for (var kind : List.of(ScmItemEvents.PULL_REQUEST, ThreadEvents.THREAD, DocumentEvents.DOCUMENT)) {
+                for (int n = 0; n < 12; n++) {
+                    data.onOtherWork(scenario, kind, ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
+                            kind.isChange() ? target.connectionId() : null);
+                }
             }
-        }
-        var after = reads.measure(() -> items.atUrl(target.workspaceId(), url));
-        assertThat(after.value()).contains(target);
-        assertThat(after.cost()).isEqualTo(before.cost());
-        assertThat(after.sql()).noneMatch(sql -> sql.contains("slack.thread") || sql.contains("outline.document"));
-        assertThat(items.atUrl(target.workspaceId(), "https://github.com/unknown/project/pull/5"))
-                .isEmpty();
-        assertThat(items.atUrl(data.scenario().workspace().getId(), url)).isEmpty();
+            var after = reads.measure(() -> items.atUrl(target.workspaceId(), url));
+            assertThat(after.value()).contains(target);
+            assertThat(after.cost()).isEqualTo(before.cost());
+            assertThat(after.sql()).noneMatch(sql -> sql.contains("slack.thread") || sql.contains("outline.document"));
+            assertThat(items.atUrl(target.workspaceId(), "https://github.com/unknown/project/pull/5"))
+                    .isEmpty();
+        });
+        long other = data.scenario().workspace().getId();
+        assertThat(OrganizationJobs.workspace(other).call(() -> items.atUrl(other, url))).isEmpty();
     }
 
     @Test
@@ -114,19 +118,21 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
         var mirrored = lookup.mirror(scenario.workspace(), IdentityProviderType.GITLAB, false);
         var target = lookup.register(scenario.workspace(), mirrored);
         String url = lookup.url(target);
-        assertThat(items.atUrl(target.workspaceId(), url)).contains(target);
-        assertThat(items.atUrl(target.workspaceId(), url.replace("/-/issues/", "/-/work_items/"))).contains(target);
-        WorkFixtures.withdraw(target.workspaceId(), Objects.requireNonNull(target.connectionId()), target.itemId());
-        assertThat(items.atUrl(target.workspaceId(), url)).isEmpty();
-        mirrored.work().select(target.workspaceId(), target.connectionId());
-        fixtureRows.update(
-                "UPDATE gitlab.issue SET deleted_at = now() WHERE id = ?", StoredWorkFixtures.mirrorId(target));
-        assertThat(items.atUrl(target.workspaceId(), url)).isEmpty();
-        fixtureRows.update(
-                "UPDATE gitlab.issue SET deleted_at = NULL WHERE id = ?", StoredWorkFixtures.mirrorId(target));
-        assertThat(items.atUrl(target.workspaceId(), url)).contains(target);
-        fixtureRows.update("DELETE FROM gitlab.connected_project WHERE workspace_id = ?", target.workspaceId());
-        assertThat(items.atUrl(target.workspaceId(), url)).isEmpty();
+        OrganizationJobs.workspace(target.workspaceId()).run(() -> {
+            assertThat(items.atUrl(target.workspaceId(), url)).contains(target);
+            assertThat(items.atUrl(target.workspaceId(), url.replace("/-/issues/", "/-/work_items/"))).contains(target);
+            WorkFixtures.withdraw(target.workspaceId(), Objects.requireNonNull(target.connectionId()), target.itemId());
+            assertThat(items.atUrl(target.workspaceId(), url)).isEmpty();
+            mirrored.work().select(target.workspaceId(), target.connectionId());
+            fixtureRows.update(
+                    "UPDATE gitlab.issue SET deleted_at = now() WHERE id = ?", StoredWorkFixtures.mirrorId(target));
+            assertThat(items.atUrl(target.workspaceId(), url)).isEmpty();
+            fixtureRows.update(
+                    "UPDATE gitlab.issue SET deleted_at = NULL WHERE id = ?", StoredWorkFixtures.mirrorId(target));
+            assertThat(items.atUrl(target.workspaceId(), url)).contains(target);
+            fixtureRows.update("DELETE FROM gitlab.connected_project WHERE workspace_id = ?", target.workspaceId());
+            assertThat(items.atUrl(target.workspaceId(), url)).isEmpty();
+        });
     }
 
     @ParameterizedTest
@@ -145,7 +151,7 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
 
         clear(source, outsideTheRevision(provider));
         assertThat(currentVersion(target)).isEqualTo(new ProductItemQuery.CurrentWorkVersion.Known(recorded));
-        assertThat(sourceAccess.permits(target, SourceUsePurpose.CONVERSATIONAL_MENTORING))
+        assertThat(permits(target))
                 .isTrue();
 
         fixtureRows.update(
@@ -189,35 +195,40 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
         var mirrored = lookup.mirror(workspace, IdentityProviderType.GITLAB, true);
         var target = lookup.register(workspace, mirrored);
         long source = StoredWorkFixtures.mirrorId(target);
-        var repository = items.find(target.workspaceId(), index.parentId(target).orElseThrow())
+        var repository = OrganizationJobs.workspace(target.workspaceId())
+                .call(() -> items.find(target.workspaceId(), index.parentId(target).orElseThrow()))
                 .orElseThrow();
         clear(source, outsideTheRevision(IdentityProviderType.GITLAB));
-        var purpose = SourceUsePurpose.CONVERSATIONAL_MENTORING;
-        assertThat(sourceAccess.permits(target, purpose)).isTrue();
+        assertThat(permits(target)).isTrue();
 
         var elsewhere = data.scenario();
         long otherId = elsewhere.workspace().getId();
         long otherConnection = WorkFixtures.active(otherId, repository.kind());
         var foreign = mirrored.work().select(otherId, otherConnection);
-        assertThat(sourceAccess.permits(foreign, purpose)).isFalse();
+        assertThat(permits(foreign)).isFalse();
         var forged = WorkFixtures.supply(
                 target.workspaceId(),
                 Objects.requireNonNull(target.connectionId()),
                 new ItemKind(ItemKind.GITLAB_WORK_ITEM),
                 Long.toString(mirrored.work().nativeId()),
                 repository.itemId());
-        assertThat(sourceAccess.permits(forged, purpose)).isFalse();
+        assertThat(permits(forged)).isFalse();
 
         WorkFixtures.withdraw(target.workspaceId(), target.connectionId(), target.itemId());
-        assertThat(sourceAccess.permits(target, purpose)).isFalse();
+        assertThat(permits(target)).isFalse();
         mirrored.work().select(target.workspaceId(), target.connectionId());
         fixtureRows.update("UPDATE gitlab.merge_request SET deleted_at=now() WHERE id=?", source);
-        assertThat(sourceAccess.permits(target, purpose)).isFalse();
+        assertThat(permits(target)).isFalse();
         fixtureRows.update("UPDATE gitlab.merge_request SET deleted_at=NULL WHERE id=?", source);
-        assertThat(sourceAccess.permits(target, purpose)).isTrue();
+        assertThat(permits(target)).isTrue();
         fixtureRows.update("DELETE FROM gitlab.connected_project WHERE workspace_id = ?", target.workspaceId());
-        assertThat(sourceAccess.permits(target, purpose)).isFalse();
+        assertThat(permits(target)).isFalse();
         assertStillMissing(source, outsideTheRevision(IdentityProviderType.GITLAB));
+    }
+
+    private boolean permits(ItemRef item) {
+        return OrganizationJobs.workspace(item.workspaceId())
+                .call(() -> sourceAccess.permits(item, SourceUsePurpose.CONVERSATIONAL_MENTORING));
     }
 
     private ProductItemQuery.CurrentWorkVersion currentVersion(ItemRef target) {
