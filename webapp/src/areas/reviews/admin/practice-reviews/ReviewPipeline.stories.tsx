@@ -118,7 +118,7 @@ export const Default = meta.story({
 			"1 replaced by newer",
 		]);
 		await expect(
-			within(canvas.getByRole("list", { name: "Checks checked by an admin" })).getByRole(
+			within(canvas.getByRole("list", { name: "Checks reviewed by an admin" })).getByRole(
 				"listitem",
 			),
 		).toHaveTextContent("3 marked incorrect");
