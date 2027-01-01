@@ -2818,7 +2818,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                           || jsonb_build_object('review_id', ?::text, 'state', 'TRIED', 'job_id', NULL, 'detail', NULL))).*
                     FROM review_item m WHERE m.review_id = ?
                     """, trial.toString(), source)).isPositive();
-        ReviewPeopleFixtures.author(jdbc, trial, Objects.requireNonNull(targetAccount.getId()));
+        ReviewPeopleFixtures.author(fixtureRows, trial, Objects.requireNonNull(targetAccount.getId()));
         correction(
                 Objects.requireNonNull(fixtureRows.queryForObject("""
                         SELECT v.id FROM practice_version v WHERE v.workspace_id = ? AND NOT EXISTS (
@@ -2838,7 +2838,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 "INSERT INTO membership (workspace_id, account_id, role, role_source) VALUES (?, ?, 'MEMBER', 'PERSON')",
                 personalSpace,
                 targetAccount.getId());
-        WorkspaceTestFixtures.chooseTestBudgets(jdbc, Objects.requireNonNull(personalSpace));
+        WorkspaceTestFixtures.chooseTestBudgets(fixtureRows, Objects.requireNonNull(personalSpace));
         long administratorId = Objects.requireNonNull(administrator.getId());
         long targetId = Objects.requireNonNull(targetAccount.getId());
         long recoveryWorkspaceId = Objects.requireNonNull(nonceWorkspace.getId());
