@@ -12,7 +12,7 @@ public interface RepositorySources {
     /** The registered identity provider of the sole active source of this tool. */
     Optional<Long> serverId(long workspaceId, String tool);
 
-    /** Registered provider IDs by active connection ID. Server aliases stay separate. */
+    /** Registered provider IDs by active connection ID. */
     Map<Long, Long> serverIds(long workspaceId);
 
     /** The named source while it is active at this provider. */

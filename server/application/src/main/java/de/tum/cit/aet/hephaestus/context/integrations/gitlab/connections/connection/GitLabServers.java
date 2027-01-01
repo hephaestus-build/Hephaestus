@@ -29,7 +29,7 @@ public class GitLabServers {
 
     /** The origins, so that the page can compare them with the address of a login provider. None while GitLab is off. */
     List<String> setupUrls() {
-        return declared().map(url -> ScmOrigin.of(url).orElse(url)).toList();
+        return usable().toList();
     }
 
     /**
@@ -51,8 +51,7 @@ public class GitLabServers {
     public Optional<String> find(@Nullable String serverUrl) {
         var requested = ScmOrigin.serverUrl(serverUrl);
         if (requested.isEmpty()) return Optional.empty();
-        return usable().filter(url -> ScmOrigin.serverUrl(url).equals(requested))
-                .findFirst();
+        return requested.filter(url -> usable().anyMatch(url::equals));
     }
 
     void requireConfigured() {
@@ -67,18 +66,8 @@ public class GitLabServers {
     }
 
     private Stream<String> usable() {
-        return declared().filter(url -> ScmOrigin.serverUrl(url).isPresent());
-    }
-
-    /**
-     * The default server comes first, in the spelling of the operator, which its provider row already has. It is blank
-     * when the operator left it blank.
-     */
-    private Stream<String> declared() {
         if (!turnedOn) return Stream.empty();
-        return Stream.concat(
-                Stream.of(settings.defaultServerUrl()),
-                settings.furtherServerUrls().stream()
-                        .map(url -> ScmOrigin.of(url).orElse(url)));
+        return Stream.concat(Stream.of(settings.defaultServerUrl()), settings.furtherServerUrls().stream())
+                .flatMap(url -> ScmOrigin.serverUrl(url).stream());
     }
 }

@@ -40,9 +40,6 @@ public final class ScmOrigin {
         }
         try {
             URI uri = new URI(url.trim());
-            if (uri.getScheme() == null || uri.getHost() == null) {
-                return Optional.empty();
-            }
             if (requireRoot
                     && (uri.getRawUserInfo() != null
                             || uri.getRawQuery() != null
@@ -50,14 +47,19 @@ public final class ScmOrigin {
                             || !("".equals(uri.getRawPath()) || "/".equals(uri.getRawPath())))) {
                 return Optional.empty();
             }
-            String scheme = uri.getScheme().toLowerCase(Locale.ROOT);
-            int port = uri.getPort();
-            boolean defaultPort =
-                    port == -1 || (port == 443 && "https".equals(scheme)) || (port == 80 && "http".equals(scheme));
-            return host(uri.getHost()).map(host -> scheme + "://" + host + (defaultPort ? "" : ":" + port));
+            return requireRoot ? ServerAddress.parse(url).map(ServerAddress::value) : origin(uri);
         } catch (URISyntaxException e) {
             return Optional.empty();
         }
+    }
+
+    static Optional<String> origin(URI uri) {
+        if (uri.getScheme() == null || uri.getHost() == null) return Optional.empty();
+        String scheme = uri.getScheme().toLowerCase(Locale.ROOT);
+        int port = uri.getPort();
+        boolean defaultPort =
+                port == -1 || (port == 443 && "https".equals(scheme)) || (port == 80 && "http".equals(scheme));
+        return host(uri.getHost()).map(host -> scheme + "://" + host + (defaultPort ? "" : ":" + port));
     }
 
     private static Optional<String> host(String host) {

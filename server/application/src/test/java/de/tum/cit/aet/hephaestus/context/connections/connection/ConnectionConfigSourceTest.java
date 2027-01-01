@@ -26,12 +26,13 @@ import org.junit.jupiter.api.Test;
 class ConnectionConfigSourceTest {
 
     @Test
-    void keepsTheRecordedUrlWhenComparingOrigins() {
+    void storesTheCanonicalAddressInTheConnectionAndNamespace() {
         String recorded = "https://GIT.example.test:443/";
         var config = new GitHubPatConfig(recorded);
 
         assertThat(config.sourceNamespace(IntegrationKind.GITHUB).orElseThrow().serverUrl())
-                .isEqualTo(recorded);
+                .isEqualTo("https://git.example.test");
+        assertThat(config.configuredUrl()).isEqualTo("https://git.example.test");
         assertThat(config.sourceOrigin(IntegrationKind.GITHUB)).contains("https://git.example.test");
     }
 

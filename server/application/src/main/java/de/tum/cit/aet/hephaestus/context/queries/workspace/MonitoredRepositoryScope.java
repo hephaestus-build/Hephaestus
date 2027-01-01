@@ -13,9 +13,7 @@ import org.hibernate.type.StandardBasicTypes;
  * <ul>
  *   <li>the monitor's native id is the repository's, and
  *   <li>the repository's provider is the one registered for the workspace's active GitHub or
- *       GitLab connection: the same kind and the connection's server URL. {@code
- *       SourceProviderNamespaces} registers exactly that spelling, so it is compared as stored. Connections answers this with
- *       the view {@code active_connection}.
+ *       GitLab connection: the same server ID in {@code active_connection}.
  * </ul>
  *
  * A workspace without such a connection has no source provider, and its monitors cover nothing.

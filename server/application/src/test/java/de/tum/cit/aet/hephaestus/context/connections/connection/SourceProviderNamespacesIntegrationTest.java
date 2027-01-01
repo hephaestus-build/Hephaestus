@@ -179,11 +179,11 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
         var source = connections.saveAndFlush(new Connection(
                 workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig("https://" + host, "outline-team")));
         long connectionId = Objects.requireNonNull(source.getId());
-        assertNoConnectionRowWhileTheWriterWaits(connectionId, () -> activate(source));
+        assertThat(assertNoConnectionRowWhileTheWriterWaits(connectionId, () -> activate(source)))
+                .succeedsWithin(Duration.ofSeconds(10));
         assertThat(connections.findById(connectionId).orElseThrow().getState()).isEqualTo(ConnectionState.ACTIVE);
     }
 
-    /** A config update that moves the connection to another spelling of its server registers that namespace. */
     @Test
     void shouldHoldNoConnectionRowWhileAServerMoveWaitsForTheCopyFence() throws Exception {
         databaseTestUtils.cleanDatabase();
@@ -192,8 +192,14 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                 IntegrationKind.OUTLINE, new OutlineConfig("HTTPS://" + host.toUpperCase(Locale.ROOT), "outline-team"));
         long workspaceId = source.getWorkspaceId();
 
-        String moved = "https://" + host;
-        assertNoConnectionRowWhileTheWriterWaits(
+        String equivalent = "https://" + host;
+        var unchanged = connectionSettings
+                .update(workspaceId, IntegrationKind.OUTLINE, config -> new OutlineConfig(equivalent, "outline-team"))
+                .orElseThrow();
+        assertThat(unchanged.getServerId()).isEqualTo(source.getServerId());
+
+        String moved = "https://another-" + host;
+        var writer = assertNoConnectionRowWhileTheWriterWaits(
                 Objects.requireNonNull(source.getId()),
                 () -> connectionSettings
                         .update(
@@ -201,13 +207,17 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                                 IntegrationKind.OUTLINE,
                                 config -> new OutlineConfig(moved, "outline-team"))
                         .orElseThrow());
+        assertThatThrownBy(() -> writer.get(10, TimeUnit.SECONDS))
+                .hasRootCauseInstanceOf(IllegalStateException.class)
+                .hasRootCauseMessage(
+                        "A bound connection cannot change its provider instance. Create a new connection.");
         assertThat(providers.findByTypeAndServerUrl(IdentityProviderType.OUTLINE, moved))
-                .isPresent();
+                .isEmpty();
     }
 
     /** Runs the writer while an erasure holds the copy fence, and locks the connection row while the writer waits. */
     @SuppressWarnings("try")
-    private void assertNoConnectionRowWhileTheWriterWaits(long connectionId, Supplier<Connection> write)
+    private Future<Connection> assertNoConnectionRowWhileTheWriterWaits(long connectionId, Supplier<Connection> write)
             throws Exception {
         var writerPid = new AtomicInteger();
         var transaction = new TransactionTemplate(transactions);
@@ -231,7 +241,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                         .as("the waiting writer holds no lock on the connection row")
                         .isEqualTo(connectionId);
             }
-            assertThat(writer).succeedsWithin(Duration.ofSeconds(10));
+            return writer;
         }
     }
 

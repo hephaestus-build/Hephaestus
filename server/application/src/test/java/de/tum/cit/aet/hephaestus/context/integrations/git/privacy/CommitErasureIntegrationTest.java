@@ -639,17 +639,17 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldRemoveTheAddressAtTheServerOfEachErasure(boolean anotherErasure) {
-        long alias = alias();
+        long otherServer = otherInstallation();
         long here = commit(repository, "a", Place.AUTHOR);
-        long there = commit(repository(alias, 3), "b", Place.AUTHOR);
+        long there = commit(repository(otherServer, 3), "b", Place.AUTHOR);
         PersonScope person = scope(profile(provider, ERASED_NATIVE_ID));
         UUID request = suppress(person);
         if (anotherErasure) {
             long nativeId = ERASED_NATIVE_ID + 5;
             var second = new PersonScope(
                     null,
-                    List.of(new PersonIdentity(alias, Long.toString(nativeId), null)),
-                    List.of(profile(alias, nativeId)));
+                    List.of(new PersonIdentity(otherServer, Long.toString(nativeId), null)),
+                    List.of(profile(otherServer, nativeId)));
             UUID secondRequest = suppress(second);
             emails.removeUnlinked(second);
             assertThat(emailsOf(here))
@@ -675,7 +675,7 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
         PersonScope person = scope(profile(provider, ERASED_NATIVE_ID));
         long unlinked = commit(repository, "a", Place.AUTHOR);
         suppress(person);
-        long alias = alias();
+        long alias = otherInstallation();
         if (onTheirProfile) profile(alias, ERASED_NATIVE_ID + 5);
         else {
             long another = commit(repository(alias, 3), "b", Place.AUTHOR);
@@ -816,11 +816,11 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     /** Each test has a provider of its own, so the erasure reaches only the commits of that test. */
-    private long alias() {
+    private long otherInstallation() {
         String url = fixtureRows.queryForObject(
                 "SELECT server_url FROM integration_server WHERE id = ?", String.class, provider);
         return Objects.requireNonNull(providers
-                .saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, url + ":443/"))
+                .saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, url + ":443/other"))
                 .getId());
     }
 

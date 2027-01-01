@@ -8,7 +8,7 @@ import org.jspecify.annotations.Nullable;
 public record ServerAddress(String value) {
     public ServerAddress {
         var uri = URI.create(value.trim());
-        var origin = ScmOrigin.of(value).orElseThrow(() -> new IllegalArgumentException("Invalid server address"));
+        var origin = ScmOrigin.origin(uri).orElseThrow(() -> new IllegalArgumentException("Invalid server address"));
         if (uri.getRawUserInfo() != null
                 || uri.getRawQuery() != null
                 || uri.getRawFragment() != null

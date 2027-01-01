@@ -534,8 +534,9 @@ public class Connection {
         boolean toATeam =
                 config.accountLink().map(ConnectionConfig.AccountLink::teamId).isPresent();
         if (toATeam && state == ConnectionState.DISCONNECTED) return true;
-        String server = next.sourceOrigin(kind).orElse(null);
-        return origin == null || server == null || origin.equals(server);
+        var current = config.sourceServer(kind);
+        var server = next.sourceServer(kind);
+        return current.isEmpty() || server.isEmpty() || current.equals(server);
     }
 
     /** Encrypts or clears this connection's credentials. */

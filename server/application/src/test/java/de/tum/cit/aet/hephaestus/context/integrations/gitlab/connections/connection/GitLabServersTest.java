@@ -62,11 +62,11 @@ class GitLabServersTest {
     }
 
     @Test
-    void shouldShowTheOriginAndKeepTheConfiguredAddress() {
+    void shouldShowAndUseTheSameCanonicalServer() {
         var instance = instance("https://GitLab.example.org/", true);
 
         assertThat(instance.setupUrls()).containsExactly("https://gitlab.example.org");
-        assertThat(instance.require(null)).isEqualTo("https://GitLab.example.org/");
+        assertThat(instance.require(null)).isEqualTo("https://gitlab.example.org");
         assertThat(instance("https://GitLab.example.org/", false).setupUrls()).isEmpty();
     }
 

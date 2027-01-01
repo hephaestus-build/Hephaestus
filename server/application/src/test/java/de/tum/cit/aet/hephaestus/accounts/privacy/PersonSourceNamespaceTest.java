@@ -60,6 +60,8 @@ class PersonSourceNamespaceTest extends BaseUnitTest {
                 new Connection(1L, IntegrationKind.OUTLINE, new OutlineConfig("https://docs.example", "bound"));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection.setConfig(new OutlineConfig("HTTPS://DOCS.EXAMPLE:443/", "bound"));
+        assertThatThrownBy(() -> connection.setConfig(new OutlineConfig("https://docs.example/other", "bound")))
+                .isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> connection.setConfig(new OutlineConfig("https://another.example", "bound")))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("cannot change its provider instance");
