@@ -169,11 +169,14 @@ class WorkCallbacks implements SessionCallbacks {
                             .put("words", input.words())
                             .put("required", input.required()));
             var own = one.putArray("own");
-            offer.own()
-                    .forEach(earlier -> own.addObject()
-                            .put("key", earlier.key())
-                            .put("name", earlier.name())
-                            .put("at", earlier.at().toString()));
+            offer.own().forEach(earlier -> {
+                var message = own.addObject()
+                        .put("key", earlier.key())
+                        .put("name", earlier.name())
+                        .put("at", earlier.at().toString());
+                earlier.thread().ifPresent(thread -> message.put("thread", thread));
+                earlier.text().ifPresent(text -> message.put("text", text));
+            });
         }
         return answer;
     }

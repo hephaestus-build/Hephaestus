@@ -69,12 +69,26 @@ class SessionComments {
     }
 
     List<Offer> offers(long ws, long item) {
-        return current(ws, item, Optional.empty()).stream()
-                .flatMap(c -> c.offers().stream())
+        var current = current(ws, item, Optional.empty()).orElse(null);
+        if (current == null) return List.of();
+        return current.offers().stream()
                 .filter(o -> o.operation() == Operation.COMMENT
                         || o.operation() == Operation.REPLY
                         || o.operation() == Operation.EDIT)
-                .map(o -> new Offer(o.name(), o.instructions(), inputs(o), List.of()))
+                .map(o -> new Offer(
+                        o.name(),
+                        o.instructions(),
+                        inputs(o),
+                        o.operation() != Operation.EDIT ? List.of() : own(current, o.name())))
+                .toList();
+    }
+
+    private List<OnWork.Own> own(Current current, String editName) {
+        var client = clients.open(
+                new Receiver(current.owner().workspace(), current.owner().connection()));
+        if (!client.principal().equals(current.owner())) return List.of();
+        return actions.own(client, Long.toString(current.item()), editName, current.seen()).stream()
+                .map(o -> new OnWork.Own(o.key(), o.name(), o.at(), o.thread(), Optional.of(o.text())))
                 .toList();
     }
 
@@ -96,9 +110,9 @@ class SessionComments {
 
     Answer<Intent> send(
             long ws, long item, ItemSends.Send send, String name, Map<String, String> inputs, @Nullable String model) {
-        var current = OnWork.CURRENT.orElse(null);
-        if (current == null
-                || current.owner().workspace() != ws
+        if (!OnWork.CURRENT.isBound()) return refuse(ws, item, send);
+        var current = OnWork.CURRENT.get();
+        if (current.owner().workspace() != ws
                 || current.item() != item
                 || !Sessions.shared(item).equals(send.by())
                 || !current.thread().equals(Optional.ofNullable(inputs.get("thread")))
@@ -142,10 +156,33 @@ class SessionComments {
             }
             said.quotes().forEach(q -> quotes.add(q.text()));
         }
-        if (offer.operation() == Operation.REPLY) {
+        IntegrationActions.Original original = null;
+        if (offer.operation() == Operation.EDIT) {
+            var key = inputs.get("originalKey");
+            original = actions.confirmedMessage(current.owner(), Long.toString(item), name, key)
+                    .orElse(null);
+            if (original == null
+                    || !original.source().thread().equals(current.thread())
+                    || !original.source().seen().version().equals(current.seen().version())
+                    || !original.source()
+                            .seen()
+                            .audience()
+                            .equals(current.seen().audience())
+                    || !original.findings().equals(findings)
+                    || sends.hold(ws, item, key)
+                            .filter(i -> i.by().equals(send.by()) && i.state() == Intent.State.CONFIRMED)
+                            .isEmpty()) return refuse(ws, item, send);
+            cause = original.source().cause().id();
+            at = original.source().cause().at();
+        } else if (offer.operation() == Operation.REPLY) {
             if (!send.key().startsWith("reply:") || !send.text().equals(inputs.get("text")))
                 return refuse(ws, item, send);
-            var event = UUID.fromString(send.key().substring("reply:".length()));
+            UUID event;
+            try {
+                event = UUID.fromString(send.key().substring("reply:".length()));
+            } catch (IllegalArgumentException invalid) {
+                return refuse(ws, item, send);
+            }
             if (!send.key().equals("reply:" + event)) return refuse(ws, item, send);
             var question = deliveries.question(
                     ws,
@@ -173,11 +210,8 @@ class SessionComments {
         var body = words + "\n\n<!-- hephaestus-provenance:1 " + proof + " -->";
         var address = new ActionInput.Address(Long.toString(item), current.thread());
         ActionInput input;
-        if (offer.operation() == Operation.EDIT) {
-            var original = inputs.get("originalKey");
-            var location = actions.original(current.owner(), address.item(), original);
-            if (location.isEmpty()) return refuse(ws, item, send);
-            input = new ActionInput.Edit(address, original, location.orElseThrow(), body);
+        if (original != null) {
+            input = new ActionInput.Edit(address, original.source().key(), original.location(), body);
         } else if (offer.operation() == Operation.REPLY) input = new ActionInput.Reply(address, body);
         else input = new ActionInput.Comment(address, Optional.ofNullable(inputs.get("place")), body);
         var source = new IntegrationActions.Source(

@@ -38,7 +38,7 @@ public interface OnWork {
     record Input(String name, String words, boolean required) {}
 
     /** An earlier text of Hephaestus that the action can change. */
-    record Own(String key, String name, Instant at) {}
+    record Own(String key, String name, Instant at, Optional<String> thread, Optional<String> text) {}
 
     Optional<Current> current(long workspaceId, long itemId, Optional<String> thread);
 

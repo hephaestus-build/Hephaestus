@@ -21,6 +21,21 @@ import org.springframework.data.repository.query.Param;
  */
 interface AgentActionRepository extends Repository<AgentAction, UUID> {
 
+    String LIVE_ORIGINAL = """
+        AND NOT EXISTS (SELECT FROM agent_action u WHERE u.workspace_id=a.workspace_id
+          AND u.lane_key=a.lane_key AND u.kind='INTEGRATION'
+          AND u.action_source->'source'->>'undo'='true' AND u.state NOT IN ('FAILED','CANCELLED'))
+        """;
+
+    @Query(value = """
+        SELECT a.readback_ref FROM agent_action a
+        WHERE a.workspace_id=:workspaceId AND a.kind='INTEGRATION' AND a.state='DONE'
+          AND a.action_source->'source'->'owner'->>'connection'=cast(:connectionId as text)
+          AND a.action_source->'source'->>'item'=:item AND a.action_source->'source'->>'undo'='false'
+          AND a.action_source->'source'->>'authority'='session'
+        """ + LIVE_ORIGINAL + " ORDER BY a.ended_at DESC,a.id DESC LIMIT 20", nativeQuery = true)
+    List<String> own(long workspaceId, long connectionId, String item);
+
     @Query(value = """
         SELECT a.readback_ref FROM agent_action a
         WHERE a.workspace_id=:workspaceId AND a.kind='INTEGRATION' AND a.state='DONE'
@@ -36,6 +51,12 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
           AND a.state='DONE' AND a.idempotency_key=:key AND a.action_source->'source'->>'undo'='false'
         """, nativeQuery = true)
     Optional<String> confirmed(long workspaceId, String key);
+
+    @Query(value = """
+        SELECT a.readback_ref FROM agent_action a WHERE a.workspace_id=:workspaceId AND a.kind='INTEGRATION'
+          AND a.state='DONE' AND a.idempotency_key=:key AND a.action_source->'source'->>'undo'='false'
+        """ + LIVE_ORIGINAL, nativeQuery = true)
+    Optional<String> liveOriginal(long workspaceId, String key);
 
     @Modifying
     @Query(value = """

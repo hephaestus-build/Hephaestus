@@ -89,6 +89,33 @@ public class SessionDeliveries {
                 .optional();
     }
 
+    /** The Review holds the item and its question while admitting the request. */
+    public boolean holdsObjection(SessionWoken wake, long item) {
+        return jdbc.sql("""
+            SELECT n.news_id FROM item_news n JOIN item i ON i.workspace_id=n.workspace_id AND i.id=n.item_id
+            WHERE n.workspace_id=? AND n.item_id=? AND n.delivery_id=? AND n.news_id=?
+             AND n.delivery->>'effect'='RECHECK' AND n.decided_at IS NULL
+             AND i.acting_connection_id=(n.delivery->>'connection')::bigint AND i.removed_at IS NULL
+             FOR UPDATE OF n FOR SHARE OF i
+            """)
+                .params(wake.workspaceId(), item, wake.id(), wake.cause())
+                .query(String.class)
+                .optional()
+                .isPresent();
+    }
+
+    boolean answering(long workspace, long item, long connection, UUID delivery, String cause) {
+        return jdbc.sql("""
+            SELECT EXISTS (SELECT FROM item_news n JOIN item i ON i.workspace_id=n.workspace_id AND i.id=n.item_id
+             WHERE n.workspace_id=? AND n.item_id=? AND n.delivery_id=? AND n.news_id=?
+             AND n.decided_at IS NULL AND (n.delivery->>'connection')::bigint=?
+             AND i.acting_connection_id=? AND i.removed_at IS NULL)
+            """)
+                .params(workspace, item, delivery, cause, connection, connection)
+                .query(Boolean.class)
+                .single();
+    }
+
     public boolean decided(long workspace, long item, UUID id, Instant at) {
         return jdbc.sql("""
                 UPDATE item_news SET decided_at=coalesce(decided_at,?)
