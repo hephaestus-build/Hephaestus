@@ -11,6 +11,9 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.review.AgreedMoment;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.work.api.ObservedItems;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Objects;
@@ -35,9 +38,10 @@ class WorkflowMoments {
     private final RunAuthority authority;
     private final RuntimeClient client;
     private final Clock clock;
+    private final ObservedItems items;
     private static final String DIGEST = "[0-9a-f]{64}";
 
-    JsonNode invoke(RuntimeBinding binding, String op, JsonNode body) {
+    JsonNode invoke(RuntimeBinding binding, Review review, String op, JsonNode body) {
         var selector = text(body, "selector");
         var rows = moments.findByWorkspaceIdAndWorkflowId(binding.workspace(), binding.run());
         if (op.equals("watch")) {
@@ -56,7 +60,18 @@ class WorkflowMoments {
                                             && due.equals(m.getDueAt()),
                                     "conflict"),
                             () -> moments.save(AgreedMoment.workflow(
-                                    binding.workspace(), null, binding.run(), step, selector, cause, due)));
+                                    binding.workspace(),
+                                    null,
+                                    binding.run(),
+                                    review.getItemId(),
+                                    review.getKind() == ReviewKind.TRIAL
+                                            ? null
+                                            : items.acting(binding.workspace(), review.getItemId())
+                                                    .orElse(null),
+                                    step,
+                                    selector,
+                                    cause,
+                                    due)));
             return object().put("registered", true);
         }
         fields(body, "owner id at selector");

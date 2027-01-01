@@ -61,7 +61,7 @@ class SessionActions implements IntegrationActions.Authority {
         if (saved == null || !source.item().equals(Long.toString(saved.itemId()))) return false;
         long item = saved.itemId();
         if (source.undo()) return sends.hold(ws, item, source.decision()).isPresent();
-        if (items.hold(source.owner(), item).isEmpty()) return false;
+        if (!items.holdForAction(source.owner(), item)) return false;
         if (saved.kind() == Intent.Kind.TELL
                 && points.hold(ws, saved.covers()).refusal().isPresent()) return false;
         var intent = sends.hold(ws, item, source.decision()).orElse(null);

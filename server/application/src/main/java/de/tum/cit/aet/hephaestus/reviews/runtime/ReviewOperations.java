@@ -63,7 +63,7 @@ class ReviewOperations {
             case "watch", "reach" ->
                 held(binding, locked -> {
                     locked.active();
-                    return moments.invoke(binding, op, body);
+                    return moments.invoke(binding, locked.review(), op, body);
                 });
             case "reserve", "dispatch" -> held(binding, locked -> pay(locked, op, body));
             case "settle" -> authority.settle(binding, id -> settle(attempt(binding, id, body), body));

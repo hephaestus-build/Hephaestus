@@ -14,6 +14,7 @@ import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.ColumnDefault;
+import org.hibernate.annotations.GeneratedColumn;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
@@ -36,6 +37,7 @@ import tools.jackson.databind.JsonNode;
                     columnNames = {"workspace_id", "delivery_key"})
         },
         indexes = {
+            @Index(name = "idx_agent_action_item", columnList = "workspace_id,connection_id,item_id"),
             @Index(name = "idx_agent_action_lane", columnList = "lane_key, id"),
             @Index(name = "idx_agent_action_subject_account", columnList = "subject_account_id")
         })
@@ -142,6 +144,18 @@ public class AgentAction {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "action_source", columnDefinition = "jsonb")
     private @Nullable JsonNode actionSource;
+
+    // Only pending publications depend on the selection. Receipts and withdrawals must survive its deletion.
+    private static final String PENDING =
+            "CASE WHEN kind='INTEGRATION' AND ended_at IS NULL AND action_source #>> '{source,undo}'='false' THEN ";
+
+    @GeneratedColumn(PENDING + "CAST(action_source #>> '{source,owner,connection}' AS bigint) END")
+    @Column(name = "connection_id", insertable = false, updatable = false)
+    private @Nullable Long connectionId;
+
+    @GeneratedColumn(PENDING + "CAST(action_source #>> '{source,item}' AS bigint) END")
+    @Column(name = "item_id", insertable = false, updatable = false)
+    private @Nullable Long itemId;
 
     /** The provider's name for the effect, such as a Message-ID or a comment id. */
     @Column(name = "readback_ref", columnDefinition = "text")

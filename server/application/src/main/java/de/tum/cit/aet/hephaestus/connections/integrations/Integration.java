@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiFunction;
 import org.springframework.modulith.NamedInterface;
 
 /** Provider code supplies native operations. The core supplies the receiving connection and the reader. */
@@ -29,6 +30,8 @@ public record Integration<T, P, E, A extends AccessParameters>(
         actions = List.copyOf(actions);
         if (actions.stream().map(a -> a.binding().name()).distinct().count() != actions.size())
             throw new IllegalArgumentException("Declare each action once");
+        if (actions.stream().map(Act::operation).distinct().count() != actions.size())
+            throw new IllegalArgumentException("Declare only one binding per operation");
     }
 
     @Override
@@ -85,14 +88,37 @@ public record Integration<T, P, E, A extends AccessParameters>(
 
     @NamedInterface(name = "integrations", propagate = false)
     public enum Operation {
-        COMMENT,
-        REPLY,
-        REACT,
-        EDIT,
-        RESOLVE,
-        REOPEN,
-        DIRECT_MESSAGE,
-        ANNOUNCE
+        COMMENT(ActionInput.Comment.class),
+        REPLY(ActionInput.Reply.class),
+        REACT(ActionInput.React.class),
+        EDIT(ActionInput.Edit.class),
+        RESOLVE(ActionInput.Resolve.class),
+        REOPEN(ActionInput.Reopen.class),
+        DIRECT_MESSAGE(ActionInput.DirectMessage.class),
+        ANNOUNCE(ActionInput.Announce.class);
+
+        private final Class<? extends ActionInput> input;
+
+        Operation(Class<? extends ActionInput> input) {
+            this.input = input;
+        }
+
+        public Class<? extends ActionInput> input() {
+            return input;
+        }
+    }
+
+    @NamedInterface(name = "integrations", propagate = false)
+    public record Usage<T extends ActionHandler.Target>(
+            String instructions, BiFunction<ActionInput, State, T> mapping) {
+        public Usage {
+            if (instructions.isBlank()) throw new IllegalArgumentException("Explain when to use this action");
+            Objects.requireNonNull(mapping);
+        }
+
+        public T target(ActionInput input, State seen) {
+            return mapping.apply(input, seen);
+        }
     }
 
     @NamedInterface(name = "integrations", propagate = false)
@@ -101,11 +127,31 @@ public record Integration<T, P, E, A extends AccessParameters>(
             ActionHandler.Binding<T> binding,
             Set<Requests.Change<?, ?>> perform,
             Set<Requests.Change<?, ?>> undo,
-            boolean conditional) {
+            boolean conditional,
+            Usage<T> usage) {
+        public T target(ActionInput input, State seen) {
+            input.validate();
+            if (input instanceof ActionInput.Remove
+                    ? undo.isEmpty()
+                    : !operation.input().isInstance(input))
+                throw new IllegalArgumentException("Wrong input for " + operation);
+            var target = usage.target(input, seen);
+            if (!input.address().item().equals(target.item())
+                    || !input.address().thread().equals(target.thread()))
+                throw new SecurityException("The provider changed the action address");
+            if (input instanceof ActionInput.Edit edit
+                    && (!(target instanceof ActionHandler.EditTarget t)
+                            || !edit.originalKey().equals(t.originalKey())
+                            || !edit.message().equals(t.location())))
+                throw new SecurityException("The provider changed the message to edit");
+            return target;
+        }
+
         public Act {
             perform = Set.copyOf(perform);
             undo = Set.copyOf(undo);
             Objects.requireNonNull(operation);
+            Objects.requireNonNull(usage);
             Objects.requireNonNull(binding);
             if (binding.name().isBlank()) throw new IllegalArgumentException("An action needs a name");
             boolean reversible = binding instanceof ActionHandler.ReversibleAction<?>;

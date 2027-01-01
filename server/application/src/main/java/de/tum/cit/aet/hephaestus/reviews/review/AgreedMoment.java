@@ -22,7 +22,10 @@ import org.springframework.modulith.NamedInterface;
             @UniqueConstraint(columnNames = {"workspace_id", "id"}),
             @UniqueConstraint(columnNames = {"workspace_id", "workflow_id", "step"})
         },
-        indexes = @Index(columnList = "workspace_id,run_id,due_at"))
+        indexes = {
+            @Index(columnList = "workspace_id,run_id,due_at"),
+            @Index(columnList = "workspace_id,connection_id,item_id")
+        })
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @NamedInterface(name = "review", propagate = false)
@@ -102,12 +105,16 @@ public class AgreedMoment {
             long workspace,
             @Nullable UUID run,
             UUID workflow,
+            long item,
+            @Nullable Long connection,
             String step,
             String selector,
             String cause,
             Instant due) {
         var moment = new AgreedMoment(workspace, run, "workflow", cause, due);
         moment.workflowId = workflow;
+        moment.itemId = item;
+        moment.connectionId = connection;
         moment.step = step;
         moment.selector = selector;
         return moment;
