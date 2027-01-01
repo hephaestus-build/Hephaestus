@@ -50,7 +50,7 @@ class ObservedItemRows implements ObservedItems {
     @Transactional(readOnly = true)
     public String noun(long workspaceId, long itemId) {
         var kind = item(workspaceId, itemId).kind();
-        return selected(workspaceId, itemId)
+        return tool(workspaceId, itemId)
                 .map(tool -> references
                         .noun(IntegrationKind.fromName(tool.provider().toUpperCase(Locale.ROOT)), kind)
                         .one())
@@ -72,6 +72,10 @@ class ObservedItemRows implements ObservedItems {
     @Override
     @Transactional(readOnly = true)
     public Optional<Selected> selected(long workspaceId, long itemId) {
+        return tool(workspaceId, itemId);
+    }
+
+    private Optional<Selected> tool(long workspaceId, long itemId) {
         return jdbc.sql("""
             SELECT source_tool, acting_connection_id FROM item
             WHERE workspace_id=? AND id=? AND source_tool IS NOT NULL AND removed_at IS NULL
