@@ -157,29 +157,59 @@ class SessionCommentsTest {
         when(reviews.target(1, review)).thenReturn(Optional.of(target));
         when(points.hold(1, List.of(entry)))
                 .thenReturn(new PointsOnWork.Points(Map.of(entry, new PointsOnWork.Point(said, "practice")), Map.of()));
-        var correction = new ItemSends.Send("correction", send.by(), Intent.Kind.TAKE_BACK, List.of(entry),
-                List.of(), 3, send.text(), List.of(), Map.of(entry, send.text()));
+        var correction = new ItemSends.Send(
+                "correction",
+                send.by(),
+                Intent.Kind.TAKE_BACK,
+                List.of(entry),
+                List.of(),
+                3,
+                send.text(),
+                List.of(),
+                Map.of(entry, send.text()));
         when(sends.notAllowed(eq(1L), eq(4L), eq(correction), anyString()))
                 .thenReturn(new Answer.Refused<>(Answer.Reason.NOT_ALLOWED, 4, List.of()));
         when(sends.send(1, 4, correction)).thenReturn(new Answer.Done<>(4, mock(Intent.class)));
         var covered = Set.of(new Finding(check.toString(), finding.toString(), "head"));
-        var source = new IntegrationActions.Source(owner, cause, "session", "first", "4", Optional.empty(),
-                seen, "comment", "first", false, List.of(covered));
+        var source = new IntegrationActions.Source(
+                owner,
+                cause,
+                "session",
+                "first",
+                "4",
+                Optional.empty(),
+                seen,
+                "comment",
+                "first",
+                false,
+                List.of(covered));
         var root = new Location("t", "6:7");
         var offer = new IntegrationActions.Offered("reply", Integration.Operation.REPLY, "Reply.", true);
         var current = new OnWork.Current(owner, 4, thread, seen, List.of(offer));
         var inputs = Map.of("thread", "t", "originalKey", "first", "text", send.text());
         var scope = ScopedValue.where(OnWork.CURRENT, current);
-        var saved = new Intent("first", send.by(), Intent.Kind.TELL, List.of(entry), List.of(), List.of(), 2,
-                Intent.State.CONFIRMED, null, "t");
+        var saved = new Intent(
+                "first",
+                send.by(),
+                Intent.Kind.TELL,
+                List.of(entry),
+                List.of(),
+                List.of(),
+                2,
+                Intent.State.CONFIRMED,
+                null,
+                "t");
         when(sends.hold(1, 4, "first")).thenReturn(Optional.of(saved));
         when(actions.confirmedMessage(owner, "4", "reply", "first"))
                 .thenReturn(Optional.of(new IntegrationActions.Original(source, location, covered)))
                 .thenReturn(Optional.of(new IntegrationActions.Original(source, root, Set.of())))
                 .thenReturn(Optional.of(new IntegrationActions.Original(source, root, covered)));
-        assertThat(scope.call(() -> comments.send(1, 4, correction, "correct", inputs, null))).isInstanceOf(Answer.Refused.class);
-        assertThat(scope.call(() -> comments.send(1, 4, correction, "correct", inputs, null))).isInstanceOf(Answer.Refused.class);
-        assertThat(scope.call(() -> comments.send(1, 4, correction, "correct", inputs, null))).isInstanceOf(Answer.Done.class);
+        assertThat(scope.call(() -> comments.send(1, 4, correction, "correct", inputs, null)))
+                .isInstanceOf(Answer.Refused.class);
+        assertThat(scope.call(() -> comments.send(1, 4, correction, "correct", inputs, null)))
+                .isInstanceOf(Answer.Refused.class);
+        assertThat(scope.call(() -> comments.send(1, 4, correction, "correct", inputs, null)))
+                .isInstanceOf(Answer.Done.class);
         var posted = ArgumentCaptor.forClass(IntegrationActions.Source.class);
         var reply = ArgumentCaptor.forClass(ActionInput.Reply.class);
         verify(actions).enqueue(posted.capture(), reply.capture(), isNull(), isNull(), any());

@@ -4,8 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.provider.IntegrationApp;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider.ProviderType;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import jakarta.persistence.EntityManager;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.transaction.support.TransactionTemplate;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Map;
@@ -13,12 +11,14 @@ import java.util.Set;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Requires the browser suite's installed Node dependencies and a real workerd executable. */
 @Tag("live")
@@ -38,7 +38,8 @@ import org.springframework.test.context.DynamicPropertySource;
         })
 @ActiveProfiles("e2e")
 class FigmaCourseIntegrationTest {
-    private static final ApplicationCourse COURSE = new ApplicationCourse("figma", Set.of("www.figma.com","api.figma.com","images.figma.com"));
+    private static final ApplicationCourse COURSE =
+            new ApplicationCourse("figma", Set.of("www.figma.com", "api.figma.com", "images.figma.com"));
 
     @DynamicPropertySource
     static void configure(DynamicPropertyRegistry registry) {
@@ -55,9 +56,14 @@ class FigmaCourseIntegrationTest {
     @LocalServerPort
     private int server;
 
-    @Autowired private EntityManager entities;
-    @Autowired private TransactionTemplate transactions;
-    @Autowired private SystemSecrets secrets;
+    @Autowired
+    private EntityManager entities;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private SystemSecrets secrets;
 
     @Test
     void reviewsAFrameAndCorrectsTheFeedbackInItsThread(@TempDir Path directory)
@@ -65,7 +71,8 @@ class FigmaCourseIntegrationTest {
         var app = IntegrationApp.offer(ProviderType.FIGMA, "https://www.figma.com");
         app.setClientId("figma-course");
         app.replaceClientSecret("recording-only", secrets);
-        app.setScopes("current_user:read file_content:read file_metadata:read file_versions:read file_comments:read file_comments:write webhooks:read webhooks:write");
+        app.setScopes(
+                "current_user:read file_content:read file_metadata:read file_versions:read file_comments:read file_comments:write webhooks:read webhooks:write");
         transactions.executeWithoutResult(status -> entities.persist(app));
         COURSE.run(server, directory, Map.of());
     }

@@ -85,8 +85,9 @@ class SessionComments {
                 .forEach(result::add);
         correction(current).ifPresent(reply -> {
             var previous = own(current, reply.name());
-            if (!previous.isEmpty()) result.add(new Offer(
-                    "correct", "Reply to correct an earlier comment on this work.", CORRECTION, previous));
+            if (!previous.isEmpty())
+                result.add(new Offer(
+                        "correct", "Reply to correct an earlier comment on this work.", CORRECTION, previous));
         });
         return List.copyOf(result);
     }
@@ -97,9 +98,11 @@ class SessionComments {
             new Input("thread", "The thread of the original comment.", true));
 
     private static Optional<Offered> correction(Current current) {
-        if (current.offers().stream().anyMatch(o -> o.operation() == Operation.EDIT || o.name().equals("correct")))
-            return Optional.empty();
-        return current.offers().stream().filter(o -> o.operation() == Operation.REPLY).findFirst();
+        if (current.offers().stream()
+                .anyMatch(o -> o.operation() == Operation.EDIT || o.name().equals("correct"))) return Optional.empty();
+        return current.offers().stream()
+                .filter(o -> o.operation() == Operation.REPLY)
+                .findFirst();
     }
 
     private List<OnWork.Own> own(Current current, String editName) {
@@ -149,8 +152,8 @@ class SessionComments {
         if (offer == null
                 || !Set.of(Operation.COMMENT, Operation.REPLY, Operation.EDIT).contains(offer.operation()))
             return refuse(ws, item, send);
-        if (correcting.isPresent() && (send.kind() != Intent.Kind.TAKE_BACK || send.covers().isEmpty()))
-            return refuse(ws, item, send);
+        if (correcting.isPresent()
+                && (send.kind() != Intent.Kind.TAKE_BACK || send.covers().isEmpty())) return refuse(ws, item, send);
         var declared = correcting.isPresent() ? CORRECTION : inputs(offer);
         if (declared.stream()
                         .anyMatch(i -> i.required()
@@ -190,7 +193,10 @@ class SessionComments {
             original = actions.confirmedMessage(current.owner(), Long.toString(item), offer.name(), key)
                     .orElse(null);
             if (original == null
-                    || !(correcting.isPresent() ? Optional.of(original.location().object()) : original.source().thread()).equals(current.thread())
+                    || !(correcting.isPresent()
+                                    ? Optional.of(original.location().object())
+                                    : original.source().thread())
+                            .equals(current.thread())
                     || !original.source().seen().version().equals(current.seen().version())
                     || !original.source()
                             .seen()

@@ -31,7 +31,9 @@ class RestoreClosePublicPagesTest {
     }
 
     private static List<@Nullable String> choice(TestDatabase database) {
-        return read(database, "SELECT public_usage_allowed || ':' || version FROM %s ORDER BY organization_id".formatted(TABLE));
+        return read(
+                database,
+                "SELECT public_usage_allowed || ':' || version FROM %s ORDER BY organization_id".formatted(TABLE));
     }
 
     @Test

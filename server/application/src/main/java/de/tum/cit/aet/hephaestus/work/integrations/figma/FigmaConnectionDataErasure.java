@@ -45,15 +45,20 @@ class FigmaConnectionDataErasure implements ConnectionDataErasure {
     }
 
     private List<Long> files(WorkspaceConnectionRef ref) {
-        return jdbc.sql("SELECT item_id FROM figma.file WHERE workspace_id=? AND connection_id=? ORDER BY item_id FOR UPDATE")
-                .params(ref.workspaceId(), ref.connectionId()).query(Long.class).list();
+        return jdbc.sql(
+                        "SELECT item_id FROM figma.file WHERE workspace_id=? AND connection_id=? ORDER BY item_id FOR UPDATE")
+                .params(ref.workspaceId(), ref.connectionId())
+                .query(Long.class)
+                .list();
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void hold(WorkspaceConnectionRef ref) {
         jdbc.sql("SELECT id FROM figma.selection WHERE workspace_id=? AND connection_id=? ORDER BY id FOR UPDATE")
-                .params(ref.workspaceId(), ref.connectionId()).query(UUID.class).list();
+                .params(ref.workspaceId(), ref.connectionId())
+                .query(UUID.class)
+                .list();
         files(ref);
     }
 
@@ -63,9 +68,11 @@ class FigmaConnectionDataErasure implements ConnectionDataErasure {
         context.requireExcluded(ref.workspaceId());
         files(ref).forEach(item -> imports.withdraw(ref, item));
         jdbc.sql("DELETE FROM figma.member_grant WHERE workspace_id=? AND connection_id=?")
-                .params(ref.workspaceId(), ref.connectionId()).update();
+                .params(ref.workspaceId(), ref.connectionId())
+                .update();
         jdbc.sql("DELETE FROM figma.selection WHERE workspace_id=? AND connection_id=?")
-                .params(ref.workspaceId(), ref.connectionId()).update();
+                .params(ref.workspaceId(), ref.connectionId())
+                .update();
         return ErasureProgress.DONE;
     }
 }

@@ -174,7 +174,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private CredentialBundleConverter credentialConverter;
 
-    /** GitHub itself is not reachable here; a token workspace's Add asks it with the token its connection stores. */
+    /* GitHub itself is not reachable here; a token workspace's Add asks it with the token its connection stores. */
     @MockitoBean
     private GitHubGraphQlClientProvider gitHubClients;
 
@@ -880,7 +880,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         assertThat(repositoryRepository.findById(mirror.getId())).isPresent();
     }
 
-    /** Its workspace is the last user, so an accepted removal would erase the repository. */
+    /* Its workspace is the last user, so an accepted removal would erase the repository. */
     @Test
     void shouldKeepThePreviousImportsMonitorWhenTheNextInstallationSyncs() {
         long nextInstallationId = INSTALLATION_ID + 1;
@@ -1180,7 +1180,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 .satisfies(monitor -> assertThat(monitor.getNativeId()).isEqualTo(9001L));
     }
 
-    /** As a purge leaves the workspace: its connection ended. */
+    /* As a purge leaves the workspace: its connection ended. */
     private void purge(Workspace workspace) {
         ConnectionFixtures.end(
                 connectionLifecycle,
@@ -1201,7 +1201,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 mock(ConnectionStrategy.class));
     }
 
-    /**
+    /*
      * Holds the lifecycle lock in {@code holder}'s open transaction while each contender, in order, waits behind it.
      * Contenders run like a request, with no transaction around them, so provider calls happen before their writes.
      */
