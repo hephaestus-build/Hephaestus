@@ -41,6 +41,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.RequestReference;
 import de.tum.cit.aet.hephaestus.testconfig.EmptyConversationHistory;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -216,7 +217,7 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
     @Test
     void shouldSendOnlyTheFixedTextWhenThePersonHasAGoalAndANote() {
         profiles.saveGoalFromSession(account, null, "goal", "Learn to handle errors", "active");
-        jdbc.update(
+        PostgreSQLTestContainer.ownerJdbc().update(
                 "INSERT INTO own_note(id,account_id,text,revision) VALUES (?,?,?,1)",
                 UUID.randomUUID(),
                 account,

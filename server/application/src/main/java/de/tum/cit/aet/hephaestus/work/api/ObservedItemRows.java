@@ -52,7 +52,7 @@ class ObservedItemRows implements ObservedItems {
         var kind = item(workspaceId, itemId).kind();
         return selected(workspaceId, itemId)
                 .map(tool -> references
-                        .noun(IntegrationKind.fromName(tool.provider()), kind)
+                        .noun(IntegrationKind.fromName(tool.provider().toUpperCase(Locale.ROOT)), kind)
                         .one())
                 .or(() -> descriptors
                         .descriptorFor(kind)

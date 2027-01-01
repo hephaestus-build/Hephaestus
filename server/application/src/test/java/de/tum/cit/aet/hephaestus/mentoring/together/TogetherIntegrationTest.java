@@ -177,10 +177,10 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isEmpty();
         // The session of the work itself goes on.
         assertThat(call(work, "inbox", "{'session':'%s'}", work).path("news")).hasSize(1);
-        assertThat(entry(inPrivate).path("state").asString()).isEqualTo("planned");
 
         openTheRepository();
 
+        assertThat(entry(inPrivate).path("state").asString()).isEqualTo("planned");
         assertThat(call(personal, "inbox", "{'session':'%s'}", personal).path("news"))
                 .hasSize(1);
         assertThat(call(personal, "take", take, item, personal, inPrivate)
