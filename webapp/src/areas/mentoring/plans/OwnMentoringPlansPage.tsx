@@ -59,7 +59,11 @@ export function OwnMentoringPlansPage({ state }: OwnMentoringPlansPageProps) {
 	const headingId = useId();
 	return (
 		<PageLayout width="focused">
-			<PageHeader title="Mentoring plans" headingId={headingId} />
+			<PageHeader
+				title="Mentoring plans"
+				headingId={headingId}
+				description="A workspace admin publishes a plan for you or for the whole workspace. Your progress and your date changes stay private."
+			/>
 			{state.status === "loading" && (
 				<LoadingRegion role="region" label="Loading your plans">
 					<div className="space-y-3">

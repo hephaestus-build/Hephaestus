@@ -1,10 +1,11 @@
 import { Link, useMatches, useMatchRoute, useParams, useSearch } from "@tanstack/react-router";
-import { ListChecks, Target } from "lucide-react";
+import { ListChecks } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { LineTabsRail, PageTabLink } from "@/components/patterns/details/LineTabsRail";
 import { type PageSection, PageSectionContext } from "@/components/patterns/page/page-section";
 import { Button } from "@/components/ui/button";
+import { useConversationInNavigation } from "@/hooks/use-conversation-in-navigation";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import {
 	organizationEntries,
@@ -12,14 +13,22 @@ import {
 	instanceEntries,
 	workspaceAdminEntries,
 } from "@/lib/commands/admin-pages";
-import { goalEntry, memberEntries, nonMemberEntries } from "@/lib/commands/member-pages";
+import { memberEntries, nonMemberEntries } from "@/lib/commands/member-pages";
 import { currentPage, type NavigationEntry, routeOf } from "@/lib/commands/navigation-entry";
 import { rememberPageView } from "@/lib/commands/page-view";
-import { entryLabel, PAGE_LABELS } from "@/lib/navigation-labels";
+import { entryLabel, type PageId, PAGE_LABELS } from "@/lib/navigation-labels";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
+
+/** The page that an admin sets up, and the tabs that offer the way to it. */
+const SETUP_PAGES: { setup: PageId; on: readonly PageId[] }[] = [
+	{ setup: "practice-setup", on: ["practice-profile", "practices-across-the-workspace"] },
+	// Only beside the person's own plans: the other tabs of Mentoring are the person's alone.
+	{ setup: "mentoring-plans", on: ["your-mentoring-plans"] },
+];
 
 function useNavigationEntries(): NavigationEntry[] {
 	const access = useWorkspaceAccess();
+	const showConversation = useConversationInNavigation();
 	const path = useMatches({ select: (matches) => matches.at(-1)?.fullPath });
 	const onInstance = useMatchRoute()({ to: "/admin", fuzzy: true }) !== false;
 	if (onInstance) {
@@ -45,14 +54,12 @@ function useNavigationEntries(): NavigationEntry[] {
 	const { workspaceSlug, practicesEnabled } = access.chromeWorkspace;
 	const isOwner = hasMinimumWorkspaceRole(access.role, "OWNER");
 	return [
-		// The conversation is a page without tabs, so its availability changes nothing here.
 		...memberEntries({
 			workspaceSlug,
 			practicesEnabled,
-			showConversation: false,
+			showConversation,
 			isAdmin: access.isAdmin,
 		}),
-		goalEntry(workspaceSlug),
 		...(access.isAdmin ? workspaceAdminEntries({ workspaceSlug, isOwner }) : []),
 	];
 }
@@ -85,11 +92,9 @@ function sectionOf(
 		return undefined;
 	}
 	const title = entryLabel(entry.id);
-	const goal =
-		page.id === "practice-profile" && workspaceSlug !== undefined
-			? goalEntry(workspaceSlug)
-			: undefined;
-	const setup = entry.pages.find(({ id }) => id === "practice-setup");
+	const setup = entry.pages.find(({ id }) =>
+		SETUP_PAGES.some((each) => each.setup === id && each.on.includes(page.id)),
+	);
 	return {
 		title,
 		tabs: (
@@ -116,21 +121,11 @@ function sectionOf(
 				))}
 			</LineTabsRail>
 		),
-		actions: (setup ?? goal) && (
-			<>
-				{goal && (
-					<Button variant="outline" size="sm" render={<Link {...goal.link} />}>
-						<Target aria-hidden />
-						{entryLabel(goal.id)}
-					</Button>
-				)}
-				{setup && (
-					<Button variant="outline" size="sm" render={<Link {...setup.link} />}>
-						<ListChecks aria-hidden />
-						{PAGE_LABELS["practice-setup"]}
-					</Button>
-				)}
-			</>
+		actions: setup && (
+			<Button variant="outline" size="sm" render={<Link {...setup.link} />}>
+				<ListChecks aria-hidden />
+				{PAGE_LABELS[setup.id]}
+			</Button>
 		),
 	};
 }

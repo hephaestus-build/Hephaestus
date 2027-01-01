@@ -42,7 +42,7 @@ test("from the practice profile to Ask Hephaestus", async ({ page }) => {
 	const cost = await journeyCost(page, "MEMBER", async (journey, step) => {
 		await journey.goto(`/w/${WORKSPACE}/practices`);
 		await step(PROFILE);
-		await journey.getByRole("link", { name: "Ask Hephaestus" }).first().click();
+		await journey.getByRole("link", { name: "Mentoring" }).first().click();
 		await expect(journey).toHaveURL(new RegExp(`/w/${WORKSPACE}/conversation`, "u"));
 		await step(ASK, { byReader: true });
 	});

@@ -505,7 +505,7 @@ describe("an admin prepares a Mentoring Plan", () => {
 		dialog.getByText(/You cannot undo this/u);
 		await user.click(dialog.getByRole("button", { name: "Delete plan" }));
 
-		await byRole("heading", { name: "Mentoring" });
+		await byRole("heading", { name: "Plan setup" });
 		expect(held.writes).toStrictEqual([["delete", "4"]]);
 	});
 });

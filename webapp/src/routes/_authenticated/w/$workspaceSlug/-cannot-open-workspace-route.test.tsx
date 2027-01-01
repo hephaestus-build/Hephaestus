@@ -29,7 +29,7 @@ it("says that a link named a workspace the reader cannot open, and opens theirs"
 	await screen.findByText(NOTICE, {}, ROUTE_RENDER_WAIT);
 	screen.getByText("This is acme.");
 	await waitFor(() => {
-		expect(router.state.location.pathname).toBe("/w/acme/work");
+		expect(router.state.location.pathname).toBe("/w/acme/conversation");
 	}, ROUTE_RENDER_WAIT);
 });
 

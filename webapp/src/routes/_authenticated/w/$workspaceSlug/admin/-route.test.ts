@@ -13,8 +13,8 @@ import { server } from "@/mocks/server";
 import { routeTree } from "@/routeTree.gen";
 import { loadRouteCode, ROUTE_RENDER_WAIT, testQueryClient } from "@/test/router-harness";
 
-// The workspace reviews practices, so its home is the Practice profile.
-const WORKSPACE_HOME = "/w/acme/practices";
+// A workspace opens on the conversation of Mentoring.
+const WORKSPACE_HOME = "/w/acme/conversation";
 
 beforeAll(
 	async () =>

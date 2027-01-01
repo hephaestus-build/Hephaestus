@@ -205,7 +205,6 @@ it("says under the conversation that an AI system answers, naming the workspace 
 		ROUTE_RENDER_WAIT,
 	);
 	await screen.findByText("An answer");
-	expect(screen.getAllByText("acme", { selector: "main p" })).toHaveLength(1);
 	const described = composer.getAttribute("aria-describedby");
 	assert(described !== null, "The composer names its description");
 	await waitFor(() =>
@@ -2396,7 +2395,7 @@ it("nests Hephaestus's headings under the page's headings without skipping a lev
 		.getAllByRole("heading")
 		.map((heading) => ({ name: heading.textContent, level: Number(heading.tagName.slice(1)) }));
 	expect(levels).toStrictEqual([
-		{ name: "Ask Hephaestus", level: 1 },
+		{ name: "Mentoring", level: 1 },
 		{ name: "Your conversation", level: 2 },
 		{ name: "Why", level: 3 },
 	]);

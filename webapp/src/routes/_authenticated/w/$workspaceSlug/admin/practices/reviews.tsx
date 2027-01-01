@@ -62,7 +62,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/pra
 	search: {
 		middlewares: [stripSearchParams<PracticeReviewsSearch>(PRACTICE_REVIEWS_SEARCH_DEFAULTS)],
 	},
-	head: practiceReviewsHead(PAGE_LABELS["practice-reviews"]),
+	head: practiceReviewsHead(PAGE_LABELS["all-reviews"]),
 	component: ReviewsLayoutRoute,
 });
 
@@ -81,8 +81,11 @@ function ReviewsLayoutRoute() {
 	const setSearch = useSearchState();
 	const matchRoute = useMatchRoute();
 	const onOverview =
-		matchRoute({ to: "/w/$workspaceSlug/admin/practices/reviews", params: { workspaceSlug } }) !==
-		false;
+		matchRoute({
+			to: "/w/$workspaceSlug/admin/practices/reviews/overview",
+			params: { workspaceSlug },
+			includeSearch: false,
+		}) !== false;
 	const onFeedback =
 		matchRoute({
 			to: "/w/$workspaceSlug/admin/practices/reviews/feedback",
@@ -112,10 +115,12 @@ function ReviewsLayoutRoute() {
 		<>
 			<PracticeReviewsLayout
 				workspaceSlug={workspaceSlug}
-				entry={onFeedback ? "sent-feedback" : "practice-reviews"}
+				overview={onOverview}
 				counts={counts}
 				description={onFeedback && <SendingStatus workspaceSlug={workspaceSlug} />}
 				selection={
+					// The overview is no list, so a record tracked from a row narrows nothing there.
+					!onOverview &&
 					selected.picked &&
 					selected.selection && (
 						<ReviewSelectionBar
@@ -127,7 +132,6 @@ function ReviewsLayoutRoute() {
 									replace: true,
 								});
 							}}
-							note={onOverview ? "Not applied on the overview" : undefined}
 						/>
 					)
 				}

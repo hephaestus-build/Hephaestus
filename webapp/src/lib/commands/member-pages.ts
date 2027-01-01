@@ -56,58 +56,44 @@ export function memberEntries({
 	isAdmin,
 }: MemberNavigation): NavigationEntry[] {
 	const params = { workspaceSlug };
-	const conversation = linkOptions({ to: "/w/$workspaceSlug/conversation", params });
 	const work = linkOptions({ to: "/w/$workspaceSlug/work", params });
 	const practices = linkOptions({ to: "/w/$workspaceSlug/practices", params });
 	const people = linkOptions({ to: "/w/$workspaceSlug/people", params });
 	const admin = sharedAdminPages(workspaceSlug);
-	const entries: NavigationEntry[] = [];
-	if (showConversation) {
-		entries.push({
-			id: "ask-hephaestus",
-			link: conversation,
+	const entries: NavigationEntry[] = [
+		mentoringEntry({ workspaceSlug, practicesEnabled, showConversation, isAdmin }),
+		{
+			id: "activity",
+			link: work,
 			pages: [
 				{
-					id: "ask-hephaestus",
-					link: conversation,
-					keywords: ["conversation", "question", "chat"],
-					// Opening a conversation marks its answers read.
-					loadWrites: true,
+					id: "activity",
+					tab: "Yours",
+					view: "yours",
+					link: linkOptions({ ...work, search: { view: "yours" } }),
+					keywords: ["your activity", "needs you", "my work", "contributions"],
+				},
+				{
+					id: "workspace-activity",
+					tab: "Workspace",
+					view: "workspace",
+					link: linkOptions({ ...work, search: { view: "workspace" } }),
+					keywords: [
+						"workspace activity",
+						...teamNames.map(({ one }) => `${one} activity`),
+						"contributions",
+						"contributors",
+					],
+				},
+				{
+					id: "my-reviews",
+					tab: "My reviews",
+					link: linkOptions({ to: "/w/$workspaceSlug/my-reviews", params }),
+					keywords: ["my reviews"],
 				},
 			],
-		});
-	}
-	entries.push({
-		id: "activity",
-		link: work,
-		pages: [
-			{
-				id: "activity",
-				tab: "Yours",
-				view: "yours",
-				link: linkOptions({ ...work, search: { view: "yours" } }),
-				keywords: ["your activity", "needs you", "my work", "contributions"],
-			},
-			{
-				id: "workspace-activity",
-				tab: "Workspace",
-				view: "workspace",
-				link: linkOptions({ ...work, search: { view: "workspace" } }),
-				keywords: [
-					"workspace activity",
-					...teamNames.map(({ one }) => `${one} activity`),
-					"contributions",
-					"contributors",
-				],
-			},
-			{
-				id: "my-reviews",
-				tab: "My reviews",
-				link: linkOptions({ to: "/w/$workspaceSlug/my-reviews", params }),
-				keywords: ["my reviews"],
-			},
-		],
-	});
+		},
+	];
 	if (practicesEnabled) {
 		entries.push({
 			id: "practice-profile",
@@ -118,7 +104,7 @@ export function memberEntries({
 					tab: "Yours",
 					view: "yours",
 					link: linkOptions({ ...practices, search: { view: "yours" } }),
-					keywords: ["practice profile", "feedback", "checks", "standing"],
+					keywords: ["practice profile", "checks", "standing"],
 					// Loading feedback records the first read.
 					loadWrites: true,
 				},
@@ -153,36 +139,66 @@ export function memberEntries({
 }
 
 /**
- * The person's own goals and plans. They have no place in the sidebar: Practices leads to them, and
- * Search. The goals open also without a workspace.
+ * What Hephaestus and the person do together: the conversation, the feedback on their work, their goals
+ * and the plans that an admin gave them. The entry opens the first of them that the person can open.
  */
-export function goalEntry(workspaceSlug?: string) {
-	const goal = linkOptions({ to: "/our-work", search: { chromeWorkspace: workspaceSlug } });
+export function mentoringEntry({
+	workspaceSlug,
+	practicesEnabled,
+	showConversation,
+	isAdmin,
+}: MemberNavigation): NavigationEntry {
+	const params = { workspaceSlug };
+	const conversation = {
+		id: "ask-hephaestus",
+		tab: "Conversation",
+		link: linkOptions({ to: "/w/$workspaceSlug/conversation", params }),
+		keywords: ["ask hephaestus", "question", "chat"],
+		// Opening a conversation marks its answers read.
+		loadWrites: true,
+	} satisfies NavigationPage;
+	const feedback = {
+		id: "your-feedback",
+		tab: "Feedback",
+		link: linkOptions({ to: "/w/$workspaceSlug/feedback", params }),
+		keywords: ["your feedback", "feedback cards", "recurring feedback"],
+		// Loading feedback records the first read.
+		loadWrites: true,
+	} satisfies NavigationPage;
+	const goals = goalsPage(workspaceSlug);
+	const pages: NavigationPage[] = [
+		...(showConversation ? [conversation] : []),
+		...(practicesEnabled ? [feedback] : []),
+		goals,
+		{
+			id: "your-mentoring-plans",
+			tab: "Plans",
+			link: linkOptions({ to: "/w/$workspaceSlug/mentoring-plans", params }),
+			keywords: ["mentoring plans", "milestones"],
+		},
+		...(isAdmin ? [planSetupPage(workspaceSlug)] : []),
+	];
+	const [first = goals] = pages;
+	return { id: first.id, link: first.link, pages };
+}
+
+/** Where an admin writes the plans of the workspace. The person's own plans lead to it. */
+function planSetupPage(workspaceSlug: string) {
+	return {
+		id: "mentoring-plans",
+		link: linkOptions({ to: "/w/$workspaceSlug/admin/mentoring-plans", params: { workspaceSlug } }),
+		keywords: ["manage mentoring plans", "milestones"],
+	} satisfies NavigationPage;
+}
+
+/** The goals belong to the person, so the page opens also without a workspace. */
+function goalsPage(workspaceSlug?: string) {
 	return {
 		id: "personal-goal",
-		link: goal,
-		pages: [
-			{
-				id: "personal-goal",
-				tab: "Goals",
-				link: goal,
-				keywords: ["our work", "learning goal", "personal goal", "preferences", "about me"],
-			},
-			...(workspaceSlug === undefined
-				? []
-				: [
-						{
-							id: "your-mentoring-plans" as const,
-							tab: "Plans",
-							link: linkOptions({
-								to: "/w/$workspaceSlug/mentoring-plans",
-								params: { workspaceSlug },
-							}),
-							keywords: ["mentoring plans", "milestones"],
-						},
-					]),
-		],
-	} satisfies NavigationEntry;
+		tab: "Goals",
+		link: linkOptions({ to: "/our-work", search: { chromeWorkspace: workspaceSlug } }),
+		keywords: ["our work", "learning goal", "personal goal", "preferences", "about me"],
+	} satisfies NavigationPage;
 }
 
 function practiceSetupEntry(workspaceSlug: string): NavigationEntry {
@@ -193,9 +209,11 @@ function practiceSetupEntry(workspaceSlug: string): NavigationEntry {
 	};
 }
 
-/** Practices and People for an instance admin who is not a member: only the pages behind the gate. */
+/** Mentoring, Practices and People for an instance admin who is not a member: only the pages behind the gate. */
 export function nonMemberEntries(workspaceSlug: string): NavigationEntry[] {
+	const plans = planSetupPage(workspaceSlug);
 	return [
+		{ id: "your-mentoring-plans", link: plans.link, pages: [plans] },
 		practiceSetupEntry(workspaceSlug),
 		{
 			id: "teams",
@@ -226,7 +244,8 @@ export function accountPages(workspaceSlug?: string) {
 				"privacy",
 			],
 		},
-		...goalEntry(workspaceSlug).pages,
+		// A workspace shows them as tabs of Mentoring.
+		...(workspaceSlug === undefined ? [goalsPage()] : []),
 		{
 			id: "feedback-history",
 			link: linkOptions({ to: "/product-feedback", search }),

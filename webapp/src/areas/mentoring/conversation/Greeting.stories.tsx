@@ -1,4 +1,5 @@
 import type { Decorator } from "@storybook/react-vite";
+import { Link } from "@tanstack/react-router";
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
@@ -13,12 +14,22 @@ import { Greeting } from "./Greeting";
 const meta = preview.meta({
 	component: Greeting,
 	parameters: { layout: "centered" },
-	args: { onAsk: fn() },
+	args: { onAsk: fn(), goalsLink: <Link to="/our-work" /> },
 });
 
-/** Selecting an example hands its words to the composer; it sends nothing. */
+/**
+ * What a person sees first in a new workspace: what Hephaestus does here, a question to start with,
+ * and the way to their learning goals. Selecting an example hands its words to the composer; it sends nothing.
+ */
 export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
+		await expect(
+			canvas.getByText(/Hephaestus checks your work against the practices/u),
+		).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Set a learning goal" })).toHaveAttribute(
+			"href",
+			"/our-work",
+		);
 		const examples = canvas.getByRole("list", { name: "Example questions" });
 		await expect(examples).toBeVisible();
 		await userEvent.click(
@@ -97,10 +108,11 @@ export const MixedWork = meta.story({
 	},
 });
 
-/** Without a way to ask, the welcome offers no examples. */
+/** Without a way to ask, the welcome offers no examples. Without a page of goals, it names none. */
 export const WithoutExamples = meta.story({
-	args: { onAsk: undefined },
+	args: { onAsk: undefined, goalsLink: undefined },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("list", { name: "Example questions" })).toBeNull();
+		await expect(canvas.queryByRole("link", { name: "Set a learning goal" })).toBeNull();
 	},
 });

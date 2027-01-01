@@ -12,7 +12,7 @@ import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/tes
 
 beforeAll(
 	async () =>
-		loadRouteCode("/w/acme/work?view=yours", "/w/acme/practices?view=yours", "/login", "/consent"),
+		loadRouteCode("/w/acme/work?view=yours", "/w/acme/conversation", "/login", "/consent"),
 	ROUTE_RENDER_WAIT.timeout,
 );
 
@@ -49,19 +49,16 @@ describe("the address of a workspace", () => {
 		});
 	});
 
-	it.each([
-		{ practicesEnabled: true, page: "/w/acme/practices" },
-		{ practicesEnabled: false, page: "/w/acme/work" },
-	])(
-		"opens a member's own view of $page and keeps the search",
-		async ({ practicesEnabled, page }) => {
-			memberOf(workspaceListItem("acme", { practicesEnabled }));
-			const { router } = renderRouteAtWithRouter("/w/acme?range=1y&view=workspace");
+	it("opens a member's conversation and keeps the search of the app chrome", async () => {
+		memberOf(workspaceListItem("acme", { practicesEnabled: true }));
+		const { router } = renderRouteAtWithRouter("/w/acme?settings=privacy");
 
-			await waitFor(() => expect(router.state.location.pathname).toBe(page), ROUTE_RENDER_WAIT);
-			expect(router.state.location.search).toMatchObject({ view: "yours", range: "1y" });
-		},
-	);
+		await waitFor(
+			() => expect(router.state.location.pathname).toBe("/w/acme/conversation"),
+			ROUTE_RENDER_WAIT,
+		);
+		expect(router.state.location.search).toMatchObject({ settings: "privacy" });
+	});
 
 	it("opens Work when the workspace list cannot be read", async () => {
 		server.use(http.get("*/workspaces", () => HttpResponse.json({ status: 503 }, { status: 503 })));
@@ -79,7 +76,7 @@ describe("the address of a workspace", () => {
 
 		await screen.findByText("You cannot open the workspace “acme”.", {}, ROUTE_RENDER_WAIT);
 		await waitFor(
-			() => expect(router.state.location.pathname).toBe("/w/other/work"),
+			() => expect(router.state.location.pathname).toBe("/w/other/conversation"),
 			ROUTE_RENDER_WAIT,
 		);
 	});

@@ -97,18 +97,37 @@ export const Member = meta.story({
 			"page",
 		);
 		await expect(canvas.queryByRole("contentinfo")).toBeNull();
-		// The conversation belongs to the workspace, so it stands below the workspace's name.
+		// Mentoring belongs to the workspace, so it stands below the workspace's name, before the other entries.
 		const workspace = navigation.getByRole("button", { name: "Orbit Labs" });
-		const ask = navigation.getByRole("link", { name: "Ask Hephaestus" });
-		await expect(precedes(workspace, ask)).toBe(true);
+		const entries = within(navigation.getByRole("list", { name: "Workspace" })).getAllByRole(
+			"link",
+		);
+		await expect(entries.map((entry) => entry.textContent)).toStrictEqual([
+			"Mentoring",
+			"Work",
+			"Practices",
+			"People",
+		]);
+		await expect(precedes(workspace, navigation.getByRole("link", { name: "Mentoring" }))).toBe(
+			true,
+		);
 	},
 });
 
 export const WorkspaceAdmin = meta.story({
 	args: { reader: "admin", conversationUnread: true },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("list", { name: "Admin" })).toBeVisible();
-		await expect(canvas.getByRole("link", { name: "Ask Hephaestus, new answer" })).toBeVisible();
+		const admin = within(canvas.getByRole("list", { name: "Admin" })).getAllByRole("link");
+		await expect(admin.map((entry) => entry.textContent)).toStrictEqual([
+			"Overview",
+			"Reviews",
+			"Runs",
+			"Workflows",
+			"Integrations",
+			"AI models",
+			"Settings",
+		]);
+		await expect(canvas.getByRole("link", { name: "Mentoring, new answer" })).toBeVisible();
 	},
 });
 
@@ -149,7 +168,7 @@ export const SeveralWorkspacesLongName = meta.story({
 		await expectSettledVisible(menu);
 		await userEvent.click(within(menu).getByRole("menuitem", { name: /Tidal Works/u }));
 		await waitFor(async () =>
-			expect(canvas.getByRole("link", { name: "Ask Hephaestus" })).toHaveAttribute(
+			expect(canvas.getByRole("link", { name: "Mentoring" })).toHaveAttribute(
 				"href",
 				"/w/tidal/conversation",
 			),
@@ -165,7 +184,7 @@ export const NoWorkspace = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "No workspace" })).toBeVisible();
 		// Each conversation belongs to a workspace.
-		await expect(canvas.queryByRole("link", { name: "Ask Hephaestus" })).toBeNull();
+		await expect(canvas.queryByRole("link", { name: "Mentoring" })).toBeNull();
 	},
 });
 

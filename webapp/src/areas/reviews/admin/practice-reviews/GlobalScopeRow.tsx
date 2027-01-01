@@ -4,7 +4,6 @@ import { createPortal } from "react-dom";
 
 import { Button } from "@/components/ui/button";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
-import { rendersContent } from "@/lib/react-node";
 
 /** The place under the page's header, and the tracked record the layout shows in it. */
 interface GlobalScopeTarget {
@@ -37,8 +36,6 @@ export interface GlobalScopeRowProps {
 	onClear: (() => void) | undefined;
 	/** The scope's pills: values folded below `sm`, the record filtered to, and the parts not applied. */
 	pills: ReactNode;
-	/** True when the row has nothing to show unless a record is tracked: no control and no value. */
-	empty?: boolean;
 }
 
 /**
@@ -46,15 +43,12 @@ export interface GlobalScopeRowProps {
  * tracked record. Its label says so, so the reader does not read it as a filter of this list alone.
  * Outside a `GlobalScopeSlot`, as in a story of one tab, the row is drawn in place.
  */
-export function GlobalScopeRow({ controls, pills, onClear, empty = false }: GlobalScopeRowProps) {
+export function GlobalScopeRow({ controls, pills, onClear }: GlobalScopeRowProps) {
 	const id = useId();
 	const clearRef = useFocusOnLeave(id);
 	const target = use(GlobalScopeContext);
 	const selection = target?.selection;
 	const label = target?.label;
-	if (empty && !rendersContent(selection)) {
-		return null;
-	}
 	const row = (
 		<div id={id} role="group" aria-label={label ?? "Scope"} tabIndex={-1} className="space-y-2">
 			{/* Chips wrap side by side at every width: a phone fits two or three to a line. */}

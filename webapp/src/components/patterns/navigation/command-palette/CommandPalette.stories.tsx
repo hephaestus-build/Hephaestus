@@ -119,7 +119,7 @@ export const Default = meta.story({
 		}
 		await expect(screen.getAllByRole("group")).toHaveLength(headings.length);
 		// The first command is highlighted, so Enter runs it at once.
-		await expect(screen.getByRole("option", { name: /^Ask Hephaestus/u })).toHaveAttribute(
+		await expect(screen.getByRole("option", { name: /^Mentoring: Conversation/u })).toHaveAttribute(
 			"aria-selected",
 			"true",
 		);
@@ -177,7 +177,7 @@ export const NoWorkspace = meta.story({
 			);
 		await expect(names).toStrictEqual([
 			"Settings",
-			"Goals and plans: Goals",
+			"Mentoring: Goals",
 			"Feedback you sent",
 			"Your AI choice",
 			"Toggle sidebar",
@@ -474,7 +474,7 @@ export const AskAboutThisPage = meta.story({
 	play: async ({ args }) => {
 		const field = await search();
 		const you = within(screen.getByRole("group", { name: "Workspace" }));
-		await expect(you.getByRole("option", { name: /^Ask Hephaestus/u })).toBeVisible();
+		await expect(you.getByRole("option", { name: /^Mentoring: Conversation/u })).toBeVisible();
 		const action = { name: "Ask from this page" };
 		await expect(you.getByRole("option", action)).toHaveAttribute("data-agent-confirm");
 		await userEvent.type(field, "teams");

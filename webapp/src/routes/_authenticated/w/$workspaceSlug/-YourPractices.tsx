@@ -20,6 +20,7 @@ import {
 	PRACTICE_PROFILE_INTRO,
 	PRACTICE_PROFILE_TITLE,
 	PracticeProfilePageHeader,
+	YOUR_FEEDBACK,
 } from "@/areas/mentoring/feedback/PracticeProfilePageHeader";
 import {
 	AiChoiceStopsReviews,
@@ -99,10 +100,27 @@ const Route = getRouteApi("/_authenticated/w/$workspaceSlug/practices");
 
 /** The reader's own practices: feedback for them, their standing, and the reviews behind both. */
 export function YourPractices() {
+	const { workspaceSlug } = Route.useParams();
+	return (
+		<OwnPracticeRecord page="practices" workspaceSlug={workspaceSlug} search={Route.useSearch()} />
+	);
+}
+
+export interface OwnPracticeRecordProps {
+	/** Practices: Yours leads with the standing. Mentoring: Feedback lists the same cards without it. */
+	page: "practices" | "feedback";
+	workspaceSlug: string;
+	search: PracticesSearch;
+}
+
+/** One record behind both pages, so a card, a rating and each level are the same on them. */
+export function OwnPracticeRecord({
+	page: shownPage,
+	workspaceSlug,
+	search,
+}: OwnPracticeRecordProps) {
 	// From the reader's own membership: an admin read here would ask an admin for a passkey step-up.
 	const { isAdmin } = useWorkspaceAccess();
-	const { workspaceSlug } = Route.useParams();
-	const search = Route.useSearch();
 
 	const detailStack = parseDetailStack(search.detail, PRACTICE_PROFILE_LEVEL_KINDS);
 	const stackControls = useDetailStack({
@@ -250,7 +268,10 @@ export function YourPractices() {
 					...firstReviewLinks({
 						workspaceSlug,
 						isAdmin,
-						returnTo: `/w/${workspaceSlug}/practices?view=yours`,
+						returnTo:
+							shownPage === "feedback"
+								? `/w/${workspaceSlug}/feedback`
+								: `/w/${workspaceSlug}/practices?view=yours`,
 					}),
 				};
 	const reviewed = composed.latestReview !== undefined;
@@ -260,25 +281,33 @@ export function YourPractices() {
 			? reviews.list.reviews.find((entry) => entry.review.id === openReviewId)
 			: undefined;
 
+	const words = shownPage === "feedback" ? YOUR_FEEDBACK : undefined;
 	const pageProps = {
 		header: (
 			<PracticeProfilePageHeader
+				{...words}
 				latestReview={composed.latestReview}
 				attempt={firstRun?.activeReview ?? firstRun?.finishedWithoutChecks}
 				standing={
-					<PracticeStandingSummary
-						counts={countPracticeStandings(practiceStandings)}
-						practiceCount={practiceStandings.length}
-						groupCount={groups.length}
-						loading={page.status === "loading"}
-					/>
+					shownPage === "practices" && (
+						<PracticeStandingSummary
+							counts={countPracticeStandings(practiceStandings)}
+							practiceCount={practiceStandings.length}
+							groupCount={groups.length}
+							loading={page.status === "loading"}
+						/>
+					)
 				}
 				loading={page.status === "loading"}
 			/>
 		),
 		failedHeader: (
-			<PageHeader title={PRACTICE_PROFILE_TITLE} description={PRACTICE_PROFILE_INTRO} />
+			<PageHeader
+				title={words?.title ?? PRACTICE_PROFILE_TITLE}
+				description={words?.description ?? PRACTICE_PROFILE_INTRO}
+			/>
 		),
+		errorTitle: words?.errorTitle,
 		groups,
 		feedbackCards: feedback.cards,
 		copyOnlyCards: feedback.copyOnlyCards,
@@ -338,6 +367,7 @@ export function YourPractices() {
 			<PracticeGroupDetailDrawer
 				detail={detail}
 				detailStack={detailStack}
+				pageLabel={words?.title}
 				allPracticeGroups={
 					<AllPracticeGroupsTable
 						unassigned={practiceStandings.filter((practice) => !hasText(practice.groupSlug))}

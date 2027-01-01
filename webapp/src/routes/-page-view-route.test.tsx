@@ -195,13 +195,33 @@ describe("switching views", () => {
 		expect(screen.queryByRole("link", { name: "Practice setup" })).toBeNull();
 	});
 
-	it("lead from a person's own practices to their goals and plans", async () => {
-		const { router } = openAs("MEMBER", `${PRACTICES}?view=yours`);
+	it("lead from a person's own practices to nothing of Mentoring", async () => {
+		openAs("MEMBER", `${PRACTICES}?view=yours`);
 		await tabsOf("Practices");
-		fireEvent.click(screen.getByRole("link", { name: "Goals and plans" }));
+		expect(screen.queryByRole("link", { name: /Goals/u })).toBeNull();
+	});
+
+	it("show the goals and the plans as tabs of Mentoring", async () => {
+		const { router } = openAs("MEMBER", "/w/acme/mentoring-plans");
+		const links = await tabsOf("Mentoring");
+		expect(textOf(links)).toStrictEqual(["Conversation", "Feedback", "Goals", "Plans"]);
+		fireEvent.click(screen.getByRole("link", { name: "Goals" }));
 		await waitFor(() => expect(router.state.location.pathname).toBe("/our-work"));
-		const links = await tabsOf("Goals and plans");
-		expect(textOf(links)).toStrictEqual(["Goals", "Plans"]);
+		expect(textOf(await tabsOf("Mentoring"))).toStrictEqual([
+			"Conversation",
+			"Feedback",
+			"Goals",
+			"Plans",
+		]);
+		expect(screen.queryByRole("link", { name: "Plan setup" })).toBeNull();
+	});
+
+	it("lead an admin from their own plans to the setup of plans", async () => {
+		openAs("ADMIN", "/w/acme/mentoring-plans");
+		await tabsOf("Mentoring");
+		expect(screen.getByRole("link", { name: "Plan setup" }).getAttribute("href")).toBe(
+			"/w/acme/admin/mentoring-plans",
+		);
 	});
 
 	it.each(["MEMBER", "ADMIN"] as const)("shows %s the directory without tabs", async (role) => {

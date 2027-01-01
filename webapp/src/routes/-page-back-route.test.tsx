@@ -19,16 +19,17 @@ const LINKED_MESSAGE = `${CONVERSATION}?entry=e0000000-0000-4000-8000-0000000000
 const SETTINGS = "/w/acme/admin/settings";
 const ORIGIN = "/about?source=standalone#top";
 
-const destinations = [PROFILE, "/our-work", "/product-feedback"];
+// The conversation is a tab of Mentoring, also when a link names one of its messages.
+const destinations = [PROFILE, CONVERSATION, LINKED_MESSAGE, "/our-work", "/product-feedback"];
 const adminDestinations = [
 	SETTINGS,
 	"/w/acme/admin/audit",
 	"/w/acme/admin/practices/reviews/overview",
 ];
+// Home is the workspace, which opens on the conversation.
 const pages = [
-	{ page: LINKED_MESSAGE, origin: ORIGIN, parent: "Practices", target: PROFILE },
-	{ page: "/usage", origin: ORIGIN, parent: "Home", target: PROFILE },
-	{ page: "/unsubscribe?token=t0", origin: ORIGIN, parent: "Home", target: PROFILE },
+	{ page: "/usage", origin: ORIGIN, parent: "Home", target: CONVERSATION },
+	{ page: "/unsubscribe?token=t0", origin: ORIGIN, parent: "Home", target: CONVERSATION },
 ];
 const adminPages = [
 	{
@@ -42,12 +43,6 @@ const backCases = [
 	...pages.map((row) => ({ ...row, role: "MEMBER" as const })),
 	...adminPages.map((row) => ({ ...row, role: "ADMIN" as const })),
 ];
-const conversationPage = {
-	page: CONVERSATION,
-	parent: "workspace home",
-	target: PROFILE,
-	role: "MEMBER" as const,
-};
 
 beforeAll(
 	async () =>
@@ -168,17 +163,22 @@ it.each(backCases)(
 	},
 );
 
-it("returns from the full conversation to the page that opened the conversation from search", async () => {
+it("opens the full conversation from the panel without a way back beside its title", async () => {
 	const user = userEvent.setup();
-	const view = openPage(ACTIVITY);
+	const { router } = openPage(ACTIVITY);
 	await openConversationPanel(user);
 	await user.click(
 		await screen.findByRole("button", { name: "Open full page" }, ROUTE_RENDER_WAIT),
 	);
-	await expectBackAndForward(view, ACTIVITY, CONVERSATION);
+	await waitFor(
+		() => expect(router.state.resolvedLocation?.href).toBe(CONVERSATION),
+		ROUTE_RENDER_WAIT,
+	);
+	await screen.findByRole("heading", { level: 1, name: "Mentoring" }, ROUTE_RENDER_WAIT);
+	expect(screen.queryByRole("button", { name: /^Back$/u })).toBeNull();
 });
 
-it.each([...backCases, conversationPage])(
+it.each(backCases)(
 	"replaces a cold link to $page with its named parent",
 	async ({ page, parent, target, role }) => {
 		signInAs(role);
@@ -197,24 +197,17 @@ it.each([...backCases, conversationPage])(
 );
 
 it.each([
-	[
-		"/w/acme/practices?view=yours&feedback=all#feedback",
-		"Practices",
-		`${PROFILE}&feedback=all#feedback`,
-	],
-	["/w/other/practices?view=yours", "workspace home", PROFILE],
-	["//example.com", "workspace home", PROFILE],
-	["javascript:alert(1)", "workspace home", PROFILE],
-	["%2F%2Fexample.com", "workspace home", PROFILE],
-	["/w/acme/../other/practices", "workspace home", PROFILE],
-])("checks a conversation return address of %s", async (returnTo, parent, resolvedTarget) => {
+	"/w/other/practices?view=yours",
+	"//example.com",
+	"javascript:alert(1)",
+	"%2F%2Fexample.com",
+])("goes to the named parent for a return address of %s", async (returnTo) => {
+	signInAs("MEMBER");
 	const user = userEvent.setup();
-	const { router } = openPage(`${CONVERSATION}?returnTo=${encodeURIComponent(returnTo)}`);
-	await user.click(
-		await screen.findByRole("link", { name: `Back to ${parent}` }, ROUTE_RENDER_WAIT),
-	);
+	const { router } = openPage(`/usage?returnTo=${encodeURIComponent(returnTo)}`);
+	await user.click(await screen.findByRole("link", { name: "Back to Home" }, ROUTE_RENDER_WAIT));
 	await waitFor(
-		() => expect(router.state.resolvedLocation?.href).toBe(resolvedTarget),
+		() => expect(router.state.resolvedLocation?.href).toBe(CONVERSATION),
 		ROUTE_RENDER_WAIT,
 	);
 });

@@ -175,7 +175,7 @@ describe("Ask Hephaestus from the search", () => {
 		const conversation = mockWorkspace();
 		const user = userEvent.setup();
 		renderRouteAtWithRouter("/w/acme/people");
-		await screen.findByRole("link", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("link", { name: /Mentoring/u }, ROUTE_RENDER_WAIT);
 
 		await user.type(await openPalette(), "team");
 		// With matches, the question is the last row.
@@ -289,7 +289,7 @@ describe("the highlight when no page matches", () => {
 
 		const user = userEvent.setup();
 		renderRouteAtWithRouter("/w/acme/people");
-		await screen.findByRole("link", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("link", { name: /Mentoring/u }, ROUTE_RENDER_WAIT);
 
 		await user.type(await openPalette(), "quarterly bonus");
 
@@ -302,7 +302,7 @@ describe("the highlight when no page matches", () => {
 		server.use(http.get("*/workspaces/:workspaceSlug/practices", () => HttpResponse.json([])));
 		const user = userEvent.setup();
 		renderRouteAtWithRouter("/w/acme/people");
-		await screen.findByRole("link", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("link", { name: /Mentoring/u }, ROUTE_RENDER_WAIT);
 
 		await user.type(await openPalette(), "quarterly bonus");
 
@@ -325,7 +325,7 @@ describe("the highlight when no page matches", () => {
 		server.use(http.get("*/workspaces/:workspaceSlug/practices", () => HttpResponse.json([])));
 		const user = userEvent.setup();
 		renderRouteAtWithRouter("/w/acme/people");
-		await screen.findByRole("link", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("link", { name: /Mentoring/u }, ROUTE_RENDER_WAIT);
 
 		await user.type(await openPalette(), "teams");
 
@@ -368,7 +368,7 @@ describe("Enter on Ask Hephaestus when no page matches", () => {
 			const conversation = mockRole(role);
 			const user = userEvent.setup();
 			renderRouteAtWithRouter("/w/acme/people");
-			await screen.findByRole("link", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
+			await screen.findByRole("link", { name: /Mentoring/u }, ROUTE_RENDER_WAIT);
 			const field = await openPalette();
 			await user.type(field, "quarterly bonus");
 			await waitFor(() => expect(highlightedName()).toBe("Ask Hephaestus: “quarterly bonus”"));
@@ -480,7 +480,7 @@ it("opens a matching personal review over the current workspace page", async () 
 	);
 	const user = userEvent.setup();
 	const { router } = renderRouteAtWithRouter("/w/acme/people");
-	await screen.findByRole("link", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("link", { name: /Mentoring/u }, ROUTE_RENDER_WAIT);
 	await user.type(await openPalette(), "payment");
 	const matches = await screen.findByRole("group", { name: "My reviews" }, ROUTE_RENDER_WAIT);
 	await user.click(within(matches).getByRole("option", { name: /payment/iu }));

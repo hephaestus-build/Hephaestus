@@ -634,46 +634,40 @@ describe("practice review list routes", () => {
 	 * each tab's own filters, its Clear and its count come last.
 	 */
 	it.each([
-		["", "Created", "Status", "Reviews", "Applies to every list"],
-		["checks", "Recorded", "Outcome", "Reviews", "Applies to every list"],
-		["problems", "Recorded", "Severity", "Reviews", "Applies to every list"],
-		["feedback", "Composed", "Delivery", "Mentoring", "Scope"],
-	])(
-		"puts the scope below the tabs and above the %s tab's own filters",
-		async (tab, date, own, entry, label) => {
-			recordRequests();
-			renderRouteAtWithRouter(
-				`/w/acme/admin/practices/reviews/${tab}?from=2026-09-01&to=2026-09-10`,
-			);
-
-			const scope = await screen.findByRole("group", { name: label }, ROUTE_RENDER_WAIT);
-			const sections = screen.getByRole("navigation", { name: entry });
-			const filters = screen.getByRole("group", { name: "Filters" });
-			expect(precedes(sections, scope)).toBe(true);
-			expect(precedes(scope, filters)).toBe(true);
-			within(scope).getByRole("combobox", { name: "Group" });
-			within(scope).getByRole("button", { name: new RegExp(`^${date}`, "u") });
-			within(scope).getByRole("button", { name: "Clear scope" });
-			within(filters).getByRole("combobox", { name: own });
-			expect(screen.queryByRole("combobox", { name: "Developer" })).toBeNull();
-			expect(within(filters).queryByRole("button", { name: "Clear scope" })).toBeNull();
-		},
-	);
-
-	/** The overview keeps the scope it does not apply in the same row below the tabs. */
-	it("keeps the scope below the tabs on the overview, marked as not applied", async () => {
+		["", "Created", "Status"],
+		["checks", "Recorded", "Outcome"],
+		["problems", "Recorded", "Severity"],
+		["feedback", "Composed", "Delivery"],
+	])("puts the scope below the tabs and above the %s tab's own filters", async (tab, date, own) => {
 		recordRequests();
-		renderRouteAtWithRouter(
-			"/w/acme/admin/practices/reviews/overview?from=2026-09-01&to=2026-09-10",
-		);
+		renderRouteAtWithRouter(`/w/acme/admin/practices/reviews/${tab}?from=2026-09-01&to=2026-09-10`);
 
 		const scope = await screen.findByRole(
 			"group",
 			{ name: "Applies to every list" },
 			ROUTE_RENDER_WAIT,
 		);
-		expect(precedes(screen.getByRole("navigation", { name: "Reviews" }), scope)).toBe(true);
-		within(scope).getByText("Not applied on the overview");
+		const sections = screen.getByRole("navigation", { name: "Reviews" });
+		const filters = screen.getByRole("group", { name: "Filters" });
+		expect(precedes(sections, scope)).toBe(true);
+		expect(precedes(scope, filters)).toBe(true);
+		within(scope).getByRole("combobox", { name: "Group" });
+		within(scope).getByRole("button", { name: new RegExp(`^${date}`, "u") });
+		within(scope).getByRole("button", { name: "Clear scope" });
+		within(filters).getByRole("combobox", { name: own });
+		expect(screen.queryByRole("combobox", { name: "Developer" })).toBeNull();
+		expect(within(filters).queryByRole("button", { name: "Clear scope" })).toBeNull();
+	});
+
+	/** The overview narrows by no list's scope, so it shows none, also when the address names one. */
+	it("shows no list scope on the overview", async () => {
+		recordRequests();
+		renderRouteAtWithRouter(
+			"/w/acme/admin/practices/reviews/overview?from=2026-09-01&to=2026-09-10",
+		);
+
+		await screen.findByRole("heading", { level: 1, name: "Overview" }, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("group", { name: "Applies to every list" })).toBeNull();
 	});
 
 	/** Clear removes the list's own facets; the shared scope stays for this tab and the next. */

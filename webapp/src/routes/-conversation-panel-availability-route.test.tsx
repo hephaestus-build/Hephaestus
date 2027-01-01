@@ -204,7 +204,7 @@ it("keeps workspace search and conversation links out of required setup", async 
 	renderRouteAtWithRouter("/w/acme/onboarding");
 	await screen.findByRole("radio", { name: /^In-house /u }, ROUTE_RENDER_WAIT);
 	expect(screen.queryByRole("button", { name: "Search pages and actions" })).toBeNull();
-	expect(screen.queryByRole("link", { name: /^Ask Hephaestus/u })).toBeNull();
+	expect(screen.queryByRole("link", { name: /^Mentoring/u })).toBeNull();
 });
 
 it("shares the conversation with the conversation page and names no work from a page without one", async () => {
@@ -275,12 +275,12 @@ it("goes back from a thread to the conversation on Escape, and closes the panel 
 
 	await user.keyboard("{Escape}");
 	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-	screen.getByRole("link", { name: "Ask Hephaestus" });
+	screen.getByRole("link", { name: "Mentoring" });
 });
 
 /** The workspace conversation stream, after its first snapshot. */
 async function openStream(fake: ConversationFake): Promise<FakeEventSource> {
-	await screen.findByRole("link", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("link", { name: "Mentoring" }, ROUTE_RENDER_WAIT);
 	const stream = await waitFor(() => {
 		const latest = FakeEventSource.latest();
 		assert.isDefined(latest);
@@ -350,7 +350,7 @@ it("keeps the conversation in the sidebar and opens the contextual panel from Se
 	const user = userEvent.setup();
 	mockConversationPanel(conversationReady());
 	renderRouteAtWithRouter("/w/acme/people");
-	const link = await screen.findByRole("link", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT);
+	const link = await screen.findByRole("link", { name: "Mentoring" }, ROUTE_RENDER_WAIT);
 	expect(link.getAttribute("href")).toBe("/w/acme/conversation");
 	expect(screen.queryByRole("button", { name: /Ask Hephaestus/u })).toBeNull();
 	await openConversationPanel(user);
@@ -362,7 +362,7 @@ it("marks the sidebar link when an answer lands while the panel is closed, and c
 	const { acme } = mockConversationPanel(conversationReady());
 	const question = acme.add({ kind: "USER", text: "How did my week go?" });
 	renderRouteAtWithRouter("/w/acme/people");
-	await screen.findByRole("link", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("link", { name: "Mentoring" }, ROUTE_RENDER_WAIT);
 	const stream = await waitFor(() => {
 		const latest = FakeEventSource.latest();
 		assert.isDefined(latest);
@@ -381,11 +381,11 @@ it("marks the sidebar link when an answer lands while the panel is closed, and c
 	act(() => {
 		stream.emit("entry", answer);
 	});
-	await screen.findByRole("link", { name: "Ask Hephaestus, new answer" });
+	await screen.findByRole("link", { name: "Mentoring, new answer" });
 	await openConversationPanel(user);
 	await screen.findByText("You opened two pull requests.");
 	await user.keyboard("{Escape}");
-	await screen.findByRole("link", { name: "Ask Hephaestus" });
+	await screen.findByRole("link", { name: "Mentoring" });
 	expect(screen.queryByRole("link", { name: /new answer/u })).toBeNull();
 });
 
@@ -398,7 +398,7 @@ it("leaves the sidebar link unmarked for a question the developer asked in Slack
 		stream.emit("entry", question);
 	});
 	expect(screen.queryByRole("link", { name: /new answer/u })).toBeNull();
-	screen.getByRole("link", { name: "Ask Hephaestus" });
+	screen.getByRole("link", { name: "Mentoring" });
 });
 
 it("marks the sidebar link when Hephaestus answers in a thread", async () => {
@@ -414,7 +414,7 @@ it("marks the sidebar link when Hephaestus answers in a thread", async () => {
 	act(() => {
 		stream.emit("entry", reply);
 	});
-	await screen.findByRole("link", { name: "Ask Hephaestus, new answer" });
+	await screen.findByRole("link", { name: "Mentoring, new answer" });
 });
 
 it("marks the sidebar link on reconnect for a whole Slack turn that ran while the stream was down, and opening clears it", async () => {
@@ -432,11 +432,11 @@ it("marks the sidebar link on reconnect for a whole Slack turn that ran while th
 	act(() => {
 		stream.emit("snapshot", acme.conversation());
 	});
-	await screen.findByRole("link", { name: "Ask Hephaestus, new answer" });
+	await screen.findByRole("link", { name: "Mentoring, new answer" });
 	await openConversationPanel(user);
 	await screen.findByText("Answered in Slack.");
 	await user.keyboard("{Escape}");
-	await screen.findByRole("link", { name: "Ask Hephaestus" });
+	await screen.findByRole("link", { name: "Mentoring" });
 });
 
 it("marks the sidebar link on reconnect for the first answer ever, written while the stream was down", async () => {
@@ -451,7 +451,7 @@ it("marks the sidebar link on reconnect for the first answer ever, written while
 	act(() => {
 		stream.emit("snapshot", acme.conversation());
 	});
-	await screen.findByRole("link", { name: "Ask Hephaestus, new answer" });
+	await screen.findByRole("link", { name: "Mentoring, new answer" });
 });
 
 it("leaves the sidebar link unmarked on reconnect when the only new answer was deleted", async () => {
@@ -475,7 +475,7 @@ it("shares what was read between devices: opening the panel on one clears the do
 
 	// This device opens the panel, which tells the server how far the developer read.
 	renderRouteAtWithRouter("/w/acme/people");
-	await screen.findByRole("link", { name: "Ask Hephaestus, new answer" }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("link", { name: "Mentoring, new answer" }, ROUTE_RENDER_WAIT);
 	await openConversationPanel(user);
 	await screen.findByText("An answer nobody read yet.");
 	await waitFor(() => expect(acme.lastReadAt).toBe(answer.createdAt));
@@ -483,7 +483,7 @@ it("shares what was read between devices: opening the panel on one clears the do
 
 	// Another device, with its own cache, reads the same marker from the server.
 	renderRouteAtWithRouter("/w/acme/people");
-	await screen.findByRole("link", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("link", { name: "Mentoring" }, ROUTE_RENDER_WAIT);
 	expect(screen.queryByRole("link", { name: /new answer/u })).toBeNull();
 });
 
@@ -491,7 +491,7 @@ it("clears the dot when another device reads the answer and this one reconnects"
 	const { acme } = mockConversationPanel(conversationReady());
 	const answer = acme.add({ kind: "ANSWER", text: "An answer nobody read yet." });
 	renderRouteAtWithRouter("/w/acme/people");
-	await screen.findByRole("link", { name: "Ask Hephaestus, new answer" }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("link", { name: "Mentoring, new answer" }, ROUTE_RENDER_WAIT);
 	const stream = await waitFor(() => {
 		const latest = FakeEventSource.latest();
 		assert.isDefined(latest);
@@ -502,14 +502,14 @@ it("clears the dot when another device reads the answer and this one reconnects"
 		stream.open();
 		stream.emit("snapshot", acme.conversation());
 	});
-	await screen.findByRole("link", { name: "Ask Hephaestus" });
+	await screen.findByRole("link", { name: "Mentoring" });
 });
 
 it("clears the dot live when the developer reads the answer on another device", async () => {
 	const { acme } = mockConversationPanel(conversationReady());
 	const answer = acme.add({ kind: "ANSWER", text: "An answer nobody read yet." });
 	renderRouteAtWithRouter("/w/acme/people");
-	await screen.findByRole("link", { name: "Ask Hephaestus, new answer" }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("link", { name: "Mentoring, new answer" }, ROUTE_RENDER_WAIT);
 	const stream = await waitFor(() => {
 		const latest = FakeEventSource.latest();
 		assert.isDefined(latest);
@@ -524,7 +524,7 @@ it("clears the dot live when the developer reads the answer on another device", 
 	act(() => {
 		stream.emit("read", { lastReadAt: answer.createdAt });
 	});
-	await screen.findByRole("link", { name: "Ask Hephaestus" });
+	await screen.findByRole("link", { name: "Mentoring" });
 });
 
 it.each([

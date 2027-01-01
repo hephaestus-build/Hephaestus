@@ -27,7 +27,10 @@ type Destination = readonly [path: string, entry: string];
 const PLAN = "6f1c2a7e-0d4b-4a8e-9b51-1a2b3c4d5e6f";
 
 const WORKSPACE_DESTINATIONS: Destination[] = [
-	["/w/acme/conversation?thread=11111111-1111-4111-8111-111111111111", "Ask Hephaestus"],
+	["/w/acme/conversation?thread=11111111-1111-4111-8111-111111111111", "Mentoring"],
+	["/w/acme/feedback", "Mentoring"],
+	["/w/acme/mentoring-plans", "Mentoring"],
+	["/our-work?chromeWorkspace=acme", "Mentoring"],
 	["/w/acme/work", "Work"],
 	["/w/acme/work?view=workspace", "Work"],
 	["/w/acme/practices?view=yours&detail=check", "Practices"],
@@ -38,11 +41,11 @@ const WORKSPACE_DESTINATIONS: Destination[] = [
 	// These lie below Practice setup or differ from each other by one character.
 	["/w/acme/admin/practices/review", "Reviews"],
 	["/w/acme/admin/practices/reviews", "Reviews"],
-	["/w/acme/admin/practices/reviews/overview", "Reviews"],
+	["/w/acme/admin/practices/reviews/overview", "Overview"],
 	["/w/acme/admin/practices/reviews/checks", "Reviews"],
 	["/w/acme/admin/practices/reviews/problems", "Reviews"],
 	[`/w/acme/admin/practices/reviews/${PLAN}/report`, "Reviews"],
-	["/w/acme/admin/practices/reviews/feedback", "Mentoring"],
+	["/w/acme/admin/practices/reviews/feedback", "Reviews"],
 	["/w/acme/admin/mentoring-plans", "Mentoring"],
 	[`/w/acme/admin/mentoring-plans/${PLAN}`, "Mentoring"],
 	["/w/acme/admin/integrations", "Integrations"],

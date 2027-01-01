@@ -482,6 +482,13 @@ function onboardingWith(
 	};
 }
 
+const CONVERSATION = "/w/acme/conversation";
+
+/** Where Mentoring in the sidebar leads: the conversation only while the reader can ask. */
+function mentoringAddress() {
+	return screen.getByRole("link", { name: "Mentoring" }).getAttribute("href");
+}
+
 it("updates navigation and the conversation after adding and clearing an Ask Hephaestus assignment of each tier", async () => {
 	const user = userEvent.setup();
 	const assignments = mockModelsRoute([]);
@@ -550,26 +557,19 @@ it("updates navigation and the conversation after adding and clearing an Ask Hep
 			await queryClient.invalidateQueries();
 		});
 		await screen.findByRole("button", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
-		await waitFor(
-			() => expect(screen.queryByRole("link", { name: /Ask Hephaestus/u })).toBeNull(),
-			ROUTE_RENDER_WAIT,
-		);
+		await waitFor(() => expect(mentoringAddress()).not.toBe(CONVERSATION), ROUTE_RENDER_WAIT);
 
 		await user.click(pickerOf(row("Ask Hephaestus", title)));
 		await user.click(await screen.findByRole("option", { name: modelName }));
 		await user.click(saveButton("Ask Hephaestus", title));
-		await user.click(
-			await screen.findByRole("link", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT),
-		);
+		await waitFor(() => expect(mentoringAddress()).toBe(CONVERSATION), ROUTE_RENDER_WAIT);
+		await user.click(screen.getByRole("link", { name: "Mentoring" }));
 		await screen.findByRole("textbox", { name: "Message Hephaestus" }, ROUTE_RENDER_WAIT);
 
 		await act(async () => router.navigate({ href: "/w/acme/admin/models" }));
 		await screen.findByRole("button", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
 		await user.click(clearButton(row("Ask Hephaestus", title)));
-		await waitFor(
-			() => expect(screen.queryByRole("link", { name: /Ask Hephaestus/u })).toBeNull(),
-			ROUTE_RENDER_WAIT,
-		);
+		await waitFor(() => expect(mentoringAddress()).not.toBe(CONVERSATION), ROUTE_RENDER_WAIT);
 		await act(async () => router.navigate({ href: "/w/acme/conversation" }));
 		await screen.findByRole(
 			"heading",

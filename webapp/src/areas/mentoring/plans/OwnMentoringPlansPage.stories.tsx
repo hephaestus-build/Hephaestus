@@ -1,6 +1,7 @@
 import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { withStandardPage } from "@/stories/decorators";
+import { asTabOf, MENTORING } from "@/stories/entry-tabs";
 
 import { OWN_PLAN, ownPlanWith } from "./fixtures";
 import { type OwnMentoringPlansReady, OwnMentoringPlansPage } from "./OwnMentoringPlansPage";
@@ -49,6 +50,18 @@ export const Default = meta.story({
 });
 
 /** A done milestone names the day, and the next one is the first that is still open. */
+/** Mentoring: Plans, as the app shows it: under the name and the tabs of Mentoring. */
+export const PlansOfMentoring = meta.story({
+	decorators: [asTabOf(MENTORING)],
+	parameters: { router: { initialUrl: "/w/acme/mentoring-plans" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { level: 1, name: "Mentoring" })).toBeVisible();
+		const tabs = within(canvas.getByRole("navigation", { name: "Mentoring" }));
+		await expect(tabs.getByRole("link", { name: "Plans" })).toHaveAttribute("aria-current", "page");
+		await expect(canvas.getByText(/A workspace admin publishes a plan/u)).toBeVisible();
+	},
+});
+
 export const MilestoneDone = meta.story({
 	args: { state: ready({ plans: [ownPlanWith({ status: "DONE", doneAt: DONE_AT })] }) },
 	play: async ({ canvas, userEvent }) => {

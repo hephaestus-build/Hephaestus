@@ -2,7 +2,6 @@ import { installations } from "@/runtime/tool-navigation";
 
 const work = "Work";
 const practices = "Practices";
-const goals = "Goals and plans";
 const people = "People";
 const reviews = "Reviews";
 const mentoring = "Mentoring";
@@ -19,7 +18,11 @@ const audit = "Audit log";
  * tab is "Entry: Tab". Keys are stable command IDs.
  */
 export const PAGE_LABELS = {
-	"ask-hephaestus": "Ask Hephaestus",
+	"ask-hephaestus": `${mentoring}: Conversation`,
+	"your-feedback": `${mentoring}: Feedback`,
+	"personal-goal": `${mentoring}: Goals`,
+	"your-mentoring-plans": `${mentoring}: Plans`,
+	"mentoring-plans": "Plan setup",
 	activity: `${work}: ${yours}`,
 	"workspace-activity": `${work}: ${workspace}`,
 	"my-reviews": `${work}: My reviews`,
@@ -29,15 +32,14 @@ export const PAGE_LABELS = {
 	"create-practice": "Create practice",
 	teams: people,
 	members: `${people}: Members`,
-	"practice-reviews": reviews,
-	runs: "Runs",
-	workflows: "Workflows",
+	"practice-reviews": "Overview",
 	"all-reviews": `${reviews}: All reviews`,
 	"review-checks": `${reviews}: Checks`,
 	"review-problems": `${reviews}: Problems`,
+	"sent-feedback": `${reviews}: Feedback`,
 	"review-settings": `${reviews}: ${settings}`,
-	"sent-feedback": `${mentoring}: Feedback`,
-	"mentoring-plans": `${mentoring}: Plans`,
+	runs: "Runs",
+	workflows: "Workflows",
 	integrations: "Integrations",
 	"failed-events": "Failed events",
 	"workspace-ai-models": models,
@@ -65,8 +67,6 @@ export const PAGE_LABELS = {
 	"research-datasets": "Research",
 	"user-settings": settings,
 	"ai-choice": "Your AI choice",
-	"personal-goal": `${goals}: Goals`,
-	"your-mentoring-plans": `${goals}: Plans`,
 	"feedback-history": "Feedback you sent",
 	"get-started": "Get started",
 	privacy: "Privacy",

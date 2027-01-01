@@ -39,7 +39,7 @@ export const ACCOUNT_ROUTES = {
 		url: "/product-feedback",
 		heading: "Feedback you sent",
 	},
-	"/_authenticated/figma/access": { url: "/figma/access", heading: "Practices" },
+	"/_authenticated/figma/access": { url: "/figma/access", heading: "Mentoring" },
 	"/_authenticated/our-work": { url: "/our-work", heading: "Goals and preferences" },
 	"/_authenticated/integrations": {
 		url: "/integrations",
@@ -175,7 +175,7 @@ export const WORKSPACE_ADMIN_ROUTES = {
 	},
 	"/_authenticated/w/$workspaceSlug/admin/mentoring-plans/": {
 		url: "/w/acme/admin/mentoring-plans",
-		heading: "Mentoring",
+		heading: "Plan setup",
 	},
 	"/_authenticated/w/$workspaceSlug/admin/mentoring-plans/$planId": {
 		url: `/w/acme/admin/mentoring-plans/${MENTORING_PLAN_ID}`,
@@ -242,11 +242,11 @@ export const PRACTICE_ADMIN_ROUTES = {
 	},
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/overview": {
 		url: "/w/acme/admin/practices/reviews/overview",
-		heading: "Reviews",
+		heading: "Overview",
 	},
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/feedback": {
 		url: "/w/acme/admin/practices/reviews/feedback",
-		heading: "Mentoring",
+		heading: "Reviews",
 	},
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/problems": {
 		url: "/w/acme/admin/practices/reviews/problems",
@@ -259,7 +259,7 @@ export const PRACTICE_ADMIN_ROUTES = {
 } satisfies Partial<Record<RouteId, SweptRoute>>;
 
 export const MEMBER_ROUTES = {
-	"/_authenticated/w/$workspaceSlug/": { url: "/w/acme", heading: "Practices" },
+	"/_authenticated/w/$workspaceSlug/": { url: "/w/acme", heading: "Mentoring" },
 	"/_authenticated/w/$workspaceSlug/people_/$personId": {
 		url: `/w/acme/people/${DIRECTORY_PERSON.key}`,
 		heading: "Ada Lovelace",
@@ -275,16 +275,20 @@ export const MEMBER_ROUTES = {
 	},
 	"/_authenticated/w/$workspaceSlug/mentoring-plans": {
 		url: "/w/acme/mentoring-plans",
-		heading: "Goals and plans",
+		heading: "Mentoring",
 	},
 	"/_authenticated/w/$workspaceSlug/conversation": {
 		url: "/w/acme/conversation",
-		heading: "Ask Hephaestus",
+		heading: "Mentoring",
 		mustReach: [/^Helpful \(/u, /^Not helpful \(/u],
 	},
 	"/_authenticated/w/$workspaceSlug/example": {
 		url: "/w/acme/example",
 		heading: "Example: from feedback to its evidence",
+	},
+	"/_authenticated/w/$workspaceSlug/feedback/": {
+		url: "/w/acme/feedback",
+		heading: "Mentoring",
 	},
 	"/_authenticated/w/$workspaceSlug/feedback/$itemId": {
 		url: "/w/acme/feedback/101",

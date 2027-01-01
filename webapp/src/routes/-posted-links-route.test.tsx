@@ -29,17 +29,17 @@ interface PostedLink {
  * docs/admin/compatibility-policy.mdx § Posted links.
  */
 const POSTED_LINKS: readonly PostedLink[] = [
-	{ url: "/", heading: "Practices", search: {} },
-	{ url: "/w/acme", heading: "Practices", search: {} },
+	{ url: "/", heading: "Mentoring", search: {} },
+	{ url: "/w/acme", heading: "Mentoring", search: {} },
 	{
 		url: "/w/acme/feedback/101",
 		heading: refText(WORK_ITEM_DETAIL.item.reference, "named"),
 		search: {},
 	},
-	{ url: "/w/acme/conversation", heading: "Ask Hephaestus", search: {} },
+	{ url: "/w/acme/conversation", heading: "Mentoring", search: {} },
 	{
 		url: "/w/acme/conversation?entry=e0000000-0000-4000-8000-000000000001",
-		heading: "Ask Hephaestus",
+		heading: "Mentoring",
 		search: { entry: "e0000000-0000-4000-8000-000000000001" },
 	},
 	{ url: "/w/acme/admin/settings", heading: "Settings", search: {} },

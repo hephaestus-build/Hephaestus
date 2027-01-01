@@ -1,19 +1,51 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
+import { getMemberOnboardingOptions } from "@/api/@tanstack/react-query.gen";
+import { isConversationOutOfReach } from "@/lib/conversation-availability";
+
 /**
- * The address of a workspace opens the reader's practices where the workspace reviews them, and their
- * work everywhere else, including when the gate could not read the workspace list. The search travels
- * along, since the app chrome reads its own parameters from the page that opens.
+ * The address of a workspace opens Mentoring: the conversation with Hephaestus, or the person's
+ * feedback where they cannot have a conversation. It opens their work where the workspace reviews
+ * no practices either, and when the gate could not read the workspace list or the member's setup.
+ * The search travels along, since the app chrome reads its own parameters from the page that opens.
  */
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/")({
-	beforeLoad: ({ context, params, location }) => {
+	beforeLoad: async ({ context, params, location }) => {
+		const { workspace, queryClient } = context;
+		// Usually a cache hit, since the workspace gate read it on the way in.
+		const setup =
+			workspace &&
+			(await queryClient
+				.query({
+					...getMemberOnboardingOptions({ path: params }),
+					staleTime: "static",
+					retry: false,
+				})
+				.catch(() => undefined));
+		if (setup === undefined) {
+			throw redirect({
+				to: "/w/$workspaceSlug/work",
+				params,
+				search: { ...location.search, view: "yours" },
+				replace: true,
+			});
+		}
+		if (isConversationOutOfReach(setup)) {
+			throw redirect(
+				workspace?.practicesEnabled === true
+					? { to: "/w/$workspaceSlug/feedback", params, search: location.search, replace: true }
+					: {
+							to: "/w/$workspaceSlug/work",
+							params,
+							search: { ...location.search, view: "yours" },
+							replace: true,
+						},
+			);
+		}
 		throw redirect({
-			to:
-				context.workspace?.practicesEnabled === true
-					? "/w/$workspaceSlug/practices"
-					: "/w/$workspaceSlug/work",
+			to: "/w/$workspaceSlug/conversation",
 			params,
-			search: { ...location.search, view: "yours" },
+			search: location.search,
 			replace: true,
 		});
 	},

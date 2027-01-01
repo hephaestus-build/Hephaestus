@@ -1,8 +1,9 @@
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { GROUP_COLORS_NOTE } from "@/components/practice-vocabulary/group-visuals";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { asTabOf, MENTORING } from "@/stories/entry-tabs";
 import { expectDismissed, expectSettledVisible } from "@/stories/overlay";
 import { ALL_FEEDBACK_CARDS } from "@/stories/practice-feedback-cards-story-mock-data";
 import { practiceProfilePageParts } from "@/stories/practice-profile-page-parts";
@@ -21,6 +22,7 @@ import { withStandardPage } from "@/stories/decorators";
 import { CopyOnTheWork } from "./CopyOnTheWork";
 import { DEFAULT_FEEDBACK_TAB } from "./feedback-search";
 import { PracticeProfilePage } from "./PracticeProfilePage";
+import { PracticeProfilePageHeader, YOUR_FEEDBACK } from "./PracticeProfilePageHeader";
 
 const meta = preview.meta({
 	decorators: [withStandardPage],
@@ -93,7 +95,7 @@ export const Default = meta.story({
 		await expect(
 			precedes(canvas.getByRole("heading", { level: 1, name: "Practices" }), firstSection),
 		).toBe(true);
-		await expect(canvas.queryByRole("img", { name: PAGE_LABELS["ask-hephaestus"] })).toBeNull();
+		await expect(canvas.queryByRole("img", { name: "Ask Hephaestus" })).toBeNull();
 		await expect(canvas.queryByText("What changed")).toBeNull();
 		// A card's practice pill opens the practice's level on its default tab; its "Learn more" asks
 		// for the Guide tab, where the practice is explained.
@@ -265,7 +267,7 @@ export const ColdStart = meta.story({
 		).toBeVisible();
 		await expect(canvas.queryByRole("article")).toBeNull();
 		await expect(canvas.queryByText("Latest review")).toBeNull();
-		await expect(canvas.queryByRole("img", { name: PAGE_LABELS["ask-hephaestus"] })).toBeNull();
+		await expect(canvas.queryByRole("img", { name: "Ask Hephaestus" })).toBeNull();
 	},
 });
 
@@ -419,5 +421,65 @@ export const RetryPending = meta.story({
 			"aria-disabled",
 			"true",
 		);
+	},
+});
+
+/**
+ * Mentoring: Feedback. The same cards as on Practices: Yours, under the name and the tabs of Mentoring
+ * and without the standing, which stays on Practices.
+ */
+export const MentoringFeedback = meta.story({
+	decorators: [asTabOf(MENTORING)],
+	parameters: { router: { initialUrl: "/w/acme/feedback" } },
+	args: {
+		header: <PracticeProfilePageHeader {...YOUR_FEEDBACK} latestReview={LATEST_REVIEW} />,
+		failedHeader: <PageHeader {...YOUR_FEEDBACK} />,
+		errorTitle: YOUR_FEEDBACK.errorTitle,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { level: 1, name: "Mentoring" })).toBeVisible();
+		const tabs = within(canvas.getByRole("navigation", { name: "Mentoring" }));
+		await expect(tabs.getByRole("link", { name: "Feedback" })).toHaveAttribute(
+			"aria-current",
+			"page",
+		);
+		await expect(canvas.queryByText(/practices in \d+ groups/u)).toBeNull();
+		await expect(canvas.getByRole("link", { name: /Latest review/u })).toBeVisible();
+		await expect(canvas.getAllByRole("article")).toHaveLength(6);
+	},
+});
+
+/** A person whom no review has reached yet reads what a card is, under the tabs of Mentoring. */
+export const MentoringFeedbackEmpty = meta.story({
+	...MentoringFeedback.input,
+	args: {
+		...MentoringFeedback.input.args,
+		header: <PracticeProfilePageHeader {...YOUR_FEEDBACK} />,
+		feedbackCards: [],
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No open feedback yet")).toBeVisible();
+		await expect(canvas.getByText("No review recorded yet")).toBeVisible();
+	},
+});
+
+export const MentoringFeedbackFailed = meta.story({
+	...MentoringFeedback.input,
+	args: {
+		...MentoringFeedback.input.args,
+		state: { status: "error", error: new Error("offline"), onRetry: fn(), pending: false },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("We could not load your feedback")).toBeVisible();
+		await expect(canvas.getByRole("heading", { level: 1, name: "Mentoring" })).toBeVisible();
+	},
+});
+
+export const MentoringFeedbackOnPhone = meta.story({
+	...MentoringFeedback.input,
+	globals: { viewport: { value: "phone390" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "Plans" })).toBeVisible();
+		await expectNoPageOverflow();
 	},
 });

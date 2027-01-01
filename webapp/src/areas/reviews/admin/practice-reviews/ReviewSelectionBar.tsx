@@ -24,8 +24,6 @@ export interface ReviewSelectionBarProps {
 	/** The tracked record, whose trace "Show trace" opens. */
 	trace?: RecordRef;
 	onClear: () => void;
-	/** Said beside the selection on a tab that does not narrow by it. */
-	note?: string;
 }
 
 const TRACE_BUTTON = buttonVariants({ variant: "outline", size: "sm" });
@@ -43,7 +41,7 @@ const UNNAMED: Record<ReviewSelectionKind, string> = {
  * narrowed to and can stop tracking it in one step. "Show trace" opens the record's trace over the
  * tab.
  */
-export function ReviewSelectionBar({ kind, name, trace, onClear, note }: ReviewSelectionBarProps) {
+export function ReviewSelectionBar({ kind, name, trace, onClear }: ReviewSelectionBarProps) {
 	const shown = name.status === "ready" ? name.name : UNNAMED[kind];
 	let label;
 	if (name.status === "loading") {
@@ -100,7 +98,6 @@ export function ReviewSelectionBar({ kind, name, trace, onClear, note }: ReviewS
 					Show trace
 				</DetailStackLink>
 			)}
-			{note !== undefined && <span className="text-xs text-muted-foreground">{note}</span>}
 		</div>
 	);
 }

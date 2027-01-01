@@ -179,6 +179,8 @@ describe("the page tools for a browser assistant", () => {
 	it("register again with the new list after a switch of the workspace", async () => {
 		serve({});
 		setBrowserAssistantGrant(ACCOUNT, true);
+		// The switch opens the other workspace at its address, which is its conversation.
+		server.use(...new ConversationFake("beta").handlers());
 		const user = userEvent.setup();
 		renderRouteAtWithRouter("/product-feedback");
 		await registeredTools();

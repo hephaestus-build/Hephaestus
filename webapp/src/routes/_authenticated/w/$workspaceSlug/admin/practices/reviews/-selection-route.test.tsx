@@ -108,7 +108,7 @@ describe("the selection across practice review tabs", () => {
 		const bar = await selectionBar();
 		await within(bar).findByText("Hephaestus#1423");
 		const navigation = screen.getByRole("navigation", { name: "Reviews" });
-		for (const tab of ["Overview", "Checks", "Problems"]) {
+		for (const tab of ["Checks", "Problems", "Feedback"]) {
 			expect(
 				carriedSearch(within(navigation).getByRole("link", { name: new RegExp(`^${tab}`, "u") })),
 			).toStrictEqual({ reviewId: REVIEW, selected: true });

@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 
 import {
 	createMentoringPlanMutation,
@@ -9,7 +8,10 @@ import {
 	listMentoringPlansQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import { MentoringPlansPage } from "@/areas/mentoring/admin/plans/MentoringPlansPage";
+import { PageBackLink } from "@/components/patterns/details/PageBack";
+import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { browserTimeZone, TIME_ZONES } from "@/lib/dates";
+import { entryLabel, PAGE_LABELS } from "@/lib/navigation-labels";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { panelState } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
@@ -28,6 +30,7 @@ function startingTimeZone(): string {
 
 function MentoringPlansRoute() {
 	const { workspaceSlug } = Route.useParams();
+	const { chromeWorkspace } = useWorkspaceAccess();
 	const path = { workspaceSlug };
 	const navigate = useNavigate();
 	const queryClient = useQueryClient();
@@ -50,6 +53,16 @@ function MentoringPlansRoute() {
 	});
 	return (
 		<MentoringPlansPage
+			back={
+				// Someone who administers the workspace without being a member has no plans of their own.
+				chromeWorkspace !== undefined && (
+					<PageBackLink
+						render={<Link to="/w/$workspaceSlug/mentoring-plans" params={{ workspaceSlug }} />}
+					>
+						{`Back to ${entryLabel("your-mentoring-plans")}`}
+					</PageBackLink>
+				)
+			}
 			workspaceSlug={workspaceSlug}
 			state={panelState(plans, (data) => ({ status: "ready" as const, plans: data }))}
 			creating={create.isPending}

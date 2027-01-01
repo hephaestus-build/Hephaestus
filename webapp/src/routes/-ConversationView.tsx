@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import type { InputController } from "@ui-sdk/core/input";
 import { useState } from "react";
 
@@ -65,8 +66,17 @@ function offeredActions(actions: ConversationActions, canAsk: boolean) {
  * above the conversation already says why and what to do, so a second empty state under it would
  * only repeat that nothing is there.
  */
-function emptyConversation(canAsk: boolean, onAsk: ((question: string) => void) | undefined) {
-	return canAsk ? <Greeting onAsk={onAsk} /> : undefined;
+function emptyConversation(
+	canAsk: boolean,
+	onAsk: ((question: string) => void) | undefined,
+	workspaceSlug: string,
+) {
+	return canAsk ? (
+		<Greeting
+			onAsk={onAsk}
+			goalsLink={<Link to="/our-work" search={{ chromeWorkspace: workspaceSlug }} />}
+		/>
+	) : undefined;
 }
 
 /** The turn the composer's Stop ends: the live one. */
@@ -135,7 +145,7 @@ export function MainConversation({
 			livePaused={livePaused}
 			jumpTo={jumpTo}
 			actions={offeredActions(actions, canAsk)}
-			empty={emptyConversation(canAsk, drafting ? undefined : askExample)}
+			empty={emptyConversation(canAsk, drafting ? undefined : askExample, workspaceSlug)}
 			composer={
 				canAsk ? (
 					<ConversationComposer

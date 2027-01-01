@@ -14,6 +14,11 @@ beforeAll(async () => {
 	await loadRouteCode("/w/acme/conversation", "/w/acme/people");
 }, ROUTE_RENDER_WAIT.timeout);
 
+/** Mentoring stays in the sidebar without the conversation, and then opens another of its tabs. */
+function mentoringAddress() {
+	return screen.getByRole("link", { name: "Mentoring" }).getAttribute("href");
+}
+
 it("keeps an existing conversation readable under No AI and restores its composer after opting in", async () => {
 	let preference: WorkspaceOnboarding = {
 		...workspaceOnboarding(),
@@ -184,7 +189,10 @@ it("lists Hephaestus in the navigation for a member who has not chosen", async (
 		http.get("*/workspaces/acme/onboarding/me", () => HttpResponse.json(workspaceOnboarding())),
 	);
 	renderRouteAtWithRouter("/w/acme/people");
-	await screen.findByRole("link", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
+	await waitFor(
+		() => expect(mentoringAddress()).toBe("/w/acme/conversation"),
+		ROUTE_RENDER_WAIT,
+	);
 });
 
 it("keeps Hephaestus out of the navigation for a reader who is not a member", async () => {
@@ -203,7 +211,7 @@ it("keeps Hephaestus out of the navigation for a reader who is not a member", as
 	renderRouteAtWithRouter("/w/acme/people");
 	await screen.findByRole("heading", { name: "People" }, ROUTE_RENDER_WAIT);
 	await waitFor(() => expect(membershipAnswered).toBe(true), ROUTE_RENDER_WAIT);
-	expect(screen.queryByRole("link", { name: /Ask Hephaestus/u })).toBeNull();
+	expect(mentoringAddress()).not.toBe("/w/acme/conversation");
 });
 
 it("offers Hephaestus in the navigation where a conversation model is ready, whatever the member chose", async () => {
@@ -227,7 +235,10 @@ it("offers Hephaestus in the navigation where a conversation model is ready, wha
 		),
 	);
 	renderRouteAtWithRouter("/w/acme/people");
-	await screen.findByRole("link", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
+	await waitFor(
+		() => expect(mentoringAddress()).toBe("/w/acme/conversation"),
+		ROUTE_RENDER_WAIT,
+	);
 });
 
 it("keeps Hephaestus out of the navigation of a workspace where only practice reviews have a model", async () => {
@@ -257,7 +268,10 @@ it("keeps Hephaestus out of the navigation of a workspace where only practice re
 		),
 	);
 	const { router, queryClient } = renderRouteAtWithRouter("/w/acme/people");
-	await screen.findByRole("link", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
+	await waitFor(
+		() => expect(mentoringAddress()).toBe("/w/acme/conversation"),
+		ROUTE_RENDER_WAIT,
+	);
 
 	await act(async () => {
 		await router.navigate({ to: "/w/$workspaceSlug/people", params: { workspaceSlug: "other" } });
@@ -270,5 +284,5 @@ it("keeps Hephaestus out of the navigation of a workspace where only practice re
 			).toBe("success"),
 		ROUTE_RENDER_WAIT,
 	);
-	expect(screen.queryByRole("link", { name: /Ask Hephaestus/u })).toBeNull();
+	expect(mentoringAddress()).not.toBe("/w/other/conversation");
 });

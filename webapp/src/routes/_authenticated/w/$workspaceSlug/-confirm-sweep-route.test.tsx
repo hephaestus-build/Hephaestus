@@ -58,7 +58,7 @@ describe("the confirm sweep over a member's workspace pages", () => {
 		renderRouteAt(MEMBER_ROUTES["/_authenticated/w/$workspaceSlug/work"].url);
 		const link = await screen.findByRole(
 			"link",
-			{ name: "Ask Hephaestus, new answer" },
+			{ name: "Mentoring, new answer" },
 			ROUTE_RENDER_WAIT,
 		);
 		const { agent } = await pageBridge();
@@ -76,6 +76,6 @@ describe("the confirm sweep over a member's workspace pages", () => {
 		expect(result.ok).toBe(false);
 		screen.getByRole("option", { name: "Ask from this page" });
 		await user.keyboard("{Escape}");
-		await screen.findByRole("link", { name: "Ask Hephaestus, new answer" });
+		await screen.findByRole("link", { name: "Mentoring, new answer" });
 	});
 });

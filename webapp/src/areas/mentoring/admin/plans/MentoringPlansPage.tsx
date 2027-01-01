@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { type SubmitEvent, useState } from "react";
+import { type ReactNode, type SubmitEvent, useState } from "react";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 
@@ -23,6 +23,8 @@ import { hasText } from "@/lib/text";
 import { PLAN_STATUS_DEFS, PLAN_WITHOUT_NAME } from "./plan-words";
 
 export interface MentoringPlansPageProps {
+	/** The way back to the admin's own plans, where they have some. */
+	back?: ReactNode;
 	workspaceSlug: string;
 	state: PanelState<{ plans: readonly MentoringPlanSummary[] }>;
 	/** A new plan is on its way. */
@@ -32,6 +34,7 @@ export interface MentoringPlansPageProps {
 
 /** Every Mentoring Plan of a workspace, for its admins, with a way to start a new one. */
 export function MentoringPlansPage({
+	back,
 	workspaceSlug,
 	state,
 	creating,
@@ -40,6 +43,7 @@ export function MentoringPlansPage({
 	return (
 		<PageLayout>
 			<PageHeader
+				back={back}
 				title={PAGE_LABELS["mentoring-plans"]}
 				description="Set goals and milestones for selected members or the whole workspace."
 			/>

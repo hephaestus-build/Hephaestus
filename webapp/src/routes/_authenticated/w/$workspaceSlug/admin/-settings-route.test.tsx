@@ -1104,7 +1104,7 @@ describe("instance administrator workspace settings", () => {
 		screen.getByRole("link", { name: /: back to instance workspaces$/u });
 		expect(screen.queryByRole("heading", { name: "Capabilities" })).toBeNull();
 		expect(screen.queryByRole("link", { name: /Review settings/u })).toBeNull();
-		expect(screen.queryByRole("link", { name: "Ask Hephaestus" })).toBeNull();
+		expect(screen.queryByRole("link", { name: "Mentoring" })).toBeNull();
 		expect(otherRequests).toStrictEqual([]);
 		expect(queryClient.getQueryData(listWorkspacesQueryKey())).toStrictEqual([
 			workspaceListItem("acme"),

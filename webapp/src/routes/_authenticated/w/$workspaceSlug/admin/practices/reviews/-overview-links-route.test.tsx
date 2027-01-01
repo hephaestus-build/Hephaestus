@@ -214,10 +214,10 @@ describe("the overview's figures open the lists filtered to them", () => {
 });
 
 /**
- * The lists have their own dates, so a tab link does not carry the overview's range. The range is
- * remembered while the browser tab is open instead, and the overview restores it on return.
+ * The lists have their own dates, so the link to them does not carry the overview's range. The range
+ * is remembered while the browser tab is open instead, and the overview restores it on return.
  */
-describe("the overview's range across the tabs", () => {
+describe("the overview's range across the lists", () => {
 	it("restores the chosen range on return from a list, unless the address names one", async () => {
 		serveAttention();
 		const { router } = renderRouteAtWithRouter(OVERVIEW);
@@ -225,14 +225,14 @@ describe("the overview's range across the tabs", () => {
 		await userEvent.click(
 			await screen.findByRole("radio", { name: "All time" }, ROUTE_RENDER_WAIT),
 		);
-		const tabs = screen.getByRole("navigation", { name: "Reviews" });
-		await userEvent.click(within(tabs).getByRole("link", { name: /^All reviews/u }));
+		const sidebar = screen.getByRole("list", { name: "Admin" });
+		await userEvent.click(within(sidebar).getByRole("link", { name: "Reviews" }));
 		await waitFor(() =>
 			expect(router.state.location.pathname).toBe("/w/acme/admin/practices/reviews"),
 		);
 		expect(router.state.location.search).not.toHaveProperty("range");
 
-		await userEvent.click(within(tabs).getByRole("link", { name: /^Overview/u }));
+		await userEvent.click(within(sidebar).getByRole("link", { name: "Overview" }));
 		await waitFor(() => expect(router.state.location.pathname).toBe(OVERVIEW));
 		await waitFor(
 			() => expect(router.state.location.search).toMatchObject({ range: "all" }),

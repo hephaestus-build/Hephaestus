@@ -1,6 +1,9 @@
+import type { ReactElement } from "react";
+
 import type { WorkNoun } from "@/api/types.gen";
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { Button } from "@/components/ui/button";
+import { InlineLink } from "@/components/ui/inline-link";
 import { workNames } from "@/lib/item-kinds";
 import { article } from "@/lib/work-nouns";
 import { useWorkOptions } from "@/lib/work-options";
@@ -11,6 +14,8 @@ export interface GreetingProps {
 	 * sends. Absent where no example applies.
 	 */
 	onAsk?: (question: string) => void;
+	/** The router link to the person's learning goals. Absent where the page has no way to them. */
+	goalsLink?: ReactElement;
 }
 
 /**
@@ -30,7 +35,7 @@ function exampleQuestions(work: WorkNoun): string[] {
  * Hephaestus's welcome on a conversation that has not started. The AI disclosure under the
  * conversation stays after the first message, so the welcome does not repeat it.
  */
-export function Greeting({ onAsk }: GreetingProps) {
+export function Greeting({ onAsk, goalsLink }: GreetingProps) {
 	const options = useWorkOptions();
 	const work = workNames(options.map(({ kind, name }) => ({ key: kind, name })));
 	return (
@@ -40,7 +45,8 @@ export function Greeting({ onAsk }: GreetingProps) {
 				<div className="flex min-w-0 flex-col gap-2">
 					<p className="text-2xl type-display">Ask Hephaestus about your work</p>
 					<p className="max-w-prose text-sm text-muted-foreground">
-						Ask why you got feedback, what a practice means, or what to try next.
+						Hephaestus checks your work against the practices of this workspace and says what to
+						improve and why. Ask why you got feedback, what a practice means, or what to try next.
 					</p>
 					{onAsk !== undefined && (
 						<ul aria-label="Example questions" className="mt-2 flex flex-col items-start gap-2">
@@ -58,6 +64,14 @@ export function Greeting({ onAsk }: GreetingProps) {
 								</li>
 							))}
 						</ul>
+					)}
+					{goalsLink !== undefined && (
+						<p className="mt-2 max-w-prose text-sm text-muted-foreground">
+							Hephaestus keeps your learning goals in mind when it answers.{" "}
+							<InlineLink tone="action" size="sm" render={goalsLink}>
+								Set a learning goal
+							</InlineLink>
+						</p>
 					)}
 				</div>
 			</div>

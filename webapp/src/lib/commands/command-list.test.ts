@@ -20,11 +20,10 @@ const ADMIN = [
 	"all-reviews",
 	"review-checks",
 	"review-problems",
+	"sent-feedback",
 	"review-settings",
 	"runs",
 	"workflows",
-	"sent-feedback",
-	"mentoring-plans",
 	"integrations",
 	"workspace-ai-models",
 	"workspace-ai-usage",
@@ -60,6 +59,9 @@ describe("commandList", () => {
 		const commands = commandList(member);
 		expect(idsIn(commands, "Workspace")).toStrictEqual([
 			"ask-hephaestus",
+			"your-feedback",
+			"personal-goal",
+			"your-mentoring-plans",
 			"activity",
 			"workspace-activity",
 			"my-reviews",
@@ -69,10 +71,9 @@ describe("commandList", () => {
 		]);
 		expect(idsIn(commands, "Admin")).toStrictEqual([]);
 		expect(idsIn(commands, "Instance administration")).toStrictEqual([]);
+		// In a workspace, the goals and the plans are tabs of Mentoring.
 		expect(idsIn(commands, "Your account")).toStrictEqual([
 			"user-settings",
-			"personal-goal",
-			"your-mentoring-plans",
 			"feedback-history",
 			"ai-choice",
 		]);
@@ -90,7 +91,7 @@ describe("commandList", () => {
 		const commands = commandList({ ...member, isAdmin: true });
 		expect(idsIn(commands, "Admin")).toStrictEqual(ADMIN);
 		expect(idsIn(commands, "Workspace")).toStrictEqual(
-			expect.arrayContaining(["practice-setup", "create-practice", "members"]),
+			expect.arrayContaining(["mentoring-plans", "practice-setup", "create-practice", "members"]),
 		);
 		expect(linkOf(commands, "practice-reviews")).toStrictEqual({
 			to: "/w/$workspaceSlug/admin/practices/reviews/overview",
@@ -202,6 +203,8 @@ describe("commandList", () => {
 			showConversation: false,
 		});
 		expect(idsIn(commands, "Workspace")).toStrictEqual([
+			"personal-goal",
+			"your-mentoring-plans",
 			"activity",
 			"workspace-activity",
 			"my-reviews",
@@ -222,7 +225,10 @@ describe("commandList", () => {
 		["workspace-activity", "Group activity"],
 		["feedback-history", "Feedback you sent"],
 		["user-settings", "User settings"],
-		["practice-reviews", "Practice reviews"],
+		["all-reviews", "Practice reviews"],
+		["practice-reviews", "Review overview"],
+		["ask-hephaestus", "Ask Hephaestus"],
+		["your-feedback", "Your feedback"],
 		["review-settings", "Review settings"],
 		["mentoring-plans", "Manage mentoring plans"],
 		["workspace-settings", "Workspace settings"],
@@ -311,12 +317,12 @@ describe("commandList", () => {
 		// People learn these letters: changing one is a breaking change for them.
 		expect(sequences).toStrictEqual([
 			["ask-hephaestus", "g h"],
+			["your-mentoring-plans", "g m"],
 			["activity", "g a"],
 			["workspace-activity", "g w"],
 			["practice-profile", "g p"],
 			["teams", "g t"],
 			["user-settings", "g s"],
-			["your-mentoring-plans", "g m"],
 		]);
 	});
 

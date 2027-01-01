@@ -85,12 +85,15 @@ export default function SettingsContainer({
 	};
 	const close = () => {
 		if (standalone) {
+			// A page tool can close this dialog, so it closes to a page whose load records nothing
+			// (ADR 0170 decision 7). The workspace address opens the conversation, which records a read.
 			void navigate(
 				chromeWorkspaceSlug === undefined
 					? { to: "/", replace: true }
 					: {
-							to: "/w/$workspaceSlug",
+							to: "/w/$workspaceSlug/work",
 							params: { workspaceSlug: chromeWorkspaceSlug },
+							search: { view: "yours" },
 							replace: true,
 						},
 			);

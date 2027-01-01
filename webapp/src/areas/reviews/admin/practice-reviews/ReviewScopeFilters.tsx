@@ -63,8 +63,6 @@ export interface OwnOrder {
 export interface ReviewScopeFiltersProps extends ScopeFiltersProps {
 	/** Clears every part of the scope, applied or not. */
 	onClear: () => void;
-	/** What a part that does not narrow this page says about itself. */
-	notAppliedNote?: string;
 }
 
 /** A filter to one record, as its pill names it. */
@@ -230,15 +228,7 @@ function scopeFacetPills({
  * The scope's pills that no control shows: the one record the scope is filtered to, and every part
  * this tab cannot apply, muted, so it is never dropped without a word.
  */
-function ScopePills({
-	tab,
-	scope,
-	onChange,
-	groups,
-	practices,
-	record,
-	notAppliedNote = "Not applied on this list",
-}: ScopeFiltersProps & { notAppliedNote?: string }) {
+function ScopePills({ tab, scope, onChange, groups, practices, record }: ScopeFiltersProps) {
 	const applies = SCOPE_APPLIES[tab];
 	const pills = scopePills(scope, { groups, practices }, onChange);
 	const recordPill: ScopePill | undefined = record && {
@@ -277,7 +267,7 @@ function ScopePills({
 					/>
 				))}
 			{notApplied.map((pill) => (
-				<NotAppliedScopePill key={pill.key} pill={pill} note={notAppliedNote} />
+				<NotAppliedScopePill key={pill.key} pill={pill} />
 			))}
 		</>
 	);
@@ -285,22 +275,20 @@ function ScopePills({
 
 /**
  * The narrowing that the lists share, below the tabs (`GlobalScopeRow`): the scope's facets that this
- * tab applies, "Clear scope", and the scope's pills. The overview applies none of the scope but keeps
- * it for the next tab, so every part shows there as a muted pill.
+ * tab applies, "Clear scope", and the scope's pills.
  */
 export function ReviewScopeFilters(props: ReviewScopeFiltersProps) {
-	const { tab, scope, onClear, notAppliedNote } = props;
+	const { tab, scope, onClear } = props;
 	const hasScope = setScopeFacets(scope).length > 0;
 	const reordered = ORDERED_TABS.includes(tab) && scope.order === "OLDEST";
 	return (
 		<GlobalScopeRow
-			empty={SCOPE_APPLIES[tab].length === 0 && !hasScope}
 			controls={<ScopeFacetControls {...props} />}
 			onClear={hasScope || reordered ? onClear : undefined}
 			pills={
 				<>
 					<AppliedFacetPills pills={scopeFacetPills(props)} />
-					<ScopePills {...props} notAppliedNote={notAppliedNote} />
+					<ScopePills {...props} />
 				</>
 			}
 		/>
@@ -390,13 +378,7 @@ function referenceScopePills(
 }
 
 /** A part of the scope that this list cannot filter by, kept for the next tab. */
-function NotAppliedScopePill({
-	pill: { title, value, content, onClear },
-	note,
-}: {
-	pill: ScopePill;
-	note: string;
-}) {
+function NotAppliedScopePill({ pill: { title, value, content, onClear } }: { pill: ScopePill }) {
 	const shown = `${title}: ${value}`;
 	return (
 		<ButtonGroup aria-label={shown}>
@@ -404,7 +386,7 @@ function NotAppliedScopePill({
 				<span className="max-w-full truncate" title={shown}>
 					{title}: {content ?? value}
 				</span>
-				<span className="shrink-0 text-xs">{note}</span>
+				<span className="shrink-0 text-xs">Not applied on this list</span>
 			</ButtonGroupText>
 			<Button
 				variant="outline"

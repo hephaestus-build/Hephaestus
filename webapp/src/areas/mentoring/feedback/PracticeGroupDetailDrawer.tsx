@@ -83,6 +83,8 @@ export interface PracticeGroupDetailDrawerProps {
 	 * practice level are found by kind, so either may sit on the "All practice groups" level.
 	 */
 	detailStack: DetailStackEntry<PracticeProfileDetailLevelKind>[];
+	/** The sidebar entry of the page under the stack, where it is not Practices. */
+	pageLabel?: string;
 	/** The "All practice groups" level's table, which marks the group open over it. */
 	allPracticeGroups: ReactNode;
 	/** The open group's standing and its practices, as a level at the place the drawer gives it. */
@@ -153,6 +155,7 @@ const NO_GROUPS: GroupRef[] = [];
 export function PracticeGroupDetailDrawer({
 	detail,
 	detailStack,
+	pageLabel = PAGE_LABEL,
 	allPracticeGroups,
 	groupLevel,
 	onClose,
@@ -208,7 +211,7 @@ export function PracticeGroupDetailDrawer({
 			}
 		}
 	};
-	const pathAt = levelPathAt(detailStack, { pageLabel: PAGE_LABEL, labelOf });
+	const pathAt = levelPathAt(detailStack, { pageLabel, labelOf });
 
 	return (
 		<DetailDrawerStack stack={detailStack} onClose={onClose} footer={levelFooter}>

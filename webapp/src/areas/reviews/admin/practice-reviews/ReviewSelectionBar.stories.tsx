@@ -103,14 +103,6 @@ export const NotRead = meta.story({
 	},
 });
 
-/** The overview counts every review, and says so beside the selection it keeps for the next tab. */
-export const OnTheOverview = meta.story({
-	args: { note: "Not applied on the overview" },
-	play: async ({ canvas }) => {
-		canvas.getByText("Not applied on the overview");
-	},
-});
-
 /** A long name truncates inside the chip rather than pushing the page sideways at 320px. */
 export const Reflow = meta.story({
 	args: {

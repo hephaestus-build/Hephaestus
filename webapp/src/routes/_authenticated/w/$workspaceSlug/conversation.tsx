@@ -14,13 +14,13 @@ import { useDeleteConversation } from "@/areas/mentoring/hooks/use-conversation"
 import { useConversationLive } from "@/areas/mentoring/hooks/use-conversation-live";
 import { useAskedSubject } from "@/areas/mentoring/lib/question-subject";
 import { WorkspaceConversationNotice } from "@/areas/workspaces/onboarding/WorkspaceConversationNotice";
-import { PageBack } from "@/components/patterns/details/PageBack";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { conversationNotice } from "@/lib/conversation-availability";
 import { pageHead } from "@/lib/page-title";
 import { useSearchState } from "@/lib/search-params";
 
 import { MainConversation, ThreadConversation } from "@/routes/-ConversationView";
+import { PageSectionContainer } from "@/routes/-PageSectionContainer";
 
 /**
  * `thread` opens the thread on that message beside the conversation, and `entry` brings a message
@@ -48,7 +48,6 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/conversat
 /** The signed-in developer's conversation. A thread opens beside it from `?thread=`. */
 function ConversationPage() {
 	const { workspaceSlug } = Route.useParams();
-	const { workspace } = Route.useRouteContext();
 	const { isAdmin } = useWorkspaceAccess();
 	const preference = useSuspenseQuery(getMemberOnboardingOptions({ path: { workspaceSlug } }));
 	const notice = conversationNotice(preference.data);
@@ -87,37 +86,22 @@ function ConversationPage() {
 	const deletion = useDeleteConversation(workspaceSlug, closeThread, room);
 	const canAsk = notice === undefined;
 	const { subject } = useAskedSubject(workspaceSlug);
-	const workspacePath = `/w/${encodeURIComponent(workspaceSlug)}`;
-	const home = { path: workspacePath, name: "workspace home" };
-	const profile =
-		workspace?.practicesEnabled === true
-			? { path: `${workspacePath}/practices`, name: "Practices" }
-			: undefined;
-	const preferProfile = entry !== undefined && profile !== undefined;
-
 	return (
 		<div ref={host} className="flex min-h-0 flex-1">
 			<div className="flex min-h-0 min-w-0 flex-1 flex-col">
-				<ConversationTopLine
-					back={
-						<PageBack
-							parent={preferProfile ? profile : home}
-							alternateParent={preferProfile ? home : profile}
-						/>
-					}
-					workspaceName={workspace?.displayName}
-					activityLink={<Link to="/w/$workspaceSlug/activity" params={{ workspaceSlug }} />}
-					menu={<ConversationMenu status={deletion.status} onDelete={deletion.onDelete} />}
-				/>
-				{notice ? (
+				<PageSectionContainer>
+					<ConversationTopLine
+						activityLink={<Link to="/w/$workspaceSlug/activity" params={{ workspaceSlug }} />}
+						menu={<ConversationMenu status={deletion.status} onDelete={deletion.onDelete} />}
+					/>
+				</PageSectionContainer>
+				{notice && (
 					<WorkspaceConversationNotice
 						workspaceSlug={workspaceSlug}
 						returnTo={returnTo}
 						notice={notice}
 						isAdmin={isAdmin}
 					/>
-				) : (
-					<h1 className="sr-only">Ask Hephaestus</h1>
 				)}
 				<h2 className="sr-only">Your conversation</h2>
 				<MainConversation

@@ -1,6 +1,6 @@
 import { hasText } from "@/lib/text";
 
-export type ReviewTab = "overview" | "reviews" | "checks" | "problems" | "feedback";
+export type ReviewTab = "reviews" | "checks" | "problems" | "feedback";
 
 /** The time orders every list offers: when its rows were created or recorded, either way round. */
 export const TIME_ORDERS = ["NEWEST", "OLDEST"] as const;
@@ -57,7 +57,6 @@ const SELECTION: readonly ScopeFacet[] = ["review", "item", "check"];
  * URL, so the next tab gets it back, and the toolbar shows it as not applied.
  */
 export const SCOPE_APPLIES: Record<ReviewTab, readonly ScopeFacet[]> = {
-	overview: [],
 	reviews: ["group", "practice", "dates", "review", "item"],
 	checks: ["group", "practice", "dates", "kind", ...SELECTION],
 	problems: ["group", "practice", "dates", "kind", ...SELECTION, "problem"],

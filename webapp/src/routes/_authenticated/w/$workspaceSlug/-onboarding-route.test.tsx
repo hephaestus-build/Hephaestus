@@ -376,9 +376,9 @@ describe("workspace member onboarding route", () => {
 		);
 		await screen.findByRole("radio", { name: /^In-house /u }, ROUTE_RENDER_WAIT);
 		fireEvent.click(screen.getByRole("button", { name: "Skip for now" }));
-		// The workspace home: Activity, since this workspace does not review practices.
+		// The workspace address, which opens Mentoring.
 		await waitFor(
-			() => expect(router.state.location.pathname).toBe("/w/acme/work"),
+			() => expect(router.state.location.pathname).toBe("/w/acme/conversation"),
 			ROUTE_RENDER_WAIT,
 		);
 	});
@@ -466,7 +466,7 @@ describe("workspace member onboarding route", () => {
 		fireEvent.click(screen.getByRole("radio", { name: /^No AI /u }));
 		fireEvent.click(screen.getByRole("button", { name: "Save AI choice" }));
 		await waitFor(
-			() => expect(router.state.location.pathname).toBe("/w/acme/work"),
+			() => expect(router.state.location.pathname).toBe("/w/acme/conversation"),
 			ROUTE_RENDER_WAIT,
 		);
 		expect(savedWorkspace).toBe("acme");

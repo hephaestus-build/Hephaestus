@@ -12,7 +12,7 @@ export type ReviewTabCounts = Partial<
 	Record<"reviews" | "checks" | "problems" | "feedback", number>
 >;
 
-/** The list that each page shows. The overview and the settings are not lists. */
+/** The list that each page shows. The settings are not a list. */
 const COUNTED: Partial<Record<PageId, keyof ReviewTabCounts>> = {
 	"all-reviews": "reviews",
 	"review-checks": "checks",
@@ -22,19 +22,19 @@ const COUNTED: Partial<Record<PageId, keyof ReviewTabCounts>> = {
 
 export const NO_COUNTS: ReviewTabCounts = {};
 
+const ENTRY = "all-reviews" satisfies PageId;
+
 export interface ReviewTabsProps {
 	workspaceSlug: string;
-	/** Reviews, or Mentoring, whose feedback list reads the same reviews. */
-	entry: "practice-reviews" | "sent-feedback";
 	/** The count behind each list's name, under the shared scope. */
 	counts?: ReviewTabCounts;
 }
 
 /** The tabs of the sidebar entry, with a count beside the name of each list. */
-export function ReviewTabs({ workspaceSlug, entry, counts = NO_COUNTS }: ReviewTabsProps) {
-	const title = entryLabel(entry);
+export function ReviewTabs({ workspaceSlug, counts = NO_COUNTS }: ReviewTabsProps) {
+	const title = entryLabel(ENTRY);
 	const tabs = workspaceAdminEntries({ workspaceSlug, isOwner: false })
-		.filter(({ id }) => id === entry)
+		.filter(({ id }) => id === ENTRY)
 		.flatMap(({ pages }) => pages);
 	return (
 		<LineTabsRail render={<nav aria-label={title} />} className="justify-start gap-x-4 gap-y-1">
@@ -58,7 +58,7 @@ export function ReviewTabs({ workspaceSlug, entry, counts = NO_COUNTS }: ReviewT
 								// Each page of the reviews keeps the shared scope: a person, practices, a date range
 								// and the selection. A page's own facets stay behind.
 								search={
-									list === undefined && id !== "practice-reviews"
+									list === undefined
 										? link.search
 										: (previous: ScopeSource) => carriedScope(previous)
 								}

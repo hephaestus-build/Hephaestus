@@ -21,7 +21,7 @@ test("links inside the app load the document once", async ({ page }) => {
 	await journey.settle(PROFILE);
 
 	const sidebar = page.locator('[data-slot="sidebar"]');
-	await sidebar.getByRole("link", { name: "Ask Hephaestus" }).click();
+	await sidebar.getByRole("link", { name: "Mentoring" }).click();
 	await journey.settle(ASK);
 	await sidebar.getByRole("link", { name: "Practices", exact: true }).click();
 	await journey.settle(PROFILE);

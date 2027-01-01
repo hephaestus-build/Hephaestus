@@ -38,6 +38,8 @@ export interface PracticeProfilePageProps {
 	 * the failed load cannot make.
 	 */
 	failedHeader: ReactNode;
+	/** What a failed load could not show, when the page lists the feedback alone. */
+	errorTitle?: string;
 	/** The groups a card's group name can open. */
 	groups: GroupRef[];
 	/** The developer's practice feedback, open and resolved alike; the tabs split it by state. */
@@ -146,6 +148,7 @@ function feedbackCardsByTab(
 export function PracticeProfilePage({
 	header,
 	failedHeader,
+	errorTitle = "We could not load your practices",
 	groups,
 	feedbackCards,
 	copyOnlyCards = NO_COPY_ONLY_CARDS,
@@ -179,7 +182,7 @@ export function PracticeProfilePage({
 				{failedHeader}
 				<QueryErrorAlert
 					error={state.error}
-					title="We could not load your practices"
+					title={errorTitle}
 					pending={state.pending}
 					onRetry={state.onRetry}
 					className="max-w-xl"

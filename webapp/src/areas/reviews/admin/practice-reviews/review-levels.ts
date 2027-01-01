@@ -54,7 +54,7 @@ export function practiceReviewsHead(tab: string) {
 		return workspaceAdminHead(
 			front === undefined
 				? tab
-				: `${PRACTICE_REVIEW_LEVEL_LABELS[front.kind]} · ${entryLabel("practice-reviews")}`,
+				: `${PRACTICE_REVIEW_LEVEL_LABELS[front.kind]} · ${entryLabel("all-reviews")}`,
 		)();
 	};
 }

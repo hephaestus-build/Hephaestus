@@ -1,8 +1,9 @@
 import { Link } from "@tanstack/react-router";
-import { expect, fn } from "storybook/test";
+import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { PageBack } from "@/components/patterns/details/PageBack";
+import { PageSectionContext } from "@/components/patterns/page/page-section";
+import { asTabOf, MENTORING } from "@/stories/entry-tabs";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { ConversationMenu } from "./ConversationMenu";
@@ -10,32 +11,56 @@ import { ConversationTopLine } from "./ConversationTopLine";
 
 const meta = preview.meta({
 	component: ConversationTopLine,
-	parameters: { layout: "fullscreen" },
+	parameters: { layout: "fullscreen", router: { initialUrl: "/w/acme/conversation" } },
+	decorators: [asTabOf(MENTORING)],
 	args: {
-		back: <PageBack parent={{ path: "/w/acme", name: "workspace home" }} />,
-		workspaceName: "Orbit Labs",
 		activityLink: <Link to="/w/$workspaceSlug/activity" params={{ workspaceSlug: "acme" }} />,
 		menu: <ConversationMenu status="idle" onDelete={fn()} />,
 	},
 });
 
-/** "Activity" reads like the way back at the other end of the line. */
+/** The conversation is the first tab of Mentoring. No Back leads away from a page of the sidebar. */
 export const Default = meta.story({
 	play: async ({ canvas }) => {
-		const { fontSize, fontWeight } = getComputedStyle(canvas.getByRole("link", { name: /Back/u }));
-		await expect(canvas.getByRole("link", { name: "Activity" })).toHaveStyle({
-			fontSize,
-			fontWeight,
-		});
+		await expect(canvas.getByRole("heading", { level: 1, name: "Mentoring" })).toBeVisible();
+		const tabs = within(canvas.getByRole("navigation", { name: "Mentoring" }));
+		await expect(tabs.getByRole("link", { name: "Conversation" })).toHaveAttribute(
+			"aria-current",
+			"page",
+		);
+		await expect(tabs.getAllByRole("link").map((tab) => tab.textContent)).toStrictEqual([
+			"Conversation",
+			"Feedback",
+			"Goals",
+			"Plans",
+		]);
+		await expect(canvas.queryByRole("link", { name: /Back/u })).toBeNull();
+		await expect(canvas.getByRole("link", { name: "Activity" })).toBeVisible();
 	},
 });
 
-/** A long name gives way to the menu, which stays in reach. */
-export const LongNameOnPhone = meta.story({
-	args: { workspaceName: "Research and Development of the Orbital Launch Platform" },
+/** The title, the two actions and the four tabs fit a phone. */
+export const Phone = meta.story({
 	globals: { viewport: { value: "phone390" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Conversation options" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Plans" })).toBeVisible();
 		await expectNoPageOverflow();
+	},
+});
+
+/** Opened by its address where the navigation does not offer it: the title and the actions alone. */
+export const WithoutTabs = meta.story({
+	decorators: [
+		(Story) => (
+			<PageSectionContext value={undefined}>
+				<Story />
+			</PageSectionContext>
+		),
+	],
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { level: 1, name: "Mentoring" })).toBeVisible();
+		await expect(canvas.queryByRole("navigation", { name: "Mentoring" })).toBeNull();
+		await expect(canvas.getByRole("link", { name: "Activity" })).toBeVisible();
 	},
 });

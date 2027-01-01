@@ -5,14 +5,12 @@ import {
 	LibraryBig,
 	type LucideIcon,
 	MessageSquareText,
-	Target,
 	Users,
 } from "lucide-react";
 
 import {
 	AiIcon,
 	ConnectionIcon,
-	ConversationIcon,
 	InstanceIcon,
 	MentoringIcon,
 	PracticeIcon,
@@ -25,17 +23,20 @@ import type { PageId } from "@/lib/navigation-labels";
 
 /** A page keeps one icon in the sidebar, the account menu and Search. */
 export const pageIcons: Partial<Record<PageId, LucideIcon>> = {
-	"ask-hephaestus": ConversationIcon,
+	"ask-hephaestus": MentoringIcon,
+	"your-feedback": MentoringIcon,
+	"personal-goal": MentoringIcon,
+	"your-mentoring-plans": MentoringIcon,
 	activity: WorkIcon,
 	"workspace-activity": WorkIcon,
 	"my-reviews": WorkIcon,
 	"practice-profile": PracticeIcon,
 	"practices-across-the-workspace": PracticeIcon,
 	teams: Users,
-	"practice-reviews": ReviewIcon,
+	"practice-reviews": LayoutDashboard,
+	"all-reviews": ReviewIcon,
 	runs: History,
 	workflows: FlaskConical,
-	"sent-feedback": MentoringIcon,
 	integrations: ConnectionIcon,
 	"workspace-ai-models": AiIcon,
 	"workspace-settings": SettingsIcon,
@@ -49,8 +50,6 @@ export const pageIcons: Partial<Record<PageId, LucideIcon>> = {
 	"instance-settings": SettingsIcon,
 	"research-datasets": FlaskConical,
 	"user-settings": SettingsIcon,
-	"personal-goal": Target,
-	"your-mentoring-plans": MentoringIcon,
 	"feedback-history": History,
 	"ai-choice": AiIcon,
 };

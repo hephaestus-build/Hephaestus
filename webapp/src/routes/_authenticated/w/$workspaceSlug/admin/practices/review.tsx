@@ -136,9 +136,7 @@ function ReviewRoute() {
 	return (
 		<ReviewSettingsPage
 			section={section ?? DEFAULT_REVIEW_SECTION}
-			tabs={
-				<ReviewTabs workspaceSlug={workspaceSlug} entry="practice-reviews" counts={tabCounts} />
-			}
+			tabs={<ReviewTabs workspaceSlug={workspaceSlug} counts={tabCounts} />}
 			onSectionChange={async (next) => {
 				await setSearch((previous) => ({
 					...previous,

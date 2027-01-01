@@ -32,8 +32,11 @@ export interface PracticeProfilePageHeaderProps {
 	latestReview?: ProfileReviewRef;
 	/** A review of the reader's work with no checks to open. */
 	attempt?: ProfileReviewRef;
-	/** How the reader stands in the practices, under the header. */
-	standing: ReactNode;
+	/** How the reader stands in the practices, under the header. The list of feedback alone has none. */
+	standing?: ReactNode;
+	/** The sidebar entry of the page. */
+	title?: string;
+	description?: string;
 	loading?: boolean;
 }
 
@@ -46,17 +49,27 @@ export const PRACTICE_PROFILE_TITLE = entryLabel("practice-profile");
 export const PRACTICE_PROFILE_INTRO =
 	"See how your recent work meets your workspace’s practices. Your workspace admins can read your new answers to feedback.";
 
+/** Mentoring: Feedback, the same cards as on Practices: Yours without the standing. */
+export const YOUR_FEEDBACK = {
+	title: entryLabel("your-feedback"),
+	description:
+		"Read what Hephaestus found in your recent work, and answer it. Your workspace admins can read your new answers to feedback.",
+	errorTitle: "We could not load your feedback",
+};
+
 export function PracticeProfilePageHeader({
 	latestReview,
 	attempt,
 	standing,
+	title = PRACTICE_PROFILE_TITLE,
+	description = PRACTICE_PROFILE_INTRO,
 	loading = false,
 }: PracticeProfilePageHeaderProps) {
 	return (
 		<div className="flex min-w-0 flex-col gap-5">
 			<PageHeader
-				title={PRACTICE_PROFILE_TITLE}
-				description={PRACTICE_PROFILE_INTRO}
+				title={title}
+				description={description}
 				status={
 					loading ? (
 						<Skeleton className="h-6 w-64 max-w-full @max-md/page-header:h-11" />

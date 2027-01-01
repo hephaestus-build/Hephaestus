@@ -13,32 +13,37 @@ export function workspaceAdminEntries({
 	isOwner: boolean;
 }): NavigationEntry[] {
 	const params = { workspaceSlug };
-	// The entry opens on what the reviews need from the admin; the lists and settings are tabs.
-	const runs = linkOptions({ to: "/w/$workspaceSlug/admin/runs", params });
-	const workflows = linkOptions({ to: "/w/$workspaceSlug/admin/workflows", params });
-	const reviews = linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews/overview", params });
-	const feedback = linkOptions({
-		to: "/w/$workspaceSlug/admin/practices/reviews/feedback",
+	const overview = linkOptions({
+		to: "/w/$workspaceSlug/admin/practices/reviews/overview",
 		params,
 	});
+	const reviews = linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews", params });
+	const runs = linkOptions({ to: "/w/$workspaceSlug/admin/runs", params });
+	const workflows = linkOptions({ to: "/w/$workspaceSlug/admin/workflows", params });
 	const integrations = linkOptions({ to: "/w/$workspaceSlug/admin/integrations", params });
 	const models = linkOptions({ to: "/w/$workspaceSlug/admin/models", params });
 	const settings = linkOptions({ to: "/w/$workspaceSlug/admin/settings", params });
 	return [
 		{
 			id: "practice-reviews",
-			link: reviews,
+			link: overview,
 			pages: [
 				{
 					id: "practice-reviews",
-					tab: "Overview",
-					link: reviews,
-					keywords: ["practice reviews", "Hephaestus reviews"],
+					link: overview,
+					keywords: ["review overview", "queue", "what the reviews did"],
 				},
+			],
+		},
+		{
+			id: "all-reviews",
+			link: reviews,
+			pages: [
 				{
 					id: "all-reviews",
 					tab: "All reviews",
-					link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews", params }),
+					link: reviews,
+					keywords: ["practice reviews", "Hephaestus reviews"],
 				},
 				{
 					id: "review-checks",
@@ -50,6 +55,12 @@ export function workspaceAdminEntries({
 					id: "review-problems",
 					tab: "Problems",
 					link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews/problems", params }),
+				},
+				{
+					id: "sent-feedback",
+					tab: "Feedback",
+					link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews/feedback", params }),
+					keywords: ["sent feedback", "delivery", "comments"],
 				},
 				{
 					id: "review-settings",
@@ -67,24 +78,6 @@ export function workspaceAdminEntries({
 		},
 		{ id: "runs", link: runs, pages: [{ id: "runs", link: runs }] },
 		{ id: "workflows", link: workflows, pages: [{ id: "workflows", link: workflows }] },
-		{
-			id: "sent-feedback",
-			link: feedback,
-			pages: [
-				{
-					id: "sent-feedback",
-					tab: "Feedback",
-					link: feedback,
-					keywords: ["mentoring", "sent feedback", "delivery", "comments"],
-				},
-				{
-					id: "mentoring-plans",
-					tab: "Plans",
-					link: linkOptions({ to: "/w/$workspaceSlug/admin/mentoring-plans", params }),
-					keywords: ["manage mentoring plans", "plan", "milestones"],
-				},
-			],
-		},
 		{
 			id: "integrations",
 			link: integrations,
