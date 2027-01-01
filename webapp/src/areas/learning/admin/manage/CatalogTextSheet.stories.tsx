@@ -44,7 +44,7 @@ export const Default = meta.story({
 			sheet.getByText("Members see it on Learning as soon as you take it."),
 		).toBeVisible();
 		await userEvent.click(sheet.getByRole("button", { name: "Take" }));
-		await expect(args.onTake).toHaveBeenCalledWith(args.entry);
+		await expect(args.onTake).toHaveBeenCalledWith(offeredPractice);
 	},
 });
 
@@ -124,6 +124,7 @@ async function takeATextThatChanged(
 
 const releasedAgain = {
 	...offeredPractice,
+	offeredTag: "v2.5.0",
 	text: {
 		...offeredPractice.text,
 		summary: "Three small changes are read. One large change is skimmed.",
@@ -131,8 +132,9 @@ const releasedAgain = {
 };
 
 /**
- * The route read the text again before the take, and the catalog had another one. The sheet shows
- * the new text and takes nothing. It offers the take again when the admin asks for it.
+ * The server refused the take, because the catalog had another text by then, and the route read
+ * the text again. The sheet shows the new text and takes nothing. It offers the take again when the
+ * admin asks for it.
  */
 export const ChangedBeforeTheTake = meta.story({
 	render: (args) => (
@@ -141,8 +143,8 @@ export const ChangedBeforeTheTake = meta.story({
 				<CatalogTextSheet
 					{...args}
 					text={{ status: "ready", offered }}
-					onTake={(entry) => {
-						args.onTake(entry);
+					onTake={(read) => {
+						args.onTake(read);
 						setOffered(releasedAgain);
 					}}
 				/>
@@ -165,7 +167,7 @@ export const TakeTheChangedText = meta.story({
 		await userEvent.click(await takeATextThatChanged(sheet, userEvent));
 		await expect(sheet.queryByText("The catalog changed this text while you read it")).toBeNull();
 		await userEvent.click(sheet.getByRole("button", { name: "Take" }));
-		await expect(args.onTake).toHaveBeenCalledTimes(2);
+		await expect(args.onTake).toHaveBeenLastCalledWith(releasedAgain);
 	},
 });
 

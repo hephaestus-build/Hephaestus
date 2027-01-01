@@ -22,19 +22,22 @@ import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import type { PanelState } from "@/lib/panel-state";
 import { countOf, hasText } from "@/lib/text";
 
-import { KeyInUse, RestoreShowsIt, canTake, takeConfirmation, takeLabel } from "./catalog-offer";
+import { KeyInUse, RestoreShowsIt, canTake } from "./catalog-offer";
 import { CatalogTextSheet, type OfferedText } from "./CatalogTextSheet";
-import type { CatalogItem, CatalogRef } from "./learning-api";
+import type { CatalogItem, CatalogRef, OfferedLearning } from "./learning-api";
 
 export interface TakeFromCatalogPageProps {
 	/** The way back to the list. */
 	back: ReactNode;
 	/** The competencies in the order of the catalog, then the material. */
 	state: PanelState<{ items: readonly CatalogItem[] }>;
-	/** The entry that is on its way into the workspace. */
+	/** The entry that is on its way into the workspace, or on its way back to members. */
 	pendingKey: string | null;
-	/** Runs at once. A competency brings its material that the workspace does not have yet. */
-	onTake: (entry: CatalogRef) => void;
+	/**
+	 * Runs at once, from the open text and with that text: the server takes its `offeredTag`. A
+	 * competency brings its material that the workspace does not have yet.
+	 */
+	onTake: (offered: OfferedLearning) => void;
 	/**
 	 * The keys of the entries that are archived in the workspace, from its own list. The catalog calls
 	 * such an entry taken, and a second take leaves it archived.
@@ -51,8 +54,9 @@ export interface TakeFromCatalogPageProps {
 /**
  * What the catalog of the instance offers to a workspace: each competency with its practices, and
  * the practices without a competency. An admin takes a competency with its practices, or one practice.
- * Members see a taken text at once, so each entry opens its whole text before the take. An entry
- * that the workspace took and archived is restored here, because a second take leaves it archived.
+ * Members see a taken text at once, so a row opens the whole text, and the take is there and nowhere
+ * else. An entry that the workspace took and archived is restored here, because a second take
+ * leaves it archived.
  */
 export function TakeFromCatalogPage({
 	back,
@@ -76,7 +80,7 @@ export function TakeFromCatalogPage({
 			<PageHeader
 				back={back}
 				title="Take from the catalog"
-				description="Take a competency with its practices, or one practice alone. Members see what you take at once, and you can change each text afterwards."
+				description="Take a competency with its practices, or one practice alone. Each text opens first, because members see what you take at once. You can change it afterwards."
 			/>
 			{state.status === "loading" && (
 				<LoadingRegion role="region" label="Loading the catalog">
@@ -98,7 +102,6 @@ export function TakeFromCatalogPage({
 				<Catalog
 					items={state.items}
 					pendingKey={pendingKey}
-					onTake={onTake}
 					archivedKeys={archivedKeys}
 					onRestore={onRestore}
 					onRead={(entry, from) => {
@@ -133,7 +136,7 @@ function Catalog({
 	items,
 	onRead,
 	...actions
-}: Pick<TakeFromCatalogPageProps, "pendingKey" | "onTake" | "archivedKeys" | "onRestore"> & {
+}: Pick<TakeFromCatalogPageProps, "pendingKey" | "archivedKeys" | "onRestore"> & {
 	items: readonly CatalogItem[];
 	onRead: (entry: CatalogRef, from: Opener) => void;
 }) {
@@ -199,11 +202,10 @@ function CatalogGroup({
 	entries,
 	summaryByKey,
 	pendingKey,
-	onTake,
 	archivedKeys,
 	onRestore,
 	onRead,
-}: Pick<TakeFromCatalogPageProps, "pendingKey" | "onTake" | "archivedKeys" | "onRestore"> & {
+}: Pick<TakeFromCatalogPageProps, "pendingKey" | "archivedKeys" | "onRestore"> & {
 	title: ReactNode;
 	description: string;
 	/** The competency of the entries, or `null` for the entries that have none. */
@@ -215,11 +217,10 @@ function CatalogGroup({
 	const heading = useRef<HTMLHeadingElement>(null);
 	const read = (entry: CatalogRef, button: HTMLElement) =>
 		onRead(entry, { button, heading: heading.current });
-	const busy = pendingKey !== null;
 	const isArchived = (entry: CatalogRef) => entry.taken && archivedKeys.has(entry.key);
 	const settled =
 		owner?.taken === true && entries.every((entry) => entry.taken && !isArchived(entry));
-	const actionsOf = (entry: CatalogRef, label: string, size?: "sm") => (
+	const actionsOf = (entry: CatalogRef, size?: "sm") => (
 		<>
 			{!entry.taken && <ReadButton entry={entry} size={size} onRead={read} />}
 			{entry.taken && (
@@ -227,31 +228,15 @@ function CatalogGroup({
 					{isArchived(entry) ? "Taken, archived" : "Taken"}
 				</span>
 			)}
-			{canTake(entry) && (
-				<EntryAction
-					entry={entry}
-					heading={heading}
-					size={size}
-					pending={pendingKey === entry.key}
-					disabled={busy}
-					confirmation={takeConfirmation(entry.name)}
-					onPress={onTake}
-				>
-					{label}
-				</EntryAction>
-			)}
 			{isArchived(entry) && (
-				<EntryAction
+				<RestoreButton
 					entry={entry}
 					heading={heading}
 					size={size}
 					pending={pendingKey === entry.key}
-					disabled={busy}
-					confirmation={`Show “${entry.name}” to members again.`}
-					onPress={onRestore}
-				>
-					Restore
-				</EntryAction>
+					disabled={pendingKey !== null}
+					onRestore={onRestore}
+				/>
 			)}
 		</>
 	);
@@ -264,7 +249,7 @@ function CatalogGroup({
 			actions={
 				owner === null ? undefined : (
 					<div className="ms-auto flex min-h-8 flex-wrap items-center gap-2">
-						{actionsOf(owner, takeLabel(entries))}
+						{actionsOf(owner)}
 					</div>
 				)
 			}
@@ -298,7 +283,7 @@ function CatalogGroup({
 												: "max-sm:w-full max-sm:justify-end"
 										}
 									>
-										{actionsOf(entry, "Take", "sm")}
+										{actionsOf(entry, "sm")}
 									</ItemActions>
 								</Item>
 							))}
@@ -317,34 +302,35 @@ function ReadButton({
 	size?: "sm";
 	onRead: (entry: CatalogRef, button: HTMLElement) => void;
 }) {
+	// The take is in the text that opens. An entry whose key is in use can only be read.
+	const takes = canTake(entry);
 	return (
-		<Button variant="ghost" size={size} onClick={(event) => onRead(entry, event.currentTarget)}>
-			Read
+		<Button
+			variant={takes ? "outline" : "ghost"}
+			size={size}
+			onClick={(event) => onRead(entry, event.currentTarget)}
+		>
+			{takes ? "Read and take" : "Read"}
 			<span className="sr-only"> {entry.name}</span>
 		</Button>
 	);
 }
 
-function EntryAction({
+function RestoreButton({
 	entry,
 	heading,
 	size,
 	pending,
 	disabled,
-	confirmation,
-	onPress,
-	children,
+	onRestore,
 }: {
 	entry: CatalogRef;
-	/** The button goes when its write is done. The heading of its group takes the focus then. */
+	/** The button goes when the entry is restored. The heading of its group takes the focus then. */
 	heading: RefObject<HTMLElement | null>;
 	size?: "sm";
 	pending: boolean;
 	disabled: boolean;
-	/** What an agent confirms before it presses. */
-	confirmation: string;
-	onPress: (entry: CatalogRef) => void;
-	children: string;
+	onRestore: (entry: CatalogRef) => void;
 }) {
 	const keepFocusOnGroup = useFocusOnLeave(heading);
 	return (
@@ -354,10 +340,10 @@ function EntryAction({
 			size={size}
 			pending={pending}
 			disabled={disabled}
-			data-agent-confirm={confirmation}
-			onClick={() => onPress(entry)}
+			data-agent-confirm={`Show “${entry.name}” to members again.`}
+			onClick={() => onRestore(entry)}
 		>
-			{children}
+			Restore
 			<span className="sr-only"> {entry.name}</span>
 		</Button>
 	);

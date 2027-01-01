@@ -19,7 +19,6 @@ import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
 import { KeyInUse, canTake, takeConfirmation, takeLabel } from "./catalog-offer";
-import { differingParts, entryTextDifference } from "./entry-text-difference";
 import type { CatalogRef, OfferedLearning } from "./learning-api";
 import { learningKindName } from "./learning-words";
 
@@ -35,10 +34,11 @@ export interface CatalogTextSheetProps {
 	/** Another entry is on its way into the workspace. */
 	disabled: boolean;
 	/**
-	 * Runs at once. The route closes the sheet when the entry is taken. After a read that brought
-	 * another text, the sheet offers the take only when the admin asked for it again.
+	 * Runs at once, with the text that the admin read: the server takes its `offeredTag` and refuses
+	 * if the catalog changed since. The route closes the sheet when the entry is taken. After a read
+	 * that brought another tag, the sheet offers the take only when the admin asked for it again.
 	 */
-	onTake: (entry: CatalogRef) => void;
+	onTake: (offered: OfferedLearning) => void;
 	onOpenChange: (open: boolean) => void;
 	/** Where the focus goes when the control that opened the sheet is gone. */
 	finalFocus?: () => HTMLElement | null | undefined;
@@ -108,9 +108,9 @@ function OfferedTextToRead({
 	kind: string;
 	offered: OfferedLearning;
 }) {
-	// The text that the admin read. The take is for this text and no other.
-	const [read, setRead] = useState(offered.text);
-	const changed = differingParts(entryTextDifference(read, offered.text)).length > 0;
+	// The tag of the text that the admin read. The take is for this text and no other.
+	const [readTag, setReadTag] = useState(offered.offeredTag);
+	const changed = readTag !== offered.offeredTag;
 	const footer = useRef<HTMLDivElement>(null);
 	const consequence = useRef<HTMLParagraphElement>(null);
 	const keepFocusAfterChange = useFocusOnLeave(
@@ -124,7 +124,11 @@ function OfferedTextToRead({
 					<AlertRegion priority="assertive">
 						{changed && (
 							<Alert variant="warning">
-								<AlertTitle>The catalog changed this text while you read it</AlertTitle>
+								<AlertTitle>
+									{offered.material.length > 0
+										? `The catalog changed this ${kind} or one of its practices while you read`
+										: "The catalog changed this text while you read it"}
+								</AlertTitle>
 								<AlertDescription>
 									Nothing is taken. The text here is the new one. Read it before you take it.
 								</AlertDescription>
@@ -166,7 +170,7 @@ function OfferedTextToRead({
 									variant="outline"
 									className="sm:self-start"
 									disabled={disabled}
-									onClick={() => setRead(offered.text)}
+									onClick={() => setReadTag(offered.offeredTag)}
 								>
 									Continue with this text
 								</Button>
@@ -177,7 +181,7 @@ function OfferedTextToRead({
 									pending={pending}
 									disabled={disabled}
 									data-agent-confirm={takeConfirmation(entry.name)}
-									onClick={() => onTake(entry)}
+									onClick={() => onTake(offered)}
 								>
 									{takeLabel(offered.material)}
 								</Button>
