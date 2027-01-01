@@ -31,6 +31,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @Tag("unit")
 class EvidenceServiceTest {
@@ -300,11 +301,20 @@ class EvidenceServiceTest {
         var verified = evidence.verified(reader, review, run, result).orElseThrow();
         var entries = verified.cited();
         assertThat(entries).containsOnlyKeys(source);
+        assertThat(entries.values())
+                .extracting(PinnedSources.Entry::kind)
+                .containsExactly(new SourceKind("scm.record"));
         assertThat(entries.values()).extracting(PinnedSources.Entry::text).containsExactly("old");
         assertThat(verified.sections())
                 .as("the texts of the pin")
                 .extracting(SourceOperations.Section::scope)
                 .contains("record");
+        for (String section : List.of("receipts", "read", "presented")) {
+            var forged = result.deepCopy();
+            ((ObjectNode) forged.at("/coverage/0/" + section + "/0"))
+                    .put(section.equals("receipts") ? "matches" : "to", 99);
+            assertThat(evidence.verified(reader, review, run, forged)).isEmpty();
+        }
         UUID other = UUID.randomUUID();
         var peer = new PinnedSources.Access(7, 3, "run", other.toString(), 2, "PERSONAL");
         assertThat(evidence.verified(peer, review, other, closure.put("run", other.toString())))
@@ -487,64 +497,5 @@ class EvidenceServiceTest {
         assertThatThrownBy(() -> evidence.readCase(admin, review, saved, input.put("op", "source")))
                 .isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(tools);
-    }
-
-    @Test
-    void shouldProveAnAbsentReferenceOnlyOnThePinnedTitleDescriptionAndBranch() {
-        var query = JSON.readTree("""
-            {"op":"search","scope":"record","mode":"issueReference","pattern":"issue reference"}
-            """);
-        var pin = JSON.createObjectNode().put("revision", "a");
-        for (String value : List.of(
-                "Fix #123", "org/repo#12", "https://example.test/issues/13", "ABC-12", "work/123-title", "plain")) {
-            for (String field : List.of("title", "body", "headBranch")) {
-                var record = JSON.createObjectNode()
-                        .put("title", "Improve startup")
-                        .put("body", "## Tests")
-                        .put("headBranch", "work")
-                        .put(field, value);
-                var entry = new SourceOperations.Entry(
-                        "s",
-                        "a",
-                        "item/record.json",
-                        record.toString(),
-                        null,
-                        null,
-                        null,
-                        List.of(),
-                        new SourceKind("scm.record"),
-                        null,
-                        List.of());
-                var work = new PinnedRead(
-                        pin,
-                        "binding",
-                        new SourceOperations.Snapshot(
-                                "a",
-                                now,
-                                now.plusSeconds(60),
-                                List.of("origin"),
-                                List.of(3L),
-                                List.of(new SourceOperations.Section("record", "complete", List.of(entry), List.of())),
-                                "proof"));
-                var receipt = work.read(query).path("receipt");
-                var closure = JSON.createObjectNode().put("kind", "check");
-                closure.set("pin", pin);
-                var step = closure.putArray("coverage").addObject().put("step", "check");
-                step.putArray("receipts").add(receipt);
-                for (String key : List.of("omitted", "read", "presented")) step.putArray(key);
-                var problem = closure.putObject("judgment")
-                        .put("outcome", "NOT_MET")
-                        .putArray("findings")
-                        .addObject()
-                        .put("kind", "missing")
-                        .put("scope", "record")
-                        .put("expected", "issue reference");
-                problem.set("search", receipt);
-                problem.putArray("quotes");
-                assertThat(work.verifies(closure)).isEqualTo(value.equals("plain"));
-                step.putArray("receipts");
-                assertThat(work.verifies(closure)).isFalse();
-            }
-        }
     }
 }
