@@ -58,6 +58,7 @@ import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
