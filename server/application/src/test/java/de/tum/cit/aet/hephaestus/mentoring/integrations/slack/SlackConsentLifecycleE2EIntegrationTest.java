@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
@@ -367,7 +368,8 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest implem
                                 contextFence,
                                 event -> {},
                                 identityResolver,
-                                mock(SlackLooks.class)),
+                                mock(SlackLooks.class),
+                                mock(OwnerScope.class)),
                         removals,
                         identityResolver,
                         mock(SlackChannelMembers.class)),

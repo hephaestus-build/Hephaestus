@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
@@ -493,7 +494,8 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                         contextFence,
                         event -> {},
                         subjects,
-                        mock(SlackLooks.class)),
+                        mock(SlackLooks.class),
+                        mock(OwnerScope.class)),
                 removals,
                 subjects,
                 mock(SlackChannelMembers.class));

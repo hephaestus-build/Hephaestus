@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
@@ -271,7 +272,8 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
                                 contextFence,
                                 events,
                                 resolver,
-                                mock(SlackLooks.class)),
+                                mock(SlackLooks.class),
+                                mock(OwnerScope.class)),
                         removals,
                         resolver,
                         mock(SlackChannelMembers.class)),
@@ -497,7 +499,8 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
                 contextFence,
                 events,
                 racing,
-                mock(SlackLooks.class));
+                mock(SlackLooks.class),
+                mock(OwnerScope.class));
 
         try {
             OrganizationJobs.workspace(workspaceId)
@@ -533,7 +536,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
 
     /** Another eraser's transaction holds the workspace's context fence until {@code release}. */
     private CompletableFuture<Void> holdTheContextFence(CountDownLatch held, CountDownLatch release) {
-        return CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
+        return CompletableFuture.runAsync(OrganizationJobs.capture(() -> transactions.executeWithoutResult(status -> {
             contextFence.exclude(List.of(workspaceId));
             held.countDown();
             try {
@@ -542,7 +545,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
                 Thread.currentThread().interrupt();
                 throw new IllegalStateException(interrupted);
             }
-        }));
+        })));
     }
 
     /** The redelivery's backoff counts from the last attempt: move the attempt back instead of waiting for it. */

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
@@ -40,6 +41,7 @@ public class SlackPersonErasureService {
     private final ApplicationEventPublisher events;
     private final SlackConversationIdentityResolver identities;
     private final SlackLooks looks;
+    private final OwnerScope owners;
 
     public SlackPersonErasureService(
             SlackMessageRepository messageRepository,
@@ -50,7 +52,8 @@ public class SlackPersonErasureService {
             ConversationContextFence contextFence,
             ApplicationEventPublisher events,
             SlackConversationIdentityResolver identities,
-            SlackLooks looks) {
+            SlackLooks looks,
+            OwnerScope owners) {
         this.messageRepository = messageRepository;
         this.threadRepository = threadRepository;
         this.conversationFeedbackErasure = conversationFeedbackErasure;
@@ -60,6 +63,7 @@ public class SlackPersonErasureService {
         this.events = events;
         this.identities = identities;
         this.looks = looks;
+        this.owners = owners;
     }
 
     /**
@@ -150,6 +154,8 @@ public class SlackPersonErasureService {
     @ApplicationModuleListener
     public void onOptOutCheckErasure(OptOutCheckErasure event) {
         long workspaceId = event.workspaceId();
+        // The redelivery job binds the organization only.
+        owners.ofWorkspaceJob(workspaceId);
         contextFence.exclude(List.of(workspaceId));
         PersonIdentity subject = event.subjectIdentity();
         int derived = conversationFeedbackErasure.eraseConversationFeedbackAboutUser(
