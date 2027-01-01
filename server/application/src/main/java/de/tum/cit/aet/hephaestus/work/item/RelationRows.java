@@ -153,8 +153,8 @@ class RelationRows {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public void identify(long workspace, long connection, long item, List<String> keys) {
-        if (jdbc.sql("""
+    public boolean identify(long workspace, long connection, long item, List<String> keys) {
+        return jdbc.sql("""
             UPDATE item_connection SET link_keys=? WHERE workspace_id=? AND connection_id=? AND item_id=?
             AND link_keys IS DISTINCT FROM ?
             """)
@@ -162,9 +162,7 @@ class RelationRows {
                         .params(workspace, connection, item)
                         .param(new SqlArrayValue("text", keys.toArray()))
                         .update()
-                > 0) {
-            for (var key : keys) arrived(workspace, item, key);
-        }
+                > 0;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)

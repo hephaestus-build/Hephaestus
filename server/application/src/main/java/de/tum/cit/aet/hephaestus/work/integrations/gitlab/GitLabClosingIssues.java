@@ -36,8 +36,7 @@ class GitLabClosingIssues {
         Long connection = item.connectionId();
         if (connection == null || !item.kind().isChange()) return false;
         var request = mergeRequests
-                .selected(item.workspaceId(), connection, item.itemId())
-                .flatMap(mergeRequests::findWithProjectById)
+                .selected(item.workspaceId(), connection, item.itemId(), item.kind())
                 .orElse(null);
         // Nobody read the list for the content of now, or an issue of it was not stored then.
         if (request == null
