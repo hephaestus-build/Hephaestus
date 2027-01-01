@@ -14,7 +14,9 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connect
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Work;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.util.concurrent.ThreadLocalRandom;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.test.context.TestComponent;
@@ -43,8 +45,7 @@ public class ReviewLookupData {
     @Transactional
     public ItemRef monitorToo(Workspace workspace, IdentityProviderType type, Mirrored mirrored) {
         long connectionId = connect(workspace, type);
-        StoredWorkFixtures.connect(
-                jdbc, workspace.getId(), connectionId, mirrored.work().place());
+        connectPublic(workspace, connectionId, mirrored.work().place());
         return register(workspace, mirrored, connectionId);
     }
 
@@ -99,11 +100,25 @@ public class ReviewLookupData {
                 workspace.getWorkspaceSlug() + "/project",
                 ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
                 "PUBLIC");
-        long connectedId = StoredWorkFixtures.connect(jdbc, workspace.getId(), connectionId, place);
+        long connectedId = connectPublic(workspace, connectionId, place);
         return new Mirrored(
                 connectedId,
                 connectionId,
                 StoredWorkFixtures.work(jdbc, place, pullRequest, 5, "Reviewed work", "Description"));
+    }
+
+    /** The first sync also records that the provider shows the repository or project to everybody. */
+    private long connectPublic(Workspace workspace, long connectionId, Place place) {
+        long id = StoredWorkFixtures.connect(jdbc, workspace.getId(), connectionId, place);
+        String connected = place.connectedTable();
+        int proven = jdbc.update("""
+                UPDATE %s SET visibility_class = 'WORKSPACE', proof_state = 'PROVEN',
+                    proof_reason = 'PUBLIC_ON_PROVIDER', repository_visibility_confirmed_at = statement_timestamp(),
+                    public_observation_at = statement_timestamp(), %s
+                WHERE id = ?
+                """.formatted(connected, WorkspaceTestFixtures.withCurrentAccess(connected)), id);
+        if (proven != 1) throw new IllegalStateException("The connected repository is missing: " + id);
+        return id;
     }
 
     /** @param connectedId the row that says that the workspace takes the repository or project */
