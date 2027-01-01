@@ -283,8 +283,6 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             assertThat(sourceAccess.permits(orphan, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW, audience))
                     .as(audience.name())
                     .isFalse();
-        // A capture of it stops with a capture code, never a crash. With no pull request behind it, that code is
-        // ITEM_REMOVED: the work is checked before its parent.
         assertThatThrownBy(() -> pin(orphan, null)).isInstanceOf(ItemCaptureException.class);
     }
 
@@ -338,32 +336,34 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var target =
                 StoredWorkFixtures.selectWork(workspace, writer.parentId(pull).orElseThrow(), issueId);
         confirmPublic(workspace);
-        var names = references.references(workspace, 73L, List.of(pull, target));
-        var change = (ProviderReference.Visible) Objects.requireNonNull(names.get(pull.itemId()));
-        var task = (ProviderReference.Visible) Objects.requireNonNull(names.get(target.itemId()));
-        Map<Long, ProviderReference> requested = Map.of(pullId, change, issueId, task);
-        assertThat(linked.resolve(workspace, 73L, requested))
-                .containsEntry(pullId, new ScmLinkedWork.Resolved(pull.itemId(), false));
-        StoredWorkFixtures.closes(workspace, pullId, issueId);
-        var both = linked.resolve(workspace, 73L, requested);
-        assertThat(both)
-                .containsEntry(pullId, new ScmLinkedWork.Resolved(pull.itemId(), true))
-                .containsEntry(issueId, new ScmLinkedWork.Resolved(target.itemId(), true));
-        var edges = linked.related(pull, 73L, change, "e".repeat(40), 10);
-        assertThat(edges).singleElement().satisfies(edge -> {
-            assertThat(edge.kind()).isEqualTo(WorkRelationKind.CLOSES);
-            assertThat(edge.item().id()).isEqualTo(Long.toString(target.itemId()));
+        OrganizationJobs.workspace(workspace).run(() -> {
+            var names = references.references(workspace, 73L, List.of(pull, target));
+            var change = (ProviderReference.Visible) Objects.requireNonNull(names.get(pull.itemId()));
+            var task = (ProviderReference.Visible) Objects.requireNonNull(names.get(target.itemId()));
+            Map<Long, ProviderReference> requested = Map.of(pullId, change, issueId, task);
+            assertThat(linked.resolve(workspace, 73L, requested))
+                    .containsEntry(pullId, new ScmLinkedWork.Resolved(pull.itemId(), false));
+            StoredWorkFixtures.closes(workspace, pullId, issueId);
+            var both = linked.resolve(workspace, 73L, requested);
+            assertThat(both)
+                    .containsEntry(pullId, new ScmLinkedWork.Resolved(pull.itemId(), true))
+                    .containsEntry(issueId, new ScmLinkedWork.Resolved(target.itemId(), true));
+            var edges = linked.related(pull, 73L, change, "e".repeat(40), 10);
+            assertThat(edges).singleElement().satisfies(edge -> {
+                assertThat(edge.kind()).isEqualTo(WorkRelationKind.CLOSES);
+                assertThat(edge.item().id()).isEqualTo(Long.toString(target.itemId()));
+            });
+            assertThat(linked.related(target, 73L, task, null, 10))
+                    .singleElement()
+                    .satisfies(edge -> assertThat(edge.kind()).isEqualTo(WorkRelationKind.CLOSED_BY));
+            assertThat(linked.related(pull, 73L, change, "d".repeat(40), 10)).isEmpty();
+            assertThat(WorkFixtures.withdraw(
+                            target.workspaceId(), Objects.requireNonNull(target.connectionId()), target.itemId()))
+                    .isTrue();
+            assertThat(linked.related(pull, 73L, change, "e".repeat(40), 10)).isEmpty();
+            assertThat(linked.resolve(workspace, 73L, requested))
+                    .containsExactlyEntriesOf(Map.of(pullId, new ScmLinkedWork.Resolved(pull.itemId(), false)));
         });
-        assertThat(linked.related(target, 73L, task, null, 10))
-                .singleElement()
-                .satisfies(edge -> assertThat(edge.kind()).isEqualTo(WorkRelationKind.CLOSED_BY));
-        assertThat(linked.related(pull, 73L, change, "d".repeat(40), 10)).isEmpty();
-        assertThat(WorkFixtures.withdraw(
-                        target.workspaceId(), Objects.requireNonNull(target.connectionId()), target.itemId()))
-                .isTrue();
-        assertThat(linked.related(pull, 73L, change, "e".repeat(40), 10)).isEmpty();
-        assertThat(linked.resolve(workspace, 73L, requested))
-                .containsExactlyEntriesOf(Map.of(pullId, new ScmLinkedWork.Resolved(pull.itemId(), false)));
     }
 
     @Test
@@ -441,6 +441,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         WorkspaceTestFixtures.connectGitLab(
                 connections, workspace, fixture.provider().getServerUrl());
         long replacement = WorkspaceTestFixtures.sourceId(id);
+        WorkFixtures.registerServer(id, replacement);
         jdbc.update("""
             UPDATE gitlab.connected_project SET connection_id=?, proof_connection_id=NULL,
                 proof_access_generation=NULL, public_observation_at=NULL, repository_visibility_confirmed_at=NULL
@@ -517,8 +518,10 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 fixture.repository().path(),
                 fixture.repository().nativeId(),
                 "PUBLIC");
-        var otherItem =
-                StoredWorkFixtures.selectPlace(workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), other.id());
+        var otherWorkspace = connectedWorkspace(type, otherProvider.getServerUrl(), "peer-" + UUID.randomUUID());
+        connect(otherWorkspace.getId(), other);
+        var selected = importRepository(otherWorkspace.getId(), other.id());
+        var otherItem = new ItemRef(workspaceId, selected.itemId(), selected.kind(), selected.connectionId());
         assertThat(monitored.repositories(workspaceId)).containsOnlyKeys(root.itemId());
         assertThat(sourceAccess.permits(otherItem, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                 .isFalse();
@@ -600,9 +603,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 issueRef.kind(),
                 Long.toString(pull.nativeId()),
                 holder.itemId());
-        assertThatThrownBy(() -> pin(wrongKind, null))
-                .isInstanceOfSatisfying(
-                        ItemCaptureException.class, e -> assertThat(e.code()).isEqualTo(ItemCaptureCode.ITEM_REMOVED));
+        assertNotVisible(() -> pin(wrongKind, null));
         var otherFixture = fixture(type);
         connect(otherFixture.workspace().getId(), fixture.repository());
         var otherRoot = importRepository(
@@ -758,7 +759,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             String table = StoredWorkFixtures.workTable(type == IdentityProviderType.GITHUB, ref.kind().isChange());
             var titled = new ProductItemQuery.CurrentWorkVersion.Known(
                     pin(ref, null).version().value());
-            assertThat(productItems.currentWorkVersion(ref.workspaceId(), ref.itemId()))
+            assertThat(OrganizationJobs.workspace(ref.workspaceId()).call(() -> productItems.currentWorkVersion(ref.workspaceId(), ref.itemId())))
                     .isEqualTo(titled);
             for (var missing : Arrays.<@Nullable String>asList(null, "   ")) {
                 jdbc.update("UPDATE " + table + " SET title=? WHERE id=?", missing, source);
@@ -766,11 +767,11 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                         .isInstanceOfSatisfying(
                                 ItemCaptureException.class,
                                 failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.VERSION_UNAVAILABLE));
-                assertThat(productItems.currentWorkVersion(ref.workspaceId(), ref.itemId()))
+                assertThat(OrganizationJobs.workspace(ref.workspaceId()).call(() -> productItems.currentWorkVersion(ref.workspaceId(), ref.itemId())))
                         .isEqualTo(ProductItemQuery.CurrentWorkVersion.Unknown.INSTANCE);
             }
             jdbc.update("UPDATE " + table + " SET title=? WHERE id=?", work.getValue(), source);
-            assertThat(productItems.currentWorkVersion(ref.workspaceId(), ref.itemId()))
+            assertThat(OrganizationJobs.workspace(ref.workspaceId()).call(() -> productItems.currentWorkVersion(ref.workspaceId(), ref.itemId())))
                     .isEqualTo(titled);
         }
     }
@@ -1484,7 +1485,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var own = recordedPullRequest(stranger);
         var attempts = List.of(
                 new ItemRef(other, pullRef.itemId(), pullRef.kind(), own.connectionId()),
-                new ItemRef(other, own.itemId(), own.kind(), own.connectionId()));
+                new ItemRef(other, own.itemId(), own.kind(), pullRef.connectionId()));
         assertThat(pin(pullRef, null).item()).isEqualTo(pullRef);
         assertThat(pin(own, null).item()).isEqualTo(own);
         clearInvocations(stored);
@@ -2062,10 +2063,10 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var ordered = targets.resolve(pending);
         assertThat(ordered.reachable().subject()).isEqualTo(fixture.repository().path() + "#" + issue.number());
 
-        monitorService.removeRepositoryFromMonitor(
+        OrganizationJobs.workspace(workspaceId).run(() -> monitorService.removeRepositoryFromMonitor(
                 fixture.workspace().getWorkspaceSlug(),
-                WorkspaceTestFixtures.sourceId(fixture.workspace().getId()),
-                fixture.repository().path());
+                WorkspaceTestFixtures.sourceId(workspaceId),
+                fixture.repository().path()));
 
         assertThat(monitored.repositories(workspaceId)).doesNotContainKey(holder.itemId());
         assertThatThrownBy(() -> pin(item, null))
@@ -2441,7 +2442,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         snapshot.setReadOnly(true);
         snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
 
-        snapshot.executeWithoutResult(status -> {
+        OrganizationJobs.workspace(pullRef.workspaceId()).run(() -> snapshot.executeWithoutResult(status -> {
             var current = pin(pullRef, null);
             assertThat(pin(pullRef, current.version()).version()).isEqualTo(current.version());
             var other = new ItemVersion("0".repeat(64), current.version().baseVersion());
@@ -2449,7 +2450,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                     .isInstanceOfSatisfying(
                             ItemCaptureException.class,
                             failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.VERSION_UNAVAILABLE));
-        });
+        }));
     }
 
     /**
@@ -2733,9 +2734,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var own = commit(fixture, "b", both, both);
         for (var commit : List.of(rebased, own)) contains(pullRef, commit.getId());
 
-        assertThat(workPeople.usersOf(pull, Part.COMMIT_AUTHOR, Part.COMMITTER))
+        assertThat(OrganizationJobs.workspace(pullRef.workspaceId()).call(() -> workPeople.usersOf(pull, Part.COMMIT_AUTHOR, Part.COMMITTER)))
                 .containsExactlyInAnyOrder(author.getId(), committer.getId(), coAuthor.getId(), both.getId());
-        assertThat(workPeople.usersOf(pull, Part.COMMIT_AUTHOR))
+        assertThat(OrganizationJobs.workspace(pullRef.workspaceId()).call(() -> workPeople.usersOf(pull, Part.COMMIT_AUTHOR)))
                 .containsExactlyInAnyOrder(author.getId(), coAuthor.getId(), both.getId());
     }
 
