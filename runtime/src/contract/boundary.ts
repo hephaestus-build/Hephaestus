@@ -59,6 +59,15 @@ type TextEnd = { run: string; position: 1; kind: "text" } & (
 	| { state: "finished"; text: string }
 	| { state: "failed"; reason: Reason }
 );
+interface Change {
+	kind: "reply" | "revision";
+	pin: Pin;
+}
+type Winner = Change | { kind: "timeout" };
+interface Selector {
+	author: string;
+	thread: string;
+}
 type Event =
 	// What a durable session receives. A wake says only that its inbox holds something.
 	| Envelope
@@ -73,9 +82,7 @@ type Event =
 			  }
 			| {
 					to: Run;
-					event:
-						| { kind: "revision" | "reply" | "checks"; pin: Pin }
-						| { kind: "reached"; step: string };
+					event: Change | { kind: "reached"; step: string; payload: Winner };
 			  }
 	  ));
 interface Attempt {
@@ -159,10 +166,21 @@ export interface Java extends WorkCalls {
 	>;
 	decided: Pair<{ owner: Durable; id: string }, { recorded: true }>;
 	watch: Pair<
-		{ owner: Run; step: string; cause: string; until: string; selector: string },
-		{ registered: boolean }
+		{ owner: Run; step: string; cause: string; until: string; selector: Selector },
+		{
+			registered: true;
+			winner?: {
+				id: string;
+				at: string;
+				selector: Selector | "revision" | "timeout";
+				payload: Winner;
+			};
+		}
 	>;
-	reach: Pair<{ owner: Run; id: string; at: string; selector: string }, { steps: string[] }>;
+	reach: Pair<
+		{ owner: Run; id: string; at: string; selector: Selector | "revision"; payload: Change },
+		{ steps: string[] }
+	>;
 	context: Pair<
 		{
 			owner: Owner;

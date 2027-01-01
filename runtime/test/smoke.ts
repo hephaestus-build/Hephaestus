@@ -53,7 +53,7 @@ const rounds = new Map([
 // The step of the earlier run, as Java kept it. Only its first round exists.
 const earlierQuestions: unknown[] = [];
 let remembered = false;
-const waiting = fault === "wait" || fault === "timeout" || fault === "expired";
+const waiting = fault === "early" || fault === "wait" || fault === "timeout" || fault === "expired";
 const nested = fault?.startsWith("child") ?? false;
 const childSource = `export default async ({agent,answer,open})=>{
  const page=await open({item:"work",part:"record"},"read")
@@ -410,14 +410,23 @@ async function refused(op: string, res: ServerResponse) {
 	res.end();
 	return true;
 }
-const watches = new Map<string, string>();
-let pendingTimeout: Promise<void> | undefined;
-async function timeout(step: string, until: string) {
-	await delay(Math.max(1, Date.parse(until) - Date.now()));
+const selector = z.strictObject({ author: z.string(), thread: z.string() });
+const watch = z.object({ step: z.string(), cause: z.string(), until: z.iso.datetime(), selector });
+const reach = z.object({
+	id: z.string(),
+	at: z.iso.datetime(),
+	selector,
+	payload: z.object({ kind: z.literal("reply"), pin: z.unknown() }),
+});
+const watches = new Map<string, z.infer<typeof watch>>();
+const early = new Map<string, z.infer<typeof reach>>();
+let pendingDelivery: Promise<void> | undefined;
+async function deliver(step: string, id: string, payload: object, delayMs = 1) {
+	await delay(delayMs);
 	const body = {
-		cause: { id: step, source: "moment", at: new Date().toISOString() },
+		cause: { id, source: "moment", at: new Date().toISOString() },
 		to: { kind: "run", id: run },
-		event: { kind: "reached", step },
+		event: { kind: "reached", step, payload },
 	};
 	const response = await fetch(`http://127.0.0.1:${host.port}/internal/runtime/event`, {
 		method: "POST",
@@ -426,21 +435,43 @@ async function timeout(step: string, until: string) {
 	});
 	assert.deepEqual(await response.json(), { ok: true, value: { position: 0 } });
 }
-function register(body: object) {
-	assert.ok(
-		"step" in body &&
-			typeof body.step === "string" &&
-			"selector" in body &&
-			typeof body.selector === "string" &&
-			"until" in body &&
-			typeof body.until === "string" &&
-			"cause" in body,
+function matches(request: z.infer<typeof watch>, candidate: z.infer<typeof reach>) {
+	return (
+		request.cause !== candidate.id &&
+		request.selector.author === candidate.selector.author &&
+		request.selector.thread === candidate.selector.thread
 	);
-	const { step } = body;
-	watches.set(step, body.selector);
-	if (fault === "timeout") {
-		pendingTimeout = timeout(step, body.until);
+}
+async function register(body: object) {
+	if (fault === "early") {
+		await signal("before", "author", "thread");
 	}
+	const request = watch.parse(body);
+	const { step, until } = request;
+	watches.set(step, request);
+	const winner = [...early.values()].find((e) => matches(request, e));
+	if (fault === "timeout") {
+		pendingDelivery = deliver(
+			step,
+			`timeout:${step}`,
+			{ kind: "timeout" },
+			Math.max(1, Date.parse(until) - Date.now()),
+		);
+	}
+	return { registered: true, winner };
+}
+function observe(body: object, res: ServerResponse) {
+	const event = reach.parse(body);
+	const previous = early.get(event.id);
+	if (previous && JSON.stringify(previous) !== JSON.stringify(event)) {
+		return res.writeHead(409).end();
+	}
+	early.set(event.id, event);
+	const steps = [...watches.values()].filter((w) => matches(w, event)).map((w) => w.step);
+	if (steps[0] !== undefined) {
+		pendingDelivery = deliver(steps[0], event.id, event.payload);
+	}
+	return res.end(JSON.stringify({ ok: true, value: { steps } }));
 }
 function writeKey(op: string, body: object) {
 	const slot = op === "close" && "target" in body ? String(body.target) : op;
@@ -479,16 +510,10 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 	const ok = (value: unknown) => res.end(JSON.stringify({ ok: true, value }));
 	switch (op) {
 		case "watch": {
-			register(body);
-			return ok({ registered: true });
+			return ok(await register(body));
 		}
 		case "reach": {
-			assert.ok("selector" in body);
-			return ok({
-				steps: [...watches]
-					.filter(([, selector]) => selector === body.selector || body.selector === "revision")
-					.map(([step]) => step),
-			});
+			return observe(body, res);
 		}
 		case "context": {
 			if ("op" in body && body.op === "earlier") {
@@ -803,12 +828,12 @@ async function wake() {
 	waitingSeen.resolve(null);
 	await delay(300);
 	await interrupt("wait");
-	assert.deepEqual(await signal("e1", "other", "thread"), { ok: true, value: { position: 1 } });
-	assert.deepEqual(await signal("e2", "author", "other"), { ok: true, value: { position: 2 } });
-	assert.deepEqual(await signal("e2", "author", "other"), { ok: true, value: { position: 2 } });
+	assert.deepEqual(await signal("e1", "other", "thread"), { ok: true, value: { position: 0 } });
+	assert.deepEqual(await signal("e2", "author", "other"), { ok: true, value: { position: 0 } });
+	assert.deepEqual(await signal("e2", "author", "other"), { ok: true, value: { position: 0 } });
 	assert.deepEqual(await signal("e2", "author", "thread"), { ok: false, reason: "conflict" });
 	assert.ok(!received.includes("end"));
-	assert.deepEqual(await signal("e3", "author", "thread"), { ok: true, value: { position: 3 } });
+	assert.deepEqual(await signal("e3", "author", "thread"), { ok: true, value: { position: 0 } });
 }
 function inspectDetails() {
 	for (const [hash, pieces] of kept) {
@@ -852,13 +877,14 @@ async function expiry() {
 	}
 	assert.deepEqual(await signal("e1", "late-author", "thread"), {
 		ok: true,
-		value: { position: 1 },
+		value: { position: 0 },
 	});
-	const copies = ["sample detail", "late-author"];
+	const copies = ["sample detail"];
+	await workers.forgets(["late-author"]);
 	await workers.holds(copies);
 	// A running workflow can still accept a reply six weeks after it started.
 	assert.equal(watches.size, 1);
-	assert.deepEqual(await signal("e3", "author", "thread"), { ok: true, value: { position: 2 } });
+	assert.deepEqual(await signal("e3", "author", "thread"), { ok: true, value: { position: 0 } });
 	await erasure();
 }
 async function exercise() {
@@ -904,7 +930,10 @@ async function exercise() {
 		throw failures[0];
 	}
 	await stopping;
-	await pendingTimeout;
+	await pendingDelivery;
+	if (fault === "early") {
+		assert.ok(!records.some((r) => r.includes('"waiting"')));
+	}
 	if (fault === "read-outage") {
 		assert.ok(received.includes("end"));
 		assert.equal(readAttempts.length, 5);

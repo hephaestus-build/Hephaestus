@@ -18,6 +18,7 @@ for (const scenario of [
 	"child-unbound",
 	"child-missing",
 	"wait",
+	"early",
 	"timeout",
 	"expired",
 	"known",

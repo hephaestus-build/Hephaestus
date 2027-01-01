@@ -157,13 +157,11 @@ async function operate(
 	const instance = await ownerKey(auth);
 	try {
 		if ("to" in data) {
-			if (data.cause.id !== key) {
+			if ((data.event.kind === "reached" ? data.event.step : data.cause.id) !== key) {
 				return Response.json(refused("invalid"));
 			}
 			if (data.event.kind === "reached") {
-				return Response.json(
-					await env.RUN.getByName(instance).reached(instance, auth, data.event.step),
-				);
+				return Response.json(await env.RUN.getByName(instance).reached(instance, auth, data.event));
 			}
 			const binding =
 				data.event.kind === "reply"
@@ -173,7 +171,7 @@ async function operate(
 						}
 					: {};
 			return Response.json(
-				await env.RUN.getByName(instance).signal(instance, auth, {
+				await env.RUN.getByName(instance).signal(auth, {
 					...data,
 					event: data.event,
 					...binding,

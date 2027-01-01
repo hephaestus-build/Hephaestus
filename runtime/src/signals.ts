@@ -6,33 +6,26 @@ import { type Host, policy, sha } from "./transport.ts";
 export const event = z.strictObject({
 	cause: z.strictObject({ id, source: id, at: z.iso.datetime() }),
 	to: z.strictObject({ kind: z.literal("run"), id }),
-	event: z.strictObject({ kind: z.enum(["reply", "revision", "checks"]), pin }),
+	event: z.strictObject({ kind: z.enum(["reply", "revision"]), pin }),
+});
+const payload = z.union([event.shape.event, z.strictObject({ kind: z.literal("timeout") })]);
+const match = z.strictObject({ author: id, thread: id });
+const winner = z.strictObject({
+	id,
+	at: z.iso.datetime(),
+	selector: z.union([match, z.enum(["revision", "timeout"])]),
+	payload,
 });
 export const reached = event.extend({
-	event: z.strictObject({ kind: z.literal("reached"), step: z.string().regex(/^[0-9a-f]{64}$/u) }),
+	event: z.strictObject({
+		kind: z.literal("reached"),
+		step: z.string().regex(/^[0-9a-f]{64}$/u),
+		payload,
+	}),
 });
-export const selector = z.strictObject({
-	author: id,
-	thread: id,
-	withinMs: z.int().min(1),
-});
-export type Subscription = z.infer<typeof selector> & {
-	workspace: string;
-	run: string;
-	cause: string;
-	step: string;
-	until: number;
-};
+export const selector = match.extend({ withinMs: z.int().min(1) });
 export type Signal = z.infer<typeof event> & { thread?: string; author?: string };
-export function matches(s: Signal, w: Subscription) {
-	if (Date.parse(s.cause.at) > w.until) {
-		return false;
-	}
-	return (
-		s.event.kind === "revision" ||
-		(s.event.kind === "reply" && s.thread === w.thread && s.author === w.author)
-	);
-}
+export type Reached = z.infer<typeof reached>["event"];
 export async function wait(
 	host: Host,
 	path: string[],
@@ -47,33 +40,27 @@ export async function wait(
 		policy,
 		async () => Date.parse(at) + request.withinMs,
 	);
-	const existing = await host.step.do(`watch-${type}`, policy, async () =>
-		event.shape.event.nullable().parse(
-			await host.registry.watch({
-				...request,
-				workspace: host.binding.workspace,
-				run: host.binding.run,
-				cause,
-				step: type,
-				until,
-			}),
-		),
+	const due = new Date(until).toISOString();
+	const { thread, author } = request;
+	const registration = await host.java(
+		"watch",
+		type,
+		{ owner: host.owner, step: type, cause, until: due, selector: { thread, author } },
+		z.strictObject({ registered: z.literal(true), winner: winner.optional() }),
 	);
-	if (existing) {
-		return existing;
+	if (registration.winner) {
+		return registration.winner.payload;
 	}
-	await record(new Date(until).toISOString());
+	await record(due);
 	// Java owns the deadline. Engine timeouts renew the listener after an outage.
-	for (let attempt = 0; ; attempt++) {
+	for (let attempt = 0; ; attempt += 1) {
 		try {
 			const wake = await host.step.waitForEvent(`wait-${type}-${attempt}`, {
 				type,
 				timeout: "1 day",
 			});
 			await host.active();
-			return z
-				.union([event.shape.event, z.strictObject({ kind: z.literal("timeout") })])
-				.parse(wake.payload);
+			return payload.parse(wake.payload);
 		} catch (error) {
 			if (!(error instanceof Error && error.name === "WorkflowTimeoutError")) {
 				throw error;
