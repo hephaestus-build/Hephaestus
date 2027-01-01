@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.ai.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.ai.usage.fx.FxRate;
 import de.tum.cit.aet.hephaestus.ai.usage.fx.FxRateRepository;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -538,10 +539,10 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 AccountType.ORG,
                 persistUser("usage-instance-admin-owner"));
         seedEvent(workspace, "CONVERSATION_TURN", "1.25", CURRENT, 1);
-        jdbc.update("""
+        OrganizationJobs.workspace(workspace.getId()).run(() -> jdbc.update("""
                 INSERT INTO emergency_access(workspace_id,instance_admin_id,reason,started_at,expires_at)
                 VALUES (?,?,'Check the spend',now(),now()+interval '1 hour')
-                """, workspace.getId(), instanceAdmin);
+                """, workspace.getId(), instanceAdmin));
 
         webTestClient
                 .get()

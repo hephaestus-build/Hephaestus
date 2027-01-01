@@ -227,7 +227,7 @@ class EmergencyStopAdminControllerIntegrationTest extends AbstractWorkspaceInteg
                 .patch()
                 .uri("/admin/settings/silent-mode")
                 .headers(headers -> {
-                    headers.setBearerAuth(admin);
+                    headers.setBearerAuth("mock-jwt-organization-admin-" + adminId);
                     headers.set(HttpHeaders.IF_MATCH, etag);
                 })
                 .contentType(MediaType.APPLICATION_JSON)
