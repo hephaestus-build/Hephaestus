@@ -877,6 +877,19 @@ in a sentence instead.
 A server value that this build does not recognize uses `definitionFor` and a neutral unknown state.
 Keep its meaning unknown instead of choosing a known status as a fallback.
 
+### The status of a question
+
+Only a question has a status, because only answers to the same question compare.
+A competency, a practice and a page collect questions. They show how many of their questions have each status.
+Use `QuestionStatusRing` and `QuestionStatusCountList` for that. Never add the statuses up to one status or one figure.
+
+A screen that shows the work of everyone shows counts of Checks and never a status.
+Pass `scope` to `CompetencyList`, `QuestionList` and `LearningEntryLevel`. These parts then leave the status out.
+
+A question without a clear change shows no change. Do not write "no change" in its place.
+One level shows a competency, a practice and each later kind of learning material: `LearningEntryLevel`.
+A screen says "Competency" or "Practice". It never says "learning entry".
+
 ## Icons of concepts
 
 A concept of the product has one icon, and the icon has one meaning.
