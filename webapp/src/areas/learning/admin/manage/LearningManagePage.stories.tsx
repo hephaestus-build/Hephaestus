@@ -129,9 +129,15 @@ export const MoveAPractice = meta.story({
 	},
 });
 
-/** Other is sorted by name, so a practice there has no order to change. */
+/** Other is sorted by name, so a practice there has no grip and no order to change. */
 export const NoOrderUnderOther = meta.story({
 	play: async ({ canvas, userEvent }) => {
+		await expect(
+			canvas.queryByRole("button", { name: "Reorder Ask early when you are stuck" }),
+		).toBeNull();
+		await expect(
+			canvas.getByRole("button", { name: "Reorder Keep the issue to one concern" }),
+		).toBeVisible();
 		const menu = await openActions(canvas, userEvent, "Ask early when you are stuck");
 		await expect(menu.getByRole("menuitem", { name: "Move up" })).toHaveAttribute(
 			"aria-disabled",

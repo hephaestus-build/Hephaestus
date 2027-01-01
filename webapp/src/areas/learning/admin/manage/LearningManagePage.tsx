@@ -255,8 +255,9 @@ function ManageList({
 							.map(({ slug }) => slug),
 					)
 				}
+				blockedEntryOrderBuckets={pending.keys}
 				// Other has no order of its own: it is sorted by name.
-				blockedEntryOrderBuckets={new Set([UNASSIGNED_CATALOG_BUCKET])}
+				canOrderUnassigned={false}
 				// A drag sets the order under one competency. The dialog chooses the competencies, because a
 				// practice can stand under several, and a drop could mean "also here" or "no longer there".
 				blockedMoveDestinationSlugs={new Set([UNASSIGNED_CATALOG_BUCKET, ...competencyKeys])}

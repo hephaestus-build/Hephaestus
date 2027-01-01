@@ -77,6 +77,8 @@ export interface SortableCatalogTreeProps<
 	unassignedLabel?: string;
 	/** What a group is called when a move is announced. */
 	groupNoun?: string;
+	/** Off where the caller sorts the unassigned rows itself: they then have no grip and no order to change. */
+	canOrderUnassigned?: boolean;
 }
 
 const handleClassName =
@@ -111,6 +113,7 @@ export function SortableCatalogTree<
 	getEmptyLabel,
 	unassignedLabel = "Unassigned",
 	groupNoun = "group",
+	canOrderUnassigned = true,
 }: SortableCatalogTreeProps<TGroup, TEntry>) {
 	const [collapsedGroups, setCollapsedGroups] = useState<readonly string[]>([]);
 	// The control that started a move, until the move's save settles. `sawSave` tells a render that
@@ -140,7 +143,9 @@ export function SortableCatalogTree<
 	const canMoveGroup = (slug: string) => !groupReorderDisabled && !disabledGroupSlugs.has(slug);
 	const canMoveEntry = (slug: string) => showEntryReorderHandles && !disabledEntrySlugs.has(slug);
 	const canReorderEntries = (bucket: string) =>
-		!blockedEntryOrderBuckets.has(bucket) && !unassignedSources.includes(bucket);
+		!blockedEntryOrderBuckets.has(bucket) &&
+		!unassignedSources.includes(bucket) &&
+		(canOrderUnassigned || bucket !== UNASSIGNED_CATALOG_BUCKET);
 	const canPickUpEntry = (slug: string) => {
 		const entry = entryBySlug.get(slug);
 		return entry !== undefined && canMoveEntry(slug) && canReorderEntries(sourceOf(entry));
@@ -280,25 +285,26 @@ export function SortableCatalogTree<
 										render={<Item role="listitem" variant="interactive" size="xs" />}
 										className="flex-nowrap data-dragging:opacity-40 data-moving:bg-accent/50"
 									>
-										{showEntryReorderHandles && (
-											<catalogOrder.EntryHandle
-												value={slug}
-												render={<Button variant="quiet" size="icon-sm" focusableWhenDisabled />}
-												className={handleClassName}
-												ref={registerFocusTarget(`grip:entry:${slug}`, saving)}
-												aria-label={`Reorder ${entry.name}`}
-												aria-describedby={
-													entry.moveSourceGroupSlug === undefined
-														? instructionsId
-														: missingGroupInstructionsId
-												}
-												// A native `disabled` would blur the grip that a save started from, and the reason
-												// above would stay out of reach of Tab.
-												disabled={!canReorder}
-											>
-												<GripVertical className="size-4" aria-hidden />
-											</catalogOrder.EntryHandle>
-										)}
+										{showEntryReorderHandles &&
+											(canOrderUnassigned || source !== UNASSIGNED_CATALOG_BUCKET) && (
+												<catalogOrder.EntryHandle
+													value={slug}
+													render={<Button variant="quiet" size="icon-sm" focusableWhenDisabled />}
+													className={handleClassName}
+													ref={registerFocusTarget(`grip:entry:${slug}`, saving)}
+													aria-label={`Reorder ${entry.name}`}
+													aria-describedby={
+														entry.moveSourceGroupSlug === undefined
+															? instructionsId
+															: missingGroupInstructionsId
+													}
+													// A native `disabled` would blur the grip that a save started from, and the reason
+													// above would stay out of reach of Tab.
+													disabled={!canReorder}
+												>
+													<GripVertical className="size-4" aria-hidden />
+												</catalogOrder.EntryHandle>
+											)}
 										{renderEntryContent(entry)}
 										<ItemActions className="ml-auto">
 											{renderEntryActions(entry, {
