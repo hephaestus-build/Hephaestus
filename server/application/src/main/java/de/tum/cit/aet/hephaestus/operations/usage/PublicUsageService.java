@@ -4,6 +4,7 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.LoadingCache;
 import de.tum.cit.aet.hephaestus.operations.settings.spi.PublicUsagePolicy;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.reviews.contract.Reviews;
 import java.net.URI;
 import java.time.Duration;
@@ -15,19 +16,17 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 @ConditionalOnServerRole
 class PublicUsageService {
-    /** Below this many people, a total can say something about one of them to a reader outside the instance. */
+    /** Below this many people, a total can say something about one of them to a reader outside the organization. */
     static final int MINIMUM_PEOPLE = 5;
-
-    private static final String INSTANCE = "instance";
 
     private final PublicUsagePolicy policy;
     /** Anyone can call this read, and the count goes through every result. */
-    private final LoadingCache<String, Reviews.Usage> counted;
+    private final LoadingCache<Long, Reviews.Usage> counted;
 
     PublicUsageService(PublicUsagePolicy policy, Reviews reviews) {
         this.policy = policy;
         this.counted =
-                Caffeine.newBuilder().expireAfterWrite(Duration.ofMinutes(5)).build(instance -> reviews.usage());
+                Caffeine.newBuilder().expireAfterWrite(Duration.ofMinutes(5)).build(organization -> reviews.usage());
     }
 
     PublicUsageDTO read() {
@@ -36,7 +35,7 @@ class PublicUsageService {
             off.getBody().setInstance(URI.create("/public/usage"));
             throw off;
         }
-        var usage = counted.get(INSTANCE);
+        var usage = counted.get(OrganizationContext.current().orElseThrow().id());
         return new PublicUsageDTO(
                 usage.people() < MINIMUM_PEOPLE
                         ? null

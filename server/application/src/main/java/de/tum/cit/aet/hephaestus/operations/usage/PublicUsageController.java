@@ -11,7 +11,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-// Anonymous by design: three totals of the instance, while an admin has the page on. A line comment, not Javadoc:
+// Anonymous by design: the organization chooses whether to publish its three totals.
 // springdoc publishes a controller's Javadoc as its API tag description.
 @RestController
 @ConditionalOnServerRole
