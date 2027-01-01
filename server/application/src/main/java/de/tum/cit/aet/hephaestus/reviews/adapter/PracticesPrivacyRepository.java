@@ -31,33 +31,33 @@ interface PracticesPrivacyRepository extends Repository<ReviewCheck, UUID> {
     @Query(value = """
         SELECT v.id AS "id", v.status AS "status" FROM review v WHERE v.workspace_id=:ws AND v.id IN (
             SELECT q.id FROM review q
-            WHERE (CAST(:person AS bigint) IS NULL AND CAST(:copied AS jsonb) IS NULL) AND q.workspace_id=:ws AND q.item_kind LIKE :kinds
+            WHERE (CAST(:person AS bigint) IS NULL AND CAST(:copied AS jsonb) IS NULL) AND q.workspace_id=:ws AND (CAST(:kinds AS text) IS NULL OR q.item_kind=:kinds)
               AND (:everySource OR q.item_id=ANY(CAST(:itemIds AS bigint[])))
              UNION SELECT m.review_id FROM review_item m
             WHERE ((CAST(:person AS bigint) IS NULL AND CAST(:copied AS jsonb) IS NULL)
                 OR EXISTS(SELECT 1 FROM public.review_people(m.workspace_id,m.review_id) a WHERE a.account_id=CAST(:person AS bigint)))
-              AND m.workspace_id=:ws AND m.item_kind LIKE :kinds
+              AND m.workspace_id=:ws AND (CAST(:kinds AS text) IS NULL OR m.item_kind=:kinds)
               AND (:everySource OR m.item_id=ANY(CAST(:itemIds AS bigint[])))
              UNION SELECT r.review_id FROM review_check r
-            WHERE ((CAST(:person AS bigint) IS NULL AND CAST(:copied AS jsonb) IS NULL) OR r.about_account_id=CAST(:person AS bigint)) AND r.workspace_id=:ws AND r.item_kind LIKE :kinds
+            WHERE ((CAST(:person AS bigint) IS NULL AND CAST(:copied AS jsonb) IS NULL) OR r.about_account_id=CAST(:person AS bigint)) AND r.workspace_id=:ws AND (CAST(:kinds AS text) IS NULL OR r.item_kind=:kinds)
               AND (:everySource OR r.item_id=ANY(CAST(:itemIds AS bigint[])))
              UNION SELECT q.id FROM review q
               JOIN review_item_copied_identity copy ON copy.workspace_id=q.workspace_id AND copy.review_id=q.id
               JOIN jsonb_to_record(CAST(:copied AS jsonb)) AS person("providerType" text, "providerOrigin" text, subject text, "teamId" text)
                 ON copy.provider_type=person."providerType" AND copy.provider_origin=person."providerOrigin"
                 AND copy.subject=person.subject AND copy.team_id=person."teamId"
-            WHERE q.workspace_id=:ws AND q.origin='TRIAL' AND q.item_kind LIKE :kinds
+            WHERE q.workspace_id=:ws AND q.origin='TRIAL' AND (CAST(:kinds AS text) IS NULL OR q.item_kind=:kinds)
               AND (:everySource OR q.item_id=ANY(CAST(:itemIds AS bigint[])))
             ) ORDER BY v.id FOR UPDATE
         """, nativeQuery = true)
     List<LockedReview> lockReviews(
-            long ws, String kinds, boolean everySource, Long[] itemIds, @Nullable Long person, @Nullable String copied);
+            long ws, @Nullable String kinds, boolean everySource, Long[] itemIds, @Nullable Long person, @Nullable String copied);
 
     @Query(value = """
-        SELECT id FROM review WHERE workspace_id=:ws AND saved_case_id IS NOT NULL AND item_kind LIKE :kinds
+        SELECT id FROM review WHERE workspace_id=:ws AND saved_case_id IS NOT NULL AND (CAST(:kinds AS text) IS NULL OR item_kind=:kinds)
           AND (:everySource OR item_id=ANY(CAST(:itemIds AS bigint[]))) ORDER BY id FOR UPDATE
         """, nativeQuery = true)
-    List<UUID> lockSavedTrials(long ws, String kinds, boolean everySource, Long[] itemIds);
+    List<UUID> lockSavedTrials(long ws, @Nullable String kinds, boolean everySource, Long[] itemIds);
 
     interface LockedReview {
         UUID getId();
@@ -66,11 +66,11 @@ interface PracticesPrivacyRepository extends Repository<ReviewCheck, UUID> {
     }
 
     @Query(
-            value = "SELECT r.id FROM review_check r WHERE r.workspace_id=:ws AND r.item_kind LIKE :kinds"
+            value = "SELECT r.id FROM review_check r WHERE r.workspace_id=:ws AND (CAST(:kinds AS text) IS NULL OR r.item_kind=:kinds)"
                     + " AND (:everySource OR r.item_id=ANY(CAST(:itemIds AS bigint[])))"
                     + " AND (CAST(:person AS bigint) IS NULL OR r.about_account_id=CAST(:person AS bigint))",
             nativeQuery = true)
-    List<UUID> checkIds(long ws, String kinds, boolean everySource, Long[] itemIds, @Nullable Long person);
+    List<UUID> checkIds(long ws, @Nullable String kinds, boolean everySource, Long[] itemIds, @Nullable Long person);
 
     /**
      * Ends the text of each quote that the account wrote and that a check of this work still holds, also in a check
@@ -82,9 +82,9 @@ interface PracticesPrivacyRepository extends Repository<ReviewCheck, UUID> {
         UPDATE evidence e SET quote=NULL
         WHERE e.workspace_id=:ws AND e.writer_account_ids @> ARRAY[:person] AND e.quote IS NOT NULL
           AND EXISTS(SELECT 1 FROM review_check r WHERE r.workspace_id=e.workspace_id AND r.id=e.check_id
-            AND r.item_kind LIKE :kinds AND (:everySource OR r.item_id=ANY(CAST(:itemIds AS bigint[]))))
+            AND (CAST(:kinds AS text) IS NULL OR r.item_kind=:kinds) AND (:everySource OR r.item_id=ANY(CAST(:itemIds AS bigint[]))))
         """, nativeQuery = true)
-    int endQuotesBy(long ws, String kinds, boolean everySource, Long[] itemIds, long person);
+    int endQuotesBy(long ws, @Nullable String kinds, boolean everySource, Long[] itemIds, long person);
 
     /** The work whose checks still hold a quote of these items, and when the first such check was recorded. */
     @Query(value = """
