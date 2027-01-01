@@ -39,7 +39,6 @@ public final class EventRouter {
     public enum Destination {
         SHARED,
         PERSONAL,
-        DIRECT,
         REVIEW,
         AUTOMATION
     }
@@ -88,7 +87,7 @@ public final class EventRouter {
             if (facts.account().isEmpty()) return List.of();
             return List.of(new Route(
                     source,
-                    event.address() == Address.DIRECT ? Destination.DIRECT : Destination.PERSONAL,
+                    Destination.PERSONAL,
                     respond && message ? Effect.TURN : Effect.NOTE,
                     facts.account(),
                     Set.of(),
