@@ -19,15 +19,19 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
+import de.tum.cit.aet.hephaestus.work.evidence.ReadVersions;
 import de.tum.cit.aet.hephaestus.work.evidence.StepDetails;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -113,7 +117,7 @@ class ReviewOperations {
                                 sections,
                                 CapturedTextProbe.NONE,
                                 List.of(),
-                                PinnedEvidence.Reads.NONE)
+                                PinnedEvidence.Reads.empty())
                         : evidence.verified(id.access(), id.review(), binding.run(), body)
                                 .map(read -> new RunJudgment(
                                         read.cited(),
@@ -123,10 +127,16 @@ class ReviewOperations {
                                         read.findings(),
                                         read.reads()))
                                 .orElseThrow(() -> new IllegalArgumentException("invalid"));
-                yield held(binding, locked -> {
+                Supplier<JsonNode> close = () -> held(binding, locked -> {
                     check(locked, body, true);
                     return outcomes.close(locked, body, proof);
                 });
+                var admission = id.admission();
+                if (admission == null) yield close.get();
+                var reads = proof.reads();
+                var check = new ReadVersions.Check(
+                        admission.access(), reads.checkId(), admission.item(), admission.version());
+                yield evidence.prepareAdmission(check, reads.receipts()).call(close::get);
             }
             default -> throw new IllegalArgumentException("unsupported");
         };
@@ -215,7 +225,12 @@ class ReviewOperations {
                         version, role, RuntimeProtocol.positive(body, "maxInput"), deciding, needsDecision, null));
     }
 
-    private record Read(UUID review, PinnedSources.Access access) {}
+    private record Admission(PinnedSources.Access access, long item, ItemVersion version) {}
+
+    private record Read(
+            UUID review,
+            PinnedSources.Access access,
+            @Nullable Admission admission) {}
 
     private record Pinned(
             UUID review, PinnedSources.Access access, JsonNode pin, List<StepDetails.KeptDetail> continued) {}
@@ -230,12 +245,24 @@ class ReviewOperations {
                     text(body, "review").equals(review.getId().toString())
                             && body.path("version").equals(locked.run().getVersion()),
                     "denied");
-            if (!locked.target(text(body, "target")).replay(RuntimeProtocol.digest(body))) locked.active();
+            var target = locked.target(text(body, "target"));
+            if (!target.replay(RuntimeProtocol.digest(body))) {
+                locked.active();
+                if (review.getKind() == ReviewKind.ITEM
+                        && "check".equals(text(body, "kind"))
+                        && (target.getPerson() == null || !locked.withheld().contains(target.getPerson()))) {
+                    var admission = new Admission(
+                            RuntimeBinding.access(review, "review", review.getId()),
+                            target.getItemId(),
+                            locked.assignment(target).version());
+                    return new Read(review.getId(), locked.access(), admission);
+                }
+            }
         } else {
             locked.active();
             require(RuntimeStartBody.cause(review).equals(body.path("cause")), "denied");
         }
-        return new Read(review.getId(), locked.access());
+        return new Read(review.getId(), locked.access(), null);
     }
 
     private JsonNode keep(RuntimeBinding binding, JsonNode body) {

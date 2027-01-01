@@ -159,7 +159,7 @@ class CurrentResultIntegrationTest extends BaseIntegrationTest {
                                 null,
                                 null,
                                 CapturedTextProbe.NONE,
-                                PinnedEvidence.Reads.NONE),
+                                PinnedEvidence.Reads.empty()),
                         Instant.now())
                 .check();
     }

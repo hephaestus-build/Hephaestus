@@ -16,8 +16,14 @@ public interface PinnedEvidence {
             PinnedSources.Access access, UUID reviewId, UUID runId, String operation, JsonNode pin, JsonNode input);
 
     /** The verified receipts of this Check, with the sources of every successful open, including uncited ones. */
-    record Reads(Set<UUID> receipts, Set<SourceKind> opened) {
-        public static final Reads NONE = new Reads(Set.of(), Set.of());
+    record Reads(UUID checkId, Set<UUID> receipts, Set<SourceKind> opened) {
+        public Reads(Set<UUID> receipts, Set<SourceKind> opened) {
+            this(UUID.randomUUID(), receipts, opened);
+        }
+
+        public static Reads empty() {
+            return new Reads(Set.of(), Set.of());
+        }
 
         public Reads {
             receipts = Set.copyOf(receipts);
@@ -42,6 +48,9 @@ public interface PinnedEvidence {
     }
 
     Optional<Verified> verified(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode closure);
+
+    /** Compare the verified reads before starting the transaction that creates this Check. */
+    ScopedValue.Carrier prepareAdmission(ReadVersions.Check check, Set<UUID> receipts);
 
     /** The caller has persisted this Finding in the same transaction. */
     void keepCheck(long workspaceId, UUID review, UUID check, Set<UUID> receipts);

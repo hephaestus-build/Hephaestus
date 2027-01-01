@@ -337,13 +337,24 @@ class EvidenceService implements ReadVersions, PinnedEvidence, CaseEvidence, Unr
         return ScopedValue.where(PREPARED, Map.copyOf(prepared));
     }
 
+    @Override
+    public ScopedValue.Carrier prepareAdmission(Check check, Set<UUID> receipts) {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) throw new EvidenceUnavailable();
+        var result = compareNow(check, receipts.stream().sorted().toList(), false);
+        return ScopedValue.where(PREPARED, Map.of(check, result));
+    }
+
     private Comparison compareNow(Check check, boolean delivery) {
+        var ids = index.receipts(check.access().workspaceId(), check.id()).stream()
+                .sorted()
+                .toList();
+        return compareNow(check, ids, delivery);
+    }
+
+    private Comparison compareNow(Check check, List<UUID> ids, boolean delivery) {
         var access = check.access();
         if (access.savedCase() != null || access.audience().equals("BOARD"))
             return new Comparison(State.SAME, Set.of(), List.of());
-        var ids = index.receipts(access.workspaceId(), check.id()).stream()
-                .sorted()
-                .toList();
         if (delivery && ids.isEmpty()) return WITHDRAWN;
         var sources = new HashSet<SourceKind>();
         try {

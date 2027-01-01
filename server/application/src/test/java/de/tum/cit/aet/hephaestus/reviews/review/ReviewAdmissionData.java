@@ -316,7 +316,7 @@ public class ReviewAdmissionData {
                 practice.setSealedFeedbackMode(modes.effectiveModes(workspace, List.of(answer.practiceId()))
                         .getOrDefault(answer.practiceId(), FeedbackMode.OFF));
             var closed = new CheckAdmission.Closed(
-                    answer, null, null, null, null, null, captured, PinnedEvidence.Reads.NONE);
+                    answer, null, null, null, null, null, captured, PinnedEvidence.Reads.empty());
             admitted.add(admission.admit(workspace, review, closed, at).check().getId());
             if (item.getState() == ReviewItemState.LISTED) item.judge();
         }

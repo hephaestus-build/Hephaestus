@@ -846,7 +846,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 version,
                 null,
                 CapturedTextProbe.NONE,
-                PinnedEvidence.Reads.NONE);
+                PinnedEvidence.Reads.empty());
         return Objects.requireNonNull(new TransactionTemplate(transactions)
                         .execute(tx -> admission.admit(workspace, pending.review(), closed, Instant.now())))
                 .check()

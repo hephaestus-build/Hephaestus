@@ -357,9 +357,20 @@ class EvidenceServiceTest {
         when(tools.current(eq(reader), eq(check), eq(4L), eq(version), eq(operation), eq(RECORD)))
                 .thenReturn(current);
         var checks = List.of(new ReadVersions.Check(reader, check, 4, version));
+        var admission =
+                evidence.prepareAdmission(checks.getFirst(), verified.reads().receipts());
         var delivery = evidence.prepare(checks);
         TransactionSynchronizationManager.setActualTransactionActive(true);
         try {
+            admission.run(() -> {
+                assertThat(evidence.compare(reader, check, 4, version)).isEqualTo(ReadVersions.State.SAME);
+                when(index.receipts(7, check)).thenReturn(List.of(UUID.randomUUID()));
+                assertThat(evidence.compare(reader, check, 4, version)).isEqualTo(ReadVersions.State.WITHDRAWN);
+                when(index.receipts(7, check)).thenReturn(List.of(receipt.id()));
+            });
+            assertThatThrownBy(() -> evidence.prepareAdmission(
+                            checks.getFirst(), verified.reads().receipts()))
+                    .isInstanceOf(EvidenceUnavailable.class);
             delivery.run(() -> {
                 assertThat(evidence.compare(reader, check, 4, version)).isEqualTo(ReadVersions.State.SAME);
                 assertThat(evidence.currentSources(reader, check, 4, version))
@@ -374,7 +385,7 @@ class EvidenceServiceTest {
         } finally {
             TransactionSynchronizationManager.clear();
         }
-        verify(tools).current(reader, check, 4, version, operation, RECORD);
+        verify(tools, times(2)).current(reader, check, 4, version, operation, RECORD);
         assertThat(evidence.compare(reader, check, 4, version)).isEqualTo(ReadVersions.State.SAME);
         if (operation.equals("open")) current.put("version", "b");
         else

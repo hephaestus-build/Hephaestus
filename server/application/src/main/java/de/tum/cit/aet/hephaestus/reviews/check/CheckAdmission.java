@@ -139,7 +139,7 @@ public class CheckAdmission {
                 order,
                 closed.workflowKey(),
                 missingQuotes(workspaceId, known, closed));
-        var checkId = UUID.randomUUID();
+        var checkId = closed.reads().checkId();
         var seen = new HashMap<Integer, UUID>();
         var news = new ArrayList<ChecksAdmitted.ProblemNews>();
         var written = new ArrayList<Finding>();

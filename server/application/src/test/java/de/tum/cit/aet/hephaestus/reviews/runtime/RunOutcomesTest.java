@@ -145,7 +145,7 @@ class RunOutcomesTest {
             sections,
             cited -> CapturedTextProbe.Presence.GONE,
             List.of(),
-            PinnedEvidence.Reads.NONE);
+            PinnedEvidence.Reads.empty());
 
     private RunAuthority.Locked selected() {
         var practice = mock(PinnedPractice.class);
@@ -300,7 +300,7 @@ class RunOutcomesTest {
                                         split,
                                         CapturedTextProbe.NONE,
                                         List.of(),
-                                        PinnedEvidence.Reads.NONE)
+                                        PinnedEvidence.Reads.empty())
                                 .unread(assignment, body)))
                 .isEqualTo(unread);
     }
@@ -456,7 +456,7 @@ class RunOutcomesTest {
                 sections,
                 CapturedTextProbe.NONE,
                 List.of(),
-                PinnedEvidence.Reads.NONE);
+                PinnedEvidence.Reads.empty());
         var judgment = answer().required("judgment");
         ((ObjectNode) judgment.at("/evidence/0/quotes/0")).put("to", 2).put("quote", "one\ntwo");
         var check = proof.candidate(target, selected().assignment(target), judgment);
@@ -531,7 +531,7 @@ class RunOutcomesTest {
                         sections,
                         CapturedTextProbe.NONE,
                         List.of(),
-                        PinnedEvidence.Reads.NONE)
+                        PinnedEvidence.Reads.empty())
                 .candidate(target, selected().assignment(target), judgment)
                 .evidence()
                 .citations()
@@ -564,7 +564,7 @@ class RunOutcomesTest {
                 sections,
                 CapturedTextProbe.NONE,
                 List.of(),
-                PinnedEvidence.Reads.NONE);
+                PinnedEvidence.Reads.empty());
         var check = proof.candidate(target, selected().assignment(target), answer().required("judgment"));
         assertThat(check.evidence().citations())
                 .singleElement()
