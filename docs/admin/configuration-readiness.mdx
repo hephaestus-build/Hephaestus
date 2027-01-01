@@ -114,6 +114,24 @@ If you disable the provider, Hephaestus keeps the connections. People who use on
 You cannot disable or delete the last enabled sign-in provider.
 A Figma provider counts as a sign-in provider while account creation is on, or while an active account has connected Figma.
 
+### Connect Figma to a workspace
+
+Configure a [Figma OAuth app](https://developers.figma.com/docs/rest-api/oauth-apps/) for the workspace.
+The sign-in provider alone does not connect files.
+Register both redirect addresses for the organization.
+
+- Append `/oauth/callback/figma` to the public API base URL for the workspace connection.
+- Append `/figma/access` to the public web app origin for a member to confirm file access.
+
+Register the client ID, the client secret and the scopes in the workspace app settings.
+Select `current_user:read`, `file_metadata:read`, `file_content:read`, `file_versions:read`, `file_comments:read`, `file_comments:write`, `webhooks:read` and `webhooks:write`.
+To include [folders](https://developers.figma.com/docs/rest-api/folders-endpoints/), add `folders:read` if Figma permits it for this app.
+
+Use an account that can [create webhooks](https://developers.figma.com/docs/rest-api/webhooks/) for the selected files or folders.
+If a file does not appear, use **Check connection** with its link.
+If the check fails, verify the account's access in Figma and the app scopes.
+If the check succeeds, verify the selection and [who can read the file](../user/integrations#connect-figma).
+
 ### Recent sign-in for sensitive actions
 
 These actions require a sign-in from the last few minutes:
