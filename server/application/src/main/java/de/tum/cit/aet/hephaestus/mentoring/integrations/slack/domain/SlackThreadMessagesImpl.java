@@ -9,8 +9,10 @@ import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+@Repository
 @RequiredArgsConstructor
 class SlackThreadMessagesImpl implements SlackThreadMessages {
     private final JdbcClient jdbc;
