@@ -105,8 +105,7 @@ class TrialComparisonsService implements TrialComparisons {
         var plan = admitted.checkBudget(selection.plan());
         plan.checks().put("savedTrial", true);
         if (experiment != null) plan.checks().set("experiment", experiment);
-        var read = ReviewSourceReads.UnlockedRead.withoutFingerprints(selection.sources());
-        var review = recorder.record(trial, selection.workspace(), selection.pinned(), plan, read, capture.id());
+        var review = recorder.record(trial, selection.workspace(), selection.pinned(), plan, capture.id());
         material.ifPresent(data -> pin(ws, review, data.pin()));
         return review;
     }

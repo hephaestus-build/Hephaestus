@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.EvidenceWriters;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -73,6 +74,12 @@ interface ArtifactIndex {
             String authority,
             JsonNode address,
             @Nullable Long connectionId);
+
+    void keepCheck(long workspaceId, UUID review, UUID check, Set<UUID> receipts);
+
+    List<UUID> receipts(long workspaceId, UUID check);
+
+    Map<UUID, Instant> times(long workspaceId, Collection<UUID> checks);
 
     void keepFinding(long workspaceId, UUID review, UUID manifest, UUID finding, Set<UUID> inputs);
 

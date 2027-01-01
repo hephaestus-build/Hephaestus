@@ -22,6 +22,14 @@ import org.springframework.transaction.annotation.Transactional;
 @NamedInterface(name = "check", propagate = false)
 @Transactional(readOnly = true)
 public interface CheckRepository extends JpaRepository<ReviewCheck, UUID>, CheckQueries {
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.reviews.check.CheckPin(
+              c.id,c.reviewId,c.itemId,c.revision,r.baseVersion,r.requestedById,r.audience)
+            FROM ReviewCheck c JOIN Review r ON r.id=c.reviewId AND r.workspaceId=c.workspaceId
+            WHERE c.workspaceId=:workspaceId AND c.id IN :ids
+            """)
+    List<CheckPin> pins(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
+
     @Query(
             value =
                     "SELECT * FROM review_check WHERE workspace_id=:workspaceId AND review_id=:review AND practice_id=:practice AND item_id=:item ORDER BY id",
@@ -229,13 +237,6 @@ public interface CheckRepository extends JpaRepository<ReviewCheck, UUID>, Check
     @Query(value = """
         SELECT r.* FROM review_check r WHERE r.workspace_id=:workspaceId AND r.id IN (:ids) AND\s""" + BoardAudience.CHECK, nativeQuery = true)
     List<ReviewCheck> findShownIn(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
-
-    /** The checks that a feedback rests on. */
-    @Query(value = """
-        SELECT r.* FROM review_check r WHERE r.workspace_id = :workspaceId AND r.id IN (
-          SELECT b.check_id FROM text_source b WHERE b.workspace_id = :workspaceId AND b.feedback_id = :feedbackId)
-        """, nativeQuery = true)
-    List<ReviewCheck> findBasisOfFeedback(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
 
     /**
      * The later checks that can close feedback on these practices: not replaced by a newer one

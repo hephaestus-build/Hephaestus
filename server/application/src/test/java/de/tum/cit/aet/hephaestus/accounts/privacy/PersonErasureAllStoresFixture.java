@@ -40,7 +40,6 @@ final class PersonErasureAllStoresFixture {
             "run_event",
             "comment_placement",
             "account_export",
-            "card_command",
             "github.repository_access",
             "figma.file",
             "figma.member_grant",
@@ -546,25 +545,12 @@ final class PersonErasureAllStoresFixture {
                 later,
                 "removal_reason",
                 CANARY);
-        row("feedback_response", "workspace_id", workspace, "feedback_id", person.feedback(), "comment", CANARY);
-        row(
-                "card_command",
-                "operation_id",
-                UUID.randomUUID(),
-                "workspace_id",
-                workspace,
-                "feedback_id",
-                person.feedback(),
-                "copy_feedback_id",
-                person.feedback(),
-                "command",
-                "WITHDRAW",
-                "state",
-                "ENDED",
-                "confirmed_at",
-                now,
-                "settled_at",
-                now);
+        UUID finding = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM finding WHERE check_id=? AND workspace_id=?",
+                UUID.class,
+                person.result(),
+                workspace));
+        row("feedback_response", "workspace_id", workspace, "feedback_id", finding, "comment", CANARY);
         UUID problemId = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT problem_id FROM finding WHERE check_id=? AND workspace_id=?",
                 UUID.class,
@@ -660,7 +646,6 @@ final class PersonErasureAllStoresFixture {
         personalCall(person.account());
         seedMentoringPlanPerson(person);
         seedFeedbackPlan(person);
-        // A thread resolution goes with the person's copy on the work.
         UUID copyId = jdbc
                 .query(
                         "SELECT id FROM feedback_copy WHERE feedback_id=? AND workspace_id=? ORDER BY position LIMIT 1",
@@ -701,84 +686,6 @@ final class PersonErasureAllStoresFixture {
                     "state",
                     "PLANNED");
         }
-        UUID resolutionId = UUID.randomUUID();
-        row(
-                "feedback_thread_resolution",
-                "id",
-                resolutionId,
-                "workspace_id",
-                workspace,
-                "item_id",
-                Objects.requireNonNull(jdbc.queryForObject(
-                        "SELECT item_id FROM review_check WHERE id=? AND workspace_id=?",
-                        Long.class,
-                        person.result(),
-                        workspace)),
-                "thread_ref",
-                "thread-" + copyId,
-                "copy_id",
-                copyId,
-                "changed_at",
-                Timestamp.from(Instant.now()));
-        row(
-                "thread_message",
-                "id",
-                resolutionId,
-                "workspace_id",
-                workspace,
-                "wanted",
-                true,
-                "seen",
-                true,
-                "generation",
-                1,
-                "resolve_written",
-                false);
-        // A resolution written with the person's own provider account, as a personal token does: only its actor goes.
-        jdbc.query(
-                        "SELECT i.provider_user_key,p.type FROM identity i JOIN integration_server p ON p.id=i.provider_id"
-                                + " WHERE i.account_id=? AND p.type IN ('GITHUB','GITLAB') ORDER BY i.id LIMIT 1",
-                        (rows, index) -> new String[] {rows.getString(1), rows.getString(2)},
-                        account)
-                .forEach(identity -> {
-                    UUID actorThread = UUID.randomUUID();
-                    row(
-                            "feedback_thread_resolution",
-                            "id",
-                            actorThread,
-                            "workspace_id",
-                            workspace,
-                            "item_id",
-                            Objects.requireNonNull(jdbc.queryForObject(
-                                    "SELECT item_id FROM review_check WHERE id=? AND workspace_id=?",
-                                    Long.class,
-                                    person.result(),
-                                    workspace)),
-                            "thread_ref",
-                            "thread-actor-" + account,
-                            "copy_id",
-                            copyIdOf(person.feedback(), workspace),
-                            "changed_at",
-                            Timestamp.from(Instant.now()));
-                    row(
-                            "thread_message",
-                            "id",
-                            actorThread,
-                            "workspace_id",
-                            workspace,
-                            "wanted",
-                            true,
-                            "seen",
-                            true,
-                            "generation",
-                            1,
-                            "actor",
-                            identity[0],
-                            "provider",
-                            identity[1],
-                            "resolve_written",
-                            true);
-                });
         row(
                 "feedback_decision",
                 "workspace_id",
@@ -1833,14 +1740,6 @@ final class PersonErasureAllStoresFixture {
         insertedSingletons.clear();
     }
 
-    private UUID copyIdOf(UUID feedbackId, long workspace) {
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM feedback_copy WHERE feedback_id=? AND workspace_id=? ORDER BY position LIMIT 1",
-                UUID.class,
-                feedbackId,
-                workspace));
-    }
-
     private void row(String table, Object... fields) {
         Map<String, Object> values = new HashMap<>();
         for (int index = 0; index < fields.length; index += 2) {
@@ -2033,8 +1932,6 @@ final class PersonErasureAllStoresFixture {
                     assertThat(artifact.path("object_version").isNull()).isTrue();
                 });
             }
-            if (row.table().equals("thread_message"))
-                assertThat(remaining).as("erased thread message").isEmpty();
             if (row.table().equals("comment_placement"))
                 assertThat(remaining).as("erased comment").isEmpty();
             if (row.table().equals("board_feedback"))

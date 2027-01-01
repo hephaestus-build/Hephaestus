@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doReturn;
 
@@ -26,6 +27,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.DutyBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
@@ -39,6 +41,7 @@ import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
+import de.tum.cit.aet.hephaestus.work.evidence.ReadVersions;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -85,7 +88,9 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
     protected Evidence workEvidence;
 
     protected static final SourceKind CORE = new SourceKind("scm.pull-request.core");
-    protected static final Map<SourceKind, String> CURRENT_SOURCES = Map.of(CORE, "a".repeat(64));
+
+    @MockitoSpyBean
+    protected ReadVersions versions;
 
     @Autowired
     protected FeedbackRepository feedback;
@@ -125,7 +130,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
 
     @Autowired
     @FixtureSql.Rows
-    private JdbcTemplate fixtureRows;
+    protected JdbcTemplate fixtureRows;
 
     @Autowired
     protected PlatformTransactionManager transactionManager;
@@ -270,9 +275,10 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
     }
 
     private ReviewCheck check(CheckOutcome outcome, @Nullable String dimension, @Nullable String value) {
-        doReturn(new ProductItemQuery.FingerprintRead(CURRENT_SOURCES, null))
+        doReturn(ReadVersions.State.SAME).when(versions).compare(any(), any(), anyLong(), any());
+        doReturn(Currentness.CURRENT)
                 .when(productItems)
-                .read(argThat(item -> item != null && item.itemId() == itemId), any(), any(), any());
+                .compareRevision(argThat(item -> item != null && item.itemId() == itemId), any());
         var slots = List.of(new BoundModelSlot(
                 "review",
                 ModelKind.CHAT,
@@ -315,14 +321,13 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                                                     + mapper.writeValueAsString(value) + "]}"));
             fixtureRows.update(
                     "INSERT INTO"
-                            + " review_practice(review_id,practice_id,workspace_id,practice_version_id,status,method,capture_decision)"
-                            + " VALUES (?,?,?,?,'READY',?::jsonb,?::jsonb)",
+                            + " review_practice(review_id,practice_id,workspace_id,practice_version_id,status,method)"
+                            + " VALUES (?,?,?,?,'READY',?::jsonb)",
                     reviewId,
                     practiceId,
                     workspace.getId(),
                     versionId,
-                    method,
-                    mapper.writeValueAsString(Map.of("sourceFingerprints", Map.of(CORE.value(), "a".repeat(64)))));
+                    method);
             fixtureRows.update(
                     "INSERT INTO"
                             + " review_item(review_id,practice_id,item_id,item_kind,workspace_id,item_version,state)"
@@ -362,8 +367,8 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             fixtureRows.update(
                     "INSERT INTO"
-                            + " review_practice(review_id,practice_id,workspace_id,practice_version_id,status,method,capture_decision)"
-                            + " SELECT ?,practice_id,workspace_id,practice_version_id,status,method,capture_decision"
+                            + " review_practice(review_id,practice_id,workspace_id,practice_version_id,status,method)"
+                            + " SELECT ?,practice_id,workspace_id,practice_version_id,status,method"
                             + " FROM review_practice WHERE workspace_id=? AND review_id=? AND practice_id=?",
                     reviewId,
                     workspace.getId(),

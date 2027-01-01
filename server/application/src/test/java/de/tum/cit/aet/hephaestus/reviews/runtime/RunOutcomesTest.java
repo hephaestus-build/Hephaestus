@@ -143,7 +143,8 @@ class RunOutcomesTest {
             accounts,
             sections,
             cited -> CapturedTextProbe.Presence.GONE,
-            List.of());
+            List.of(),
+            Set.of());
 
     private RunAuthority.Locked selected() {
         var practice = mock(PinnedPractice.class);
@@ -292,7 +293,7 @@ class RunOutcomesTest {
 
         assertThat(String.join(
                         " ",
-                        new RunJudgment(Map.of(), accounts, split, CapturedTextProbe.NONE, List.of())
+                        new RunJudgment(Map.of(), accounts, split, CapturedTextProbe.NONE, List.of(), Set.of())
                                 .unread(assignment, body)))
                 .isEqualTo(unread);
     }
@@ -447,7 +448,8 @@ class RunOutcomesTest {
                 accounts,
                 sections,
                 CapturedTextProbe.NONE,
-                List.of());
+                List.of(),
+                Set.of());
         var judgment = answer().required("judgment");
         ((ObjectNode) judgment.at("/evidence/0/quotes/0")).put("to", 2).put("quote", "one\ntwo");
         var check = proof.candidate(target, selected().assignment(target), judgment);
@@ -516,7 +518,7 @@ class RunOutcomesTest {
                 .put("from", from)
                 .put("to", to)
                 .put("quote", String.join("\n", text.lines().toList().subList(from - 1, to)));
-        return new RunJudgment(Map.of("a", entry), accounts, sections, CapturedTextProbe.NONE, List.of())
+        return new RunJudgment(Map.of("a", entry), accounts, sections, CapturedTextProbe.NONE, List.of(), Set.of())
                 .candidate(target, selected().assignment(target), judgment)
                 .evidence()
                 .citations()
@@ -548,7 +550,8 @@ class RunOutcomesTest {
                 accounts,
                 sections,
                 CapturedTextProbe.NONE,
-                List.of());
+                List.of(),
+                Set.of());
         var check = proof.candidate(target, selected().assignment(target), answer().required("judgment"));
         assertThat(check.evidence().citations())
                 .singleElement()

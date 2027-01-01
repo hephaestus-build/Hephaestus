@@ -2,4 +2,4 @@
 "hephaestus": minor
 ---
 
-A review stores its observations and nothing more. It no longer writes comments on the work or cards on the practice page, and it no longer resolves a thread on the work by itself. Comments that are on the work stay, and you can still remove them.
+A review records Checks and Findings. A shared session can comment on the work. A personal session can explain a Finding in private. A review no longer resolves a thread by itself.

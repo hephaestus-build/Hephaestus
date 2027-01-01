@@ -7,8 +7,8 @@ import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 
@@ -30,7 +30,7 @@ public interface EvidenceReader {
             long reader,
             String version,
             @Nullable Instant observedAt,
-            Map<SourceKind, String> fingerprints,
+            Set<SourceKind> currentSources,
             @Nullable Citation citation,
             boolean discussion) {}
 
