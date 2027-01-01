@@ -55,9 +55,9 @@ class FeedbackGateTest {
     /** No source reads the work here, so work that is still there stops as not visible. */
     @Test
     void shouldStopFeedbackOnWorkThatIsRemovedOrUnknownInTheWorkspace() {
-        assertThat(reasonOnWork(new WorkItems.Stored(ITEM, "scm.pull_request", null)))
+        assertThat(reasonOnWork(new WorkItems.Stored(ITEM, "github.pull_request", null, null, null, null)))
                 .isEqualTo(FeedbackStopReason.ITEM_NOT_VISIBLE);
-        assertThat(reasonOnWork(new WorkItems.Stored(ITEM, "scm.pull_request", Instant.EPOCH)))
+        assertThat(reasonOnWork(new WorkItems.Stored(ITEM, "github.pull_request", Instant.EPOCH, null, null, null)))
                 .isEqualTo(FeedbackStopReason.ITEM_GONE);
         assertThat(reasonOnWork()).isEqualTo(FeedbackStopReason.ITEM_GONE);
     }

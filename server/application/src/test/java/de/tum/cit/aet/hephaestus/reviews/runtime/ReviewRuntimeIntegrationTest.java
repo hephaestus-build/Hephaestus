@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.runtime;
 
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
@@ -219,7 +220,7 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
                 change.base(),
                 change.head(),
                 change.title(),
-                scenario.item().getSourceId());
+                StoredWorkFixtures.mirrorId(jdbc, scenario.workspace().getId(), scenario.item().getId()));
         long workspace = scenario.workspace().getId();
         long author = Objects.requireNonNull(scenario.account().getId());
         long item = scenario.item().getId();
