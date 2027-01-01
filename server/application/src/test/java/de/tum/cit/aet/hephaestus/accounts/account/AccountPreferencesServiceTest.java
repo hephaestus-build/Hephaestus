@@ -7,7 +7,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.account.auth.AccountDirectoryService;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Clock;
 import java.util.Optional;
@@ -19,7 +18,7 @@ class AccountPreferencesServiceTest extends BaseUnitTest {
     private final AccountRepository accounts = mock(AccountRepository.class);
     private final Account account = new Account("Octocat");
     private final AccountDirectoryService directory = new AccountDirectoryService(
-            accounts, mock(IssuedJwtRepository.class), Clock.systemUTC(), event -> {}, (kind, refs) -> {});
+            accounts, Clock.systemUTC(), event -> {}, (kind, refs) -> {});
     private final AccountPreferencesService service = new AccountPreferencesService(directory, directory);
 
     AccountPreferencesServiceTest() {

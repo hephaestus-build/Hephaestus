@@ -36,6 +36,7 @@ class PilotRoleCoverageTest extends HephaestusArchitectureTest {
             // Identity and account lookups that connections, workspaces and practices need in every role.
             "accounts.account.AccountPreferencesService",
             "accounts.account.auth.AccountDirectoryService",
+            "accounts.sessions.auth.SessionIssuanceHolds",
             "accounts.identities.auth.AccountIdentityQueryService",
             // The operator statement supplies workspace support resources in every role.
             "accounts.account.auth.AccountRoleHoldService",

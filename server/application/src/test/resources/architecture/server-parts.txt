@@ -1,5 +1,4 @@
 # debt: shrink-only
-accounts.account.auth.AccountDirectoryService -> accounts.sessions.jwt.IssuedJwtRepository | Accounts
 accounts.identities.auth.PeopleRegistryService -> accounts.privacy.adapter.RowSweepAdmission | Accounts
 accounts.identities.auth.PeopleRegistryService -> accounts.signin.oauth.VerifiedAccountClaim | Accounts
 context.access.spi.ToolRepositoryAccess -> context.queries.workspace.MonitoredReadersProof | Context

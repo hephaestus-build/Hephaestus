@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.accounts.account.auth;
+package de.tum.cit.aet.hephaestus.accounts.sessions.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -22,10 +22,10 @@ class AccountStandingTest extends BaseUnitTest {
     void settingsWaitForTheActingAccountBeforeCheckingItsStanding(@Nullable String status) {
         var accounts = mock(AccountRepository.class);
         when(accounts.lockStatusForShare(42L)).thenReturn(Optional.ofNullable(status));
-        var directory = new AccountDirectoryService(
-                accounts, mock(IssuedJwtRepository.class), Clock.systemUTC(), event -> {}, (kind, refs) -> {});
+        var holds = new SessionIssuanceHolds(
+                accounts, mock(IssuedJwtRepository.class), Clock.systemUTC());
 
-        assertThat(directory.holdActiveAccount(42L)).isEqualTo("ACTIVE".equals(status));
+        assertThat(holds.holdActiveAccount(42L)).isEqualTo("ACTIVE".equals(status));
         verify(accounts).lockStatusForShare(42L);
     }
 }
