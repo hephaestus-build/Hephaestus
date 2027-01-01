@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.ai.spi.UsagePricingState;
+import de.tum.cit.aet.hephaestus.ai.usage.spi.UsagePricingState;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;

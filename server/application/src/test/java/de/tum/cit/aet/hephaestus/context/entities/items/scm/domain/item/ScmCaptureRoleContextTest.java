@@ -3,9 +3,11 @@ package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.accounts.identities.people.People;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.ExactPersonIdentityResolver;
+import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemAccess;
+import de.tum.cit.aet.hephaestus.context.access.scm.ScmRepositoryAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkPins;
 import de.tum.cit.aet.hephaestus.context.queries.ItemEventService;

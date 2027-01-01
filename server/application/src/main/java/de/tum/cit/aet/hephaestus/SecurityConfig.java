@@ -1,13 +1,12 @@
 package de.tum.cit.aet.hephaestus;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
-import de.tum.cit.aet.hephaestus.accounts.auth.PasskeySignInPaths;
-import de.tum.cit.aet.hephaestus.accounts.auth.web.PublicUsageReadRequestMatcher;
+import de.tum.cit.aet.hephaestus.accounts.account.web.PublicUsageReadRequestMatcher;
 import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.InstalledClientRegistry;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.PasskeySignInPaths;
 import de.tum.cit.aet.hephaestus.accounts.signin.ratelimit.AuthRateLimitFilter;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectableTool;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.ConversationScopeEpoch;
-import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.security.HostAddresses;
 import de.tum.cit.aet.hephaestus.platform.security.ProblemSecurityResponses;
 import de.tum.cit.aet.hephaestus.platform.security.SecurityHeaders;
@@ -17,6 +16,7 @@ import de.tum.cit.aet.hephaestus.platform.web.CorsProperties;
 import de.tum.cit.aet.hephaestus.platform.web.ProblemResponse;
 import de.tum.cit.aet.hephaestus.platform.web.RequestReference;
 import de.tum.cit.aet.hephaestus.platform.web.WebAppRequests;
+import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.Cookie;

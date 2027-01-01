@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.spi;
 
-import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
+import de.tum.cit.aet.hephaestus.platform.persistence.events.ContentFree;
 import java.util.UUID;
 
 /** A private experiment ended. Only its requester may open it. */

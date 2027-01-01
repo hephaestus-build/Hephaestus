@@ -16,7 +16,7 @@ import de.tum.cit.aet.hephaestus.context.connections.rules.Upkeep.Expiry;
 import de.tum.cit.aet.hephaestus.context.connections.rules.Upkeep.Failure;
 import de.tum.cit.aet.hephaestus.context.connections.rules.Upkeep.StoredToken;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
-import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
+import de.tum.cit.aet.hephaestus.platform.jobs.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;

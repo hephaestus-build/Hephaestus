@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind.GITH
 import static de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind.GITHUB_PULL_REQUEST;
 import static de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind.GITHUB_PULL_REQUEST_REVIEW;
 
+import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent.Target;
@@ -19,7 +20,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.git.Git
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.git.GitFiles;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.PullRequestChecksSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemService;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmReviewHold;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmToolPause;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.workurl.ReviewedWorkUrls;

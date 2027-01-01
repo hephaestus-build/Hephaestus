@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import de.tum.cit.aet.hephaestus.learning.version.RuntimePackages;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;

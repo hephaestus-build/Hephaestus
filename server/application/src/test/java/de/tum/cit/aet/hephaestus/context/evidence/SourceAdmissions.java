@@ -4,10 +4,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations.Section;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.IntegrationManifest.ReviewContribution;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceOperationManifest;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceOperations.Section;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;

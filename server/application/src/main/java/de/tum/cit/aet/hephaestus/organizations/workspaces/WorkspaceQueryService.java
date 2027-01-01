@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces;
 
-import de.tum.cit.aet.hephaestus.accounts.access.CurrentScmIdentityHolder;
-import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.accounts.account.access.SecurityUtils;
+import de.tum.cit.aet.hephaestus.accounts.identities.access.CurrentScmIdentityHolder;
+import de.tum.cit.aet.hephaestus.accounts.identities.people.People;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
-import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceElevationContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceAddress;

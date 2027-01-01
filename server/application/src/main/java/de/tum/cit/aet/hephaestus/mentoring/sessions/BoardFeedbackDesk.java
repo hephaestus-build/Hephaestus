@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.sessions;
 
-import de.tum.cit.aet.hephaestus.ai.spi.ConversationContextShare;
+import de.tum.cit.aet.hephaestus.ai.models.spi.ConversationContextShare;
 import de.tum.cit.aet.hephaestus.mentoring.board.BoardFeedbackStore;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.BoardFeedbackDoor;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.OpenBoardFeedback;

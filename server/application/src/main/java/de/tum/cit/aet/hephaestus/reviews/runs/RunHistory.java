@@ -1,16 +1,16 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.McpWorkspaceDirectory;
+import de.tum.cit.aet.hephaestus.accounts.clients.spi.McpWorkspaceDirectory;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedSources;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.context.evidence.StepDetails;
 import de.tum.cit.aet.hephaestus.context.evidence.UnreadEvidence;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
+import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.runs.trace.dto.ReviewCallDTO;

@@ -9,8 +9,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks.Binding;
-import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.ai.models.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.ai.providers.runtime.SessionCallbacks.Binding;
 import de.tum.cit.aet.hephaestus.context.evidence.ItemsErased;
 import de.tum.cit.aet.hephaestus.context.evidence.PersonWorkErased;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.ToolDisconnects.ForgetLooks;

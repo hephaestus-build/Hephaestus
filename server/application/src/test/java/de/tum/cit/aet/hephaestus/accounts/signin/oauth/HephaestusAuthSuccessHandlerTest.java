@@ -9,13 +9,13 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
-import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.ClientSessionService;
 import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.InstalledClient;
 import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.InstalledClientRegistry;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.HephaestusJwtIssuer;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.signin.stepup.StepUpRequiredException;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEvent;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventData;

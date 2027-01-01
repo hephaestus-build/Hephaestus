@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.context.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries.PracticeVersionFacts;

@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.context.access.spi.ToolRepositoryAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.PublicRepositoryVisibility;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolRepositoryAccess;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.MonitoredReadersProof;
 import java.util.Collection;
 import java.util.List;

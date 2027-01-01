@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.context.commands.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
-import de.tum.cit.aet.hephaestus.platform.provider.SourceControlContract;
+import de.tum.cit.aet.hephaestus.platform.egress.provider.SourceControlContract;
 import java.io.Serial;
 import org.jspecify.annotations.Nullable;
 

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace;
 
-import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
+import de.tum.cit.aet.hephaestus.platform.telemetry.logging.LoggingUtils;
 import java.io.Serial;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;

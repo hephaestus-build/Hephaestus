@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.context.commands.emergencystop;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIssuanceHolds;
+import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountIssuanceHolds;
 import de.tum.cit.aet.hephaestus.context.commands.silentmode.SilentModeService;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AdminAction;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
-import de.tum.cit.aet.hephaestus.platform.errors.PreconditionFailedException;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
+import de.tum.cit.aet.hephaestus.platform.web.errors.PreconditionFailedException;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;

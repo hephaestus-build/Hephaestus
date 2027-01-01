@@ -43,12 +43,12 @@ context.entities.items.scm.domain.item.EvidenceAdapter#stored -> StoredWorkReade
 context.entities.items.scm.domain.item.IssueEvidenceVersion#of -> StoredWorkReader#issue | HELD the version is of an item that the source access admitted
 context.entities.items.scm.domain.item.IssueEvidenceVersion#reviewedComments -> StoredWorkReader#messages | HELD the version is of an item that the source access admitted
 context.entities.items.scm.domain.item.PullRequestChecksSource#checks -> StoredWorkReader#change | HELD the source id comes from an item of the workspace
-context.entities.items.scm.domain.item.ScmItemAccess#work -> StoredWorkReader#revision | HELD the source id comes from an item of the workspace
-context.entities.items.scm.domain.item.ScmItemSourceAccess$Direct#repository -> StoredWorkReader#repository | CHECKED the access authorizes the workspace for the repository of the item's source
-context.entities.items.scm.domain.item.ScmItemSourceAccess$Direct#review -> StoredWorkReader#review | CHECKED the access authorizes the workspace for the repository of the item's source
-context.entities.items.scm.domain.item.ScmItemSourceAccess$Read#<init> -> StoredWorkReader#repositories | CHECKED the access authorizes the workspace for the repository of the item's source
-context.entities.items.scm.domain.item.ScmItemSourceAccess$Read#<init> -> StoredWorkReader#reviews | CHECKED the access authorizes the workspace for the repository of the item's source
-context.entities.items.scm.domain.item.ScmRepositoryAccess#require -> StoredWorkReader#repository | HELD the workspace item or its work names the repository and the caller checks monitoring before use
+context.access.scm.ScmItemAccess#work -> StoredWorkReader#revision | HELD the source id comes from an item of the workspace
+context.access.scm.ScmItemSourceAccess$Direct#repository -> StoredWorkReader#repository | CHECKED the access authorizes the workspace for the repository of the item's source
+context.access.scm.ScmItemSourceAccess$Direct#review -> StoredWorkReader#review | CHECKED the access authorizes the workspace for the repository of the item's source
+context.access.scm.ScmItemSourceAccess$Read#<init> -> StoredWorkReader#repositories | CHECKED the access authorizes the workspace for the repository of the item's source
+context.access.scm.ScmItemSourceAccess$Read#<init> -> StoredWorkReader#reviews | CHECKED the access authorizes the workspace for the repository of the item's source
+context.access.scm.ScmRepositoryAccess#require -> StoredWorkReader#repository | HELD the workspace item or its work names the repository and the caller checks monitoring before use
 context.entities.items.scm.domain.item.ScmWorkLookup#closedBy -> StoredWorkReader#closedBy | HELD the change is the source of an item of the workspace
 context.entities.items.scm.domain.item.ScmWorkLookup#current -> StoredWorkReader#change | HELD the source id comes from an item of the workspace
 context.entities.items.scm.domain.item.ScmWorkLookup#current -> StoredWorkReader#issue | HELD the source id comes from an item of the workspace
@@ -63,7 +63,7 @@ context.entities.items.scm.domain.item.DeliveredCommentLookupService#findForPull
 context.entities.items.scm.domain.item.DeliveredCommentLookupService#findForPullRequest -> StoredWorkReader#reviewsOf | CHECKED the method reads only after it found the item of the workspace for the pull request
 context.entities.items.scm.domain.item.ScmItemRows#join -> StoredWorkReader#repositories | HELD the ids come from items of the workspace
 context.entities.items.scm.domain.item.ScmItemRows#join -> StoredWorkReader#sources | HELD the ids come from items of the workspace
-context.entities.items.scm.domain.item.ScmRepositoryAccess#claim -> StoredWorkReader#claimForIndex | CHECKED the method first checks that the workspace monitors the repository
+context.access.scm.ScmRepositoryAccess#claim -> StoredWorkReader#claimForIndex | CHECKED the method first checks that the workspace monitors the repository
 context.entities.items.scm.privacy.GitRepositoryHistoryPersonDataStore#export -> StoredWorkReader#repositories | NO_REQUEST an export of a person names the repositories of their own commits
 context.entities.items.scm.workspace.ExcludedRepositoryWithdrawalService#withdrawHoldings -> StoredWorkReader#repositoryId | NO_REQUEST an instance admin excluded the repository from every workspace
 context.entities.items.scm.workspace.adapter.ItemReadersAdapter#undivided -> StoredWorkReader#repositories | HELD the ids are the sources of repository items of the workspace
@@ -116,6 +116,6 @@ context.integrations.gitlab.entities.items.GitLabWorkRows#reviewers -> GitLabWor
 context.integrations.gitlab.entities.items.GitLabWorkRows#work -> GitLabWorkRowsRepository#findChange | HELD the reader has the right to the item of its workspace that names the row
 context.integrations.gitlab.entities.items.GitLabWorkRows#work -> GitLabWorkRowsRepository#findIssue | HELD the reader has the right to the item of its workspace that names the row
 context.integrations.gitlab.entities.items.monitoring.ConnectionProjectService#rows -> ProjectRepository#findAllByServerIdAndNativeIdIn | HELD the projects that the connection of the workspace includes name the ids
-context.entities.items.scm.domain.item.ScmItemSourceAccess$Read#repository -> StoredWorkReader#repository | CHECKED the access authorizes the workspace for the repository of the item's source
-context.entities.items.scm.domain.item.ScmItemSourceAccess$Read#review -> StoredWorkReader#review | CHECKED the access authorizes the workspace for the repository of the item's source
+context.access.scm.ScmItemSourceAccess$Read#repository -> StoredWorkReader#repository | CHECKED the access authorizes the workspace for the repository of the item's source
+context.access.scm.ScmItemSourceAccess$Read#review -> StoredWorkReader#review | CHECKED the access authorizes the workspace for the repository of the item's source
 context.entities.items.scm.domain.item.EvidenceAdapter#locate -> StoredWorkReader#numbered | CHECKED the workspace monitors the repository and the adapter checks the connection again on the item

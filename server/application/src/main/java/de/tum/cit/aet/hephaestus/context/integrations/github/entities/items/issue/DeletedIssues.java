@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEven
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.deleteditem.DeletedItemKind;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.deleteditem.DeletedItems;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
-import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
+import de.tum.cit.aet.hephaestus.platform.web.errors.TransientFailures;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;

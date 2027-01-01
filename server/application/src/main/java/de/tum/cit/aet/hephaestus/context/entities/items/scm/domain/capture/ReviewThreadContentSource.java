@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture;
 
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.context.WorkspaceScmProjection;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredReview;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceKind;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.node.JsonNodeFactory;

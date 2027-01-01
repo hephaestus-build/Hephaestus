@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.repository;
 
 import static de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabSyncConstants.extractEntityId;
-import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
+import static de.tum.cit.aet.hephaestus.platform.telemetry.logging.LoggingUtils.sanitizeForLog;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;

@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identities.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencingToken;

@@ -6,8 +6,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIssuanceHolds;
+import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountIssuanceHolds;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;

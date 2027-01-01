@@ -7,7 +7,7 @@ import static org.mockito.Mockito.when;
 import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply.FailureKind;
-import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
+import de.tum.cit.aet.hephaestus.platform.telemetry.logging.LogCapture;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;

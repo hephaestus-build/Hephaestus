@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.outline.sync.jobs;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.Outline.Access;

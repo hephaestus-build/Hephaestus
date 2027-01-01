@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.context.sync.inbox;
 
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
-import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
+import de.tum.cit.aet.hephaestus.platform.runtime.time.ControlledClock;
+import de.tum.cit.aet.hephaestus.platform.web.errors.TransientFailures;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.SQLException;

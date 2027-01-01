@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.spi;
 
-import de.tum.cit.aet.hephaestus.platform.provider.SourceControlContract;
+import de.tum.cit.aet.hephaestus.platform.egress.provider.SourceControlContract;
 import org.jspecify.annotations.Nullable;
 
 /**

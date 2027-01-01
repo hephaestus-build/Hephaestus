@@ -3,11 +3,11 @@ package de.tum.cit.aet.hephaestus.platform.audit.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.ai.models.CreateWorkspaceLlmConnectionRequestDTO;
 import de.tum.cit.aet.hephaestus.ai.models.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.ai.models.LlmAuthMode;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.learning.practice.dto.CreatePracticeRequestDTO;
 import de.tum.cit.aet.hephaestus.learning.practice.dto.PracticeDTO;
 import de.tum.cit.aet.hephaestus.learning.practice.dto.UpdatePracticeRequestDTO;

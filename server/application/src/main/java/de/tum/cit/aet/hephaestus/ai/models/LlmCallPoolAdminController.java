@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.ai.models;
 
-import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;

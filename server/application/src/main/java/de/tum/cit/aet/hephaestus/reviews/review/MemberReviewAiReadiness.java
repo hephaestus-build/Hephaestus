@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.ai.run.model.RunModelRoutes;
-import de.tum.cit.aet.hephaestus.ai.run.model.RunModelUse;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelRoutes;
+import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberAiPreferences;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;

@@ -2,9 +2,6 @@ package de.tum.cit.aet.hephaestus.ai;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.ai.config.ModelPurpose;
-import de.tum.cit.aet.hephaestus.ai.config.WorkspaceModelAssignment;
-import de.tum.cit.aet.hephaestus.ai.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.ai.models.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.ai.models.LlmConnection;
 import de.tum.cit.aet.hephaestus.ai.models.LlmConnectionRepository;
@@ -16,11 +13,14 @@ import de.tum.cit.aet.hephaestus.ai.models.WorkspaceLlmConnection;
 import de.tum.cit.aet.hephaestus.ai.models.WorkspaceLlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.ai.models.WorkspaceLlmModel;
 import de.tum.cit.aet.hephaestus.ai.models.WorkspaceLlmModelRepository;
-import de.tum.cit.aet.hephaestus.ai.spi.UsagePricingState;
+import de.tum.cit.aet.hephaestus.ai.models.config.ModelPurpose;
+import de.tum.cit.aet.hephaestus.ai.models.config.WorkspaceModelAssignment;
+import de.tum.cit.aet.hephaestus.ai.models.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEvent;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.ai.usage.UsageSourceType;
+import de.tum.cit.aet.hephaestus.ai.usage.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;

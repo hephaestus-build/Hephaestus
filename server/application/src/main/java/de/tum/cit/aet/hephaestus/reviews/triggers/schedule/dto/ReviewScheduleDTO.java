@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.triggers.schedule.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
+import de.tum.cit.aet.hephaestus.accounts.account.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewCadence;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;

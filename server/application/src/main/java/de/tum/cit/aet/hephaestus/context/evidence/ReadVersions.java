@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.evidence;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import java.time.Instant;
 import java.util.Collection;

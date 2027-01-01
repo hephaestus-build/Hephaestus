@@ -14,11 +14,11 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
-import de.tum.cit.aet.hephaestus.accounts.AccountController;
-import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
-import de.tum.cit.aet.hephaestus.accounts.access.RequireOrganizationAdmin;
-import de.tum.cit.aet.hephaestus.accounts.access.RequireOrganizationOrInstanceAdmin;
-import de.tum.cit.aet.hephaestus.accounts.operator.OperatorStatementController;
+import de.tum.cit.aet.hephaestus.accounts.account.AccountController;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RequireInstanceAdmin;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RequireOrganizationAdmin;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RequireOrganizationOrInstanceAdmin;
+import de.tum.cit.aet.hephaestus.accounts.account.operator.OperatorStatementController;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataDeliveryController;
 import de.tum.cit.aet.hephaestus.architecture.conditions.WorkspaceParameters;
 import de.tum.cit.aet.hephaestus.architecture.conditions.WorkspaceQueryParameters;
@@ -283,7 +283,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             WorkspaceAgnostic.class);
 
     private static final List<String> CORE_AUTH_PACKAGES = List.of(
-            BASE_PACKAGE + ".accounts.auth",
+            BASE_PACKAGE + ".accounts.account.auth",
             BASE_PACKAGE + ".accounts.signin",
             BASE_PACKAGE + ".accounts.sessions",
             BASE_PACKAGE + ".accounts.clients.authorization",

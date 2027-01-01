@@ -34,13 +34,13 @@ class PilotRoleCoverageTest extends HephaestusArchitectureTest {
      */
     private static final Set<String> EVERY_ROLE = Set.of(
             // Identity and account lookups that connections, workspaces and practices need in every role.
-            "accounts.AccountPreferencesService",
-            "accounts.auth.AccountDirectoryService",
-            "accounts.auth.AccountIdentityQueryService",
+            "accounts.account.AccountPreferencesService",
+            "accounts.account.auth.AccountDirectoryService",
+            "accounts.identities.auth.AccountIdentityQueryService",
             // The operator statement supplies workspace support resources in every role.
-            "accounts.auth.AccountRoleHoldService",
-            "accounts.auth.AccountSummaryQueryService",
-            "accounts.auth.adapter.RowSweepAdmission",
+            "accounts.account.auth.AccountRoleHoldService",
+            "accounts.account.auth.AccountSummaryQueryService",
+            "accounts.privacy.adapter.RowSweepAdmission",
             // Shared consumers still load with the server flag off. AccountProviderRegistry reads provider
             // metadata and SourceProviderNamespaces needs registration in the caller's transaction.
             "accounts.identities.AccountProviderRegistry",
@@ -49,7 +49,7 @@ class PilotRoleCoverageTest extends HephaestusArchitectureTest {
             // Work that has no organization yet finds it here, also in the roles for webhooks and workers.
             "organizations.organization.OrganizationEntries",
             // Instance settings and policy that every role reads.
-            "accounts.operator.OperatorStatementService",
+            "accounts.account.operator.OperatorStatementService",
             "operations.installation.settings.PublicUsagePolicyService",
             "operations.installation.configuration.ConfigurationReadinessEvaluator",
             "operations.releases.RunningRelease",
@@ -64,7 +64,7 @@ class PilotRoleCoverageTest extends HephaestusArchitectureTest {
             // Connection readers check each person's AI choice before they return work.
             "accounts.privacy.LinkedPersonAiChoices",
             // Configuration changes need an audit actor in each role.
-            "accounts.access.AccountAuditCaller",
+            "accounts.account.access.AccountAuditCaller",
             // The change log and the privacy journal, fences and restrictions that writers in every role pass.
             "platform.audit.config.ConfigAuditRecorder",
             "platform.audit.config.ConfigAuditService",
@@ -77,8 +77,8 @@ class PilotRoleCoverageTest extends HephaestusArchitectureTest {
             "accounts.privacy.PrivacyJournalShipping",
             "accounts.privacy.AccountOwnerScope",
             // The evaluation harness. Its own condition keeps it out of every deployment.
-            "evaluation.operations.EvaluationConfiguration",
-            "evaluation.operations.EvaluationController");
+            "evaluation.runs.scenario.EvaluationConfiguration",
+            "evaluation.runs.scenario.EvaluationController");
 
     @Test
     void shouldGateEveryPilotBeanOnTheServerRoleExceptTheListedOnes() {
@@ -171,7 +171,7 @@ class PilotRoleCoverageTest extends HephaestusArchitectureTest {
                 || name.startsWith(ROOT + "operations.")
                 || name.startsWith(ROOT + "platform.audit.")
                 || name.startsWith(ROOT + "platform.privacy.")
-                || name.startsWith(ROOT + "evaluation.operations.")
+                || name.startsWith(ROOT + "evaluation.runs.scenario.")
                 || name.startsWith(ROOT + "organizations.organization.");
     }
 

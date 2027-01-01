@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditAction;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ElevatedAccess;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.PersonalSpaceAuditErasure;
-import de.tum.cit.aet.hephaestus.platform.errors.ConfigAuditUnavailableException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.ConfigAuditUnavailableException;
 import java.time.Clock;
 import java.util.List;
 import java.util.Optional;

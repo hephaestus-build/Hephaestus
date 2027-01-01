@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.context.commands.silentmode;
 
-import de.tum.cit.aet.hephaestus.accounts.access.EarlierPasskeyCheckSuffices;
-import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
-import de.tum.cit.aet.hephaestus.accounts.access.RequireOrganizationAdmin;
-import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RequireOrganizationAdmin;
+import de.tum.cit.aet.hephaestus.accounts.sessions.web.CurrentAccount;
+import de.tum.cit.aet.hephaestus.accounts.signin.access.EarlierPasskeyCheckSuffices;
+import de.tum.cit.aet.hephaestus.accounts.signin.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;
 import de.tum.cit.aet.hephaestus.platform.audit.Audited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;

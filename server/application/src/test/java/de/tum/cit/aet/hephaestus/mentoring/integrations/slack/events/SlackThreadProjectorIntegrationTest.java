@@ -9,10 +9,10 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
-import de.tum.cit.aet.hephaestus.accounts.people.People;
+import de.tum.cit.aet.hephaestus.accounts.identities.people.People;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;

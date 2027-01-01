@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.learning.material.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.learning.contract.LearningRefDTO;
+import de.tum.cit.aet.hephaestus.learning.material.contract.LearningRefDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import org.jspecify.annotations.Nullable;

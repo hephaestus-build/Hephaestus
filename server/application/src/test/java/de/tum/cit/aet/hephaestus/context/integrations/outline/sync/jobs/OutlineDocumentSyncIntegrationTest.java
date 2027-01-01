@@ -16,10 +16,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccount;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
+import de.tum.cit.aet.hephaestus.accounts.account.spi.HumanAccount;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencingToken;

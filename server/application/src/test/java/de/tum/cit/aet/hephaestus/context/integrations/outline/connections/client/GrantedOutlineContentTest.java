@@ -22,7 +22,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contra
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineContent.Part;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineContent.Person;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineContent.Text;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.ArrayList;

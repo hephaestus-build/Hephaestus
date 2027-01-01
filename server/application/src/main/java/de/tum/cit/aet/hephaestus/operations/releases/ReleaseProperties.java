@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.releases;
 
 import de.tum.cit.aet.hephaestus.organizations.workspaces.instance.WebAppRelease;
-import de.tum.cit.aet.hephaestus.platform.image.ImageReference;
+import de.tum.cit.aet.hephaestus.platform.web.image.ImageReference;
 import jakarta.validation.constraints.Pattern;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;

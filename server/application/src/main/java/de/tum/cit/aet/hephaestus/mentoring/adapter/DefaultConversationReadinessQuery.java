@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.adapter;
 
-import de.tum.cit.aet.hephaestus.ai.run.model.RunModelRoutes;
-import de.tum.cit.aet.hephaestus.ai.run.model.RunModelUse;
+import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelRoutes;
+import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalSessionRuntime;
 import de.tum.cit.aet.hephaestus.mentoring.spi.ConversationReadinessQuery;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;

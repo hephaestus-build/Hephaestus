@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.monitoring;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnection;
@@ -12,7 +13,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.Repository
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.SharedRepositories;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.SharedRepositories.SharedRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.WorkspaceRepositoryMonitorService;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.monitoring.AvailableRepositoriesDTO.AvailableRepositoryDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.monitoring.ConnectionRepositoryDetailDTO.RepositoryEndingDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.monitoring.IncludeRepositoriesRequestDTO.RepositoryToIncludeDTO;
@@ -24,8 +24,8 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repo
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryRepository.OldestWork;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;

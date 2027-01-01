@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.item;
 
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
-import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.sessions.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.item.OutlineInsightsDTO.OutlineDocumentRowDTO;
 import de.tum.cit.aet.hephaestus.context.queries.AdmittedWorkService;
@@ -11,9 +11,9 @@ import de.tum.cit.aet.hephaestus.context.queries.WorkItemPageDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceScopedController;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Schema;

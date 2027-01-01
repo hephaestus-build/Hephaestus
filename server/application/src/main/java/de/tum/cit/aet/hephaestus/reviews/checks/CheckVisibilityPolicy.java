@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.checks;
 
-import de.tum.cit.aet.hephaestus.context.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries.PracticeVersionFacts;

@@ -150,7 +150,7 @@ function javaRedirects(
 	matches("path-alias", /["'](?:redirect|forward):(?:\/|https?:\/\/)/gu);
 	matches("path-alias", /\b(?:setStatus|status|valueOf)\(\s*30[178]\s*\)/gu);
 	if (
-		!/\/(?:accounts\/(?:auth\/web|signin\/oauth)|context\/connections\/connection\/oauth)\//u.test(
+		!/\/(?:accounts\/(?:signin\/web|signin\/oauth)|context\/connections\/connection\/oauth)\//u.test(
 			file,
 		)
 	) {

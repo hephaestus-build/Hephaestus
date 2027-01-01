@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.queries.people;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
-import de.tum.cit.aet.hephaestus.accounts.auth.dto.ProviderIdentityRefDTO;
+import de.tum.cit.aet.hephaestus.accounts.account.dto.AccountRefDTO;
+import de.tum.cit.aet.hephaestus.accounts.identities.dto.ProviderIdentityRefDTO;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference.Visible;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.AccountSettings;

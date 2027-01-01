@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.platform.runtime;
 
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;

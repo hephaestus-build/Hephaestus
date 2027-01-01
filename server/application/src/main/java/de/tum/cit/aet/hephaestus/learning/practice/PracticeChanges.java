@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.learning.practice;
 
-import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
-import de.tum.cit.aet.hephaestus.accounts.auth.AccountReferenceService;
+import de.tum.cit.aet.hephaestus.accounts.account.access.SecurityUtils;
+import de.tum.cit.aet.hephaestus.accounts.account.auth.AccountReferenceService;
 import de.tum.cit.aet.hephaestus.learning.catalog.CatalogLock;
 import de.tum.cit.aet.hephaestus.learning.contract.PracticeTrialState;
 import de.tum.cit.aet.hephaestus.learning.contract.PracticeTrials;
@@ -24,11 +24,11 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.errors.AccessForbiddenException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;

@@ -36,8 +36,8 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connect
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberConnections;
-import de.tum.cit.aet.hephaestus.platform.errors.PreconditionFailedException;
-import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
+import de.tum.cit.aet.hephaestus.platform.web.errors.PreconditionFailedException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;

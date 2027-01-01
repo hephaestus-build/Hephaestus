@@ -26,9 +26,9 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.encryption.Crede
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ErasedScmPeople;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ErasedScmPeople;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubConnectionStrategy;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.contract.GitHubContent;

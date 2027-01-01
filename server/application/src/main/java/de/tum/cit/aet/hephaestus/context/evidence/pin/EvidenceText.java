@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.context.evidence.pin;
 
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceDependencies;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure.Request;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;

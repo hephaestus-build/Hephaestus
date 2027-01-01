@@ -9,12 +9,13 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.context.access.spi.ItemSourceAccess;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageUse;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadProjection.ThreadReadability;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.context.evidence.submission.adapter.CapturedWorkSource;
 import de.tum.cit.aet.hephaestus.context.evidence.submission.capture.CapturedVersionFacts;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.documentation.OutlineDocumentPermission;

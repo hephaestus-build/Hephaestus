@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
+import de.tum.cit.aet.hephaestus.platform.runtime.time.TimeRange;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewTimeSharesUnavailable;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingSnapshot;

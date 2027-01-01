@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.sync.inbox;
 
-import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
+import de.tum.cit.aet.hephaestus.platform.telemetry.logging.StructuredLogKeys;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.MDC;

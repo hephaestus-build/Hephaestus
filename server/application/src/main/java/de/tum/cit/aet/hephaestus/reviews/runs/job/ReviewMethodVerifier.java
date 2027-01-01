@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.runs.job;
 
-import de.tum.cit.aet.hephaestus.ai.run.model.ModelPin;
-import de.tum.cit.aet.hephaestus.ai.run.model.ModelRoute;
-import de.tum.cit.aet.hephaestus.ai.run.model.PracticeModelPurpose;
-import de.tum.cit.aet.hephaestus.ai.run.model.RunModelAdmission;
+import de.tum.cit.aet.hephaestus.ai.models.run.model.ModelPin;
+import de.tum.cit.aet.hephaestus.ai.models.run.model.ModelRoute;
+import de.tum.cit.aet.hephaestus.ai.models.run.model.PracticeModelPurpose;
+import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;

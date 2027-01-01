@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.spi;
 
+import de.tum.cit.aet.hephaestus.context.access.spi.ItemSourceAccess;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.AccessRule.AccessParameters;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
 import java.util.Optional;

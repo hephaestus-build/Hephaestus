@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces.host;
 
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.host.dto.CreateHostPairingRequestDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.host.dto.HostPairingDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.host.dto.HostPairingPendingDTO;

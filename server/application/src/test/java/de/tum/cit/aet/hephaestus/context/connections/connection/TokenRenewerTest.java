@@ -27,8 +27,8 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.TokenRenewal.N
 import de.tum.cit.aet.hephaestus.context.connections.integrations.TokenRenewal.Renewal;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
-import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
-import de.tum.cit.aet.hephaestus.platform.locks.ClusterLocks;
+import de.tum.cit.aet.hephaestus.platform.jobs.locks.ClusterLock;
+import de.tum.cit.aet.hephaestus.platform.jobs.locks.ClusterLocks;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;

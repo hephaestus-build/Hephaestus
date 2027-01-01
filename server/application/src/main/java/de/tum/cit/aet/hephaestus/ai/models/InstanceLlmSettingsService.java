@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.ai.models;
 
-import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
+import de.tum.cit.aet.hephaestus.accounts.account.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.ai.models.InstanceLlmSettingsRepository.PersonalCaps;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AdminAction;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import java.math.BigDecimal;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;

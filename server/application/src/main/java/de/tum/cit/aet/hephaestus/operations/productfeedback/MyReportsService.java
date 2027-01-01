@@ -11,10 +11,10 @@ import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.ReportRou
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.ReportState;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.ReportVisibility;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.UpdateProductFeedbackSharingDTO;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.MaintenanceInProgressException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;

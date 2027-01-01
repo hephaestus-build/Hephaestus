@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.PlaceReader;
 import de.tum.cit.aet.hephaestus.context.queries.people.PeopleService;
@@ -20,8 +20,8 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item.SlackChannelD
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item.SlackChannelDTO.SlackChannelMembersDTO;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item.SlackChannelDTO.SlackChannelMembershipDTO;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item.SlackChannelDTO.SlackMembershipsDTO;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.queries.activity;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.EmbeddedId;

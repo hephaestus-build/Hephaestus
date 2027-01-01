@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.ai.models;
 
-import de.tum.cit.aet.hephaestus.ai.spi.ModelSettingsAttribution;
+import de.tum.cit.aet.hephaestus.ai.models.spi.ModelSettingsAttribution;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 

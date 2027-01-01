@@ -1,5 +1,9 @@
 package de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations.Access;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations.Entry;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations.Section;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.CaptureRefusedException;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
@@ -7,10 +11,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceOperationManif
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceOperationManifest.Proof;
 import de.tum.cit.aet.hephaestus.context.evidence.CapturedExtent;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceDependencies;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceOperations.Access;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceOperations.Entry;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceOperations.Section;
 import de.tum.cit.aet.hephaestus.context.evidence.submission.adapter.BoardElementsAdapter;
 import de.tum.cit.aet.hephaestus.context.evidence.submission.capture.BoardReviewGate;
 import de.tum.cit.aet.hephaestus.context.evidence.submission.capture.CapturedContents;

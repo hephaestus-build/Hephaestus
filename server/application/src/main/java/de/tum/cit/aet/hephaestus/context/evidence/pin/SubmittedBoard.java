@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.context.evidence.pin;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedSources;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkTools;
 import java.util.List;
 import java.util.Optional;

@@ -8,10 +8,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.AccountPurger;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.AccountOwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.auth.AccountPurger;
 import de.tum.cit.aet.hephaestus.platform.privacy.ExportRunner;
 import de.tum.cit.aet.hephaestus.platform.privacy.PrivacyJobMetrics;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Current;

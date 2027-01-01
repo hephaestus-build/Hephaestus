@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.StoredWorkReads;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceSuppression;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceSuppressions;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.Access;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs.State;

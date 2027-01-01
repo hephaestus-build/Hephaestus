@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountSummaryQuery;
+import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountSummaryQuery;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackAccountRefDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackWorkspaceRefDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;

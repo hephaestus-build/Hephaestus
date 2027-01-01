@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.mentoring.sessions.ConversationHistory.EraseSes
 import de.tum.cit.aet.hephaestus.mentoring.sessions.ToolDisconnects.DeleteAgain;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.ToolDisconnects.ForgetTool;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionSubject;
-import de.tum.cit.aet.hephaestus.platform.events.EventPublicationStore;
+import de.tum.cit.aet.hephaestus.platform.persistence.events.EventPublicationStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExportSources;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;

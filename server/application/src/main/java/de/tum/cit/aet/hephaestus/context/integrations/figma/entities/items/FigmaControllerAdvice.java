@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items;
 
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi;
-import de.tum.cit.aet.hephaestus.platform.errors.DeferredUntilException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.errors.DeferredUntilException;
 import java.time.Clock;
 import java.time.Duration;
 import lombok.RequiredArgsConstructor;

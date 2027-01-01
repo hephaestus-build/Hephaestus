@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.ai.usage;
 
-import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
-import de.tum.cit.aet.hephaestus.ai.spi.UsagePricingState;
+import de.tum.cit.aet.hephaestus.ai.models.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.ai.usage.spi.UsagePricingState;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

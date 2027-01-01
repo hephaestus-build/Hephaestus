@@ -1,18 +1,18 @@
 package de.tum.cit.aet.hephaestus.accounts.clients.authorization;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AdminPasskeyAccess;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.McpClientGrants;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.McpWorkspaceDirectory;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpGrantUsage;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpOfferedScopes;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpScope;
+import de.tum.cit.aet.hephaestus.accounts.clients.spi.McpClientGrants;
+import de.tum.cit.aet.hephaestus.accounts.clients.spi.McpWorkspaceDirectory;
 import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.ClientSessionService;
 import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.ClientSignInHandoffRepository;
 import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.InstalledClient;
 import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.InstalledClientKind;
 import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.Pkce;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.IssuedJwtRepository;
+import de.tum.cit.aet.hephaestus.accounts.signin.spi.AdminPasskeyAccess;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEvent;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import jakarta.servlet.http.HttpServletRequest;

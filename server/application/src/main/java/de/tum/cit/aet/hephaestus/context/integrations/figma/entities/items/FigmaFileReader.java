@@ -1,19 +1,19 @@
 package de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Authorized;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Content;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations.Access;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations.Entry;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations.Section;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceOperationManifest;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceOperationManifest.Proof;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceOperationManifest.Standing;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceDependencies;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceOperations.Access;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceOperations.Entry;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceOperations.Section;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;

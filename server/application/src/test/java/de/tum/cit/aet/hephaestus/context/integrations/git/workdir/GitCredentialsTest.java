@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.GitAccess;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.GitCredentialFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.GitCredentialSource;
-import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
+import de.tum.cit.aet.hephaestus.platform.web.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.net.SocketTimeoutException;
 import java.util.List;

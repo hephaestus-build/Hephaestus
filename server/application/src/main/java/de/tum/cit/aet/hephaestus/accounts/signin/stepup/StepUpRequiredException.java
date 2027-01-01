@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.signin.stepup;
 
-import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
 import java.io.Serial;
 import java.time.Duration;
 import org.springframework.http.HttpStatus;

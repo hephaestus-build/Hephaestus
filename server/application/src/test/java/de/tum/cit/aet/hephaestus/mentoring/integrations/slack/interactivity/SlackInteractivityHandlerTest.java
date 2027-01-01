@@ -23,10 +23,10 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackInt
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService.EphemeralMessage;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService.Reader;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.onboarding.SlackAppHomeService;
-import de.tum.cit.aet.hephaestus.platform.errors.JournalPendingException;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.platform.web.errors.JournalPendingException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.List;

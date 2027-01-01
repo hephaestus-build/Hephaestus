@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.connections.installation;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProblemType;

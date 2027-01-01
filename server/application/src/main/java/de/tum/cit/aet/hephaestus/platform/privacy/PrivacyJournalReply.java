@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.platform.privacy;
 
-import de.tum.cit.aet.hephaestus.platform.errors.JournalPendingException;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalHttpReply;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.errors.JournalPendingException;
 import java.util.LinkedHashSet;
 import java.util.UUID;
 import java.util.concurrent.Callable;

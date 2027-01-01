@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.context.entities.events;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
-import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
-import de.tum.cit.aet.hephaestus.platform.metrics.ReviewRefusalRecorder;
+import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.ReviewRefusalRecorder;
 import de.tum.cit.aet.hephaestus.platform.web.MentoringCopy;
+import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;

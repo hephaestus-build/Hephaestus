@@ -75,7 +75,7 @@ public class IntegrationCatalog implements Connections {
         return tool != null && tool.severalConnections();
     }
 
-    boolean turnedOn(IntegrationKind kind) {
+    public boolean turnedOn(IntegrationKind kind) {
         var tool = connectable.get(kind);
         return tool != null && tool.turnedOn();
     }

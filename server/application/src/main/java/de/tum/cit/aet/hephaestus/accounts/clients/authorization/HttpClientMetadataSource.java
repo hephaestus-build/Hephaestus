@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.clients.authorization;
 
-import de.tum.cit.aet.hephaestus.platform.http.WebClientConnectors;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.http.WebClientConnectors;
 import java.net.URI;
 import java.time.Duration;
 import java.util.Optional;

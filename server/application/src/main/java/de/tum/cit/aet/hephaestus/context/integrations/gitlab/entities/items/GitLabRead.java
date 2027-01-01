@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items;
 import static de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind.GITLAB_MERGE_REQUEST;
 import static de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind.GITLAB_WORK_ITEM;
 
+import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent.Target;
@@ -17,7 +18,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.git.Git
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.git.GitCommits;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.git.GitFiles;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemService;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmReviewHold;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmToolPause;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.workurl.ReviewedWorkUrls;

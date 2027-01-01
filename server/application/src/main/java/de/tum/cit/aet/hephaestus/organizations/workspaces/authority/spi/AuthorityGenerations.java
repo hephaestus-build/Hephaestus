@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces.authority.spi;
 
-import de.tum.cit.aet.hephaestus.accounts.authority.AuthorizationStamp;
-import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
+import de.tum.cit.aet.hephaestus.accounts.account.authority.AuthorizationStamp;
+import de.tum.cit.aet.hephaestus.accounts.account.authority.spi.Hold;
 import java.util.OptionalLong;
 
 /**

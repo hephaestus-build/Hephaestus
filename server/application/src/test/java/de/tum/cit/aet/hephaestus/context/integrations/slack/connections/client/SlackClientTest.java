@@ -14,8 +14,8 @@ import static org.mockito.Mockito.when;
 
 import com.slack.api.SlackConfig;
 import com.slack.api.methods.SlackApiException;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
+import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountMembershipQuery;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageGrant;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeam;

@@ -15,9 +15,9 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.connections.Install
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.InstallationSuspendedException;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.client.GitHubAppCalls;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.client.InstallationTokens;
-import de.tum.cit.aet.hephaestus.platform.cache.CacheLoads;
-import de.tum.cit.aet.hephaestus.platform.provider.EgressExempt;
-import de.tum.cit.aet.hephaestus.platform.provider.EgressExemption;
+import de.tum.cit.aet.hephaestus.platform.egress.provider.EgressExempt;
+import de.tum.cit.aet.hephaestus.platform.egress.provider.EgressExemption;
+import de.tum.cit.aet.hephaestus.platform.web.cache.CacheLoads;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Duration;

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.clients.mcp;
 
-import de.tum.cit.aet.hephaestus.platform.errors.ThrownTypeFirstExceptionResolver;
-import de.tum.cit.aet.hephaestus.platform.errors.ThrownTypeFirstExceptionResolver.Handlers;
+import de.tum.cit.aet.hephaestus.platform.web.errors.ThrownTypeFirstExceptionResolver;
+import de.tum.cit.aet.hephaestus.platform.web.errors.ThrownTypeFirstExceptionResolver.Handlers;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;

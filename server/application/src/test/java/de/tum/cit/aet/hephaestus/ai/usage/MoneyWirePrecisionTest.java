@@ -2,9 +2,11 @@ package de.tum.cit.aet.hephaestus.ai.usage;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudget;
+import de.tum.cit.aet.hephaestus.ai.budgets.UpdateLlmBudgetRequestDTO;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.ai.models.UpdateLlmModelPriceRequestDTO;
-import de.tum.cit.aet.hephaestus.ai.spi.UsagePricingState;
+import de.tum.cit.aet.hephaestus.ai.usage.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import jakarta.persistence.Column;
 import jakarta.validation.constraints.Digits;

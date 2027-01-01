@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
-import de.tum.cit.aet.hephaestus.ai.productfeedback.drafting.ProductFeedbackDrafts;
+import de.tum.cit.aet.hephaestus.ai.usage.productfeedback.drafting.ProductFeedbackDrafts;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionRevisions;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionState;

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.clients.authorization;
 
-import de.tum.cit.aet.hephaestus.accounts.metrics.AccountsMetrics;
+import de.tum.cit.aet.hephaestus.accounts.account.metrics.AccountsMetrics;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;

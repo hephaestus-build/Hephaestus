@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.milestone;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabWord;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.group.Group;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.Project;

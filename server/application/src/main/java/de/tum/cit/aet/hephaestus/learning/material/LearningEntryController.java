@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.learning.material;
 
-import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
+import de.tum.cit.aet.hephaestus.accounts.signin.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.learning.material.dto.ChangeKeysRequestDTO;
 import de.tum.cit.aet.hephaestus.learning.material.dto.CreateLearningEntryRequestDTO;
 import de.tum.cit.aet.hephaestus.learning.material.dto.LearningDraftDTO;

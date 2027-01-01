@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces.host;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIssuanceHolds;
+import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountIssuanceHolds;
 import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.InstalledClientKind;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.host.dto.HostPairingDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.host.dto.HostPairingRequestDTO;
-import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketLimit;
-import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketResolver;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
+import de.tum.cit.aet.hephaestus.platform.runtime.time.ControlledClock;
+import de.tum.cit.aet.hephaestus.platform.web.ratelimit.BucketLimit;
+import de.tum.cit.aet.hephaestus.platform.web.ratelimit.BucketResolver;
 import io.github.bucket4j.Bucket;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;

@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookRouting
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSignatureVerifier.VerificationResult;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSignatureVerifier.WebhookRequest;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.client.GitHubProperties;
-import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
+import de.tum.cit.aet.hephaestus.platform.runtime.time.ControlledClock;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
 import java.security.NoSuchAlgorithmException;

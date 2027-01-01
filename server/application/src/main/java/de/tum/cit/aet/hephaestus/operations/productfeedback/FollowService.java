@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.context.commands.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.context.commands.action.CheckResult;
 import de.tum.cit.aet.hephaestus.context.commands.spi.ProductFeedbackIssueUpdates;
 import de.tum.cit.aet.hephaestus.context.commands.spi.ProductFeedbackIssues;
-import de.tum.cit.aet.hephaestus.notifications.reports.ProductFeedbackUpdatedEvent;
+import de.tum.cit.aet.hephaestus.notifications.delivery.reports.ProductFeedbackUpdatedEvent;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;

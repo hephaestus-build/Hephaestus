@@ -38,7 +38,7 @@ import de.tum.cit.aet.hephaestus.context.sync.SyncStateConflictException;
 import de.tum.cit.aet.hephaestus.context.sync.SyncTestSchedules;
 import de.tum.cit.aet.hephaestus.context.sync.activity.ConnectionActivity;
 import de.tum.cit.aet.hephaestus.context.sync.activity.ConnectionActivityRepository;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Duration;
 import java.time.Instant;

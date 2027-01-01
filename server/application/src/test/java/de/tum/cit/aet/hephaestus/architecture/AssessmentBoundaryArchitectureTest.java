@@ -21,7 +21,7 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAbsorptionContributor;
+import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountAbsorptionContributor;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.AccessRule.AccessParameters;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads.ItemAccess;

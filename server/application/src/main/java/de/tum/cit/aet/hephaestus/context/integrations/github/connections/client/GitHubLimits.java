@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.calls.ProviderLimits;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubRestApi;
-import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
+import de.tum.cit.aet.hephaestus.platform.runtime.time.ControlledClock;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;

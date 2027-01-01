@@ -1,14 +1,17 @@
 package de.tum.cit.aet.hephaestus.context.evidence;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.ReviewPart;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations.Entry;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations.Section;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEvidence;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceOperationManifest;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceOperations.Entry;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceOperations.Section;
-import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
+import de.tum.cit.aet.hephaestus.platform.telemetry.logging.StructuredLogKeys;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;

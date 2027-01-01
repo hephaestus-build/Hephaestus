@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.SyncedWorkspaces.S
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceRoots;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.Collection;

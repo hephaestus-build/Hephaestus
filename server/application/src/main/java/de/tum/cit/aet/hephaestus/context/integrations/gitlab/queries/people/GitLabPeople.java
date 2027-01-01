@@ -13,9 +13,9 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.queries.people.GitL
 import de.tum.cit.aet.hephaestus.context.queries.people.ToolGroups;
 import de.tum.cit.aet.hephaestus.context.queries.people.ToolGroups.MemberQuery;
 import de.tum.cit.aet.hephaestus.context.queries.people.ToolGroups.View;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;

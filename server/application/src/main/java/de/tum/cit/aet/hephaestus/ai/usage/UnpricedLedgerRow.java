@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.ai.usage;
 
-import de.tum.cit.aet.hephaestus.ai.spi.UsagePricingState;
+import de.tum.cit.aet.hephaestus.ai.usage.spi.UsagePricingState;
 import java.math.BigDecimal;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;

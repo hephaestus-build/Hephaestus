@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.context.queries.people;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery.IdentityView;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.LoginProviderQuery;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery.IdentityView;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType.ProviderTeamId;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.accounts.signin.spi.LoginProviderQuery;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ConnectedProvider;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ConnectedProvider.LinkableConnection;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;

@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.profile.ProfileChanges.AddLearningGoalDTO;
 import de.tum.cit.aet.hephaestus.profile.ProfileChanges.SaveLearningGoalDTO;
 import de.tum.cit.aet.hephaestus.profile.ProfileDTO.LearningGoalDTO;
+import de.tum.cit.aet.hephaestus.profile.goals.LearningGoal;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;

@@ -29,7 +29,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ProviderResource
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.TokenRenewal;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSetup;
-import de.tum.cit.aet.hephaestus.platform.logging.CredentialMaskingCustomizer;
+import de.tum.cit.aet.hephaestus.platform.telemetry.logging.CredentialMaskingCustomizer;
 import jakarta.persistence.Entity;
 import java.io.IOException;
 import java.io.UncheckedIOException;

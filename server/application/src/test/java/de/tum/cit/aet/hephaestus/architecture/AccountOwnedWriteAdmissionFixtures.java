@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.privacy.export.AccountExport;
 import jakarta.persistence.EntityManager;
 import org.springframework.data.jpa.repository.Modifying;

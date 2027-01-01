@@ -27,7 +27,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.OccasionKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.context.queries.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFreshness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;

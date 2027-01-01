@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations.web;
 
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationAgentProperties;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalSessionOperations;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import java.time.Clock;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;

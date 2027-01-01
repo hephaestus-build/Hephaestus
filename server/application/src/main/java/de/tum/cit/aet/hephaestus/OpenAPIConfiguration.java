@@ -1,17 +1,17 @@
 package de.tum.cit.aet.hephaestus;
 
-import static de.tum.cit.aet.hephaestus.platform.openapi.NamedEnumModelConverter.CLOSED_PUBLIC_ENUMS;
-import static de.tum.cit.aet.hephaestus.platform.openapi.NamedEnumModelConverter.OPEN_ENUM_NOTE;
+import static de.tum.cit.aet.hephaestus.platform.web.openapi.NamedEnumModelConverter.CLOSED_PUBLIC_ENUMS;
+import static de.tum.cit.aet.hephaestus.platform.web.openapi.NamedEnumModelConverter.OPEN_ENUM_NOTE;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.validation.WorkspaceSlugValidator;
-import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
-import de.tum.cit.aet.hephaestus.platform.openapi.NamedEnumModelConverter;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.platform.web.OpenWireCode;
 import de.tum.cit.aet.hephaestus.platform.web.RequestReference;
+import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.platform.web.openapi.NamedEnumModelConverter;
 import io.swagger.v3.core.converter.ModelConverter;
 import io.swagger.v3.oas.annotations.OpenAPIDefinition;
 import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.together;
 
-import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
+import de.tum.cit.aet.hephaestus.platform.persistence.events.ContentFree;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.UUID;

@@ -4,7 +4,7 @@ import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.B
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
-import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.ai.models.LlmProbeTarget;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ReplaceConnectionTokenRequestDTO;
 import de.tum.cit.aet.hephaestus.context.connections.connection.oauth.OAuthStateProperties;

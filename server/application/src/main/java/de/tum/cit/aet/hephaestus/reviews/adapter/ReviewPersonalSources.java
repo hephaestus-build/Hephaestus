@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
-import de.tum.cit.aet.hephaestus.ai.contract.PersonalReviews;
+import de.tum.cit.aet.hephaestus.ai.usage.contract.PersonalReviews;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.SourceItems;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.plans;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountSummaryQuery;
+import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountSummaryQuery;
 import de.tum.cit.aet.hephaestus.mentoring.plans.MentoringPlanPerson.Role;
 import de.tum.cit.aet.hephaestus.mentoring.plans.MentoringPlanPersonMilestoneRepository.Changed;
 import de.tum.cit.aet.hephaestus.mentoring.plans.MentoringPlanPersonMilestoneRepository.Seen;

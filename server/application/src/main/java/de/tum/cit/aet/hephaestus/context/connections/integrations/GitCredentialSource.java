@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.connections.integrations;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.platform.provider.SourceControlContract;
+import de.tum.cit.aet.hephaestus.platform.egress.provider.SourceControlContract;
 import org.springframework.modulith.NamedInterface;
 
 /** What Git needs from each provider with repositories: the credential of a workspace's connection, and the ref of a review. */

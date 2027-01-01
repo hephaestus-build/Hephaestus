@@ -21,7 +21,7 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationTurnPartial
 import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.ConversationScopeEpoch;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalSessionOperations;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import java.time.Clock;
 import java.util.Map;

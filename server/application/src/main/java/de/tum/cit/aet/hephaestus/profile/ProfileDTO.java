@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.profile;
 
+import de.tum.cit.aet.hephaestus.profile.goals.LearningGoal;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import java.util.UUID;

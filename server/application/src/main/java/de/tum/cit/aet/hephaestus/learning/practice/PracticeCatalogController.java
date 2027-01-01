@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.learning.practice;
 
-import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
+import de.tum.cit.aet.hephaestus.accounts.signin.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.learning.catalog.PracticeReleaseService;
 import de.tum.cit.aet.hephaestus.learning.catalog.dto.PracticeReleaseTargetDTO;
 import de.tum.cit.aet.hephaestus.learning.catalog.dto.ResetPracticeRequestDTO;

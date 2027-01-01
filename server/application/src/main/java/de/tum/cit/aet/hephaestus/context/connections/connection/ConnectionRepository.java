@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.connections.connection;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AppConnections;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AppRegistrations.AppConnectionDTO;
+import de.tum.cit.aet.hephaestus.accounts.clients.spi.AppConnections;
+import de.tum.cit.aet.hephaestus.accounts.clients.spi.AppRegistrations.AppConnectionDTO;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection.ReportedProblem;
 import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnections.EndedConnection;

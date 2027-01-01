@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.profile;
 
-import de.tum.cit.aet.hephaestus.learning.contract.LearningEntries;
-import de.tum.cit.aet.hephaestus.learning.contract.LearningState;
+import de.tum.cit.aet.hephaestus.learning.material.contract.LearningEntries;
+import de.tum.cit.aet.hephaestus.learning.material.contract.LearningState;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.PortableField;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Section;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExportSources;
@@ -19,6 +19,15 @@ import de.tum.cit.aet.hephaestus.profile.ProfileDTO.FeedbackPreferenceDTO;
 import de.tum.cit.aet.hephaestus.profile.ProfileDTO.LearningGoalCompetencyDTO;
 import de.tum.cit.aet.hephaestus.profile.ProfileDTO.LearningGoalDTO;
 import de.tum.cit.aet.hephaestus.profile.ProfileDTO.OwnNoteDTO;
+import de.tum.cit.aet.hephaestus.profile.goals.GoalCompetency;
+import de.tum.cit.aet.hephaestus.profile.goals.LearningGoal;
+import de.tum.cit.aet.hephaestus.profile.goals.LearningGoalRepository;
+import de.tum.cit.aet.hephaestus.profile.preferences.FeedbackPreference;
+import de.tum.cit.aet.hephaestus.profile.preferences.FeedbackPreferenceOnItem;
+import de.tum.cit.aet.hephaestus.profile.preferences.FeedbackPreferenceRepository;
+import de.tum.cit.aet.hephaestus.profile.privacy.ProfileRemovalAdapter;
+import de.tum.cit.aet.hephaestus.profile.reflections.OwnNote;
+import de.tum.cit.aet.hephaestus.profile.reflections.OwnNoteRepository;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
@@ -137,7 +146,7 @@ public class Profiles {
         return account;
     }
 
-    static ResponseStatusException changed() {
+    public static ResponseStatusException changed() {
         return new ResponseStatusException(HttpStatus.CONFLICT, "Your profile changed. Open it again before you save.");
     }
 

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.adapter;
 
-import de.tum.cit.aet.hephaestus.ai.spi.ConversationContextShare;
+import de.tum.cit.aet.hephaestus.ai.models.spi.ConversationContextShare;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationContextFence;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;

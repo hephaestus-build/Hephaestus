@@ -2,14 +2,16 @@ package de.tum.cit.aet.hephaestus.notifications;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.AccountService;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.event.RoleChangedEvent;
+import de.tum.cit.aet.hephaestus.accounts.account.auth.AccountService;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.event.RoleChangedEvent;
 import de.tum.cit.aet.hephaestus.accounts.privacy.CorePrivacyPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionResult;
-import de.tum.cit.aet.hephaestus.context.commands.adapter.ActionPersonDataCatalog;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.privacy.commands.ActionPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.notifications.delivery.RoleChangeEmailListener;
+import de.tum.cit.aet.hephaestus.notifications.delivery.RoleChangeEmailRequested;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.CapturingJavaMailSender;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.CapturingMailTestConfiguration;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailNotice.Prepared;
@@ -473,7 +475,7 @@ class RoleChangeEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
             jdbc.update(
                     """
                     INSERT INTO event_publication(id,publication_date,listener_id,serialized_event,event_type)
-                    VALUES (?,now(),'role-notice-test',?,'de.tum.cit.aet.hephaestus.notifications.RoleChangeEmailRequested')
+                    VALUES (?,now(),'role-notice-test',?,'de.tum.cit.aet.hephaestus.notifications.delivery.RoleChangeEmailRequested')
                     """,
                     entry.getKey(),
                     mapper.writeValueAsString(new RoleChangeEmailRequested(change, entry.getValue())));

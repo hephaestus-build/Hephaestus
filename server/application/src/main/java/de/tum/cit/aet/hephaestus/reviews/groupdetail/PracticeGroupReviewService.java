@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.groupdetail;
 
 import de.tum.cit.aet.hephaestus.learning.contract.Practices;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.checks.history.OwnReviewFilter;
 import de.tum.cit.aet.hephaestus.reviews.checks.history.PracticeProfileReviewService;
 import de.tum.cit.aet.hephaestus.reviews.checks.history.dto.ProfileReviewDTO;

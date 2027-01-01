@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.platform.security;
 
-import de.tum.cit.aet.hephaestus.platform.http.SsrfGuardedResolverGroup;
+import de.tum.cit.aet.hephaestus.platform.web.http.SsrfGuardedResolverGroup;
 import io.netty.resolver.AddressResolverGroup;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;

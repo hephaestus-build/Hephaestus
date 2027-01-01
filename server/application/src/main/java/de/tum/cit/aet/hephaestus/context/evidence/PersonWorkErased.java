@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.evidence;
 
-import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
+import de.tum.cit.aet.hephaestus.platform.persistence.events.ContentFree;
 import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;

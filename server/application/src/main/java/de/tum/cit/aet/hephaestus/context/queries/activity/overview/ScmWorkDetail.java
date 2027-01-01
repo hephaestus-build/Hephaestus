@@ -1,14 +1,15 @@
 package de.tum.cit.aet.hephaestus.context.queries.activity.overview;
 
 import static de.tum.cit.aet.hephaestus.context.entities.items.spi.EvidenceReader.plain;
-import static de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkDetailReader.FIRST;
+import static de.tum.cit.aet.hephaestus.context.queries.spi.WorkDetailReader.FIRST;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference.Visible;
+import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Page;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.ReviewedDiff;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemReferences;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemTransactions;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmLinks;
@@ -19,13 +20,11 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ToolWork
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.label.LabelInfoDTO;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.repository.RepositoryInfoDTO;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWork;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.place.ScmPlaces;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceOccurrenceDTO;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkChangesDTO;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkCheckRunsDTO;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkDetailReader.HistoryPage;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkDiscussionsDTO;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkMilestoneDTO;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkTestReportDTO;
@@ -34,9 +33,10 @@ import de.tum.cit.aet.hephaestus.context.queries.activity.overview.dto.ReviewerD
 import de.tum.cit.aet.hephaestus.context.queries.activity.overview.dto.TeamRefDTO;
 import de.tum.cit.aet.hephaestus.context.queries.activity.overview.dto.WorkCommitsDTO;
 import de.tum.cit.aet.hephaestus.context.queries.activity.overview.dto.WorkItemDTO;
+import de.tum.cit.aet.hephaestus.context.queries.spi.WorkDetailReader.HistoryPage;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceRoots;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import java.text.Collator;
 import java.time.Instant;
 import java.util.Comparator;

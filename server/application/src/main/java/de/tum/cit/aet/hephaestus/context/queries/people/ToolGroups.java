@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.queries.people;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.sessions.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.PlaceReader.Member;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.PlaceReader.Place;
@@ -9,11 +9,11 @@ import de.tum.cit.aet.hephaestus.context.queries.people.PeopleService.Filter;
 import de.tum.cit.aet.hephaestus.context.queries.people.PeopleService.Listed;
 import de.tum.cit.aet.hephaestus.context.queries.people.PeopleService.Reader;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.WorkspaceAccessService;
-import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
+import de.tum.cit.aet.hephaestus.platform.web.errors.AccessForbiddenException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.BiFunction;

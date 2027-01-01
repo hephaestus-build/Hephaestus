@@ -2,12 +2,12 @@ package de.tum.cit.aet.hephaestus.context.evidence.pin;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.Address;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.Maker;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.Place;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.Spot;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.VerifiedResult;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkTools;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import java.time.Instant;

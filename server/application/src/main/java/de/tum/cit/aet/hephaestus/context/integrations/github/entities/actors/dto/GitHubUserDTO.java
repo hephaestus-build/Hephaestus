@@ -5,7 +5,7 @@ import static de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.graphql.model.GHActor;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.graphql.model.GHBot;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.graphql.model.GHEnterpriseUserAccount;

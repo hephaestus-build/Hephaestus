@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.connections.connection;
 
-import de.tum.cit.aet.hephaestus.platform.errors.DataIntegrityViolationConstraints;
+import de.tum.cit.aet.hephaestus.platform.persistence.errors.DataIntegrityViolationConstraints;
 import java.io.Serial;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DataIntegrityViolationException;

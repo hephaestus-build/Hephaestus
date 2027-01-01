@@ -10,8 +10,8 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contra
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.item.OutlineDocumentController.OutlineComparisonDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.item.OutlineWorkReader.Target;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.sync.jobs.OutlineDocumentUsers;
-import de.tum.cit.aet.hephaestus.platform.errors.DeferredUntilException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.errors.DeferredUntilException;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;

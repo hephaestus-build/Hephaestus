@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncRun.Saved;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaCatalog.File;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaNotice;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.LinkedHashMap;

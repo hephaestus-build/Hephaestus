@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.context.connections.connection;
 
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
-import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.signin.access.RequiresRecentSignIn;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.learning.version;
 
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 
 public final class WorkflowFileProblem extends InvalidInputException {
     private static final long serialVersionUID = 1L;

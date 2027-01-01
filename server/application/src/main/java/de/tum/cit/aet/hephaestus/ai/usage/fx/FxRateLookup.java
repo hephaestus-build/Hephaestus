@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.ai.usage.fx;
 
-import de.tum.cit.aet.hephaestus.ai.LlmProperties;
+import de.tum.cit.aet.hephaestus.ai.providers.LlmProperties;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;

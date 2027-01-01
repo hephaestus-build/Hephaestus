@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.learning.material;
 
-import de.tum.cit.aet.hephaestus.learning.contract.LearningKind;
+import de.tum.cit.aet.hephaestus.learning.material.contract.LearningKind;
 import de.tum.cit.aet.hephaestus.learning.material.dto.LearningContentDTO;
 import de.tum.cit.aet.hephaestus.learning.material.dto.LearningPictureDTO;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.Set;

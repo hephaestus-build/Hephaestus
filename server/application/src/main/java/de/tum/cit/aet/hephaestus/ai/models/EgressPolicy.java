@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.ai.models;
 
-import de.tum.cit.aet.hephaestus.ai.LlmProperties;
-import de.tum.cit.aet.hephaestus.platform.http.SsrfGuardedResolverGroup;
+import de.tum.cit.aet.hephaestus.ai.providers.LlmProperties;
 import de.tum.cit.aet.hephaestus.platform.security.HostAddresses;
 import de.tum.cit.aet.hephaestus.platform.security.PrivateAddressGuard;
 import de.tum.cit.aet.hephaestus.platform.security.PrivateHostAllowlist;
+import de.tum.cit.aet.hephaestus.platform.web.http.SsrfGuardedResolverGroup;
 import io.netty.resolver.AddressResolverGroup;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;

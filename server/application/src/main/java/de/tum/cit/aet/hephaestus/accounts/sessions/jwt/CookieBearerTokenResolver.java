@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.sessions.jwt;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
-import de.tum.cit.aet.hephaestus.accounts.auth.PasskeySignInPaths;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.PasskeySignInPaths;
 import de.tum.cit.aet.hephaestus.platform.security.StaleAuthCookieFilter;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.platform.web.WebAppRequests;

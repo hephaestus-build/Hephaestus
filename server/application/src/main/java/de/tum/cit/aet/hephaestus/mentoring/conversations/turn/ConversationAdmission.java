@@ -1,15 +1,15 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.turn;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.ai.metrics.AgentMetrics;
-import de.tum.cit.aet.hephaestus.ai.run.model.AdmittedRunModel;
-import de.tum.cit.aet.hephaestus.ai.run.model.ModelRoute;
-import de.tum.cit.aet.hephaestus.ai.run.model.RunModelBudgets;
-import de.tum.cit.aet.hephaestus.ai.run.model.RunModelRoutes;
-import de.tum.cit.aet.hephaestus.ai.run.model.RunModelStarts;
-import de.tum.cit.aet.hephaestus.ai.run.model.RunModelUse;
-import de.tum.cit.aet.hephaestus.ai.usage.LlmBudgetBlockReason;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetBlockReason;
+import de.tum.cit.aet.hephaestus.ai.budgets.run.model.RunModelBudgets;
+import de.tum.cit.aet.hephaestus.ai.models.run.model.AdmittedRunModel;
+import de.tum.cit.aet.hephaestus.ai.models.run.model.ModelRoute;
+import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelRoutes;
+import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelStarts;
+import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource;
+import de.tum.cit.aet.hephaestus.ai.usage.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationLlmConfig;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.exception.ConversationRefusedException;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalSessionRuntime;

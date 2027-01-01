@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.contributors;
 
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited;
 import de.tum.cit.aet.hephaestus.context.queries.ContributorDTO;
 import de.tum.cit.aet.hephaestus.context.queries.ProjectContributors;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;

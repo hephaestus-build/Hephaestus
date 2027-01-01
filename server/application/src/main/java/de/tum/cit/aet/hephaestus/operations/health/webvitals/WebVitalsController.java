@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.health.webvitals;
 
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.telemetry.WebVitalsDTOs.Navigation;
 import de.tum.cit.aet.hephaestus.platform.telemetry.WebVitalsDTOs.Vital;

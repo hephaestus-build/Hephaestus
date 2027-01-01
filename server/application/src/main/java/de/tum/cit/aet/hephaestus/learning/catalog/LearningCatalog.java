@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.learning.catalog;
 
 import de.tum.cit.aet.hephaestus.learning.catalog.dto.CatalogContentDTO;
-import de.tum.cit.aet.hephaestus.learning.contract.LearningKind;
 import de.tum.cit.aet.hephaestus.learning.material.OfferedTexts;
+import de.tum.cit.aet.hephaestus.learning.material.contract.LearningKind;
 import de.tum.cit.aet.hephaestus.learning.material.dto.LearningContentDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;

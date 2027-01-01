@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.context.evidence.submission.adapter;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.BoardElements;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.context.evidence.submission.capture.CapturedContents;
 import de.tum.cit.aet.hephaestus.context.evidence.submission.capture.CapturedVersionFacts;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;

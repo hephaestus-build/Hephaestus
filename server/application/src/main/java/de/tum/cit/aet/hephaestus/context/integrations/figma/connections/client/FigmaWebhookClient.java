@@ -5,8 +5,8 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSetup.N
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi.Failure;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi.Reason;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaCatalog;
-import de.tum.cit.aet.hephaestus.platform.http.WebClientConnectors;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.http.WebClientConnectors;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;

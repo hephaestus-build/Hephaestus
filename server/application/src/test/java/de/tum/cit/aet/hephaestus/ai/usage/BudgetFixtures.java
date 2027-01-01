@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.ai.usage;
 
+import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.math.BigDecimal;
 import org.jspecify.annotations.Nullable;

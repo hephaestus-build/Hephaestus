@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.ai.usage;
 
+import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetChoice;
+import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetVerdict;
 import de.tum.cit.aet.hephaestus.ai.usage.fx.FxRateInfoDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;

@@ -4,10 +4,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.ai.run.model.FrozenRunModel;
-import de.tum.cit.aet.hephaestus.ai.run.model.ModelTarget;
-import de.tum.cit.aet.hephaestus.ai.run.model.RunModelAdmission;
-import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.ai.models.run.model.FrozenRunModel;
+import de.tum.cit.aet.hephaestus.ai.models.run.model.ModelTarget;
+import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelAdmission;
+import de.tum.cit.aet.hephaestus.ai.models.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;

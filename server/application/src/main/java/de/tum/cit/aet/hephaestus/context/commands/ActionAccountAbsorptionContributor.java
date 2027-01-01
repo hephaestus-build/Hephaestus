@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.commands;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAbsorptionContributor;
+import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountAbsorptionContributor;
 import de.tum.cit.aet.hephaestus.context.commands.action.AgentActions;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.annotation.Order;

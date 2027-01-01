@@ -32,7 +32,7 @@ function gateOn(cwd: string) {
 	}
 }
 
-for (const name of ["moved-mentoring-packages.txt", "webapp-structure.txt"]) {
+for (const name of ["moved-mentoring-packages.txt", "server-parts.txt", "webapp-structure.txt"]) {
 	void test(`entries of ${name} can disappear but cannot be replaced even with a reason`, () => {
 		const before = `${DEBT_MARKER}\nmentor.a | old`;
 		const after = `${DEBT_MARKER}\nmentor.b | replacement`;
@@ -44,6 +44,15 @@ for (const name of ["moved-mentoring-packages.txt", "webapp-structure.txt"]) {
 		assert.deepEqual(baselineCount(name, before)[0]?.problems, []);
 	});
 }
+
+void test("each server exception keeps its owner", () => {
+	const listed = `${DEBT_MARKER}\nfolder learning/adapter | Learning`;
+	const withoutOwner = `${DEBT_MARKER}\nfolder learning/adapter`;
+	assert.match(
+		baselineCount("server-parts.txt", withoutOwner, listed)[0]?.problems.join(",") ?? "",
+		/owner/u,
+	);
+});
 
 void test("a lone carriage return cannot hide an entry in a comment", () => {
 	const name = "foreign-uses.txt";
@@ -233,19 +242,21 @@ void test("an unchanged list still counts its entries", (t) => {
 	assert.match(result.output, /foreign-uses: 1/u);
 });
 
-void test("the first committed web list freezes its keys within the same pull request", (t) => {
-	const { gate, list, git } = listGate(t, { "foreign-uses.txt": "# No uses remain." });
-	const name = "webapp-structure.txt";
-	list(name, "existing | first move", "second | first move");
-	git("add", "--all");
-	git("commit", "--quiet", "-m", "record web imports");
-	list(name, "existing | first move");
-	assert.ok(gate().passed);
-	git("commit", "--quiet", "-am", "remove second import");
-	list(name, "added | has a reason");
-	assert.match(gate().output, /cannot take added/u);
-	git("commit", "--quiet", "-am", "add an exception");
-	assert.match(gate().output, /cannot take added/u);
-	list(name, "second | bring back a removed import");
-	assert.match(gate().output, /cannot take second/u);
-});
+for (const name of ["server-parts.txt", "webapp-structure.txt"]) {
+	void test(`the first committed ${name} freezes its keys within the same pull request`, (t) => {
+		const { gate, list, git } = listGate(t, { "foreign-uses.txt": "# No uses remain." });
+
+		list(name, "existing | first move", "second | first move");
+		git("add", "--all");
+		git("commit", "--quiet", "-m", "record web imports");
+		list(name, "existing | first move");
+		assert.ok(gate().passed);
+		git("commit", "--quiet", "-am", "remove second import");
+		list(name, "added | has a reason");
+		assert.match(gate().output, /cannot take added/u);
+		git("commit", "--quiet", "-am", "add an exception");
+		assert.match(gate().output, /cannot take added/u);
+		list(name, "second | bring back a removed import");
+		assert.match(gate().output, /cannot take second/u);
+	});
+}

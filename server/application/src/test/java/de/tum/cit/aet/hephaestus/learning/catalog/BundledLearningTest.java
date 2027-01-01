@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.learning.catalog;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.learning.contract.LearningKind;
+import de.tum.cit.aet.hephaestus.learning.material.contract.LearningKind;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Stream;

@@ -6,8 +6,8 @@ import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitAddressRu
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryManager.CommitSignature;
-import de.tum.cit.aet.hephaestus.platform.cache.SnapshotMemo;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.cache.SnapshotMemo;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;

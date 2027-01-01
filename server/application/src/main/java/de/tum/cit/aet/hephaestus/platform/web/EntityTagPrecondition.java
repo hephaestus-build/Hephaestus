@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.platform.web;
 
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
-import de.tum.cit.aet.hephaestus.platform.errors.PreconditionFailedException;
-import de.tum.cit.aet.hephaestus.platform.errors.PreconditionRequiredException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.PreconditionFailedException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.PreconditionRequiredException;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.ETag;

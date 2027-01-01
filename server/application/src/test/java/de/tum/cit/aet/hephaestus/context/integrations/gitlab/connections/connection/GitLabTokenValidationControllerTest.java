@@ -14,10 +14,10 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.client.
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceControllerAdvice;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceProperties;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.WorkspaceSecurityExpressions;
-import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
-import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
+import de.tum.cit.aet.hephaestus.platform.web.errors.AccessForbiddenException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.GlobalControllerAdvice;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;

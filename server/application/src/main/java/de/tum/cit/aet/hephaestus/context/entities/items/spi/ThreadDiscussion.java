@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.spi;
 
-import de.tum.cit.aet.hephaestus.context.evidence.SourceOperations.Access;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations.Access;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;

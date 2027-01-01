@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.ai.models;
 
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 
 /**
  * Whether a registered model can run now, and the first reason it cannot. Both admin consoles show this one answer, and

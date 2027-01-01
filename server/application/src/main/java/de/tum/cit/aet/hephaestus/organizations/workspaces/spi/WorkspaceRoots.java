@@ -50,7 +50,7 @@ public interface WorkspaceRoots {
      * Locks the workspace for a new connection attempt. A suspension permits repair, a purge ends all attempts. A
      * workspace that an owner deletes is refused too: the deletion would end the connection and remove it at the provider.
      *
-     * @throws de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException if the workspace is purged or is being
+     * @throws de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException if the workspace is purged or is being
      *     deleted
      */
     void beginConnection(long workspaceId);

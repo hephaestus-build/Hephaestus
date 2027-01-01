@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.platform.privacy;
 import static de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService.WAITING_FOR_ADMINISTRATOR;
 import static de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService.notFound;
 
-import de.tum.cit.aet.hephaestus.platform.errors.JournalPendingException;
-import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Done;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.EraseRows;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.LockWorkspaces;
@@ -16,7 +14,9 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStillRemoving;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure;
+import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.platform.web.errors.JournalPendingException;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.SQLException;

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.queries.activity.overview.dto;
 
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.label.LabelInfoDTO;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkChangesDTO;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkCheckRunsDTO;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkDiscussionsDTO;

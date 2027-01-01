@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.context.evidence;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import java.util.Arrays;
 import java.util.Objects;
 import java.util.stream.Collectors;

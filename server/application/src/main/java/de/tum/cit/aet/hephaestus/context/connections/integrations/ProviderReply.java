@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.connections.integrations;
 
-import de.tum.cit.aet.hephaestus.platform.errors.DeferredUntilException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.DeferredUntilException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;

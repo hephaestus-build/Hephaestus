@@ -11,11 +11,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.ai.runtime.RuntimePayments;
-import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks;
-import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks.Binding;
-import de.tum.cit.aet.hephaestus.ai.runtime.SessionWaits;
-import de.tum.cit.aet.hephaestus.ai.runtime.TextCallbacks;
+import de.tum.cit.aet.hephaestus.ai.providers.runtime.SessionCallbacks;
+import de.tum.cit.aet.hephaestus.ai.providers.runtime.SessionCallbacks.Binding;
+import de.tum.cit.aet.hephaestus.ai.providers.runtime.SessionWaits;
+import de.tum.cit.aet.hephaestus.ai.providers.runtime.TextCallbacks;
+import de.tum.cit.aet.hephaestus.ai.usage.runtime.RuntimePayments;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
