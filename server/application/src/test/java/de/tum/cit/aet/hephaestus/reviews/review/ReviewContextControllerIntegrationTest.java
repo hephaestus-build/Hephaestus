@@ -104,6 +104,8 @@ class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
     void shouldResolveAnAddressOnlyThroughAConnectionOfThisWorkspaceThatStillReadsTheRepository() {
         var workspace = scenario.workspace();
         var mirrored = lookup.mirror(workspace, IdentityProviderType.GITHUB, true);
+        // The sync of each connection records that it reads the work.
+        lookup.register(workspace, mirrored);
         var sibling = lookup.monitorToo(workspace, IdentityProviderType.GITHUB, mirrored);
         var elsewhere =
                 lookup.monitorToo(data.inAnotherWorkspace(scenario).workspace(), IdentityProviderType.GITHUB, mirrored);
@@ -201,10 +203,11 @@ class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
         long instanceAdmin =
                 Objects.requireNonNull(accounts.save(AccountFixtures.instanceAdmin("Elevated instance admin"))
                         .getId());
-        fixtureRows.update("""
+        long workspaceId = scenario.workspace().getId();
+        OrganizationJobs.workspace(workspaceId).run(() -> fixtureRows.update("""
                 INSERT INTO emergency_access(workspace_id,instance_admin_id,reason,started_at,expires_at)
                 VALUES (?,?,'Check access',now(),now()+interval '1 hour')
-                """, scenario.workspace().getId(), instanceAdmin);
+                """, workspaceId, instanceAdmin));
 
         context(address)
                 .expectStatus()

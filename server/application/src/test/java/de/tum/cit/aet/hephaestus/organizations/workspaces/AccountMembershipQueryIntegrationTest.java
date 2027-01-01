@@ -31,7 +31,6 @@ import de.tum.cit.aet.hephaestus.platform.privacy.IdentityRestrictionService;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
@@ -484,11 +483,13 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
         assertThat(holds(workspaceId, instanceAdmin))
                 .as("a grant counts only in a request that entered with it")
                 .isFalse();
-        assertThat(EmergencyVisits.<Boolean>during(
-                        workspaceId,
-                        grants.getFirst(),
-                        () -> OrganizationJobs.workspace(workspaceId).call(() -> holds(workspaceId, instanceAdmin))))
-                .isTrue();
+        var entered = new ArrayList<Boolean>();
+        WorkspaceTestFixtures.inWorkspace(
+                jdbc,
+                workspaceId,
+                bound -> entered.add(EmergencyVisits.<Boolean>during(
+                        workspaceId, grants.getFirst(), () -> holds(workspaceId, instanceAdmin))));
+        assertThat(entered).containsExactly(true);
         assertThat(holds(membership(ordinary, "held-elsewhere").getWorkspace().getId(), admin))
                 .isFalse();
 

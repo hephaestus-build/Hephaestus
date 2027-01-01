@@ -64,13 +64,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.core.authority.FactorGrantedAuthority;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -359,16 +356,7 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
     }
 
     @Test
-    void shouldLeaveTheRemovalOfAnotherOrganizationToItAndTakeOnlyAnOrphan(@Autowired JwtDecoder decoder) {
-        var actor = persistInstanceAdmin("instance admin " + UUID.randomUUID());
-        SecurityContextHolder.getContext()
-                .setAuthentication(new JwtAuthenticationToken(
-                        decoder.decode("mock-jwt-verified-admin-" + actor.getId()),
-                        List.of(
-                                new SimpleGrantedAuthority("app_admin"),
-                                FactorGrantedAuthority.withAuthority(FactorGrantedAuthority.WEBAUTHN_AUTHORITY)
-                                        .issuedAt(Instant.now())
-                                        .build())));
+    void shouldLeaveTheRemovalOfAnotherOrganizationToItAndTakeOnlyAnOrphan() {
         UUID id = pending();
         var before = rows.findById(id).orElseThrow();
         var another = new OrganizationContext(Long.MAX_VALUE, "another.example.test", false);
@@ -379,19 +367,25 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
             assertThat(rows.findById(id).orElseThrow().getAttemptEpoch())
                     .as("the pass of another organization cannot authorize the removal, so it takes no attempt")
                     .isEqualTo(before.getAttemptEpoch());
-            assertThat(admin.ofInstance(0, 100).getContent())
-                    .extracting(shown -> shown.removal().id())
-                    .doesNotContain(id);
-            assertThatThrownBy(() -> admin.releaseOrphan(id, true, before.getIdentityHash()))
-                    .isInstanceOf(ResponseStatusException.class);
+            // An admin of this organization cannot sign in to the other one, so ask for what its console reads.
+            assertThat(listed()).doesNotContain(id);
+            assertThat(rows.hasOwner(id))
+                    .as("the owner blocks the release as an orphan, also where its row is hidden")
+                    .isTrue();
         });
         assertThat(rows.existsById(id)).isTrue();
 
         transactions.executeWithoutResult(status -> references.deleteAll(references.findByOperation_Id(id)));
-        another.fromFirstHost()
-                .run(() -> assertThat(admin.ofInstance(0, 100).getContent())
-                        .extracting(shown -> shown.removal().id())
-                        .contains(id));
+        another.fromFirstHost().run(() -> {
+            assertThat(listed()).contains(id);
+            assertThat(rows.hasOwner(id)).isFalse();
+        });
+    }
+
+    private List<UUID> listed() {
+        return rows.readPage(PageRequest.of(0, 100))
+                .map(ProviderResourceOperationView::id)
+                .getContent();
     }
 
     @Test

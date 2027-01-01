@@ -85,7 +85,11 @@ class SystemKeyRotationIntegrationTest extends BaseIntegrationTest {
         assertThat(secrets.isSealedWithActiveKey(clientSecret)).isTrue();
         assertThat(connections.findById(connectionId).orElseThrow().apiKey(secrets))
                 .isEqualTo("provider-key");
-        assertThat(providers.findById(serverId).orElseThrow().clientSecret(secrets))
+        assertThat(fixtureSql
+                        .asCaller(providers)
+                        .findById(serverId)
+                        .orElseThrow()
+                        .clientSecret(secrets))
                 .isEqualTo("client-secret");
 
         rotate();

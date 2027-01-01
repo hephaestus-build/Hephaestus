@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.context.sync.webhook.WebhookController;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.SourceItems;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
@@ -165,7 +166,7 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
         var item = WorkFixtures.supply(ws, id, new ItemKind("figma.file"), mirror.getDocumentId(), null);
         var peerItem = WorkFixtures.supply(ws, outline.getId(), DocumentEvents.DOCUMENT, mirror.getDocumentId(), null);
         mirror.setItemId(peerItem.itemId());
-        mirrors.saveAndFlush(mirror);
+        OrganizationJobs.workspace(ws).run(() -> mirrors.saveAndFlush(mirror));
         assertThat(item.itemId()).isNotEqualTo(peerItem.itemId());
         assertThat(item.sourceTool()).isEqualTo(stored.getKind().name());
         var target = new ReviewIntegrationData.Scenario(
@@ -220,23 +221,26 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
     /** The stored file, as its adapter wrote it before it was gone. */
     private void select(ItemRef item) {
         var selection = UUID.randomUUID();
-        rows.update("""
+        OrganizationJobs.workspace(item.workspaceId()).run(() -> {
+            rows.update("""
                 INSERT INTO figma.selection(workspace_id,connection_id,id,scope,workspace_visible,name,synced_at)
                 VALUES (?,?,?,'file:abc123',true,'Plan',now())
                 """, item.workspaceId(), item.connectionId(), selection);
-        rows.update("""
+            rows.update("""
                 INSERT INTO figma.file(workspace_id,connection_id,item_id,selection_id,name,editor_type,version,
                                        reported_version,comments_checked_at,last_touched_at,revision)
                 VALUES (?,?,?,?,'Plan','figma','41','41',now(),now(),1)
                 """, item.workspaceId(), item.connectionId(), item.itemId(), selection);
+        });
     }
 
     private List<Long> files(long workspaceId, long connectionId) {
-        return rows.queryForList(
-                "SELECT item_id FROM figma.file WHERE workspace_id=? AND connection_id=?",
-                Long.class,
-                workspaceId,
-                connectionId);
+        return OrganizationJobs.workspace(workspaceId)
+                .call(() -> rows.queryForList(
+                        "SELECT item_id FROM figma.file WHERE workspace_id=? AND connection_id=?",
+                        Long.class,
+                        workspaceId,
+                        connectionId));
     }
 
     private Connection store() {

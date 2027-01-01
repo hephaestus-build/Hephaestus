@@ -867,14 +867,18 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     }
 
     private void releaseRemoval(Connection current) {
-        var ref = operationReferences
-                .findByWorkspaceIdAndConnectionId(workspace.getId(), current.getId())
-                .getFirst();
-        var operation = operationRows.findById(ref.getOperation().getId()).orElseThrow();
+        var operation = fixtureSql.read(jdbc -> {
+            var ref = operationReferences
+                    .findByWorkspaceIdAndConnectionId(workspace.getId(), current.getId())
+                    .getFirst();
+            return operationRows.findById(ref.getOperation().getId()).orElseThrow();
+        });
         var actor = persistAccount("operation release " + UUID.randomUUID());
         SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
                 Objects.requireNonNull(actor.getId()).toString(), new String[] {"app_admin"}, "operation-release"));
-        removalAdmin.release(workspace.getId(), current.getId(), operation.getId(), true, operation.getIdentityHash());
+        fixtureSql
+                .asCaller(removalAdmin)
+                .release(workspace.getId(), current.getId(), operation.getId(), true, operation.getIdentityHash());
     }
 
     /** Reads the row in its organization, also in a test of a job, which has none. */
