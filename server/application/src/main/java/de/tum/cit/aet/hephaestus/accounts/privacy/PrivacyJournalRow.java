@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationOwned;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

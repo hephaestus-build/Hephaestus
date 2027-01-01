@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.UnsettledComments;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.concurrent.atomic.AtomicInteger;
 import lombok.RequiredArgsConstructor;

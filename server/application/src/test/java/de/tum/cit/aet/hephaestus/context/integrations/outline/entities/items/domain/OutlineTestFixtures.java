@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
@@ -20,6 +19,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.connec
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.Outline;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.documentation.OutlineReaders;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;

@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.context.connections.notices;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProblemQuery;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProblemQuery.Report;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceBoundPurge;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;

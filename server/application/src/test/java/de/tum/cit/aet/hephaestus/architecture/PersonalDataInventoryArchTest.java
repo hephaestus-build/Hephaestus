@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.architecture;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationTables;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.IntegrationTables;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStores;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;

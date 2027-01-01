@@ -11,7 +11,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ActivityOutcomes;
@@ -28,6 +27,7 @@ import de.tum.cit.aet.hephaestus.context.queries.WorkDirectoryRepository.Candida
 import de.tum.cit.aet.hephaestus.context.queries.WorkRelationDTO.WorkRelationKind;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.security.SecurityProperties;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;

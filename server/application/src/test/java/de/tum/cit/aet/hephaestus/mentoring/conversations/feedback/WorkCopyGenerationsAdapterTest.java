@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionResult;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.context.commands.action.CheckResult;
@@ -14,6 +12,8 @@ import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.context.commands.spi.WorkCopyGenerations;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.privacy.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import java.util.List;
 import java.util.Objects;

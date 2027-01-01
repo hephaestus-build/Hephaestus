@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.spi;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import java.util.Map;
 import java.util.Set;
 

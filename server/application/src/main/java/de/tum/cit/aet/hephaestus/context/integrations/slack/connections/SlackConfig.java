@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.context.integrations.slack.connections;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonSourceNamespace;
 import java.util.EnumSet;
 import java.util.Optional;
 import java.util.Set;

@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.accounts.privacy.consent;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
 import org.springframework.context.ApplicationContext;
 
 /**

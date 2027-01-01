@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.context.evidence.pin;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CleanupRuns;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PurgedWorkspaceObjects;
 import de.tum.cit.aet.hephaestus.context.evidence.Retention;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.CleanupRuns;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PurgedWorkspaceObjects;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;

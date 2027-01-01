@@ -7,9 +7,9 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.context.evidence.Retention;
 import de.tum.cit.aet.hephaestus.context.queries.ItemIndexService;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.reviews.findings.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;

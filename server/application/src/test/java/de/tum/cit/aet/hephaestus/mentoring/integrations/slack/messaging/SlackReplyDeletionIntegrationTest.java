@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion.Outcome;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
@@ -13,6 +12,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.client.L
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.credential.SlackGrants;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackReplyDeletion.Outcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.io.IOException;

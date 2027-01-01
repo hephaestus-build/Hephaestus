@@ -3,13 +3,13 @@ package de.tum.cit.aet.hephaestus.learning.practice;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.WorkspacePurgeAdmission;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.WorkspacePurgeAdmission;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.util.List;

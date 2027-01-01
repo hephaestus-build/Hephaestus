@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.sync;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageGrant;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageRequests;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRunWriteCheck;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackParticipantConsentGate;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;

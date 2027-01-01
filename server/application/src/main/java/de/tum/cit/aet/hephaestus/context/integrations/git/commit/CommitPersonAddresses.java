@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.integrations.git.commit;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAddresses;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAddresses;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;

@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.context.integrations.figma.connections.connect
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonSourceNamespace;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;

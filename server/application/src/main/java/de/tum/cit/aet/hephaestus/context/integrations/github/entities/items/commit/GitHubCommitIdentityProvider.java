@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.commit;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity.CommitIdentityProvider;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.actors.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.actors.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.commit.GitHubCommitActorReader.CommitActor;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;

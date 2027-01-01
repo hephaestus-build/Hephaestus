@@ -10,7 +10,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.ConnectionStatus;
@@ -31,6 +30,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.actors.Git
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabUserLookup;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Duration;

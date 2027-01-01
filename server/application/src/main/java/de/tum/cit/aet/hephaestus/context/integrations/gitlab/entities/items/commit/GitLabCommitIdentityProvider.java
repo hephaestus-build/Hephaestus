@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.com
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.ConnectionStatus;
@@ -18,6 +17,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitL
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabUserLookup;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import java.time.Instant;
 import java.util.HashMap;

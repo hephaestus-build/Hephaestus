@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureRequestRows;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureRequestRows;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Arrays;
 import java.util.HashMap;

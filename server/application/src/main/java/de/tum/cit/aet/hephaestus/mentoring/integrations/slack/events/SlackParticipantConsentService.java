@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelMembers;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackParticipantConsentRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
 import java.util.ArrayList;

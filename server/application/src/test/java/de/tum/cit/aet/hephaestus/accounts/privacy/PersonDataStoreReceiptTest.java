@@ -4,9 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Policy;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.StillMatchingJdbcPersonDataStore;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Policy;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.StillMatchingJdbcPersonDataStore;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Tag;

@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.privacy;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationTable;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationTables;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.StillMatchingJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolPersonRows;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.IntegrationTable;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.IntegrationTables;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.StillMatchingJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.Collection;

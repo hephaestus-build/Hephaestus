@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;

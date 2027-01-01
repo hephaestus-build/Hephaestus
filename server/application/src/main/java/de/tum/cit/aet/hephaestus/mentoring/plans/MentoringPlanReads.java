@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentoring.plans;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountSummaryQuery;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentoring.plans.MentoringPlanDTO.PlanPersonDTO;
 import de.tum.cit.aet.hephaestus.mentoring.plans.MentoringPlanPerson.Role;
 import de.tum.cit.aet.hephaestus.mentoring.plans.MentoringPlanPersonRepository.Named;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Collection;
 import java.util.Comparator;

@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.organization.Organization;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.organization.OrganizationRepository;
@@ -22,6 +21,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRo
 import de.tum.cit.aet.hephaestus.organizations.workspaces.dto.WorkspaceMembershipDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MembershipRoster;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceMemberships;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;

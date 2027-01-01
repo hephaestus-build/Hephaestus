@@ -1,18 +1,18 @@
 package de.tum.cit.aet.hephaestus.context.evidence.pin.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceItems;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TellsReaders;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.context.evidence.PersonWorkErased;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.context.evidence.pin.ArtifactRecords;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStores;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.SourceItems;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.TellsReaders;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
 import java.util.ArrayList;

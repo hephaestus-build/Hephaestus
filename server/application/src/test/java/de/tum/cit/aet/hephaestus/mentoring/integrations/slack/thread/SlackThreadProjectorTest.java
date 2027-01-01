@@ -20,8 +20,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadProjection;
@@ -30,6 +28,8 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessag
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadMessageRow;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackParticipantConsentGate;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonCopyIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.ArrayList;

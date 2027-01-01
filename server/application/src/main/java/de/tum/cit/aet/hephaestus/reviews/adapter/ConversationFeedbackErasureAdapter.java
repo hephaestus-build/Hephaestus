@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import lombok.RequiredArgsConstructor;

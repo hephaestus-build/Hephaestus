@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.profile;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.PortableField;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Section;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExportSources;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataErasureAudit;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.PortableField;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Section;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExportSources;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataErasureAudit;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.profile.ProfileChanges.AddLearningGoalDTO;
 import de.tum.cit.aet.hephaestus.profile.ProfileChanges.AddOwnNoteDTO;

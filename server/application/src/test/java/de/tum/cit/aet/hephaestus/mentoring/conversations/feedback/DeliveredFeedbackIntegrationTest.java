@@ -4,13 +4,13 @@ import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CU
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.learning.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.FeedbackExportAdapter;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalSessionOperations;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
 import de.tum.cit.aet.hephaestus.mentoring.together.Place;
 import de.tum.cit.aet.hephaestus.mentoring.together.TogetherCalls;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckMarkService;
 import de.tum.cit.aet.hephaestus.reviews.findings.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.AbstractCheckAdmissionIntegrationTest;

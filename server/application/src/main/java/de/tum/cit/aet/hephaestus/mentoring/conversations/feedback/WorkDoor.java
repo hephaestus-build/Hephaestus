@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.context.commands.declared.ActionDeclaration;
 import de.tum.cit.aet.hephaestus.context.commands.declared.ActionDeclaration.Account;
 import de.tum.cit.aet.hephaestus.context.commands.declared.ActionGate;
@@ -28,6 +27,7 @@ import de.tum.cit.aet.hephaestus.mentoring.together.RefusedRequests;
 import de.tum.cit.aet.hephaestus.mentoring.together.RefusedRequests.Refusal;
 import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
 import de.tum.cit.aet.hephaestus.mentoring.together.Touch;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings.Said;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;

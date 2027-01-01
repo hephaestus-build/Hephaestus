@@ -1,9 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.queries.activity;
 
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.spi.ActivityScmFacts;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
@@ -11,6 +8,9 @@ import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditSnapshot;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;

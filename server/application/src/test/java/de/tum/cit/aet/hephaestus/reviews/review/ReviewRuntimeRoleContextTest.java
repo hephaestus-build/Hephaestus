@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountReferenceService;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.ReviewedMonitors;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
@@ -21,6 +20,7 @@ import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberReviewScope;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MembershipReviewSelection;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckCommunicationRepository;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckFeedback;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckFreshness;

@@ -26,7 +26,6 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencingToken;
@@ -96,6 +95,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MembershipReviewSe
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceRoots;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepositoryTarget;

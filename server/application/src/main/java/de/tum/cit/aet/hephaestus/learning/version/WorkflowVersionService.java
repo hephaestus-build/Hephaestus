@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.learning.version;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.learning.catalog.CatalogLock;
 import de.tum.cit.aet.hephaestus.learning.contract.PinnedWorkflow;
 import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Map;

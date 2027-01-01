@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredSlackMessageChanges;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackDependencies;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackDirectMessageGrants;
@@ -8,6 +7,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessag
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalMessagePlaces;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.ToolDisconnects;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredSlackMessageChanges;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
 import java.util.Set;

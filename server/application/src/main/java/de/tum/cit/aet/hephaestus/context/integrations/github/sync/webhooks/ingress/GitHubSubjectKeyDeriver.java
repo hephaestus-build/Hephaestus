@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.sync.webhooks.ingress;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.VerifiedEvent.Installation;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.VerifiedEvent.Work;
@@ -8,6 +7,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubE
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubInstallationAction;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.client.GitHubProperties;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.contract.GitHubResource.Kind;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonSourceNamespace;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;

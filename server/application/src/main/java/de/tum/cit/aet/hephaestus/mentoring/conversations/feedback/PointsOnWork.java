@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentoring.together.EntryKey;
 import de.tum.cit.aet.hephaestus.mentoring.together.People;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings;

@@ -1,16 +1,16 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
-import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Owner.ACCOUNTS;
-import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Owner.AI;
-import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Owner.CONNECTIONS;
-import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Owner.DELIVERY;
-import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Owner.MENTORING;
-import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Owner.PRACTICES;
-import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Owner.REVIEWS;
-import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Owner.WORK;
-import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Owner.WORKSPACES;
+import static de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Owner.ACCOUNTS;
+import static de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Owner.AI;
+import static de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Owner.CONNECTIONS;
+import static de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Owner.DELIVERY;
+import static de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Owner.MENTORING;
+import static de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Owner.PRACTICES;
+import static de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Owner.REVIEWS;
+import static de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Owner.WORK;
+import static de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Owner.WORKSPACES;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Owner;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Owner;
 import java.util.List;
 
 /**

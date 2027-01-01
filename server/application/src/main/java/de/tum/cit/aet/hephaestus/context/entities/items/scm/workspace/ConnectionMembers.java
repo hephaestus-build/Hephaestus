@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationFamily;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection.GroupFacts;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections;
@@ -15,6 +14,7 @@ import de.tum.cit.aet.hephaestus.context.sync.WorkReadTarget;
 import de.tum.cit.aet.hephaestus.context.sync.api.SyncStatusService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberConnections;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Collection;
 import java.util.List;

@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.spi;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonCopyIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.LinkedHashMap;

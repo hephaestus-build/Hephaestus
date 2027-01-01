@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.context.queries.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.learning.contract.Practices;
@@ -9,6 +8,7 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackCo
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.ReviewFeedbackDTO;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackLocation;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.checks.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;

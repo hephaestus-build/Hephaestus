@@ -3,11 +3,11 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.adapter;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.context.commands.action.CommentPlacements;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
 import de.tum.cit.aet.hephaestus.mentoring.together.PlannedWords;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;

@@ -1,14 +1,14 @@
 package de.tum.cit.aet.hephaestus.mentoring.adapter.privacy;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackCopyReadback;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyUnresolved;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;

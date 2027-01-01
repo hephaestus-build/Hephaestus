@@ -4,9 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Set;

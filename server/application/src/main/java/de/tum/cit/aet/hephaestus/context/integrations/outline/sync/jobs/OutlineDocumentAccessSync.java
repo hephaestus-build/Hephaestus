@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.context.integrations.outline.sync.jobs;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
@@ -16,6 +14,8 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.dom
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocumentSnapshot;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineMembershipRepository;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRunFence;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
 import java.util.HashSet;

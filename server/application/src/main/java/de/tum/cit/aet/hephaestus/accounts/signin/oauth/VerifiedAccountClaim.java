@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.signin.oauth;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;

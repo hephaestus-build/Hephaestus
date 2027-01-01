@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.identity;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MembershipRoster;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Map;
 import java.util.Optional;

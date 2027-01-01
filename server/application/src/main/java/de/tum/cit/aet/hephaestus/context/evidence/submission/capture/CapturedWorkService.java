@@ -4,10 +4,6 @@ import static de.tum.cit.aet.hephaestus.context.entities.items.spi.CaptureRefuse
 import static de.tum.cit.aet.hephaestus.context.entities.items.spi.CaptureRefusedException.Reason.REQUEST_KEY_REUSED;
 import static de.tum.cit.aet.hephaestus.context.entities.items.spi.CaptureRefusedException.Reason.UNSUPPORTED_KIND;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.BoardCaptures;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.CaptureRefusedException;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
@@ -20,6 +16,10 @@ import de.tum.cit.aet.hephaestus.context.evidence.submission.document.SubmittedD
 import de.tum.cit.aet.hephaestus.context.evidence.submission.document.SubmittedDraftReader;
 import de.tum.cit.aet.hephaestus.context.queries.ItemIndexService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Comparator;
 import java.util.List;

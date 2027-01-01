@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.mentoring.sessions;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.ai.runtime.SessionWaits;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceResumedEvent;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import java.util.Objects;
 import java.util.UUID;

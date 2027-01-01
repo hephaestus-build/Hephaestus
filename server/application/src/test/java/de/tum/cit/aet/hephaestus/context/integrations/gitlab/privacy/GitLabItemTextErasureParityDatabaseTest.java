@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.context.integrations.gitlab.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.privacy.ItemTextErasureParity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import java.util.HashMap;
 import java.util.Map;

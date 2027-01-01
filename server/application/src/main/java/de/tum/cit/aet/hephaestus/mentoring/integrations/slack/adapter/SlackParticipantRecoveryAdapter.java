@@ -2,9 +2,6 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredSlackParticipants;
 import de.tum.cit.aet.hephaestus.context.commands.action.AgentActions;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationContextFence;
@@ -16,6 +13,9 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackPartic
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelEvents;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackLooks;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonCopyIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredSlackParticipants;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import java.time.Instant;

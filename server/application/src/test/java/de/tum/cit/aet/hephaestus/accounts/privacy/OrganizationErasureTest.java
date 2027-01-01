@@ -10,11 +10,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OrganizationWorkspacePurge;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredWorkspacePurges;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackDeliveries;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OrganizationWorkspacePurge;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredWorkspacePurges;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackDeliveries;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;

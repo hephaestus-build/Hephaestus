@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import java.util.ArrayList;
 import org.junit.jupiter.api.Tag;

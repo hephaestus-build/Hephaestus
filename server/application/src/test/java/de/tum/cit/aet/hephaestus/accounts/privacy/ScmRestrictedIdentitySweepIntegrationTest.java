@@ -6,10 +6,6 @@ import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureRequestRows;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataRows;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.context.entities.events.ItemEventPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.metrics.ScmMetrics;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.privacy.ScmPersonDataCatalog;
@@ -19,6 +15,10 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.orga
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.context.sync.MutableClock;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureRequestRows;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataRows;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;

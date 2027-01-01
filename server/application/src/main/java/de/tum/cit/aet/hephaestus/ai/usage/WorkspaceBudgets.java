@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.ai.usage;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.ai.models.InstanceLlmSettingsService;
 import de.tum.cit.aet.hephaestus.ai.runtime.SessionWaits;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace.WorkspaceStatus;
@@ -8,6 +7,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceCrea
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.function.Supplier;

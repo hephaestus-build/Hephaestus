@@ -2,11 +2,11 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAiChoices;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourcePeople;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAiChoices;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.adapter.SuppressedPeople;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;

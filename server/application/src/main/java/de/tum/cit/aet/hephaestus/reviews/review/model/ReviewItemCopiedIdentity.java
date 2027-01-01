@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review.model;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonCopyIdentity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;

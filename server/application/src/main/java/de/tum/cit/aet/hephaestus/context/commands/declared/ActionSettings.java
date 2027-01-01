@@ -2,13 +2,13 @@ package de.tum.cit.aet.hephaestus.context.commands.declared;
 
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.context.commands.declared.ActionDeclaration.Asked;
 import de.tum.cit.aet.hephaestus.context.commands.declared.ActionDeclaration.Default;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditSnapshot;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;

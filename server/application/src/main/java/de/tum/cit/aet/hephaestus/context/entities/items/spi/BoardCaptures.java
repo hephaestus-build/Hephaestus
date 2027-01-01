@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.spi;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.context.evidence.CapturedExtent;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;

@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.evidence;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent.Byline;
@@ -30,6 +28,8 @@ import de.tum.cit.aet.hephaestus.context.evidence.WorkReads.Opened;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkReads.Read;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkReads.Unread;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceMemberships;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;

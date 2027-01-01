@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.StartedReviews;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasionRepository;
 import java.util.Collection;
 import java.util.Set;

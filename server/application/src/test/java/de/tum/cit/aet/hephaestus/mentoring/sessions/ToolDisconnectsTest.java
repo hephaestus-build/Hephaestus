@@ -17,9 +17,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExportSources;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.context.evidence.ItemsErased;
 import de.tum.cit.aet.hephaestus.context.evidence.PersonWorkErased;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.ToolDisconnects.DeleteAgain;
@@ -28,6 +25,9 @@ import de.tum.cit.aet.hephaestus.mentoring.sessions.ToolDisconnects.ForgetMessag
 import de.tum.cit.aet.hephaestus.mentoring.sessions.ToolDisconnects.ForgetTool;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionMessageRemoved;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionWords;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExportSources;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook;
 import de.tum.cit.aet.hephaestus.reviews.contract.ChecksErased;
 import java.time.Clock;

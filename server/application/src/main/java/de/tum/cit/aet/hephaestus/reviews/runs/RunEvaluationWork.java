@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.testmode.ConditionalOnEvaluation;
 import de.tum.cit.aet.hephaestus.platform.testmode.EvaluationObservations;
 import de.tum.cit.aet.hephaestus.platform.testmode.EvaluationWork;

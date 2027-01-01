@@ -3,9 +3,6 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.interactivity;
 import static com.slack.api.model.block.Blocks.section;
 import static com.slack.api.model.block.composition.BlockCompositions.markdownText;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventAdmission;
@@ -20,6 +17,9 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackSen
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.onboarding.SlackAppHomeService;
 import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import jakarta.annotation.PreDestroy;

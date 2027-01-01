@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRecovery.FailureReason;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRecovery.Replay;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Map;

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.evidence;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders.Purpose;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
@@ -12,6 +11,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Foll
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Matches;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Search;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;

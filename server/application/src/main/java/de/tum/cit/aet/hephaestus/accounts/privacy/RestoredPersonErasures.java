@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredPeople;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyUnresolved;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelectionIncomplete;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredPeople;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.sql.Timestamp;
 import java.time.Instant;

@@ -7,7 +7,6 @@ import static de.tum.cit.aet.hephaestus.context.entities.items.spi.CaptureRefuse
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.AccountPrincipal;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.InstalledClientKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.BoardCaptures;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.BoardCaptures.Draft;
@@ -21,6 +20,7 @@ import de.tum.cit.aet.hephaestus.context.evidence.host.dto.HostCapturedVersionDT
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceScopedController;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;

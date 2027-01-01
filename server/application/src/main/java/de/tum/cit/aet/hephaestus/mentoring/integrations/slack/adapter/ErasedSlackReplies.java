@@ -1,14 +1,14 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyOutcome;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyRemovals;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionRevisions;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionState;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.context.commands.action.AgentActions;
 import de.tum.cit.aet.hephaestus.context.commands.action.LaneAction;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackReplyRemovals;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureReplyOutcome;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureReplyRemovals;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Duration;
 import java.time.Instant;

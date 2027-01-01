@@ -1,18 +1,18 @@
 package de.tum.cit.aet.hephaestus.mentoring.sessions;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExportSources;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.NativeId;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.exception.ConversationRefusedException;
 import de.tum.cit.aet.hephaestus.mentoring.spi.ConversationAuthorization;
 import de.tum.cit.aet.hephaestus.mentoring.spi.ConversationAuthorization.OnBusy;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExportSources;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.NativeId;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Clock;
 import java.time.Instant;

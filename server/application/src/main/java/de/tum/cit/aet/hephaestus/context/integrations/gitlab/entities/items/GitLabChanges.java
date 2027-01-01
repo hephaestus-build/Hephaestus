@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.ChangeDiscussion;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.IssueDetails;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.LinkedIssues;
@@ -23,6 +22,7 @@ import de.tum.cit.aet.hephaestus.context.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabActivity.Merge;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.mergerequest.MergeRequest;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.mergerequest.MergeRequestRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
 import java.util.Comparator;

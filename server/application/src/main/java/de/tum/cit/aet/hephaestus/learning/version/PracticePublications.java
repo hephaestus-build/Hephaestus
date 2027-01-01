@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.learning.version;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;

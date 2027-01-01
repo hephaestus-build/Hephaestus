@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.LinkedWorkItemContentSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ReviewThreadContentSource;
@@ -9,6 +8,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.H
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceOperations;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;

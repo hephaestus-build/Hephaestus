@@ -112,7 +112,7 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                     "mentoring.integrations.slack.events.SlackPersonErasureService.onOptOutCheckErasure(mentoring.integrations.slack.events.SlackPersonErasureService$OptOutCheckErasure)",
                     new Escape(
                             Set.of(
-                                    "accounts.privacy.spi.PersonDataCopyUnresolved",
+                                    "platform.privacy.spi.PersonDataCopyUnresolved",
                                     "platform.errors.InvalidInputException",
                                     "context.entities.items.spi.ItemCaptureException"),
                             "#5196: kept on purpose. A copy of feedback on the person's results has a provider"

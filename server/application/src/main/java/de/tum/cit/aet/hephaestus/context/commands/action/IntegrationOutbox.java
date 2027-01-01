@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.context.commands.action;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.context.commands.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.context.commands.spi.IntegrationActions;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionActions;
@@ -22,6 +21,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Princ
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.UnconfirmedAction;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.UnconfirmedAction.Resolution;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;

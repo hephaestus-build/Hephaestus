@@ -6,11 +6,11 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.web.AccountPrincipal;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.InstalledClientKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.evidence.CapturedExtent;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items.adapter.FigmaSelectionIndexer;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.List;

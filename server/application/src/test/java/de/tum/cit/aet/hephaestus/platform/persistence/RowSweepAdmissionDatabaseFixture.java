@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.platform.persistence;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RowSweepRule;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.RowSweepRule;
 import de.tum.cit.aet.hephaestus.platform.security.SecretBinding;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.TestSystemSecrets;

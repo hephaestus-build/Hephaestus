@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentoring.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Section;
 import de.tum.cit.aet.hephaestus.mentoring.export.ConversationAccountErasure;
 import de.tum.cit.aet.hephaestus.mentoring.export.ConversationContent;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Section;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.profile.ProfileRemovalAdapter;
 import de.tum.cit.aet.hephaestus.profile.Profiles;

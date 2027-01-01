@@ -11,7 +11,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionResult;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionState;
@@ -34,6 +33,7 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackStoreS
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackVisibilityService;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery.CopyCorrectionTransactions.CorrectionAdmission;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;

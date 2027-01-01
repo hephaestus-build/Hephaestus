@@ -12,7 +12,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.context.connections.contract.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.AccessRule.Reader;
@@ -44,6 +43,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.dom
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineWorkRepository.Occurrence;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineWorkRepository.Stored;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.sync.jobs.OutlineOpenedDocuments;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import java.net.URI;
 import java.time.Instant;
 import java.util.List;

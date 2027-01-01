@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSteps;
 import de.tum.cit.aet.hephaestus.context.commands.declared.StampIntegration;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.context.connections.connection.DisconnectErasureCheck;
@@ -12,6 +11,7 @@ import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventReceiver;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.WorkDoor;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.PracticeModelTestFixtures;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSteps;
 import de.tum.cit.aet.hephaestus.reviews.checks.StoredChecks;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;

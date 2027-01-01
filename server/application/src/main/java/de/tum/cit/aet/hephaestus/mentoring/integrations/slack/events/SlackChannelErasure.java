@@ -1,9 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.NativeId;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.AgentContextChangedEvent;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackEventResources;
@@ -17,6 +14,9 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonito
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.NativeId;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
 import java.util.List;

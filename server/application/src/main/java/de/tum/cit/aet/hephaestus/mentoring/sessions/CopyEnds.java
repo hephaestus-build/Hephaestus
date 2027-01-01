@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.sessions;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExportSources;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExportSources;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Clock;
 import java.time.Duration;

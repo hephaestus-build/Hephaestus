@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentoring.adapter.privacy;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataRows;
 import de.tum.cit.aet.hephaestus.mentoring.export.ConversationAccountErasure;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnedStores;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataRows;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Map;

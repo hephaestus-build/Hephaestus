@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OrganizationWorkspacePurge;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredWorkspacePurges;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OrganizationWorkspacePurge;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredWorkspacePurges;
 import java.util.List;
 import org.springframework.stereotype.Component;
 

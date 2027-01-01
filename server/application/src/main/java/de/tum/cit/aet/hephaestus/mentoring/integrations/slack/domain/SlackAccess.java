@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.AccessRule;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads.ItemAccess;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Principal;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.sql.Timestamp;

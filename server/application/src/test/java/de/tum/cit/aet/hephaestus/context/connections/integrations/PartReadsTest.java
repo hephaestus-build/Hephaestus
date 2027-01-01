@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.spy;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.AccessRule.Reader;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.AccessRule.Request;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
@@ -19,6 +18,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Sear
 import de.tum.cit.aet.hephaestus.context.connections.integrations.notebook.Note;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.notebook.Notebook.Visibility;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.notebook.NotebookProvider;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;

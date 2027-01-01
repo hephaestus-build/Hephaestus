@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.learning.catalog;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.learning.practice.PracticeGroupRepository;
 import de.tum.cit.aet.hephaestus.learning.practice.PracticeGroupService;
 import de.tum.cit.aet.hephaestus.learning.practice.PracticeRepository;
@@ -11,6 +10,7 @@ import de.tum.cit.aet.hephaestus.learning.version.WorkflowVersionService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceKind;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceCreatedEvent;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
 import org.springframework.stereotype.Component;

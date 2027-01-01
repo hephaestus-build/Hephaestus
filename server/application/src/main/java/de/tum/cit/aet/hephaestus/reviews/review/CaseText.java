@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TextErasure;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TextErasure.Request;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure.Request;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Set;

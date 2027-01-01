@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import java.util.List;
 import java.util.Optional;
 

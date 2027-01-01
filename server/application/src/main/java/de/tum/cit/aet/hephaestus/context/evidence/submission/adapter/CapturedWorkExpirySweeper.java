@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.evidence.submission.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CleanupRuns;
 import de.tum.cit.aet.hephaestus.context.evidence.submission.capture.CapturedVersionRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.CleanupRuns;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;

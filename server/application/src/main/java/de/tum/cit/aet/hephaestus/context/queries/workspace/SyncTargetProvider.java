@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.context.queries.workspace;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection.InstallationFacts;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections;
@@ -29,6 +27,8 @@ import de.tum.cit.aet.hephaestus.context.sync.SyncRunWriteCheck;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ProofReason;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.SyncedWorkspaces;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import io.micrometer.core.instrument.MeterRegistry;

@@ -2,11 +2,11 @@ package de.tum.cit.aet.hephaestus.context.integrations.github.connections.connec
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.AuthMode;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import java.util.Objects;
 import java.util.Optional;

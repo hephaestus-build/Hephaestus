@@ -25,7 +25,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionExecutor;
@@ -41,6 +40,7 @@ import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.Feedbac
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.UpdateProductFeedbackDestinationsDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ProductfeedbackPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ReportDeletion;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;

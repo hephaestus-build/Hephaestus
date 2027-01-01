@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonCopyIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyRecorder;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;

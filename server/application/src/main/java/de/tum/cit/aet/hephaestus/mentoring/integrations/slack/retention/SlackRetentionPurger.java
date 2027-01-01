@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelLocks;
@@ -8,6 +7,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessag
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
 import java.util.List;

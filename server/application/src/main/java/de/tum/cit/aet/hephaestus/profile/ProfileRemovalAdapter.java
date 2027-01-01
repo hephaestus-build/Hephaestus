@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.profile;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExportSources;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredRecordDeletions;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasesColumns;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExportSources;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredRecordDeletions;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Map;

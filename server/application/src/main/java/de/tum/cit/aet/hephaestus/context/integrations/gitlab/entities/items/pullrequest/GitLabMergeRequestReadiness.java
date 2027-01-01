@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.pullrequest;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.PostgresStringUtils;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
@@ -17,6 +16,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.merg
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.mergerequest.ReviewerRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.Project;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.pullrequest.GitLabMergeRequestProcessor.SyncReviewerData;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;

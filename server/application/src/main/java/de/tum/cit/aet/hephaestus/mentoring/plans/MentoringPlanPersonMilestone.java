@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.plans;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonOwned;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonOwned;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.EmbeddedId;

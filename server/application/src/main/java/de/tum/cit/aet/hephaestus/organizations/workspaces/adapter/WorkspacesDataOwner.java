@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataRows;
 import de.tum.cit.aet.hephaestus.organizations.membership.onboarding.WorkspaceOnboardingLifecycle;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.host.adapter.HostPairingPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnedStores;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataRows;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Map;

@@ -8,8 +8,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion.Outcome;
 import de.tum.cit.aet.hephaestus.context.commands.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageGrant;
 import de.tum.cit.aet.hephaestus.context.connections.connection.CredentialUnreadableException;
@@ -17,6 +15,8 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.client.LocalSlack;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.credential.SlackGrants;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackReplyDeletion;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackReplyDeletion.Outcome;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;

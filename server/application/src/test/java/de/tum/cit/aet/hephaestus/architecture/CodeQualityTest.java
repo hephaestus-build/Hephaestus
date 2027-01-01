@@ -7,7 +7,6 @@ import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.B
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAbsorptionContributor;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.ai.contract.PersonalReviews;
 import de.tum.cit.aet.hephaestus.ai.contract.ReportDrafts;
 import de.tum.cit.aet.hephaestus.context.connections.connection.audit.ConnectionAuditAccountErasureAdapter;
@@ -16,6 +15,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolPersonRows;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolWorkPeople;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureAccountErasureAdapter;
 import de.tum.cit.aet.hephaestus.platform.events.EventPublicationStore;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyFence;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.Configuration;
@@ -44,8 +44,9 @@ class CodeQualityTest extends HephaestusArchitectureTest {
         private static final DescribedPredicate<JavaClass> PERSON_DATA_BOUNDARY = DescribedPredicate.describe(
                 "the person-data boundary",
                 javaClass -> javaClass.getPackageName().startsWith(BASE_PACKAGE + ".accounts.privacy")
+                        || javaClass.getPackageName().startsWith(BASE_PACKAGE + ".platform.privacy")
                         || javaClass.isAssignableTo(
-                                JavaClass.Predicates.resideInAPackage(BASE_PACKAGE + ".accounts.privacy.spi.."))
+                                JavaClass.Predicates.resideInAPackage(BASE_PACKAGE + ".platform.privacy.spi.."))
                         || javaClass.isAssignableTo(SourcePeople.class)
                         || javaClass.isAssignableTo(ToolWorkPeople.class)
                         || javaClass.isAssignableTo(ToolPersonRows.class)

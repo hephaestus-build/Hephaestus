@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestrictedRowRepair;
 import de.tum.cit.aet.hephaestus.accounts.restore.RestoreHold;
 import de.tum.cit.aet.hephaestus.accounts.restore.RestoreHolds;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionExecutor;
@@ -17,6 +16,7 @@ import de.tum.cit.aet.hephaestus.context.commands.silentmode.SilentModeService;
 import de.tum.cit.aet.hephaestus.operations.recovery.RestoredSendsHold;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestrictedRowRepair;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.ServerSchedulingConfig;

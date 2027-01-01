@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.together;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceBoundPurge;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;

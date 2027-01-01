@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemEvents;
@@ -16,6 +14,8 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolWorkPeople.Place
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolWorkPeople.StoredReview;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolWorkPeople.StoredWork;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkPeople;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumSet;

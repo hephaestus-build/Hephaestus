@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.ai.config;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceKind;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
@@ -10,6 +9,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberAiPreference
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingUse;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceAiAvailability;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;

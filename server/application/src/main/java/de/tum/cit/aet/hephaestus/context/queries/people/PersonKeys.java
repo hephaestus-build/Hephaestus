@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.context.queries.people;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.PlaceReader.Person;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipViews;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Collection;
 import java.util.HashSet;

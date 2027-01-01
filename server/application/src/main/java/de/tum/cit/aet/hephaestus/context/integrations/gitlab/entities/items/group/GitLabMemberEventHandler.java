@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.gro
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
@@ -15,6 +14,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.work
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabEventPreparation;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabRouteWrites;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.ProviderSyncLocks;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;

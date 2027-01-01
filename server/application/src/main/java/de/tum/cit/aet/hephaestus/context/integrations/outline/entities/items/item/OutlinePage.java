@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.item;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent.Byline;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent.Part;
@@ -10,6 +9,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Cont
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineWorkRepository.Comment;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineWorkRepository.Occurrence;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.net.URI;
 import java.util.ArrayList;

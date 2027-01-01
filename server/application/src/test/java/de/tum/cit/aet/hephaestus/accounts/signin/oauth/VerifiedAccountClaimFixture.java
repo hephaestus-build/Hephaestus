@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.signin.oauth;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 
 /** Supplies the proof that an OAuth callback would hand to the account lifecycle. */
 public final class VerifiedAccountClaimFixture {

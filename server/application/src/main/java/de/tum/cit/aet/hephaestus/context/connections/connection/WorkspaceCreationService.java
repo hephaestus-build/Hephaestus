@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.context.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceProperties;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.NewWorkspaces;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Objects;
 import org.springframework.stereotype.Service;

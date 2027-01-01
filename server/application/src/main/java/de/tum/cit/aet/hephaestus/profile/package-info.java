@@ -9,7 +9,7 @@
         allowedDependencies = {
             "accounts::access",
             "accounts::audited",
-            "accounts::person-data",
+            "platform::person-data",
             "platform::runtime",
             "platform::tenancy",
             "platform::web",

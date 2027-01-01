@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.ai.spi;
 
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonCopyIdentity;
 import java.util.List;
 import java.util.UUID;
 

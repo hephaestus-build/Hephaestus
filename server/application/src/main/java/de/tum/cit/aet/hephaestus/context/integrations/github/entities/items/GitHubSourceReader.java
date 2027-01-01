@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items;
 
 import de.tum.cit.aet.hephaestus.accounts.people.People;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.ChangeDiscussion;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.ChangeSections;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.CommentErasure;
@@ -20,6 +18,8 @@ import de.tum.cit.aet.hephaestus.context.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.util.ArrayList;

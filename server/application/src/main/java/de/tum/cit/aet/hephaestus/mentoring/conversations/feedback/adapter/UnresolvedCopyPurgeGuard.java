@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.UnsettledComments;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspacePurgeGuard;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyUnresolved;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;

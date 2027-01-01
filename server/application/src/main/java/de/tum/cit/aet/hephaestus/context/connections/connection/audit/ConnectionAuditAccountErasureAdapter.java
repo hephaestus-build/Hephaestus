@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.connections.connection.audit;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;

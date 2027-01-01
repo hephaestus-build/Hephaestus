@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionDataErasure;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ErasureProgress;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.DisconnectEffects.Erased;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.queries.ItemImports;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;

@@ -13,8 +13,8 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnedStores;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -26,7 +26,7 @@ import org.junit.jupiter.api.Test;
  * calls into it. The SPI reaches the adapters, and other Mentor code follows the rules in full.
  */
 class MentoringPrivacyArchitectureTest extends HephaestusArchitectureTest {
-    private static final String SPI = BASE_PACKAGE + ".accounts.privacy.spi";
+    private static final String SPI = BASE_PACKAGE + ".platform.privacy.spi";
 
     @Test
     void shouldKeepThePrivacyAdaptersClosed() {

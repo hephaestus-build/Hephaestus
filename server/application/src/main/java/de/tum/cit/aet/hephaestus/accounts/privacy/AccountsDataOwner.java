@@ -2,11 +2,11 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.adapter.CoreAccountPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.export.ExportBundleAssembler;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataRows;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.signin.webauthn.PasskeyErasureAdapter;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnedStores;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataRows;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Map;

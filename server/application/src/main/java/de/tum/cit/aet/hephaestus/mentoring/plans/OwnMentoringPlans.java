@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.plans;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountSummaryQuery;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentoring.plans.MentoringPlanPerson.Role;
 import de.tum.cit.aet.hephaestus.mentoring.plans.MentoringPlanPersonMilestoneRepository.Changed;
 import de.tum.cit.aet.hephaestus.mentoring.plans.MentoringPlanPersonMilestoneRepository.Seen;
@@ -10,6 +8,8 @@ import de.tum.cit.aet.hephaestus.mentoring.plans.OwnMentoringPlanDTO.OwnMileston
 import de.tum.cit.aet.hephaestus.mentoring.plans.PersonPlan.OwnMilestone;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceJoinDate;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Clock;
 import java.time.Instant;

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.context.evidence.pin;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolChangeEvidence;
 import de.tum.cit.aet.hephaestus.context.evidence.ArtifactsRetiring;
 import de.tum.cit.aet.hephaestus.context.evidence.ArtifactsRetiring.Reason;
@@ -12,6 +11,7 @@ import de.tum.cit.aet.hephaestus.context.evidence.pin.ArtifactRepository.AddedRo
 import de.tum.cit.aet.hephaestus.context.evidence.pin.ArtifactRepository.CandidateRow;
 import de.tum.cit.aet.hephaestus.context.evidence.pin.ArtifactRepository.Reservation;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;

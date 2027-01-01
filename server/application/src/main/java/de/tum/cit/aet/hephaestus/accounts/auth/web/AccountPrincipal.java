@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.web;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.InstalledClientKind;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;

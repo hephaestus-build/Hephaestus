@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.context.connections.connection;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectedRepositories;
 import de.tum.cit.aet.hephaestus.context.connections.contract.InstalledAccount;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectFailure;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectRefusedException;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceProviderAccounts;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import java.util.List;

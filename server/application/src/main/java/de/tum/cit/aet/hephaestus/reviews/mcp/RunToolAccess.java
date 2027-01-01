@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.mcp;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.McpWriteAccess;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContextHolder;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.runs.RunHistory;
 import lombok.RequiredArgsConstructor;

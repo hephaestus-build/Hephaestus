@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.identities.spi;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.platform.security.ProviderNamespace;
 import java.util.List;
 import java.util.Map;

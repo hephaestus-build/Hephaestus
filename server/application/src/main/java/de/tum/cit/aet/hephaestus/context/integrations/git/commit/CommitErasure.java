@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.integrations.git.commit;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasedAddresses;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ErasedScmPeople;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasedAddresses;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;

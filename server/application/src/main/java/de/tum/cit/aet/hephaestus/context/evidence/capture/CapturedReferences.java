@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.context.evidence.capture;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.DiscussionEntries.Entry;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.DiscussionEntries.Kind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.function.Supplier;

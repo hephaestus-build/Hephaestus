@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items;
 
 import static de.tum.cit.aet.hephaestus.context.entities.items.spi.EvidenceReader.plain;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SnapshotBoard;
 import de.tum.cit.aet.hephaestus.context.evidence.submission.capture.SubmittedBoards;
 import de.tum.cit.aet.hephaestus.context.evidence.submission.capture.SubmittedBoards.Submission;
@@ -19,6 +18,7 @@ import de.tum.cit.aet.hephaestus.context.queries.AdmittedWorkService.Opening;
 import de.tum.cit.aet.hephaestus.context.queries.WorkCountDTO;
 import de.tum.cit.aet.hephaestus.context.queries.WorkCountDTO.WorkCountBeforeDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.TimeIdCursor;

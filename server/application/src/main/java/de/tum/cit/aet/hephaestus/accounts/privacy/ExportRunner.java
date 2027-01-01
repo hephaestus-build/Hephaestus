@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Current;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.ExportRequest;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Frozen;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Owner;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.PortableField;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Current;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.ExportRequest;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Frozen;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Owner;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.PortableField;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Clock;
 import java.time.Instant;

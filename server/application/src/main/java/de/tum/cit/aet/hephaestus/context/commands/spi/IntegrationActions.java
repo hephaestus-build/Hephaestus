@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.context.commands.spi;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionState;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionHandler.Location;
@@ -13,6 +12,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Ca
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.reviewoutput;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.BoardCaptures;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.BoardSectionReader;
@@ -9,6 +8,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.Boards;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.EvidencePiece;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.queries.ItemIndexService;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewAvailability;

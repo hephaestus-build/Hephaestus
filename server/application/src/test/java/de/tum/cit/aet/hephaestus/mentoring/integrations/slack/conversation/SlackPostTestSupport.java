@@ -2,14 +2,14 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation;
 
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyRecord;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.context.commands.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.context.commands.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureReplyRecord;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackReplyDeletion;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.Map;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;

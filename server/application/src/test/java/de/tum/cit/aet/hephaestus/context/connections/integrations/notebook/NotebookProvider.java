@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.context.connections.integrations.notebook;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.AccessRule;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionHandler;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionHandler.Absence;
@@ -24,6 +23,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Actio
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncRun;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.notebook.Notebook.Visibility;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import java.net.URI;
 import java.util.List;
 import java.util.Map;

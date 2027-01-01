@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.common;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedException;
@@ -13,6 +12,7 @@ import de.tum.cit.aet.hephaestus.context.sync.WorkReadTarget;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.function.Supplier;

@@ -4,7 +4,6 @@ import static de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind.CAPT
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.FigJamDetailDTO;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
@@ -19,6 +18,7 @@ import de.tum.cit.aet.hephaestus.context.evidence.submission.adapter.CapturedBoa
 import de.tum.cit.aet.hephaestus.context.evidence.submission.capture.CapturedWorkRepository.Submission;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items.adapter.FigmaSelectionIndexer;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkSources;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Clock;
 import java.time.Instant;

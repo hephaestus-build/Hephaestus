@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.integrations.quillroom;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionDataErasure;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ErasureProgress;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.DisconnectEffects.Erased;
@@ -10,6 +9,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConne
 import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.HashMap;

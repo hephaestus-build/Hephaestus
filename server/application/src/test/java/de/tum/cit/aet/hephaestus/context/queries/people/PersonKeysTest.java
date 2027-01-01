@@ -7,9 +7,9 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference.Origin;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.PlaceReader.Person;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipViews;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;

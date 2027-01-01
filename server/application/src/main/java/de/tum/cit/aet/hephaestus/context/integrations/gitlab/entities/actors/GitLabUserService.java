@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.actors;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
@@ -16,6 +15,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.comm
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.dto.GitLabWebhookUser;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabEventPreparation;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;

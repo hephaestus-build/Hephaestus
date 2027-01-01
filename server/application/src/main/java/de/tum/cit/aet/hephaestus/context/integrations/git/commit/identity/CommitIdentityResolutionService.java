@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitErasure;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity.CommitIdentityProvider.Answer;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity.CommitIdentityResolution.State;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import java.time.Clock;
 import java.util.List;
 import lombok.RequiredArgsConstructor;

@@ -20,12 +20,12 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.relationship.MentoringEventMetrics;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.relationship.MentoringLog;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.relationship.MentoringLogEvent;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.relationship.MentoringLogField;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.relationship.MentoringTrace;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.tracing.Tracer;
@@ -71,7 +71,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
                     BASE_PACKAGE + ".mentoring.conversations.spi",
                     BASE_PACKAGE + ".accounts.auth.spi",
                     BASE_PACKAGE + ".accounts.authority.spi",
-                    BASE_PACKAGE + ".accounts.privacy.spi",
+                    BASE_PACKAGE + ".platform.privacy.spi",
                     BASE_PACKAGE + ".ai.contract",
                     BASE_PACKAGE + ".ai.spi",
                     BASE_PACKAGE + ".context.commands.spi",

@@ -1,14 +1,14 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRecovery.Replay;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredAccounts;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredCollectionErasures;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredSessionDeletions;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredSlackChannelErasures;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredSlackMessageChanges;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredWorkspacePurges;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredAccounts;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredCollectionErasures;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredDisconnects;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredSessionDeletions;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredSlackChannelErasures;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredSlackMessageChanges;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredWorkspacePurges;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import java.time.Instant;

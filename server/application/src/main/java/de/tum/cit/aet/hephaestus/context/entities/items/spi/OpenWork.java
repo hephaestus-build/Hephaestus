@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.spi;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 
 /**
  * Whether a person can open an item now, exactly as the Work pages decide it. Being an admin does not count.

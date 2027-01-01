@@ -14,7 +14,6 @@ import static org.mockito.Mockito.when;
 import com.slack.api.model.File;
 import com.slack.api.model.Message;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageGrant;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageRequests;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeam;
@@ -38,6 +37,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackAccess
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageDetails;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadMessages;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Clock;
 import java.time.Instant;

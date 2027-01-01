@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.text;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.learning.version.RuntimePackages;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.contract.ReviewStarted;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewClosure;

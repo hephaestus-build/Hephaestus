@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.git;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
@@ -21,6 +20,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryM
 import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryManager.GitOperationException;
 import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.RepositoryDiff;
 import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.RepositoryKey;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.ArrayList;
 import java.util.HashSet;

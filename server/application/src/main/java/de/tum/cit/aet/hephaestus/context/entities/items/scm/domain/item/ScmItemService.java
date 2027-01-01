@@ -4,7 +4,6 @@ import static de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.S
 import static de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmVersion.title;
 import static de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmVersion.versionUnavailable;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.IssueMentions;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.LinkedWorkItemContentSource;
@@ -28,6 +27,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryM
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.RoleHolder;
 import de.tum.cit.aet.hephaestus.platform.cache.SnapshotMemo;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Clock;
 import java.time.Instant;

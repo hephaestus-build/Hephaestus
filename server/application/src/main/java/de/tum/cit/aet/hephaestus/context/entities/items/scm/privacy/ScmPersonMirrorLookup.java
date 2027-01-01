@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.privacy;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ProviderLogin;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ProviderPersonLookup;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ProviderLogin;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ProviderPersonLookup;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;

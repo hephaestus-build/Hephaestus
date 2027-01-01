@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.ai.config;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.CommittedConsentQuery;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.ai.models.InstanceLlmSettingsRepository;
 import de.tum.cit.aet.hephaestus.ai.models.InstanceLlmSettingsService;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModel;
@@ -21,6 +20,7 @@ import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.ai.usage.UsageCallState;
 import de.tum.cit.aet.hephaestus.ai.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.platform.persistence.TimeOrderedIds;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;

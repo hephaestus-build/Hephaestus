@@ -2,11 +2,11 @@ package de.tum.cit.aet.hephaestus.organizations.workspaces.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRoleHold;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AdminPasskeyAccess;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceProperties;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.NewWorkspaces;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;

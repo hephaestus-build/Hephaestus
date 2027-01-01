@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.group;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLocks.RepositorySourceLocks;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.SelectedProjectMembers;
@@ -17,6 +16,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.proj
 import de.tum.cit.aet.hephaestus.organizations.workspaces.ProviderMembers;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.ProviderSync;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.ProviderSyncLocks;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;

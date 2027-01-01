@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.context.evidence.submission.capture;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.BoardCaptures;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SnapshotBoard;
@@ -8,6 +7,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.SnapshotIndex;
 import de.tum.cit.aet.hephaestus.context.evidence.CapturedExtent;
 import de.tum.cit.aet.hephaestus.context.evidence.submission.document.NumberedElement;
 import de.tum.cit.aet.hephaestus.context.evidence.submission.document.SubmittedDraftReader;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
 import java.util.List;

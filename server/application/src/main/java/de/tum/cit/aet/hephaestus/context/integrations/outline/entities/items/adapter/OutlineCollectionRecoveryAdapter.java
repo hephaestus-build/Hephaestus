@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredCollectionErasures;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.collection.OutlineCollectionAdminService;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocumentErasure;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredCollectionErasures;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.spi;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;

@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.registry;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourcePeople;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceSuppression;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceSuppressions;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;

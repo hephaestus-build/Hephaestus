@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.context.connections.integrations;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.AccessRule.AccessParameters;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads.ItemAccess;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import java.net.URI;
 import java.time.Instant;
 import java.time.ZoneOffset;

@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.context.evidence.fabric;
 
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyFence;
 import java.io.IOException;
 
 /** Owned source directories for tests that mock capture admission. */

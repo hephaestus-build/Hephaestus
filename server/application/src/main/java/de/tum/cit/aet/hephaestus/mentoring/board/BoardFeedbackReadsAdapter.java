@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.board;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.OpenBoardFeedback;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackReads;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewedBoards;

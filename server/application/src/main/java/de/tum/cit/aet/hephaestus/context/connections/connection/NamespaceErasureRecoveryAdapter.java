@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.connections.connection;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredNamespaceErasures;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredNamespaceErasures;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Map;

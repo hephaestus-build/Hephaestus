@@ -5,13 +5,13 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Person;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Sources;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataRows;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.PersonSourceScope;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourcePeople;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Person;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Sources;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataRows;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import org.junit.jupiter.api.Test;

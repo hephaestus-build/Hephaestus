@@ -1,0 +1,8 @@
+package de.tum.cit.aet.hephaestus.platform.privacy.spi;
+
+import java.util.Collection;
+
+/** An erasure can wait for an action while its row exists and has no end time. */
+public interface RunningActions {
+    boolean anyRunningByKey(Collection<String> idempotencyKeys);
+}

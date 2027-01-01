@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.context.queries.activity.overview;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.context.queries.activity.overview.dto.WorkCountsDTO;
 import de.tum.cit.aet.hephaestus.context.queries.activity.overview.dto.WorkDurationsDTO;
 import de.tum.cit.aet.hephaestus.context.queries.activity.overview.dto.WorkItemRowDTO;
@@ -10,6 +9,7 @@ import de.tum.cit.aet.hephaestus.context.queries.activity.overview.dto.WorkOverv
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceScopedController;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;

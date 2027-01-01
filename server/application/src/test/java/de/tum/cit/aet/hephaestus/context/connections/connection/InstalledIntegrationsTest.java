@@ -4,10 +4,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationRows;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderTransport;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.notebook.NotebookProvider;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.notebook.NotebookTables;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.IntegrationRows;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Tag;

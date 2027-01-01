@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.context.entities.items.integrations.quillroom;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference.Visible;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.context.queries.AdmittedWorkService;
 import de.tum.cit.aet.hephaestus.context.queries.WorkCountDTO;
 import de.tum.cit.aet.hephaestus.context.queries.WorkItemPageDTO;
@@ -10,6 +9,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceScopedController;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import java.time.Instant;

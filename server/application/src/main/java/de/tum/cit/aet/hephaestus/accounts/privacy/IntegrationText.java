@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationTable;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationTable.Words;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationTables;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataRows;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection.RowKey;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TextErasure;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TextErasure.Request;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.IntegrationTable;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.IntegrationTable.Words;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.IntegrationTables;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataRows;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection.RowKey;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure.Request;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.ArrayList;

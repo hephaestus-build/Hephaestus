@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.context.queries;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.OpenableItems;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemReferenceSource.Batch;
 import de.tum.cit.aet.hephaestus.context.queries.WorkAdmission.Admitted;
 import de.tum.cit.aet.hephaestus.context.queries.WorkDirectoryRepository.Candidate;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.StandingWorkspaceAccess;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.ArrayList;
 import java.util.Collection;

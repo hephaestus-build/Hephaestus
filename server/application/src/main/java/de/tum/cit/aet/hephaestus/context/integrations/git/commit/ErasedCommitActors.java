@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.integrations.git.commit;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;

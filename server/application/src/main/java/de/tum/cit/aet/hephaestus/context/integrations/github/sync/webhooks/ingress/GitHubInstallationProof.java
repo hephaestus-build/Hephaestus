@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.sync.webhooks.ingress;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubInstallationAction;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventProof;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;

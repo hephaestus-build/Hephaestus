@@ -10,7 +10,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.ai.models.DataHandlingFacts;
 import de.tum.cit.aet.hephaestus.ai.models.LlmConnection;
 import de.tum.cit.aet.hephaestus.ai.models.LlmDataOperator;
@@ -30,6 +29,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AiModelBrand;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.LlmConnectionPlatform;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberAiPreferences;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceAiAvailability;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.EmergencyStops;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;

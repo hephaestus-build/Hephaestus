@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.context.integrations.slack.sync.webhooks.ingress;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.VerifiedEvent.Team;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackEventResources;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonSourceNamespace;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;

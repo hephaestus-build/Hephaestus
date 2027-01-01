@@ -5,9 +5,9 @@ import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.P
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.accounts.privacy.CorePrivacyPersonDataCatalog;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.architecture.Borders.Use;
 import de.tum.cit.aet.hephaestus.platform.persistence.RowSweepAdmissionKey;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStores;
 import jakarta.persistence.Entity;
 import java.io.IOException;
 import java.nio.file.Files;

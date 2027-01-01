@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog.ProviderStores;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog.ProviderStores;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.util.ArrayList;
 import java.util.List;

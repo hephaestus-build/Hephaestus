@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentoring.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.PortableField;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Section;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackExportRepository;
 import de.tum.cit.aet.hephaestus.mentoring.export.ConversationContent;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.PortableField;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Section;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
 import java.util.List;

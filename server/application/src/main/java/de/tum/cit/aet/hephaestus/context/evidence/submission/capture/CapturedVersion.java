@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.evidence.submission.capture;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonOwned;
 import de.tum.cit.aet.hephaestus.context.evidence.CapturedExtent;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonOwned;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

@@ -11,6 +11,7 @@
             "platform::metric-names",
             "platform::metrics",
             "platform::persistence",
+            "platform::person-data",
             "platform::ratelimit",
             "platform::row-sweep-key",
             "platform::runtime",

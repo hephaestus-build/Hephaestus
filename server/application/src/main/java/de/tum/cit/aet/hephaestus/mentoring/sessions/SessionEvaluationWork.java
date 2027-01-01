@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.sessions;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.testmode.ConditionalOnEvaluation;
 import de.tum.cit.aet.hephaestus.platform.testmode.EvaluationWork;
 import java.util.ArrayList;

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ResearchSubjectReference;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ResearchSubjectReference;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;

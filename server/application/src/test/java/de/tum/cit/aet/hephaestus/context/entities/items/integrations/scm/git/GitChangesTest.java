@@ -7,7 +7,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Content;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Gap;
@@ -24,6 +23,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryM
 import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryProperties;
 import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitTransportFixtures;
 import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.RepositoryKey;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;

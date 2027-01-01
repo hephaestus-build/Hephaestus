@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.export;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Section;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Section;
 import java.util.List;
 import tools.jackson.databind.ObjectMapper;
 

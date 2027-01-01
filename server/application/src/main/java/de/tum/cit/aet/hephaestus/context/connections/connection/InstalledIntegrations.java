@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.context.connections.connection;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog.ProviderStores;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ProviderTable;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderTransport;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog.ProviderStores;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ProviderTable;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Collections;
 import java.util.List;

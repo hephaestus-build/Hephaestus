@@ -2,11 +2,11 @@ package de.tum.cit.aet.hephaestus.context.commands.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RunningActions;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.context.commands.action.AgentActions;
 import de.tum.cit.aet.hephaestus.context.commands.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailAdapter;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.RunningActions;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.util.List;
 import java.util.UUID;

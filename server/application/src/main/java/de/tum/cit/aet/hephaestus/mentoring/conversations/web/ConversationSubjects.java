@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.web;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.context.queries.AdmittedWorkItemDTO;
 import de.tum.cit.aet.hephaestus.context.queries.AdmittedWorkService;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationShownSubjectDTO;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationSubjectDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.LinkedHashSet;
 import java.util.List;

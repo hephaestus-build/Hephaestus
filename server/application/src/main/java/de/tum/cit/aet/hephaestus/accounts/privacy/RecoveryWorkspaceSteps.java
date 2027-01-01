@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRecovery.Replay;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredMemberships;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredNamespaceErasures;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredRepositoryRemovals;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredSlackParticipants;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredWorkspacePurges;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredMemberships;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredNamespaceErasures;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredRepositoryRemovals;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredSlackParticipants;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredWorkspacePurges;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import java.time.Instant;

@@ -10,7 +10,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
@@ -23,6 +22,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceStatusFixture
 import de.tum.cit.aet.hephaestus.organizations.workspaces.adapter.WorkspaceRootsAdapter;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceResumeBlockedException;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceRoots;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.List;

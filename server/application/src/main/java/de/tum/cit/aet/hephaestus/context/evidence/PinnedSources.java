@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.evidence;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;

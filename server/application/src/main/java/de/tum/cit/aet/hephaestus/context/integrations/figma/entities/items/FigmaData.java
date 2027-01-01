@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items;
 
-import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationTable.connection;
-import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationTable.internal;
-import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationTable.item;
-import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationTable.shared;
+import static de.tum.cit.aet.hephaestus.platform.privacy.spi.IntegrationTable.connection;
+import static de.tum.cit.aet.hephaestus.platform.privacy.spi.IntegrationTable.internal;
+import static de.tum.cit.aet.hephaestus.platform.privacy.spi.IntegrationTable.item;
+import static de.tum.cit.aet.hephaestus.platform.privacy.spi.IntegrationTable.shared;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationRows;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationTable;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationTables;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.IntegrationRows;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.IntegrationTable;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.IntegrationTables;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import org.springframework.stereotype.Component;

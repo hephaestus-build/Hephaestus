@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.research;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredResearch;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.RecoveredResearchPeriods;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredResearch;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
 import java.time.LocalDate;

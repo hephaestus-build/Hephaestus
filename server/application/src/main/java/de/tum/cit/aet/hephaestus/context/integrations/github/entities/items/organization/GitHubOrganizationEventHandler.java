@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.org
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
@@ -16,6 +15,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.orga
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.organization.dto.GitHubOrganizationEventDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.collaborator.GitHubReaderRemovals;
 import de.tum.cit.aet.hephaestus.context.sync.events.WorkEventHandling;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;

@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CascadeCause;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CascadeDependent;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.CascadeCause;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.CascadeDependent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
 import java.lang.reflect.Method;

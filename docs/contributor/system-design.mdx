@@ -361,7 +361,7 @@ A cause removes a source or narrows who may read it. These are the causes:
 - A narrowing: what the workspace's turns may read narrows while the source stays.
 
 A record that depends on the source must follow the cause.
-`CascadeCause` and `CascadeDependent` in `accounts.privacy.spi` register the causes and the dependent kinds.
+`CascadeCause` and `CascadeDependent` in `platform.privacy.spi` register the causes and the dependent kinds.
 `CascadeTableTest` holds one cell for each pair: the action, and the tests that prove it through the cause
 ([ADR 0128](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0128-a-derived-record-keeps-its-basis-and-revocation-travels-by-generation.md), decision 3).
 

@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.notifications.subscriptions.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.context.commands.spi.DeliveryPersonData;
 import de.tum.cit.aet.hephaestus.notifications.subscriptions.NotificationAccountErasureAdapter;
 import de.tum.cit.aet.hephaestus.notifications.subscriptions.NotificationPreferencesExportAdapter;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import lombok.RequiredArgsConstructor;

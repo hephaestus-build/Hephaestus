@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.context.connections.integrations.notebook;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationRows;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationTable;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationTables;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.IntegrationRows;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.IntegrationTable;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.IntegrationTables;
 import java.util.List;
 
 public record NotebookTables(IntegrationRows rows) implements IntegrationTables {

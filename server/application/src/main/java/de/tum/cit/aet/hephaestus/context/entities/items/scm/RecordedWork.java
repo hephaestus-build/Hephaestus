@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolWorkPeople.Part;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolWorkPeople.Role;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkPeople;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.EnumSet;

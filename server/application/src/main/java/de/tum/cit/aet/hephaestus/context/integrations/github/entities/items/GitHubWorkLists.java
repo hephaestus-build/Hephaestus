@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.GitHubWorkAnswers.GitHubIssueRowDTO;
@@ -8,6 +7,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.GitH
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.GitHubWorkAnswers.GitHubWorkLabelDTO;
 import de.tum.cit.aet.hephaestus.context.queries.activity.overview.ToolWork;
 import de.tum.cit.aet.hephaestus.context.queries.activity.overview.WorkReads;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import java.util.List;

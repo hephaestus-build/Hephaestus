@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.runs;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.testmode.EvaluationObservations;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;

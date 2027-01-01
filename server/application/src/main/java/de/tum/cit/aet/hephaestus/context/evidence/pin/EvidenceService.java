@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.context.evidence.pin;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.context.evidence.CaseEvidence;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence;
@@ -12,6 +11,7 @@ import de.tum.cit.aet.hephaestus.context.evidence.StrictJson;
 import de.tum.cit.aet.hephaestus.context.evidence.UnreadEvidence;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkTools;
 import de.tum.cit.aet.hephaestus.context.evidence.pin.StoredReceipts.Purpose;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.io.ByteArrayOutputStream;

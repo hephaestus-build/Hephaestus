@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.ai.config;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.CommittedConsentQuery;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.ai.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.ai.models.InstanceLlmSettingsRepository.PersonalCaps;
 import de.tum.cit.aet.hephaestus.ai.models.InstanceLlmSettingsService;
@@ -18,6 +17,7 @@ import de.tum.cit.aet.hephaestus.ai.run.personal.PersonalRoute;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmBudgetRepository;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmBudgetService.MonthWindow;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEventRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
