@@ -4,6 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests;
@@ -17,7 +22,9 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -77,5 +84,36 @@ class GitHubReadTest extends BaseUnitTest {
         assertThat(changed).isNotEqualTo(original);
         assertThat(changed.toString()).doesNotContain("Fixed");
         assertThat(current(Optional.of("5"))).isEmpty();
+    }
+
+    @Test
+    void opensOnlyTheReplyOnTheSelectedPullAndInvalidatesAnEditedOrErasedAnswer() {
+        var clients = mock(ConnectionClients.class);
+        var removals = mock(Removals.class);
+        var selection = mock(GitHubSelection.class);
+        ItemReads.ItemAccess<GitHubSelection.Scope> access = mock();
+        var provider = new GitHubRead(selection, subjects, mock(), new GitHubDiscussion(clients, removals), mock());
+        assertThat(Objects.requireNonNull(provider.kinds().get(ItemKind.GITHUB_PULL_REQUEST)).independentVersions()).contains("discussion");
+        var client = new Requests.ConnectionClient(OWNER, transport, configuration.reads());
+        when(clients.open(OWNER)).thenReturn(client);
+        when(selection.one(access, "44", true)).thenReturn(Optional.of(new GitHubSelection.Work(OWNER, "44",
+                ItemKind.GITHUB_PULL_REQUEST, "node", PULL.repository(), PULL.number(), 7, 8, "head", "now", "Fix", "", Set.of())));
+        when(transport.read(GitHubWorkRequests.REVISION, PULL)).thenReturn(revision("node", "head"));
+        var root = new Message(5, new Author(42), "Check the test", null, null);
+        var reply = new Message(6, new Author(7), "The description explains the limit.", null, 5L);
+        var edit = new Message(6, new Author(7), "Changed", null, 5L);
+        when(transport.read(GitHubRequests.MESSAGES, PULL)).thenReturn(List.of(root, reply))
+                .thenReturn(List.of(root, reply)).thenReturn(List.of(root, edit));
+        var member = new ItemParts.Address(ItemKind.GITHUB_PULL_REQUEST, "44", "discussion",
+                Optional.of("review:6"), Optional.empty());
+        var answer = (ItemParts.Content) provider.open(access, member);
+        assertThat(answer.value().parts()).singleElement().satisfies(part -> assertThat(part.content()).isEqualTo(reply.body()));
+        assertThat(answer.writers()).containsExactly(new PersonIdentity(3, "7", null));
+        var pinned = member.at(answer.value().version());
+        assertThat(provider.query(access, new ItemParts.Search(member, "limit", new ItemParts.Page(0, 10))).items())
+                .containsExactly(pinned);
+        assertThat(provider.open(access, pinned)).isEqualTo(ItemParts.Gap.UNAVAILABLE);
+        when(removals.isRemoved(3, "7", null)).thenReturn(true);
+        assertThat(provider.open(access, member)).isEqualTo(ItemParts.Gap.UNAVAILABLE);
     }
 }
