@@ -21,8 +21,7 @@ class ChangeReviewReasonTest extends BaseUnitTest {
     })
     void explainsWhatHappenedWithoutDisclosingAnotherPersonsChoices(
             String state, String occasion, ChangeReviewReason expected) {
-        var row = new LastChangeReviewRepository.Decision(
-                3, Instant.EPOCH, "opened", occasion, state, null, null);
+        var row = new LastChangeReviewRepository.Decision(3, Instant.EPOCH, "opened", occasion, state, null, null);
         assertThat(ChangeReviewReason.of(row)).isEqualTo(expected);
         assertThat(expected.explanation().text()).isNotBlank();
     }

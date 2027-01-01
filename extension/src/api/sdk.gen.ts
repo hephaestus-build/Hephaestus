@@ -605,6 +605,9 @@ import type {
 	GetJwksData,
 	GetJwksErrors,
 	GetJwksResponses,
+	GetLastChangeReviewData,
+	GetLastChangeReviewErrors,
+	GetLastChangeReviewResponses,
 	GetLlmUsageReportData,
 	GetLlmUsageReportErrors,
 	GetLlmUsageReportResponses,
@@ -12484,6 +12487,28 @@ export const removeCheckMark = <ThrowOnError extends boolean = false>(
 			"Content-Type": "application/json",
 			...options.headers,
 		},
+	});
+
+/**
+ * Show what happened to the last change on a connection
+ */
+export const getLastChangeReview = <ThrowOnError extends boolean = false>(
+	options: Options<GetLastChangeReviewData, ThrowOnError>,
+): RequestResult<GetLastChangeReviewResponses, GetLastChangeReviewErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetLastChangeReviewResponses,
+		GetLastChangeReviewErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/reviews/connections/{connectionId}/last-change",
+		...options,
 	});
 
 export const listReviewFeedback = <ThrowOnError extends boolean = false>(

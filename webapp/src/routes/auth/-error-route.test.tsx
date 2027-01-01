@@ -30,6 +30,7 @@ beforeEach(() => {
 		http.get("*/identity-providers", () =>
 			HttpResponse.json([
 				{
+					serverId: 11,
 					registrationId: "github",
 					displayName: "GitHub",
 					providerType: "GITHUB",
@@ -37,6 +38,7 @@ beforeEach(() => {
 					baseUrl: "https://github.com",
 				},
 				{
+					serverId: 12,
 					registrationId: "gitlab-lrz",
 					displayName: "LRZ GitLab",
 					providerType: "GITLAB",
@@ -44,6 +46,7 @@ beforeEach(() => {
 					baseUrl: "https://gitlab.lrz.de",
 				},
 				{
+					serverId: 13,
 					registrationId: "gitlab-com",
 					displayName: "GitLab.com",
 					providerType: "GITLAB",
@@ -71,7 +74,7 @@ beforeEach(() => {
 		http.get("*/user", () =>
 			HttpResponse.json({
 				...currentUser,
-				linkedProviders: [{ type: "GITLAB", serverUrl: "https://gitlab.lrz.de" }],
+				linkedProviders: [{ serverId: 12, type: "GITLAB", serverUrl: "https://gitlab.lrz.de" }],
 			}),
 		),
 	);
