@@ -160,6 +160,7 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
         testWorkspace.setAccountLogin(FIXTURE_ORG_LOGIN);
         testWorkspace.setAccountType(AccountType.ORG);
         testWorkspace = workspaceRepository.save(testWorkspace);
+        WorkFixtures.active(testWorkspace.getId(), new ItemKind(ItemKind.GITHUB_REPOSITORY));
         WorkspaceTestFixtures.linkOrganization(testWorkspace, testOrganization.getId());
     }
 
@@ -400,7 +401,7 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
                     .orElseThrow();
             var holder = StoredWorkFixtures.selectPlace(
                     testWorkspace.getId(),
-                    WorkFixtures.active(testWorkspace.getId(), new ItemKind(ItemKind.GITHUB_REPOSITORY)),
+                    WorkspaceTestFixtures.sourceId(testWorkspace.getId()),
                     testRepository.getId());
             var item = StoredWorkFixtures.selectWork(testWorkspace.getId(), holder.itemId(), issue.getId());
             jdbc.update("""
