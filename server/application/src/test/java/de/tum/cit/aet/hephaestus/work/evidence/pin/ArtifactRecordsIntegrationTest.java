@@ -32,6 +32,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.PermissionDeniedDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -112,11 +113,13 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
             assertThat(records.hold(left, id)).isFalse();
             var store = (PersonDataCatalog.Store) erasure.contributors().getFirst();
             var person = new PersonScope(contributor, List.of(), List.of());
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM artifact WHERE id=?", Long.class, id))
-                    .isZero();
-            assertThat(jdbc.queryForObject(
+            assertThatThrownBy(() -> jdbc.queryForObject("SELECT count(*) FROM artifact WHERE id=?", Long.class, id))
+                    .isInstanceOf(PermissionDeniedDataAccessException.class)
+                    .hasMessageContaining("no workspace is bound");
+            assertThatThrownBy(() -> jdbc.queryForObject(
                             "SELECT count(*) FROM artifact_dependency WHERE artifact_id=?", Long.class, id))
-                    .isZero();
+                    .isInstanceOf(PermissionDeniedDataAccessException.class)
+                    .hasMessageContaining("no workspace is bound");
             transactions.executeWithoutResult(
                     _ -> assertThatThrownBy(() -> store.select(person)).isInstanceOf(SecurityException.class));
             transactions.executeWithoutResult(_ -> {
