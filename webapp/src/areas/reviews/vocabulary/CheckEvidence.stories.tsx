@@ -165,6 +165,7 @@ export const EverySource = meta.story({
 				"Files and history in the repository",
 				"The issue itself",
 				"Comments on the issue",
+				"Comments on the document",
 				"The document itself",
 				"The conversation",
 				"Linked issues and requests",
