@@ -84,7 +84,7 @@ class FigmaWebhookSetup implements WebhookSetup {
                         && c.getLifecycleGeneration()==binding.lifecycleGeneration()
                         && c.getCredentialsGeneration()==binding.credentialsGeneration())
                 .flatMap(c -> grant).filter(OAuthToken.class::isInstance).map(OAuthToken.class::cast)
-                .filter(t -> config.appId().equals(t.appId()));
+                .filter(t -> config.oauthAppId().equals(t.appId()));
     }
 
     @Override public Plan plan(Binding binding,boolean readBack) {

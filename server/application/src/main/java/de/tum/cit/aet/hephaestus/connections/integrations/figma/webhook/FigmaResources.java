@@ -43,7 +43,7 @@ record FigmaResources(ObjectProvider<RemovalCredentials> credentials, InstanceWe
             Supplier<Optional<CredentialBundle>> stored) {
         if (!kind().equals(target.kind()) || !FigmaApi.ORIGIN.toString().equals(target.origin()) || !(config instanceof FigmaConfig selected))
             return Optional.empty();
-        return stored.get().filter(grant -> grant instanceof OAuthToken token && token.appId().equals(selected.appId()));
+        return stored.get().filter(grant -> grant instanceof OAuthToken token && token.appId().equals(selected.oauthAppId()));
     }
 
     @Override public Removal remove(ProviderResource resource,List<WorkspaceConnectionRef> owners,BooleanSupplier beforeDispatch) {

@@ -12,6 +12,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitL
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
+import java.util.UUID;
+import de.tum.cit.aet.hephaestus.connections.integrations.figma.connection.FigmaConfig;
 import org.junit.jupiter.api.Test;
 
 class PersonSourceNamespaceTest extends BaseUnitTest {
@@ -31,8 +33,17 @@ class PersonSourceNamespaceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldUseTheFigmaLoginOriginForTheFileConnection() {
+        var config = new FigmaConfig(UUID.randomUUID(), "member", false, null);
+        assertThat(config.sourceNamespace(IntegrationKind.FIGMA))
+                .contains(new PersonSourceNamespace("FIGMA", "https://www.figma.com"));
+        assertThat(config.sourceOrigin(IntegrationKind.FIGMA)).contains("https://www.figma.com");
+        assertThat(config.configuredUrl()).isNull();
+    }
+
+    @Test
     void shouldAdmitNoSourceForAProviderThatConnectsNoWorkspace() {
-        for (String provider : List.of("OIDC", "FIGMA", "UNKNOWN")) {
+        for (String provider : List.of("OIDC", "UNKNOWN")) {
             assertThatThrownBy(() -> new PersonSourceNamespace(provider, "https://provider.example"))
                     .as(provider)
                     .isInstanceOf(IllegalArgumentException.class);

@@ -5,9 +5,11 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaApi;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.Set;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import org.jspecify.annotations.Nullable;
 
-public record FigmaConfig(UUID appId, String providerAccountId, boolean folders, @Nullable TokenMetadata tokenMetadata)
+public record FigmaConfig(UUID oauthAppId, String providerAccountId, boolean folders, @Nullable TokenMetadata tokenMetadata)
         implements ConnectionConfig {
     @Override
     public IntegrationKind kind() {
@@ -15,8 +17,13 @@ public record FigmaConfig(UUID appId, String providerAccountId, boolean folders,
     }
 
     @Override
-    public String configuredUrl() {
-        return FigmaApi.ORIGIN.toASCIIString();
+    public Optional<PersonSourceNamespace> sourceNamespace(IntegrationKind kind) {
+        return Optional.of(new PersonSourceNamespace(kind.name(),FigmaApi.ORIGIN.toASCIIString()));
+    }
+
+    @Override
+    public Set<String> linkHosts() {
+        return Set.of("www.figma.com");
     }
 
     @Override
@@ -26,7 +33,7 @@ public record FigmaConfig(UUID appId, String providerAccountId, boolean folders,
 
     @Override
     public Optional<AccountLink> accountLink() {
-        return Optional.of(new AccountLink(configuredUrl(), null, null));
+        return Optional.of(new AccountLink(FigmaApi.ORIGIN.toASCIIString(), null, null));
     }
 
     @Override
@@ -46,7 +53,7 @@ public record FigmaConfig(UUID appId, String providerAccountId, boolean folders,
 
     @Override
     public ConnectionConfig withTokenMetadata(@Nullable TokenMetadata metadata) {
-        return new FigmaConfig(appId, providerAccountId, folders, metadata);
+        return new FigmaConfig(oauthAppId, providerAccountId, folders, metadata);
     }
 
     @Override

@@ -47,7 +47,7 @@ record FigmaMemberAccess(AccountIdentityQuery links,ConnectionService connection
                 .filter(identity -> identity.providerId()==server && identity.providerTeamId().isEmpty())
                 .findFirst().orElseThrow(() -> new InvalidInputException("Link your Figma account first."));
         return new Member(receiver.workspaceId(),receiver.connectionId(),server,link.identityId(),link.providerUserKey(),
-                connection.getLifecycleGeneration(),((FigmaConfig)connection.getConfig()).appId());
+                connection.getLifecycleGeneration(),((FigmaConfig)connection.getConfig()).oauthAppId());
     }
 
     private void hold(Member member) {
@@ -93,23 +93,25 @@ record FigmaMemberAccess(AccountIdentityQuery links,ConnectionService connection
         var revision = jdbc.sql("""
                 UPDATE figma.member_grant SET state_hash=NULL,state_expires_at=NULL,revision=revision+1
                 WHERE workspace_id=? AND connection_id=? AND identity_id=? AND lifecycle=? AND app_id=?
-                AND state_hash=? AND state_expires_at>statement_timestamp() RETURNING revision
+                AND state_hash=? AND state_expires_at>statement_timestamp() RETURNING id,revision
                 """).params(member.workspace(),member.connection(),member.identity(),member.lifecycle(),member.app(),
-                        CanonicalDigest.sha256Hex(state)).query(Long.class).optional()
+                        CanonicalDigest.sha256Hex(state)).query((row,index) -> new Revision(row.getObject(1,UUID.class),row.getLong(2))).optional()
                 .orElseThrow(() -> new InvalidInputException("Start the Figma access check again."));
         var grant = oauth.exchange(registration(member),redirect(),code);
         save(member,revision,grant);
     }
 
-    private void save(Member member,long revision,OAuthToken grant) {
+    private record Revision(UUID id,long number) {}
+
+    private void save(Member member,Revision revision,OAuthToken grant) {
         if (!member.subject().equals(oauth.me(grant).id())) throw new InvalidInputException("Use the Figma account you linked.");
         transactions.executeWithoutResult(status -> {
             hold(member);
             int writes = jdbc.sql("""
                     UPDATE figma.member_grant SET credentials_encrypted=?,key_version=?,renewing_until=NULL,revision=revision+1
-                    WHERE workspace_id=? AND connection_id=? AND identity_id=? AND lifecycle=? AND app_id=? AND revision=?
+                    WHERE workspace_id=? AND connection_id=? AND identity_id=? AND lifecycle=? AND app_id=? AND id=? AND revision=?
                     """).params(cipher.encrypt(grant,member.context()),cipher.activeKeyVersion(),member.workspace(),member.connection(),
-                            member.identity(),member.lifecycle(),member.app(),revision).update();
+                            member.identity(),member.lifecycle(),member.app(),revision.id(),revision.number()).update();
             if (writes!=1) throw new SecurityException("Figma grant changed");
         });
     }
@@ -120,26 +122,26 @@ record FigmaMemberAccess(AccountIdentityQuery links,ConnectionService connection
                 .params(member.workspace(),member.connection(),member.identity()).update();
     }
 
-    private record Grant(long revision,OAuthToken token) {}
+    private record Grant(Revision revision,OAuthToken token) {}
 
     private Grant access(Member member) {
         var saved = jdbc.sql("""
-                SELECT revision,credentials_encrypted,key_version FROM figma.member_grant
+                SELECT revision,credentials_encrypted,key_version,id FROM figma.member_grant
                 WHERE workspace_id=? AND connection_id=? AND identity_id=? AND lifecycle=? AND app_id=? AND credentials_encrypted IS NOT NULL
                 """).params(member.workspace(),member.connection(),member.identity(),member.lifecycle(),member.app())
-                .query((row,index) -> new Grant(row.getLong(1),(OAuthToken)cipher.decrypt(row.getBytes(2),member.context(),row.getInt(3))))
+                .query((row,index) -> new Grant(new Revision(row.getObject(4,UUID.class),row.getLong(1)),(OAuthToken)cipher.decrypt(row.getBytes(2),member.context(),row.getInt(3))))
                 .optional().orElseThrow(() -> new InvalidInputException("Allow access to Figma first."));
         if (clock.instant().plusSeconds(60).isBefore(saved.token().expiresAt())) return saved;
         if (!instance.providerChangesAllowed()) throw new FigmaApi.Failure(FigmaApi.Reason.UNAVAILABLE);
         int claims = jdbc.sql("""
                 UPDATE figma.member_grant SET renewing_until=statement_timestamp()+interval '2 minutes',revision=revision+1
-                WHERE workspace_id=? AND connection_id=? AND identity_id=? AND lifecycle=? AND revision=?
+                WHERE workspace_id=? AND connection_id=? AND identity_id=? AND lifecycle=? AND id=? AND revision=?
                 AND (renewing_until IS NULL OR renewing_until<statement_timestamp())
-                """).params(member.workspace(),member.connection(),member.identity(),member.lifecycle(),saved.revision()).update();
+                """).params(member.workspace(),member.connection(),member.identity(),member.lifecycle(),saved.revision().id(),saved.revision().number()).update();
         if (claims!=1) throw new FigmaApi.Failure(FigmaApi.Reason.UNAVAILABLE);
         var next = oauth.refresh(registration(member),saved.token());
-        save(member,saved.revision()+1,next);
-        return new Grant(saved.revision()+2,next);
+        save(member,new Revision(saved.revision().id(),saved.revision().number()+1),next);
+        return new Grant(new Revision(saved.revision().id(),saved.revision().number()+2),next);
     }
 
     @Override public boolean stillAllowed(Receiver receiver,long account,String fileKey) {
@@ -165,8 +167,8 @@ record FigmaMemberAccess(AccountIdentityQuery links,ConnectionService connection
             hold(member);
             var held = jdbc.sql("""
                     SELECT id FROM figma.member_grant WHERE workspace_id=? AND connection_id=? AND identity_id=?
-                    AND app_id=? AND lifecycle=? AND revision=? FOR SHARE
-                    """).params(member.workspace(),member.connection(),member.identity(),member.app(),member.lifecycle(),grant.revision())
+                    AND app_id=? AND lifecycle=? AND id=? AND revision=? FOR SHARE
+                    """).params(member.workspace(),member.connection(),member.identity(),member.app(),member.lifecycle(),grant.revision().id(),grant.revision().number())
                     .query(UUID.class).optional();
             if (held.isEmpty()) return false;
             var file = jdbc.sql("""
