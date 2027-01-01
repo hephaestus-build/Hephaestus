@@ -8,8 +8,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
-import de.tum.cit.aet.hephaestus.work.scm.domain.stored.ToolStoredSources.Closing;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource.Preview;
@@ -38,11 +36,10 @@ class ScmLinkedWorkTest extends BaseUnitTest {
 
     @Test
     void shouldWithholdTheEdgeAndItsFlagWhenOnlyTheRootIsAdmitted() {
-        var items = mock(ScmItemRows.class);
-        var stored = mock(StoredWorkReader.class);
-        var references = mock(ScmItemReferences.class);
+        var items = mock(ScmItemQueryRepository.class);
         var access = mock(ScmItemAccess.class);
-        var linked = new ScmLinkedWork(items, access, stored, references);
+        var references = mock(ScmItemReferences.class);
+        var linked = new ScmLinkedWork(items, access, references);
         var pull = ScmItemEvents.PULL_REQUEST;
         var issue = ScmItemEvents.ISSUE;
         var root = new ItemRef(1, 11, pull, 7L);
@@ -51,13 +48,10 @@ class ScmLinkedWorkTest extends BaseUnitTest {
         var current = new Preview(ref, null, "sha");
         var wrongSource = new Preview(visible(issue, 41, 8), null, null);
         var peer = new Preview(visible(issue, 42, 7), null, null);
-        var repository = ScmItemRowFixtures.repository(1, 3, 30, IntegrationKind.GITHUB.name(), 7);
-        when(stored.closings(List.of(40L))).thenReturn(List.of(new Closing(40, 41), new Closing(40, 42)));
-        when(items.ofWork(1, List.of(40L, 41L, 42L)))
-                .thenReturn(List.of(
-                        ScmItemRowFixtures.work(repository, 11, pull, 40),
-                        ScmItemRowFixtures.work(repository, 13, issue, 42),
-                        ScmItemRowFixtures.work(repository, 14, issue, 41)));
+        when(access.selectedRow(root)).thenReturn(Optional.of(40L));
+        when(items.closingLinks(1, List.of(40L))).thenReturn(List.of(
+                new ScmItemQueryRepository.ClosingLink(11, 40, 14L),
+                new ScmItemQueryRepository.ClosingLink(11, 40, 13L)));
         // The newest item comes first, so the withheld one does not use up the limit.
         var ids = List.of(11L, 14L, 13L);
         when(references.readIds(1, 9, ids, true))

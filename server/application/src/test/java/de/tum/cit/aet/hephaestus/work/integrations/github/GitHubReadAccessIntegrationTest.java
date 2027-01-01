@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.github;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
@@ -106,15 +107,12 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var issue = StoredWorkFixtures.work(fixtureRows, pull.place(), false, 17, "The route", "The page is missing");
         StoredWorkFixtures.change(fixtureRows, pull, Map.of("node_id", "PR_node"));
         StoredWorkFixtures.change(fixtureRows, issue, Map.of("node_id", "I_node"));
-        fixtureRows.update(
-                "INSERT INTO github.pull_request_closing_issue(pull_request_id,issue_id) VALUES (?,?)",
-                pull.id(),
-                issue.id());
         long space = id(workspace);
         long source = WorkspaceTestFixtures.sourceId(space);
         var root = StoredWorkFixtures.selectPlace(space, source, id(repository));
         var change = StoredWorkFixtures.selectWork(space, root.itemId(), pull.id());
         var linked = StoredWorkFixtures.selectWork(space, root.itemId(), issue.id());
+        StoredWorkFixtures.closes(space, pull.id(), issue.id());
         listed(workspace, repository, reader);
         var view = readers.bind(space, source, accountId(reader), ItemReaders.Purpose.VIEW);
         var page = new ItemParts.Page(0, 10);
@@ -521,9 +519,10 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @BeforeEach
-    void connectGitHub() {
+    void connectGitHub(@Autowired IdentityRepository identities) {
         provider = ensureGitHubProvider();
         reader = user("reader");
+        TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identities, reader);
         workspace = createWorkspace("readers", "Readers", "readers", AccountType.ORG, reader);
         connectActivitySource(workspace, provider);
     }

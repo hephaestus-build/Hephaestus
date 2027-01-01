@@ -4,6 +4,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
+import de.tum.cit.aet.hephaestus.work.item.ItemRelations;
+import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemImports;
@@ -44,6 +47,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 public class ScmWorkItemIndex {
     private final ItemImports imports;
     private final ItemMentions mentions;
+    private final ItemRelations relations;
     private final ScmItemQueryRepository queries;
     private final ScmRepositoryAccess access;
 
@@ -71,6 +75,30 @@ public class ScmWorkItemIndex {
                 source.kind().equals(IntegrationKind.GITHUB) ? ItemKind.GITHUB_REPOSITORY : ItemKind.GITLAB_PROJECT);
         var root = imports.supply(source, version, kind, Long.toString(repository.nativeId()), null);
         return new Selection(source, version, repository, root);
+    }
+
+    /** The first read can bring the links before the opening event supplies the item. */
+    public boolean closes(long workspace, long repositoryId, long changeId, Instant updatedAt,
+            String place, List<Long> issueIds) {
+        var repository = access.claim(repositoryId);
+        Long bound = WorkReadTarget.connectionId(workspace);
+        var readers = stored.claimReaders(repository, workspace).stream()
+                .filter(reader -> bound == null || reader.connectionId() == bound)
+                .toList();
+        if (readers.size() != 1) return false;
+        long connection = readers.getFirst().connectionId();
+        var selection = select(workspace, connection, repository, access.provider(repository));
+        long root = selection.root().itemId();
+        var change = select(selection, changeId, CHANGES, root).orElseThrow();
+        var targets = issueIds.stream().sorted()
+                .map(id -> select(selection, id, ISSUES, root).orElseThrow())
+                .map(issue -> new ItemRelations.Target(description(issue), Optional.empty(), place))
+                .toList();
+        return relations.replace(workspace, connection, description(change).at(updatedAt.toString()), "closes", targets);
+    }
+
+    private static Address description(ItemRef item) {
+        return new Address(item.kind().value(), Long.toString(item.itemId()), "description", Optional.empty(), Optional.empty());
     }
 
     void reconcile(Selection selection) {

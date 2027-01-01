@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -532,7 +533,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         else service.refreshPullRequest(workspace.getId(), repository, 1, EventSteps.untracked());
 
         assertCounts(3, 20, 9, 4);
-        assertThat(pullRequests.findClosingIssuesById(stored().getId()))
+        assertThat(pullRequests.findClosingIssuesById(workspace.getId(), null, StoredWorkFixtures.selected(workspace.getId(), stored().getId()).itemId()))
                 .extracting(Issue::getNumber)
                 .containsExactly(3);
         assertThat(edits()).isEqualTo(fill ? 0 : 1);
@@ -549,7 +550,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         assertThat(syncServiceReading(requestAnsweredWith(pull))
                         .refreshPullRequest(workspace.getId(), repository, 1, EventSteps.untracked()))
                 .isTrue();
-        assertThat(pullRequests.findClosingIssuesById(stored().getId()))
+        assertThat(pullRequests.findClosingIssuesById(workspace.getId(), null, StoredWorkFixtures.selected(workspace.getId(), stored().getId()).itemId()))
                 .extracting(Issue::getNumber)
                 .containsExactly(3);
 
@@ -582,7 +583,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
         verify(request, times(embedded ? 1 : 2)).read(any(), any(), any(), any());
         assertThat(stored().getTitle()).isEqualTo("Updated title");
-        assertThat(pullRequests.findClosingIssuesById(stored().getId()))
+        assertThat(pullRequests.findClosingIssuesById(workspace.getId(), null, StoredWorkFixtures.selected(workspace.getId(), stored().getId()).itemId()))
                 .extracting(Issue::getNumber)
                 .containsExactly(3);
     }
@@ -603,7 +604,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
                         .withObservedAt(beforeTheStoredWrite));
 
         assertThat(stored().countsKnown()).as("the read was refused").isFalse();
-        assertThat(pullRequests.findClosingIssuesById(stored().getId()))
+        assertThat(pullRequests.findClosingIssuesById(workspace.getId(), null, StoredWorkFixtures.selected(workspace.getId(), stored().getId()).itemId()))
                 .extracting(Issue::getNumber)
                 .containsExactly(3);
         assertThat(edits()).isZero();

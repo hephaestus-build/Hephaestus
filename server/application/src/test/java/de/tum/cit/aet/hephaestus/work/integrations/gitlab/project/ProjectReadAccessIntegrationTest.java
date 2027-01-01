@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.project;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
@@ -104,9 +105,10 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private User reader = new User();
 
     @BeforeEach
-    void connectGitLab() {
+    void connectGitLab(@Autowired IdentityRepository identities) {
         gitLab = ensureGitLabProvider();
         reader = user("project-reader");
+        TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identities, reader);
         workspace = createWorkspace("project-readers", "Readers", "readers", AccountType.ORG, reader);
         connectActivitySource(workspace, gitLab);
     }
@@ -116,15 +118,12 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         var project = readable();
         var pull = merged(project, user("merger"));
         var issue = StoredWorkFixtures.work(fixtureRows, pull.place(), false, 17, "The route", "The page is missing");
-        fixtureRows.update(
-                "INSERT INTO gitlab.merge_request_closing_issue(merge_request_id,issue_id) VALUES (?,?)",
-                pull.id(),
-                issue.id());
         long space = Objects.requireNonNull(workspace.getId());
         long source = WorkspaceTestFixtures.sourceId(space);
         var root = StoredWorkFixtures.selectPlace(space, source, Objects.requireNonNull(project.getId()));
         var change = StoredWorkFixtures.selectWork(space, root.itemId(), pull.id());
         var linked = StoredWorkFixtures.selectWork(space, root.itemId(), issue.id());
+        StoredWorkFixtures.closes(space, pull.id(), issue.id());
         var view = readers.bind(space, source, accountId(reader), ItemReaders.Purpose.VIEW);
         var page = new ItemParts.Page(0, 10);
         var find = new ItemParts.Find(change.kind().value(), "restore", page);

@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.Team;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitObservation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
@@ -71,6 +72,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
     private final IssueRepository issueRepository;
     private final CommitRepository commitRepository;
     private final CommitAuthorResolver commitAuthorResolver;
+    private final ScmWorkItemIndex index;
     private final ApplicationEventPublisher eventPublisher;
     private final TeamRepository teamRepository;
 
@@ -84,6 +86,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
             MilestoneRepository milestoneRepository,
             UserRepository userRepository,
             GitHubUserProcessor gitHubUserProcessor,
+            ScmWorkItemIndex index,
             ApplicationEventPublisher eventPublisher,
             TeamRepository teamRepository) {
         super(userRepository, labelRepository, milestoneRepository, gitHubUserProcessor);
@@ -93,6 +96,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
         this.issueRepository = issueRepository;
         this.commitRepository = commitRepository;
         this.commitAuthorResolver = commitAuthorResolver;
+        this.index = index;
         this.eventPublisher = eventPublisher;
     }
 
@@ -471,7 +475,11 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
             GitHubPullRequestDTO dto, PullRequest pr, Repository repository, ProcessingContext context) {
         return context.isSync()
                 && dto.closingIssueNumbers() != null
-                && pr.replaceClosingIssues(resolveLocalIssues(repository, dto.closingIssueNumbers()));
+                && context.scopeId() != null
+                && pr.getUpdatedAt() != null
+                && index.closes(context.scopeId(), repository.getId(), pr.getId(), pr.getUpdatedAt(),
+                        "closingIssuesReferences", resolveLocalIssues(repository, dto.closingIssueNumbers()).stream()
+                                .map(Issue::getId).toList());
     }
 
     private Set<Issue> resolveLocalIssues(Repository repository, List<Integer> numbers) {

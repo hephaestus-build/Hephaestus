@@ -108,6 +108,28 @@ public final class StoredWorkFixtures {
         return change ? "gitlab.merge_request" : "gitlab.issue";
     }
 
+    public static ItemRef selected(long workspace, long rowId) {
+        var jdbc = WorkspaceTestFixtures.monitorJdbc();
+        String table = workTable(jdbc, rowId);
+        String owner = table.startsWith("github.") ? "repository_id" : "project_id";
+        long repository = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT " + owner + " FROM " + table + " WHERE id=?", Long.class, rowId));
+        var root = selectPlace(workspace, WorkspaceTestFixtures.sourceId(workspace), repository);
+        return selectWork(workspace, root.itemId(), rowId);
+    }
+
+    /** One closing reference already observed through this connection. */
+    public static void closes(long workspace, long changeId, long issueId) {
+        var change = selected(workspace, changeId);
+        var issue = selected(workspace, issueId);
+        WorkspaceTestFixtures.inWorkspace(WorkspaceTestFixtures.monitorJdbc(), workspace, jdbc -> jdbc.update("""
+                INSERT INTO item_relation(workspace_id,connection_id,from_item_id,kind,to_item_id,from_part,
+                        from_place,version,to_part)
+                VALUES (?,?,?,'closes',?,'description',?,'fixture','description')
+                """, workspace, change.connectionId(), change.itemId(), issue.itemId(),
+                change.kind().value().equals(ItemKind.GITHUB_PULL_REQUEST) ? "closingIssuesReferences" : "closesIssues"));
+    }
+
     /** The table that holds the work with this id. One sequence gives the ids of all four tables. */
     public static String workTable(JdbcTemplate jdbc, long workId) {
         return Objects.requireNonNull(jdbc.queryForObject("""

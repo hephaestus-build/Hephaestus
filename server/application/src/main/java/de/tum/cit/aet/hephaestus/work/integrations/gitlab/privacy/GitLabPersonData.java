@@ -455,13 +455,6 @@ class GitLabPersonData implements IntegrationTables, ToolPersonRows {
                                 "updated_at",
                                 "last_sync_at"))
                         .ownedBy(List.of("id"), List.of("project_id", "group_id")),
-                // The closure links two items, independently of who closed them.
-                IntegrationTable.child(
-                        "gitlab.merge_request_closing_issue",
-                        IntegrationTable.internal(
-                                "merge_request_id",
-                                "issue_id"))
-                        .ownedBy(List.of("merge_request_id", "issue_id"), List.of("merge_request_id", "issue_id")),
                 // Only the change and commit keys are stored. Commit authors are handled on the commit.
                 IntegrationTable.child(
                         "gitlab.merge_request_commit",

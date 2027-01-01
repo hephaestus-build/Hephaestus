@@ -74,7 +74,7 @@ class LinkedIssuesTest extends BaseUnitTest {
     @Test
     void readsWhatEachIssueSaysAndNamesWhatIsNotKnown() {
         var closed = issue(12, "Read a file twice", ada);
-        when(stored.closedBy(CHANGE)).thenReturn(List.of(closed));
+        when(stored.closedBy(MERGE.item())).thenReturn(List.of(closed));
         var branch = new Occurrence("source_branch", 0, 3, 12, true);
         names(new IssueMentions(
                 numbers(12, 20, 30, 40),
@@ -113,7 +113,7 @@ class LinkedIssuesTest extends BaseUnitTest {
         assertThat(read(IdentityProviderType.GITLAB, true, true).gaps()).isEmpty();
 
         var readable = issue(12, "Read a file twice", ada);
-        when(stored.closedBy(CHANGE)).thenReturn(List.of(readable));
+        when(stored.closedBy(MERGE.item())).thenReturn(List.of(readable));
         admits(MERGE, ScmItemEvents.WORK_ITEM, 12);
         listed = 1;
         assertThat(read(IdentityProviderType.GITLAB, true, true).gaps()).isEmpty();
@@ -124,14 +124,14 @@ class LinkedIssuesTest extends BaseUnitTest {
 
         // The third issue is stored now, but this purpose may not read it.
         var refused = issue(13, "Confidential", ada);
-        when(stored.closedBy(CHANGE)).thenReturn(List.of(readable, refused));
+        when(stored.closedBy(MERGE.item())).thenReturn(List.of(readable, refused));
         assertThat(read(IdentityProviderType.GITLAB, true, true)).isEqualTo(unstored);
         assertThat(read(IdentityProviderType.GITLAB, false, true).gaps()).noneMatch(gap -> gap.contains("3"));
     }
 
     @Test
     void looksUpNoIssueForAReaderWhoMayNotReadIssues() {
-        when(stored.closedBy(CHANGE)).thenReturn(List.of(issue(12, "Read a file twice", ada)));
+        when(stored.closedBy(MERGE.item())).thenReturn(List.of(issue(12, "Read a file twice", ada)));
         names(new IssueMentions(numbers(20), List.of(), List.of(), true));
 
         var read = read(IdentityProviderType.GITLAB, false, true);

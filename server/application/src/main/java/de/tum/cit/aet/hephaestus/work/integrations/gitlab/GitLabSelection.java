@@ -334,12 +334,12 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
     List<Work> follow(ItemAccess<Scope> access, Work source, int offset, int limit) {
         boolean incoming = ItemKind.GITLAB_WORK_ITEM.equals(source.kind());
         String linked = incoming
-                ? " AND i.kind='gitlab.merge_request' AND w.id IN (SELECT merge_request_id FROM gitlab.merge_request_closing_issue WHERE issue_id=?)"
-                : " AND i.kind='gitlab.work_item' AND w.id IN (SELECT issue_id FROM gitlab.merge_request_closing_issue WHERE merge_request_id=?)";
+                ? " AND i.id IN (SELECT from_item_id FROM item_relation WHERE workspace_id=? AND connection_id=? AND kind='closes' AND to_item_id=?)"
+                : " AND i.id IN (SELECT to_item_id FROM item_relation WHERE workspace_id=? AND connection_id=? AND kind='closes' AND from_item_id=?)";
         return rows(
                 receiver(access),
                 visible(access, false, linked + " ORDER BY i.id LIMIT ? OFFSET ?")
-                        .params(source.row(), limit, offset));
+                        .params(access.parameters().workspaceId(), access.parameters().connectionId(), Long.parseLong(source.id()), limit, offset));
     }
 
     ItemMembers reviews(Work work) {

@@ -208,12 +208,16 @@ public interface GitLabIssueRepository extends JpaRepository<GitLabIssue, Long> 
             """)
     Optional<StoredRevision> findRevision(@Param("id") long id);
 
-    @WorkspaceAgnostic("The reader holds the merge request that names these issues, and checks each answer")
-    @Query("""
-            SELECT i FROM MergeRequest m JOIN m.closingIssues i JOIN FETCH i.project LEFT JOIN FETCH i.author
-            WHERE m.id = :mergeRequestId AND i.confidential = FALSE ORDER BY i.project.id, i.iid
-            """)
-    List<GitLabIssue> findClosedBy(@Param("mergeRequestId") long mergeRequestId);
+    @Query(value = """
+            SELECT i.* FROM item_relation r JOIN item s ON s.workspace_id=r.workspace_id AND s.id=r.from_item_id
+            JOIN item t ON t.workspace_id=r.workspace_id AND t.id=r.to_item_id AND t.kind='gitlab.work_item'
+            JOIN item_connection c ON c.workspace_id=t.workspace_id AND c.item_id=t.id AND c.connection_id=r.connection_id
+            JOIN gitlab.issue i ON i.provider_id=t.server_id AND CAST(i.native_id AS text)=t.native_id
+            WHERE r.workspace_id=:workspaceId AND r.connection_id=coalesce(:connectionId,s.acting_connection_id)
+                AND r.from_item_id=:itemId AND r.kind='closes' AND i.deleted_at IS NULL AND NOT i.confidential
+            ORDER BY i.project_id,i.iid
+            """, nativeQuery = true)
+    List<GitLabIssue> findClosedBy(long workspaceId, @Nullable Long connectionId, long itemId);
 
     @WorkspaceAgnostic("The reader holds the merge request that names these issues, and checks each answer")
     @Query("""

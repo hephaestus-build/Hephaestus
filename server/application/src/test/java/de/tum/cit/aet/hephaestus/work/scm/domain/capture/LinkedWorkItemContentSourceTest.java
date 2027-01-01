@@ -530,7 +530,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
             mr.setTitle("#1: Add a short demo learner introduction");
             mr.setBody("Closes #1");
             reviewed(mr);
-            when(pullRequestRepository.findClosingIssuesById(PR_ID))
+            when(pullRequestRepository.findClosingIssuesById(KEY.workspaceId(), ScmCaptureFixtures.CONNECTION_ID, PR_ID))
                     .thenReturn(List.of(issue(1, "Add a short demo learner introduction", "")));
 
             var captured = provider.capture(request(sampleMetadata()), Set.of(KIND));
@@ -555,7 +555,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
             pr.setId(PR_ID);
             pr.setBody("Closes #42, see also #7");
             reviewed(pr);
-            when(pullRequestRepository.findClosingIssuesById(PR_ID)).thenReturn(List.of(issue(42, "Closed one", "")));
+            when(pullRequestRepository.findClosingIssuesById(KEY.workspaceId(), ScmCaptureFixtures.CONNECTION_ID, PR_ID)).thenReturn(List.of(issue(42, "Closed one", "")));
             mirrored.add(issue(7, "Mentioned one", ""));
 
             JsonNode root = payload(sampleMetadata());
@@ -574,7 +574,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
             reviewed(pr);
             var other = issue(42, "Foreign closing issue", "Foreign text");
             other.getRepository().setId(456L);
-            when(pullRequestRepository.findClosingIssuesById(PR_ID)).thenReturn(List.of(other));
+            when(pullRequestRepository.findClosingIssuesById(KEY.workspaceId(), ScmCaptureFixtures.CONNECTION_ID, PR_ID)).thenReturn(List.of(other));
             mirrored.add(issue(42, "Local mention", "Local text"));
 
             var captured = provider.capture(request(sampleMetadata()), Set.of(KIND));
