@@ -12,7 +12,9 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Follow;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Matches;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Search;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -63,12 +65,12 @@ public interface WorkReads {
             return other instanceof Image that
                     && mimeType.equals(that.mimeType)
                     && sha256.equals(that.sha256)
-                    && java.util.Arrays.equals(data, that.data);
+                    && Arrays.equals(data, that.data);
         }
 
         @Override
         public int hashCode() {
-            return java.util.Objects.hash(mimeType, sha256);
+            return Objects.hash(mimeType, sha256);
         }
     }
 
@@ -88,7 +90,7 @@ public interface WorkReads {
                     && content.parts().stream()
                             .anyMatch(part -> part.place().equals(place)
                                     && part.kind() != ItemContent.Kind.UNREADABLE
-                                    && part.kind() != ItemContent.Kind.IMAGE
+                                    && (part.kind() != ItemContent.Kind.IMAGE || image.isPresent())
                                     && part.content().contains(quote));
         }
     }

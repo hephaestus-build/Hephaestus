@@ -41,8 +41,10 @@ final class PartReceipt {
         receipt.set("pin", work.pin());
         if (opened) {
             for (var section : result.required("content")) {
-                if (!Set.of("text", "code", "table")
-                        .contains(section.path("kind").asString())) continue;
+                var kind = section.path("kind").asString();
+                // The receipt binds the caption to the exact image digest and bytes. A placeholder proves nothing.
+                if (!Set.of("text", "code", "table").contains(kind)
+                        && !(kind.equals("image") && result.hasNonNull("image"))) continue;
                 String text = section.required("content").asString();
                 if (text.isEmpty()) continue;
                 String page = id + "." + pages.size();
