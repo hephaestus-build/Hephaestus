@@ -17,12 +17,16 @@ import java.util.List;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 
-/** Documents support local and conversational feedback without provider writes. */
 @Component
 public class DocumentItemDescriptor implements ItemDescriptor {
     @Override
     public ItemKind kind() {
         return DocumentEvents.DOCUMENT;
+    }
+
+    @Override
+    public String readRevision(String reviewVersion) {
+        return DocumentEvents.readRevision(reviewVersion);
     }
 
     @Override
