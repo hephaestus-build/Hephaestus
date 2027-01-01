@@ -140,7 +140,7 @@ public class ItemImports {
                 WHERE i.workspace_id=? ORDER BY i.id FOR UPDATE OF i
                 """)
                 .params(workspace, connection, itemId, workspace, connection, workspace)
-                .query(Long.class)
+                .query((row, index) -> row.getLong(1))
                 .list();
         return withdrawSelected(workspace, connection, itemId, ids);
     }
@@ -154,7 +154,7 @@ public class ItemImports {
                 FOR UPDATE OF i
                 """)
                 .params(workspace, connection, itemId)
-                .query(Long.class)
+                .query((row, index) -> row.getLong(1))
                 .list();
         withdrawSelected(workspace, connection, itemId, ids);
     }
