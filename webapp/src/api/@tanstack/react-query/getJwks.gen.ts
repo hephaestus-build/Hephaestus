@@ -2,10 +2,10 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getJwks } from "../../sdk/getJwks.gen.js";
-import type { GetJwksData, GetJwksError, GetJwksResponse } from "../../types.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getJwks } from "../../sdk/getJwks.gen";
+import type { GetJwksData, GetJwksError, GetJwksResponse } from "../../types.gen";
 
 export const getJwksQueryKey = (options?: Options<GetJwksData>) =>
 	createQueryKey("getJwks", options, false, ["Auth discovery"]);

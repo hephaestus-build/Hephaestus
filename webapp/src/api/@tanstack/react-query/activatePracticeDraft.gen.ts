@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { activatePracticeDraft } from "../../sdk/activatePracticeDraft.gen.js";
+import type { Options } from "../../sdk.gen";
+import { activatePracticeDraft } from "../../sdk/activatePracticeDraft.gen";
 import type {
 	ActivatePracticeDraftData,
 	ActivatePracticeDraftError,
 	ActivatePracticeDraftResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Put a draft practice in use

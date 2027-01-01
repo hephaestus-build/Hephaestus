@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { archiveOrReopen } from "../../sdk/archiveOrReopen.gen.js";
+import type { Options } from "../../sdk.gen";
+import { archiveOrReopen } from "../../sdk/archiveOrReopen.gen";
 import type {
 	ArchiveOrReopenData,
 	ArchiveOrReopenError,
 	ArchiveOrReopenResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const archiveOrReopenMutation = (
 	options?: Partial<Options<ArchiveOrReopenData>>,

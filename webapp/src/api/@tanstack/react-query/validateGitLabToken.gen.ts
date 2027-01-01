@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { validateGitLabToken } from "../../sdk/validateGitLabToken.gen.js";
+import type { Options } from "../../sdk.gen";
+import { validateGitLabToken } from "../../sdk/validateGitLabToken.gen";
 import type {
 	ValidateGitLabTokenData,
 	ValidateGitLabTokenError,
 	ValidateGitLabTokenResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Validate a GitLab access token before workspace creation

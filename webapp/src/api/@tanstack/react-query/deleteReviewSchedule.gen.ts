@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { deleteReviewSchedule } from "../../sdk/deleteReviewSchedule.gen.js";
+import type { Options } from "../../sdk.gen";
+import { deleteReviewSchedule } from "../../sdk/deleteReviewSchedule.gen";
 import type {
 	DeleteReviewScheduleData,
 	DeleteReviewScheduleError,
 	DeleteReviewScheduleResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Delete an unused review schedule

@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { adminCreateLoginProvider } from "../../sdk/adminCreateLoginProvider.gen.js";
+import type { Options } from "../../sdk.gen";
+import { adminCreateLoginProvider } from "../../sdk/adminCreateLoginProvider.gen";
 import type {
 	AdminCreateLoginProviderData,
 	AdminCreateLoginProviderError,
 	AdminCreateLoginProviderResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Create a login provider

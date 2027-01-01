@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { updateReviewSchedule } from "../../sdk/updateReviewSchedule.gen.js";
+import type { Options } from "../../sdk.gen";
+import { updateReviewSchedule } from "../../sdk/updateReviewSchedule.gen";
 import type {
 	UpdateReviewScheduleData,
 	UpdateReviewScheduleError,
 	UpdateReviewScheduleResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Update a review schedule

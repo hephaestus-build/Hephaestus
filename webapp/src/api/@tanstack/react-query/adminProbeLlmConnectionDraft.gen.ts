@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { adminProbeLlmConnectionDraft } from "../../sdk/adminProbeLlmConnectionDraft.gen.js";
+import type { Options } from "../../sdk.gen";
+import { adminProbeLlmConnectionDraft } from "../../sdk/adminProbeLlmConnectionDraft.gen";
 import type {
 	AdminProbeLlmConnectionDraftData,
 	AdminProbeLlmConnectionDraftError,
 	AdminProbeLlmConnectionDraftResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Test a draft connection and fetch its models

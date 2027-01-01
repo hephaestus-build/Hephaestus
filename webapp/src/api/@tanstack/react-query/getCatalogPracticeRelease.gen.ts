@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getCatalogPracticeRelease } from "../../sdk/getCatalogPracticeRelease.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getCatalogPracticeRelease } from "../../sdk/getCatalogPracticeRelease.gen";
 import type {
 	GetCatalogPracticeReleaseData,
 	GetCatalogPracticeReleaseError,
 	GetCatalogPracticeReleaseResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getCatalogPracticeReleaseQueryKey = (
 	options: Options<GetCatalogPracticeReleaseData>,

@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getOperatorStatement } from "../../sdk/getOperatorStatement.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getOperatorStatement } from "../../sdk/getOperatorStatement.gen";
 import type {
 	GetOperatorStatementData,
 	GetOperatorStatementError,
 	GetOperatorStatementResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getOperatorStatementQueryKey = (options?: Options<GetOperatorStatementData>) =>
 	createQueryKey("getOperatorStatement", options, false, ["Operator"]);

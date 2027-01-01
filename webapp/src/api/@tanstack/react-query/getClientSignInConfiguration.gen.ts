@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getClientSignInConfiguration } from "../../sdk/getClientSignInConfiguration.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getClientSignInConfiguration } from "../../sdk/getClientSignInConfiguration.gen";
 import type {
 	GetClientSignInConfigurationData,
 	GetClientSignInConfigurationError,
 	GetClientSignInConfigurationResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getClientSignInConfigurationQueryKey = (
 	options: Options<GetClientSignInConfigurationData>,

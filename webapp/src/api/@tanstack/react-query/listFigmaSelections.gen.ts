@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listFigmaSelections } from "../../sdk/listFigmaSelections.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listFigmaSelections } from "../../sdk/listFigmaSelections.gen";
 import type {
 	ListFigmaSelectionsData,
 	ListFigmaSelectionsError,
 	ListFigmaSelectionsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const listFigmaSelectionsQueryKey = (options: Options<ListFigmaSelectionsData>) =>
 	createQueryKey("listFigmaSelections", options, false, ["figma-selection"]);

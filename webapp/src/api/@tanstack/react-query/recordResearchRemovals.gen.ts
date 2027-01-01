@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { recordResearchRemovals } from "../../sdk/recordResearchRemovals.gen.js";
+import type { Options } from "../../sdk.gen";
+import { recordResearchRemovals } from "../../sdk/recordResearchRemovals.gen";
 import type {
 	RecordResearchRemovalsData,
 	RecordResearchRemovalsError,
 	RecordResearchRemovalsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Attest removal of participant keys from retained research copies

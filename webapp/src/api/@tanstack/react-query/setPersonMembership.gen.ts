@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { setPersonMembership } from "../../sdk/setPersonMembership.gen.js";
+import type { Options } from "../../sdk.gen";
+import { setPersonMembership } from "../../sdk/setPersonMembership.gen";
 import type {
 	SetPersonMembershipData,
 	SetPersonMembershipError,
 	SetPersonMembershipResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Give a member another role, or bring back somebody who left

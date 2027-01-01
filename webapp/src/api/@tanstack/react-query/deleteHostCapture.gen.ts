@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { deleteHostCapture } from "../../sdk/deleteHostCapture.gen.js";
+import type { Options } from "../../sdk.gen";
+import { deleteHostCapture } from "../../sdk/deleteHostCapture.gen";
 import type {
 	DeleteHostCaptureData,
 	DeleteHostCaptureError,
 	DeleteHostCaptureResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Delete a board you captured

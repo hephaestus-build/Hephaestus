@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { resetGroupToCatalog } from "../../sdk/resetGroupToCatalog.gen.js";
+import type { Options } from "../../sdk.gen";
+import { resetGroupToCatalog } from "../../sdk/resetGroupToCatalog.gen";
 import type {
 	ResetGroupToCatalogData,
 	ResetGroupToCatalogError,
 	ResetGroupToCatalogResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const resetGroupToCatalogMutation = (
 	options?: Partial<Options<ResetGroupToCatalogData>>,

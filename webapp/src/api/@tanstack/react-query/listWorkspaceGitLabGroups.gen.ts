@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listWorkspaceGitLabGroups } from "../../sdk/listWorkspaceGitLabGroups.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listWorkspaceGitLabGroups } from "../../sdk/listWorkspaceGitLabGroups.gen";
 import type {
 	ListWorkspaceGitLabGroupsData,
 	ListWorkspaceGitLabGroupsError,
 	ListWorkspaceGitLabGroupsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const listWorkspaceGitLabGroupsQueryKey = (
 	options: Options<ListWorkspaceGitLabGroupsData>,

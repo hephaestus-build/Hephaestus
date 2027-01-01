@@ -2,9 +2,9 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { removeNote } from "../../sdk/removeNote.gen.js";
-import type { RemoveNoteData, RemoveNoteError, RemoveNoteResponse } from "../../types.gen.js";
+import type { Options } from "../../sdk.gen";
+import { removeNote } from "../../sdk/removeNote.gen";
+import type { RemoveNoteData, RemoveNoteError, RemoveNoteResponse } from "../../types.gen";
 
 export const removeNoteMutation = (
 	options?: Partial<Options<RemoveNoteData>>,

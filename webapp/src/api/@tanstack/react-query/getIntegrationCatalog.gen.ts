@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getIntegrationCatalog } from "../../sdk/getIntegrationCatalog.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getIntegrationCatalog } from "../../sdk/getIntegrationCatalog.gen";
 import type {
 	GetIntegrationCatalogData,
 	GetIntegrationCatalogError,
 	GetIntegrationCatalogResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getIntegrationCatalogQueryKey = (options: Options<GetIntegrationCatalogData>) =>
 	createQueryKey("getIntegrationCatalog", options, false, ["Connections"]);

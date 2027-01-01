@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { updateReviewBatchStatus } from "../../sdk/updateReviewBatchStatus.gen.js";
+import type { Options } from "../../sdk.gen";
+import { updateReviewBatchStatus } from "../../sdk/updateReviewBatchStatus.gen";
 import type {
 	UpdateReviewBatchStatusData,
 	UpdateReviewBatchStatusError,
 	UpdateReviewBatchStatusResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Pause, resume or cancel a review batch

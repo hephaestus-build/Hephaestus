@@ -73,6 +73,7 @@ tags:
   name: Instance Release
 - description: Instance-wide operator settings
   name: Instance Settings
+- name: Integration apps
 - description: Per-workspace LLM spend rollup and budget status
   name: LLM Usage
 - description: OAuth endpoints and consent for MCP clients
@@ -85,6 +86,8 @@ tags:
 - name: Notification preferences
 - description: Who runs this server
   name: Operator
+- description: Personal models and budgets for this organization
+  name: Organization AI
 - description: Settings for this organization
   name: Organization Settings
 - name: Organizations
@@ -1059,6 +1062,274 @@ paths:
       summary: Decline a GitHub App installation
       tags:
       - git-hub-installation-admin
+  /admin/installation-apps:
+    get:
+      operationId: listInstallationApps
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/InstallationApp"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List installation apps for this organization
+      tags:
+      - Integration apps
+  /admin/installation-apps/{id}:
+    delete:
+      operationId: withdrawInstallationApp
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Stop this organization from using an installation app
+      tags:
+      - Integration apps
+    put:
+      operationId: allowInstallationApp
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Allow this organization to use an installation app
+      tags:
+      - Integration apps
+  /admin/instance/integration-apps:
+    get:
+      operationId: listInstanceApps
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppRegistrations"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List apps registered for this instance
+      tags:
+      - Integration apps
+    post:
+      operationId: registerInstanceApp
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterApp"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IntegrationApp"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Register an app for this instance
+      tags:
+      - Integration apps
+  /admin/instance/integration-apps/{id}:
+    patch:
+      operationId: updateInstanceApp
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateApp"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IntegrationApp"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Change credentials, disable or enable an app for this instance"
+      tags:
+      - Integration apps
+  /admin/integration-apps:
+    get:
+      operationId: listOrganizationApps
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppRegistrations"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List apps registered for this organization
+      tags:
+      - Integration apps
+    post:
+      operationId: registerOrganizationApp
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterApp"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IntegrationApp"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Register an app for this organization
+      tags:
+      - Integration apps
+  /admin/integration-apps/{id}:
+    patch:
+      operationId: updateOrganizationApp
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateApp"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IntegrationApp"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Change credentials, disable or enable an app for this organization"
+      tags:
+      - Integration apps
   /admin/llm/call-pools:
     get:
       operationId: adminListLlmCallPools
@@ -1374,6 +1645,53 @@ paths:
       summary: Test a stored connection and fetch its models
       tags:
       - Admin LLM
+  /admin/llm/installation-budget:
+    delete:
+      operationId: adminClearInstallationLlmBudget
+      responses:
+        "200":
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Clear the installation limit and keep spending records
+      tags:
+      - Admin
+    put:
+      operationId: adminUpdateInstallationLlmBudget
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateLlmBudgetRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Set the monthly limit for models the installation provides
+      tags:
+      - Admin
   /admin/llm/models:
     get:
       operationId: adminListLlmModels
@@ -1837,7 +2155,7 @@ paths:
           description: A problem. Its type names the kind.
       summary: Get the models and budgets of personal conversations
       tags:
-      - Admin LLM
+      - Organization AI
     put:
       description: "Without a model or with a budget missing, personal conversations\
         \ are off."
@@ -1895,7 +2213,7 @@ paths:
           description: A problem. Its type names the kind.
       summary: Replace the models and budgets of personal conversations
       tags:
-      - Admin LLM
+      - Organization AI
   /admin/llm/settings:
     get:
       operationId: adminGetLlmSettings
@@ -1980,7 +2298,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: Per-workspace LLM spend rollup for one month (all workspaces)
+      summary: Monthly costs of shared models by organization and local workspace
+        costs
       tags:
       - Admin
   /admin/login-providers:
@@ -15572,6 +15891,128 @@ paths:
       summary: Submit a board captured for a review
       tags:
       - Host
+  /workspaces/{workspaceSlug}/integration-apps:
+    get:
+      operationId: listWorkspaceApps
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppRegistrations"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List apps registered for this workspace
+      tags:
+      - Integration apps
+    post:
+      operationId: registerWorkspaceApp
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterApp"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IntegrationApp"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Register an app for this workspace
+      tags:
+      - Integration apps
+  /workspaces/{workspaceSlug}/integration-apps/{id}:
+    patch:
+      operationId: updateWorkspaceApp
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateApp"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IntegrationApp"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Change credentials, disable or enable an app for this workspace"
+      tags:
+      - Integration apps
   /workspaces/{workspaceSlug}/llm/available-models:
     get:
       operationId: workspaceListAvailableLlmModels
@@ -29480,21 +29921,28 @@ components:
             Absent = show USD only. Applies to every USD amount in this response.
         installation:
           $ref: "#/components/schemas/InstallationUsage"
-          description: Current installation budget and the selected month's spending
-            on model tests and report drafts.
+          description: Installation budget and all shared model costs for the selected
+            month
         month:
           type: string
           description: "Calendar month (UTC), ISO yyyy-MM"
           example: 2026-07
+        organizations:
+          type: array
+          description: "Shared model costs by organization, excluding installation-only\
+            \ calls"
+          items:
+            $ref: "#/components/schemas/OrganizationUsage"
         workspaces:
           type: array
-          description: "One row per workspace, including workspaces with no ledger\
-            \ activity this month"
+          description: "Workspaces in the acting organization, including those with\
+            \ no charges this month"
           items:
             $ref: "#/components/schemas/AdminWorkspaceLlmUsage"
       required:
       - installation
       - month
+      - organizations
       - workspaces
     AdminLlmUsageReportInstallationBudgetChoice:
       type: string
@@ -29828,6 +30276,57 @@ components:
           type: boolean
       required:
       - allowPublic
+    AppConnection:
+      type: object
+      properties:
+        connectionId:
+          type: integer
+          format: int64
+        workspaceId:
+          type: integer
+          format: int64
+      required:
+      - connectionId
+      - workspaceId
+    AppProvider:
+      type: object
+      properties:
+        kind:
+          type: string
+        optionalScopes:
+          type: array
+          items:
+            type: string
+        scopes:
+          type: array
+          items:
+            type: string
+        serverUrls:
+          type: array
+          items:
+            type: string
+        signingSecret:
+          type: boolean
+      required:
+      - kind
+      - optionalScopes
+      - scopes
+      - serverUrls
+      - signingSecret
+    AppRegistrations:
+      type: object
+      properties:
+        apps:
+          type: array
+          items:
+            $ref: "#/components/schemas/IntegrationApp"
+        providers:
+          type: array
+          items:
+            $ref: "#/components/schemas/AppProvider"
+      required:
+      - apps
+      - providers
     ApplicabilityClauseKind:
       type: string
       enum:
@@ -30009,6 +30508,7 @@ components:
       - LLM_MODEL_PRICE_CHANGED
       - LLM_MODEL_SHARING_CHANGED
       - LLM_SETTINGS_CHANGED
+      - INTEGRATION_APP_CHANGED
       - LOGIN_PROVIDER_CREATED
       - LOGIN_PROVIDER_UPDATED
       - LOGIN_PROVIDER_DELETED
@@ -30960,6 +31460,7 @@ components:
       - ALREADY_CURRENT
       - WAITING
       - UNAVAILABLE
+      - ITEM_CLOSED
       - START_UNCONFIRMED
       - WITHHELD
     ChannelEnding:
@@ -38588,10 +39089,33 @@ components:
           $ref: "#/components/schemas/IntegrationKind"
       required:
       - tool
+    InstallationApp:
+      type: object
+      properties:
+        allowed:
+          type: boolean
+        clientId:
+          type: string
+        enabled:
+          type: boolean
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+        serverUrl:
+          type: string
+      required:
+      - allowed
+      - clientId
+      - enabled
+      - id
+      - kind
+      - serverUrl
     InstallationUsage:
       type: object
-      description: The current choice and the selected month's spend on instance model
-        tests and report drafts.
+      description: The current choice and the selected month's spend on all installation-funded
+        calls.
       properties:
         choice:
           $ref: "#/components/schemas/AdminLlmUsageReportInstallationBudgetChoice"
@@ -38674,6 +39198,53 @@ components:
             instance admins
       required:
       - available
+    IntegrationApp:
+      type: object
+      properties:
+        clientId:
+          type: string
+        clientSecretSetAt:
+          type: string
+          format: date-time
+        connectionCount:
+          type: integer
+          format: int64
+        connections:
+          type: array
+          items:
+            $ref: "#/components/schemas/AppConnection"
+        enabled:
+          type: boolean
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+        nativeAppId:
+          type: string
+        scopes:
+          type: array
+          items:
+            type: string
+        serverUrl:
+          type: string
+        signingSecretSetAt:
+          type: string
+          format: date-time
+        version:
+          type: integer
+          format: int64
+      required:
+      - clientId
+      - clientSecretSetAt
+      - connectionCount
+      - connections
+      - enabled
+      - id
+      - kind
+      - scopes
+      - serverUrl
+      - version
     IntegrationCatalogEntry:
       type: object
       description: Integration kind availability + connection status for this workspace
@@ -38778,6 +39349,7 @@ components:
       - ERASING
       - OTHER_CONNECTED
       - NOT_ENABLED
+      - APP_UNAVAILABLE
       - PROBLEM
     IntroducedBasis:
       allOf:
@@ -41090,6 +41662,23 @@ components:
       - ACTIVE
       - SUSPENDED
       - ERASING
+    OrganizationUsage:
+      type: object
+      properties:
+        confirmedCostUsd:
+          type: number
+          format: decimal
+        organizationId:
+          type: integer
+          format: int64
+        unknown:
+          type: boolean
+        unmeasured:
+          $ref: "#/components/schemas/LlmUnmeasuredUsage"
+      required:
+      - confirmedCostUsd
+      - organizationId
+      - unmeasured
     OrganizationView:
       type: object
       properties:
@@ -42070,7 +42659,7 @@ components:
     PersonalAiReadiness:
       type: object
       description: "The signed-in person's readiness for personal AI conversations,\
-        \ and nothing about the instance's budget."
+        \ without any amounts."
       properties:
         readiness:
           $ref: "#/components/schemas/PersonalAiState"
@@ -42086,7 +42675,7 @@ components:
       - aiChoice
     PersonalAiSettings:
       type: object
-      description: What the instance provides for questions that people ask outside
+      description: What this organization provides for questions that people ask outside
         a workspace
       properties:
         cloudModelId:
@@ -42102,8 +42691,7 @@ components:
           description: The in-house model that answers; absent when none is chosen
         models:
           type: array
-          description: "The models that can be chosen, and each chosen one even when\
-            \ it no longer can"
+          description: Shared models and the reason a model cannot answer
           items:
             $ref: "#/components/schemas/PersonalAiModel"
         monthlyBudgetUsd:
@@ -42126,6 +42714,9 @@ components:
       - AI_OFF
       - CONFIRM_SCOPE
       - NOT_SET_UP
+      - PERSONAL_LIMIT
+      - ORGANIZATION_LIMIT
+      - INSTALLATION_LIMIT
       - READY
     PersonalModelProblem:
       type: string
@@ -45282,6 +45873,49 @@ components:
       - answer
       - at
       - reason
+    RegisterApp:
+      type: object
+      properties:
+        clientId:
+          type: string
+          maxLength: 512
+          minLength: 0
+        clientSecret:
+          type: string
+          maxLength: 4096
+          minLength: 0
+          writeOnly: true
+        kind:
+          type: string
+          maxLength: 10
+          minLength: 0
+        nativeAppId:
+          type: string
+          maxLength: 128
+          minLength: 0
+        optionalScopes:
+          type: array
+          items:
+            type: string
+            maxLength: 128
+            minLength: 0
+          maxItems: 12
+          minItems: 0
+          uniqueItems: true
+        serverUrl:
+          type: string
+          maxLength: 512
+          minLength: 0
+        signingSecret:
+          type: string
+          maxLength: 4096
+          minLength: 0
+          writeOnly: true
+      required:
+      - clientId
+      - clientSecret
+      - kind
+      - serverUrl
     RegisterPasskeyRequest:
       type: object
       properties:
@@ -48212,6 +48846,7 @@ components:
       - VERSION_SUPERSEDED
       - PENDING_DEADLINE_EXCEEDED
       - ITEM_GONE
+      - ITEM_CLOSED
       - LEGACY_REVIEW_UNBOUND
       - OCCASION_EVIDENCE_UNAVAILABLE
       - EVIDENCE_TOO_LARGE
@@ -51463,6 +52098,36 @@ components:
       enum:
       - ACTIVE
       - BLOCKED
+    UpdateApp:
+      type: object
+      properties:
+        clientSecret:
+          type: string
+          maxLength: 4096
+          minLength: 0
+          writeOnly: true
+        enabled:
+          type: boolean
+        optionalScopes:
+          type: array
+          items:
+            type: string
+            maxLength: 128
+            minLength: 0
+          maxItems: 12
+          minItems: 0
+          uniqueItems: true
+        signingSecret:
+          type: string
+          maxLength: 4096
+          minLength: 0
+          writeOnly: true
+        version:
+          type: integer
+          format: int64
+          minimum: 0
+      required:
+      - version
     UpdateConnectionChannelRequest:
       type: object
       description: "Activate, pause or resume a channel"

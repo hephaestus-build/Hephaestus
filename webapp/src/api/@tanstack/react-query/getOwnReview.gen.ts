@@ -2,10 +2,10 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getOwnReview } from "../../sdk/getOwnReview.gen.js";
-import type { GetOwnReviewData, GetOwnReviewError, GetOwnReviewResponse } from "../../types.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getOwnReview } from "../../sdk/getOwnReview.gen";
+import type { GetOwnReviewData, GetOwnReviewError, GetOwnReviewResponse } from "../../types.gen";
 
 export const getOwnReviewQueryKey = (options: Options<GetOwnReviewData>) =>
 	createQueryKey("getOwnReview", options, false, ["practice-profile-review"]);

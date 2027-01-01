@@ -2,9 +2,9 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { recoverPasskeys } from "../../sdk/recoverPasskeys.gen.js";
-import type { RecoverPasskeysData, RecoverPasskeysError } from "../../types.gen.js";
+import type { Options } from "../../sdk.gen";
+import { recoverPasskeys } from "../../sdk/recoverPasskeys.gen";
+import type { RecoverPasskeysData, RecoverPasskeysError } from "../../types.gen";
 
 /**
  * Start restricted passkey recovery

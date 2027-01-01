@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getGitHubPullRequest } from "../../sdk/getGitHubPullRequest.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getGitHubPullRequest } from "../../sdk/getGitHubPullRequest.gen";
 import type {
 	GetGitHubPullRequestData,
 	GetGitHubPullRequestError,
 	GetGitHubPullRequestResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getGitHubPullRequestQueryKey = (options: Options<GetGitHubPullRequestData>) =>
 	createQueryKey("getGitHubPullRequest", options, false, ["git-hub-work"]);

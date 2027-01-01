@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { adminUpdatePersonalAiSettings } from "../../sdk/adminUpdatePersonalAiSettings.gen.js";
+import type { Options } from "../../sdk.gen";
+import { adminUpdatePersonalAiSettings } from "../../sdk/adminUpdatePersonalAiSettings.gen";
 import type {
 	AdminUpdatePersonalAiSettingsData,
 	AdminUpdatePersonalAiSettingsError,
 	AdminUpdatePersonalAiSettingsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Replace the models and budgets of personal conversations

@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { updateConversationTurnStatus } from "../../sdk/updateConversationTurnStatus.gen.js";
+import type { Options } from "../../sdk.gen";
+import { updateConversationTurnStatus } from "../../sdk/updateConversationTurnStatus.gen";
 import type {
 	UpdateConversationTurnStatusData,
 	UpdateConversationTurnStatusError,
 	UpdateConversationTurnStatusResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Stop a turn

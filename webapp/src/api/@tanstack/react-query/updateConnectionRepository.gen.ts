@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { updateConnectionRepository } from "../../sdk/updateConnectionRepository.gen.js";
+import type { Options } from "../../sdk.gen";
+import { updateConnectionRepository } from "../../sdk/updateConnectionRepository.gen";
 import type {
 	UpdateConnectionRepositoryData,
 	UpdateConnectionRepositoryError,
 	UpdateConnectionRepositoryResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Choose this connection to review and write in a repository that several connections read

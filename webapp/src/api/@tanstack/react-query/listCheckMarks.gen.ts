@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listCheckMarks } from "../../sdk/listCheckMarks.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listCheckMarks } from "../../sdk/listCheckMarks.gen";
 import type {
 	ListCheckMarksData,
 	ListCheckMarksError,
 	ListCheckMarksResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const listCheckMarksQueryKey = (options: Options<ListCheckMarksData>) =>
 	createQueryKey("listCheckMarks", options, false, ["practice-review-output"]);

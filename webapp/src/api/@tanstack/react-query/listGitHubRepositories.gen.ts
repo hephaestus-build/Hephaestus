@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listGitHubRepositories } from "../../sdk/listGitHubRepositories.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listGitHubRepositories } from "../../sdk/listGitHubRepositories.gen";
 import type {
 	ListGitHubRepositoriesData,
 	ListGitHubRepositoriesError,
 	ListGitHubRepositoriesResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const listGitHubRepositoriesQueryKey = (options: Options<ListGitHubRepositoriesData>) =>
 	createQueryKey("listGitHubRepositories", options, false, ["GitHub"]);

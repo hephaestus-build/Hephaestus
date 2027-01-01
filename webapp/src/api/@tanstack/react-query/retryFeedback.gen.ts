@@ -2,13 +2,9 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { retryFeedback } from "../../sdk/retryFeedback.gen.js";
-import type {
-	RetryFeedbackData,
-	RetryFeedbackError,
-	RetryFeedbackResponse,
-} from "../../types.gen.js";
+import type { Options } from "../../sdk.gen";
+import { retryFeedback } from "../../sdk/retryFeedback.gen";
+import type { RetryFeedbackData, RetryFeedbackError, RetryFeedbackResponse } from "../../types.gen";
 
 export const retryFeedbackMutation = (
 	options?: Partial<Options<RetryFeedbackData>>,

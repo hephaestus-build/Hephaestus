@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getGitLabMergeRequest } from "../../sdk/getGitLabMergeRequest.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getGitLabMergeRequest } from "../../sdk/getGitLabMergeRequest.gen";
 import type {
 	GetGitLabMergeRequestData,
 	GetGitLabMergeRequestError,
 	GetGitLabMergeRequestResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getGitLabMergeRequestQueryKey = (options: Options<GetGitLabMergeRequestData>) =>
 	createQueryKey("getGitLabMergeRequest", options, false, ["git-lab-work"]);

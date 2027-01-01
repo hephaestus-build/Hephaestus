@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { adminTriageProductFeedback } from "../../sdk/adminTriageProductFeedback.gen.js";
+import type { Options } from "../../sdk.gen";
+import { adminTriageProductFeedback } from "../../sdk/adminTriageProductFeedback.gen";
 import type {
 	AdminTriageProductFeedbackData,
 	AdminTriageProductFeedbackError,
 	AdminTriageProductFeedbackResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Mark product feedback as resolved or reopen it

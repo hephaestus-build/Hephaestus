@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { updateFeedbackSettings } from "../../sdk/updateFeedbackSettings.gen.js";
+import type { Options } from "../../sdk.gen";
+import { updateFeedbackSettings } from "../../sdk/updateFeedbackSettings.gen";
 import type {
 	UpdateFeedbackSettingsData,
 	UpdateFeedbackSettingsError,
 	UpdateFeedbackSettingsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Pause or resume the sending of feedback in the workspace

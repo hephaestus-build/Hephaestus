@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getOutlineComparison } from "../../sdk/getOutlineComparison.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getOutlineComparison } from "../../sdk/getOutlineComparison.gen";
 import type {
 	GetOutlineComparisonData,
 	GetOutlineComparisonError,
 	GetOutlineComparisonResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getOutlineComparisonQueryKey = (options: Options<GetOutlineComparisonData>) =>
 	createQueryKey("getOutlineComparison", options, false, ["outline-document"]);

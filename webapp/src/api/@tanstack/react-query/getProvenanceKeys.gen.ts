@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getProvenanceKeys } from "../../sdk/getProvenanceKeys.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getProvenanceKeys } from "../../sdk/getProvenanceKeys.gen";
 import type {
 	GetProvenanceKeysData,
 	GetProvenanceKeysError,
 	GetProvenanceKeysResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getProvenanceKeysQueryKey = (options?: Options<GetProvenanceKeysData>) =>
 	createQueryKey("getProvenanceKeys", options, false, ["Provenance"]);

@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { adminUpdateSilentMode } from "../../sdk/adminUpdateSilentMode.gen.js";
+import type { Options } from "../../sdk.gen";
+import { adminUpdateSilentMode } from "../../sdk/adminUpdateSilentMode.gen";
 import type {
 	AdminUpdateSilentModeData,
 	AdminUpdateSilentModeError,
 	AdminUpdateSilentModeResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Engage or release the silent mode of this organization

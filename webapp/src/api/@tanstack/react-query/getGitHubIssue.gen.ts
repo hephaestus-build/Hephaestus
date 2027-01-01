@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getGitHubIssue } from "../../sdk/getGitHubIssue.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getGitHubIssue } from "../../sdk/getGitHubIssue.gen";
 import type {
 	GetGitHubIssueData,
 	GetGitHubIssueError,
 	GetGitHubIssueResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getGitHubIssueQueryKey = (options: Options<GetGitHubIssueData>) =>
 	createQueryKey("getGitHubIssue", options, false, ["git-hub-work"]);

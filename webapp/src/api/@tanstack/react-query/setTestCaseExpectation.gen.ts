@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { setTestCaseExpectation } from "../../sdk/setTestCaseExpectation.gen.js";
+import type { Options } from "../../sdk.gen";
+import { setTestCaseExpectation } from "../../sdk/setTestCaseExpectation.gen";
 import type {
 	SetTestCaseExpectationData,
 	SetTestCaseExpectationError,
 	SetTestCaseExpectationResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Set what a practice must find on a test case, and why

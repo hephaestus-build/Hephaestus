@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { removeFigmaSelection } from "../../sdk/removeFigmaSelection.gen.js";
+import type { Options } from "../../sdk.gen";
+import { removeFigmaSelection } from "../../sdk/removeFigmaSelection.gen";
 import type {
 	RemoveFigmaSelectionData,
 	RemoveFigmaSelectionError,
 	RemoveFigmaSelectionResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Stop reading a file or folder and remove its files from Work

@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { declineGitHubInstallation } from "../../sdk/declineGitHubInstallation.gen.js";
+import type { Options } from "../../sdk.gen";
+import { declineGitHubInstallation } from "../../sdk/declineGitHubInstallation.gen";
 import type {
 	DeclineGitHubInstallationData,
 	DeclineGitHubInstallationError,
 	DeclineGitHubInstallationResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Decline a GitHub App installation
