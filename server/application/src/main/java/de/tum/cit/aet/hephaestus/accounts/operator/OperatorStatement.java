@@ -22,7 +22,8 @@ import org.jspecify.annotations.Nullable;
 @NoArgsConstructor
 class OperatorStatement {
     @Id
-    private Long id;
+    @Column(name = "organization_id", nullable = false)
+    private Long organizationId;
 
     @Column(name = "name", length = 200)
     private @Nullable String name;

@@ -56,6 +56,13 @@ public class LoginProviderClientRegistrationRepository
                 registration.getProviderDetails().getConfigurationMetadata().get(OIDC_PROVIDER));
     }
 
+    private record Key(long organizationId, String registrationId) {
+        static Key forCurrentOrganization(String registrationId) {
+            return new Key(
+                    OrganizationContext.current().map(OrganizationContext::id).orElse(0L), registrationId);
+        }
+    }
+
     private record Built(String version, ClientRegistration registration) {}
 
     private String callback() {
@@ -63,7 +70,7 @@ public class LoginProviderClientRegistrationRepository
                 .toString();
     }
 
-    private final Cache<String, Built> cache = Caffeine.newBuilder()
+    private final Cache<Key, Built> cache = Caffeine.newBuilder()
             .expireAfterWrite(Duration.ofSeconds(60))
             .maximumSize(256)
             .build();
@@ -99,7 +106,8 @@ public class LoginProviderClientRegistrationRepository
 
     private Optional<ClientRegistration> registrationOf(LoginProvider provider) {
         String version = provider.registrationVersion();
-        Built built = cache.getIfPresent(provider.getRegistrationId());
+        var key = Key.forCurrentOrganization(provider.getRegistrationId());
+        Built built = cache.getIfPresent(key);
         if (built != null
                 && built.version().equals(version)
                 && built.registration()
@@ -107,13 +115,13 @@ public class LoginProviderClientRegistrationRepository
                         .equals(callback() + "/login/oauth2/code/" + provider.getRegistrationId()))
             return Optional.of(built.registration());
         Optional<ClientRegistration> registration = toRegistration(provider, version);
-        registration.ifPresent(value -> cache.put(provider.getRegistrationId(), new Built(version, value)));
+        registration.ifPresent(value -> cache.put(key, new Built(version, value)));
         return registration;
     }
 
     /** Drop a cached registration after an admin edit/disable so the change takes effect at once. */
     public void evict(String registrationId) {
-        cache.invalidate(registrationId);
+        cache.invalidate(Key.forCurrentOrganization(registrationId));
     }
 
     @Override

@@ -30,13 +30,13 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * The instance admin's editor of who runs this server. Not part of the silent-mode controller,
+ * The organization admin edits the operator statement. Not part of the silent-mode controller,
  * whose exemption from a recent sign-in exists only for the emergency brake.
  */
 @RestController
 @ConditionalOnServerRole
 @RequestMapping("/admin/settings/operator")
-@Tag(name = "Instance Settings")
+@Tag(name = "Organization Settings")
 @RequireOrganizationAdmin
 @RequiredArgsConstructor
 public class OperatorStatementAdminController {
