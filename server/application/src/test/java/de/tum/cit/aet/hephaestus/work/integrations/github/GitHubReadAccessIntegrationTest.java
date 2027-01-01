@@ -186,7 +186,9 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
                 description.kind(), description.item(), "checks", Optional.empty(), Optional.empty());
         var previousHead = (ItemParts.Content) view.open(checks);
         assertThat(previousHead.gap()).contains(ItemParts.Gap.INCOMPLETE);
-        assertThat(previousHead.value().parts()).extracting(part -> part.content()).doesNotContain("SUCCESS");
+        assertThat(previousHead.value().parts())
+                .extracting(part -> part.content())
+                .doesNotContain("SUCCESS");
         StoredWorkFixtures.change(fixtureRows, pull, Map.of("checks_sha", HEAD, "checks_state", "FAILURE"));
         assertThat(view.open(checks.at(previousHead.value().version()))).isEqualTo(ItemParts.Gap.UNAVAILABLE);
         var failure = view.search(new ItemParts.Search(checks, "FAILURE", page));
@@ -294,7 +296,8 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
         assertThat(link.getFragment()).startsWith("pullrequestreview-");
         assertThat(view.match(link)).contains(target);
         var opened = (ItemParts.Content) view.open(address);
-        assertThat(opened.value().parts()).extracting(part -> part.content())
+        assertThat(opened.value().parts())
+                .extracting(part -> part.content())
                 .contains("Add coverage", "CHANGES_REQUESTED", HEAD, MERGED.toString());
         assertThat(opened.value().parts()).anySatisfy(part -> {
             assertThat(part.place()).isEqualTo("byAuthor");

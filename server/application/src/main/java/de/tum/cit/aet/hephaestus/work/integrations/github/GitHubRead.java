@@ -275,8 +275,8 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
         if (GITHUB_PULL_REQUEST_REVIEW.equals(address.kind())) {
             var review = submission(access, address).orElse(null);
             if (review == null) return Gap.REFUSED;
-            if (address.version().isPresent() && !address.version().equals(review.address().version()))
-                return Gap.UNAVAILABLE;
+            if (address.version().isPresent()
+                    && !address.version().equals(review.address().version())) return Gap.UNAVAILABLE;
             return new Content(review.content(), review.review().writers(), Optional.empty());
         }
         var row = selected(access, address).orElse(null);
@@ -310,7 +310,9 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
 
     @Override
     public Optional<ItemContent> get(ItemAccess<Scope> access, String id) {
-        return selection.one(access, id, false).map(GitHubRead::root)
+        return selection
+                .one(access, id, false)
+                .map(GitHubRead::root)
                 .or(() -> selection.submission(access, id).map(GitHubSelection.Submission::content));
     }
 
@@ -379,7 +381,9 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
                         .contains(search.text().toLowerCase(Locale.ROOT)));
         return new Candidates(
                 found ? List.of(search.root().at(content.version())) : List.of(),
-                Optional.empty(), Optional.empty(), Optional.of(content.version()));
+                Optional.empty(),
+                Optional.empty(),
+                Optional.of(content.version()));
     }
 
     private static final Pattern REFERENCE = Pattern.compile(
@@ -405,8 +409,8 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
         if (!matcher.matches()) return Optional.empty();
         String key = matcher.group(1).toLowerCase(Locale.ROOT) + "#" + matcher.group(3);
         if (link.getRawFragment() != null) {
-            if (!matcher.group(2).equals("pull") || !REVIEW.matcher(link.getRawFragment()).matches())
-                return Optional.empty();
+            if (!matcher.group(2).equals("pull")
+                    || !REVIEW.matcher(link.getRawFragment()).matches()) return Optional.empty();
             key += "#" + link.getRawFragment();
         }
         return Optional.of(new ItemContent.Destination(key, "description"));
@@ -423,7 +427,8 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
         if (link.getRawFragment() != null) {
             var review = REVIEW.matcher(link.getRawFragment());
             if (!matcher.group(2).equals("pull") || !review.matches()) return Optional.empty();
-            return selection.submissionAt(access, matcher.group(1), Integer.parseInt(matcher.group(3)), review.group(1))
+            return selection
+                    .submissionAt(access, matcher.group(1), Integer.parseInt(matcher.group(3)), review.group(1))
                     .map(row -> new Target(row.address(), Optional.empty()));
         }
         var scope = access.parameters();

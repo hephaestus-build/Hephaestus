@@ -394,8 +394,7 @@ class GitHubCommitCheckRunsTest extends BaseUnitTest {
 
     private static GHStatusCheckRollup rollup(
             boolean hasNextPage, String state, String lint, String runId, String statusId) {
-        String json =
-                """
+        String json = """
                 {
                   "state": "%s",
                   "contexts": {
@@ -431,9 +430,9 @@ class GitHubCommitCheckRunsTest extends BaseUnitTest {
                   }
                 }
                 """.formatted(state, hasNextPage, lint)
-                        .replace("run1", runId)
-                        .replace("run2", runId + "-lint")
-                        .replace("report", statusId);
+                .replace("run1", runId)
+                .replace("run2", runId + "-lint")
+                .replace("report", statusId);
         return GitHubGraphQlTestMapper.create().readValue(json, GHStatusCheckRollup.class);
     }
 }

@@ -74,9 +74,11 @@ class WorkDeclarationTest extends BaseUnitTest {
         for (var declaration : offered) {
             var change = declaration.kind().equals(pull);
             assertThat(declaration.sources())
-                    .contains(new SourceKind(declaration.kind().equals(issue) ? "scm.issue.core" : "scm.pull-request.core"));
+                    .contains(new SourceKind(
+                            declaration.kind().equals(issue) ? "scm.issue.core" : "scm.pull-request.core"));
             assertThat(declaration.sources()).doesNotContain(new SourceKind("docs.document.core"));
-            assertThat(declaration).isEqualTo(delivery.get(change ? 11L : declaration.kind().equals(issue) ? 12L : 15L));
+            assertThat(declaration)
+                    .isEqualTo(delivery.get(change ? 11L : declaration.kind().equals(issue) ? 12L : 15L));
             assertThat(declaration.permits(Set.of("change"), CopyCapability.SUMMARY))
                     .isEqualTo(change);
             assertThat(declaration.permits(Set.of("change", "unknown"), CopyCapability.SUMMARY))

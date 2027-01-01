@@ -203,7 +203,9 @@ public class GitHubCommitCheckRuns {
                 if (!ownApp(
                         run.getCheckSuite() == null ? null : run.getCheckSuite().getApp(), ownAppId))
                     runs.add(checkRun(run));
-            } else if (context instanceof GHStatusContext status && validId(status.getId()) && ids.add(status.getId())) {
+            } else if (context instanceof GHStatusContext status
+                    && validId(status.getId())
+                    && ids.add(status.getId())) {
                 runs.add(commitStatus(status));
             } else {
                 identified = false;

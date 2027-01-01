@@ -56,14 +56,15 @@ class GitHubReadTest extends BaseUnitTest {
         var pull = new PullRequest();
         String head = "b".repeat(40);
         pull.setHeadRefOid(head);
-        var root = new ItemParts.Address(
-                ItemKind.GITHUB_PULL_REQUEST, "44", "checks", Optional.empty(), Optional.empty());
+        var root =
+                new ItemParts.Address(ItemKind.GITHUB_PULL_REQUEST, "44", "checks", Optional.empty(), Optional.empty());
         var first = check("run1", 1L, "success");
         var second = check("run2", 2L, "failure");
         pull.setHeadCheckRuns(new HeadCheckRuns(head, List.of(first, second), false, Instant.EPOCH, null));
         var runs = GitHubSelection.checks(pull);
         var hits = runs.search(new ItemParts.Search(root, "Build", new ItemParts.Page(0, 10)));
-        assertThat(hits.items()).extracting(address -> address.member().orElseThrow())
+        assertThat(hits.items())
+                .extracting(address -> address.member().orElseThrow())
                 .containsExactly("run1", "run2");
         assertThat(hits.gap()).contains(ItemParts.Gap.INCOMPLETE);
         var failure = hits.items().getLast();
@@ -88,7 +89,14 @@ class GitHubReadTest extends BaseUnitTest {
     }
 
     private static HeadCheckRuns.Run check(String id, long app, String conclusion) {
-        return new HeadCheckRuns.Run("Build", "CI", conclusion, true, null, null, Instant.EPOCH,
+        return new HeadCheckRuns.Run(
+                "Build",
+                "CI",
+                conclusion,
+                true,
+                null,
+                null,
+                Instant.EPOCH,
                 new HeadCheckRuns.Occurrence(HeadCheckRuns.Kind.CHECK_RUN, id, app, "completed", conclusion));
     }
 

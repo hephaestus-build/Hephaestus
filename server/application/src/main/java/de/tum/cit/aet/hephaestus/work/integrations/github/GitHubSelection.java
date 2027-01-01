@@ -127,7 +127,9 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
             JdbcClient.StatementSpec query, ItemAccess<Scope> grant, boolean files) {
         var scope = grant.parameters();
         return permitted(query.params(scope.workspaceId(), scope.connectionId()), grant)
-                .params(scope.system(), scope.repositories(Feature.ISSUES),
+                .params(
+                        scope.system(),
+                        scope.repositories(Feature.ISSUES),
                         scope.repositories(files ? Feature.FILES : Feature.CHANGES));
     }
 
@@ -249,8 +251,12 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
 
     public Optional<ItemMembers> checks(Work work) {
         var receiver = work.receiver();
-        return pulls.findForChecks(receiver.workspaceId(), receiver.connectionId(), Long.parseLong(work.id()),
-                        work.row(), work.version())
+        return pulls.findForChecks(
+                        receiver.workspaceId(),
+                        receiver.connectionId(),
+                        Long.parseLong(work.id()),
+                        work.row(),
+                        work.version())
                 .map(GitHubSelection::checks);
     }
 
@@ -341,7 +347,11 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
         Address address() {
             var digest = new CanonicalDigest().add(item).add(review.key());
             for (var field : review.fields()) digest.add(field.place()).add(field.content());
-            return new Address(ItemKind.GITHUB_PULL_REQUEST_REVIEW, item, "description", Optional.empty(),
+            return new Address(
+                    ItemKind.GITHUB_PULL_REQUEST_REVIEW,
+                    item,
+                    "description",
+                    Optional.empty(),
                     Optional.of(digest.hex()));
         }
 
@@ -379,14 +389,21 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
     }
 
     private static Submission submission(ResultSet row, int index) throws SQLException {
-        return new Submission(row.getLong("connection_id"), row.getLong("repository_id"),
-                row.getString("name_with_owner"), row.getInt("number"), row.getString("id"), decision(row));
+        return new Submission(
+                row.getLong("connection_id"),
+                row.getLong("repository_id"),
+                row.getString("name_with_owner"),
+                row.getInt("number"),
+                row.getString("id"),
+                decision(row));
     }
 
     public Optional<Submission> submission(ItemAccess<Scope> grant, String item) {
         if (!item.matches("[1-9][0-9]{0,18}")) return Optional.empty();
         return submitted(jdbc.sql(SUBMITTED + " AND CAST(i.id AS text)=?"), grant)
-                .param(item).query(GitHubSelection::submission).optional();
+                .param(item)
+                .query(GitHubSelection::submission)
+                .optional();
     }
 
     public Optional<Submission> submissionAt(ItemAccess<Scope> grant, String repository, int number, String nativeId) {
@@ -407,8 +424,11 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
         var query = jdbc.sql("SELECT DISTINCT ON (id) * FROM (" + copies
                 + ") permitted ORDER BY id,acting DESC NULLS LAST,connection_id LIMIT ? OFFSET ?");
         for (var grant : access) submitted(query, grant).param(find.filter().strip());
-        return query.params(find.page().limit() + 1, find.page().offset())
-                .query(GitHubSelection::submission).list().stream()
+        return query
+                .params(find.page().limit() + 1, find.page().offset())
+                .query(GitHubSelection::submission)
+                .list()
+                .stream()
                 .map(review -> new Located(review.connection(), review.address(), Optional.empty()))
                 .toList();
     }
