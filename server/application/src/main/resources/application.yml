@@ -784,17 +784,7 @@ hephaestus:
                 validity-days: ${GITLAB_ACCESS_TOKEN_ROTATION_VALIDITY_DAYS:90}
         slack:
             enabled: ${SLACK_ENABLED:false}
-            # OAuth client-id/client-secret drive the per-workspace install flow. Slack also
-            # verifies inbound Events API and interactivity requests.
-            client-id: ${SLACK_CLIENT_ID:}
-            client-secret: ${SLACK_CLIENT_SECRET:}
             api-base-url: ${SLACK_API_BASE_URL:https://slack.com}
-            # App signing secret — verifies inbound Events API POSTs to /webhooks/slack and interactivity POSTs to /webhooks/slack/interactivity (v0 HMAC over
-            # "v0:{ts}:{rawBody}", 300s replay window). Inbound (conversation DM + channel ingest) is inert without it.
-            signing-secret: ${SLACK_SIGNING_SECRET:}
-            # Stays accepted beside the current one until the end time, which it needs.
-            signing-secret-previous: ${SLACK_SIGNING_SECRET_PREVIOUS:}
-            signing-secret-previous-until: ${SLACK_SIGNING_SECRET_PREVIOUS_UNTIL:}
             channel-messages:
                 # Channel/group message ingestion (the channel-ingest → conversation-review →
                 # conversation-feedback subsystem). The capability is AVAILABLE by default so each workspace can
@@ -803,8 +793,7 @@ hephaestus:
                 # firewall. Nothing is read until a channel
                 # is deliberately activated. Set to false to hard-disable the whole subsystem fleet-wide.
                 enabled: ${SLACK_CHANNEL_MESSAGES_ENABLED:true}
-                # Slack Events API ingest rides the core /webhooks/slack receiver and the provider event inbox
-                # (subjects slack.<team>.<scope>.<event>, delivery key slack-<event_id>).
+                # Slack sends events to /webhooks/slack/{registration}.
                 # The conversation response stream itself is direct Slack Web API output.
             # Nightly Slack reconciliation (SlackSyncProperties): heal channel metadata and replay
             # conversations.history for ACTIVE monitored channels through the consent-gated ingest stack

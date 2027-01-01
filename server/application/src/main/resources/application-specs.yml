@@ -48,10 +48,6 @@ hephaestus:
     integration:
         slack:
             enabled: true
-            # This profile exposes the contract only; it never receives real Slack requests.
-            signing-secret: "specification-only"
-            client-id: ""
-            client-secret: ""
         outline:
             enabled: true
     # The browser report endpoints exist only when the operator turns them on; the contract always has them.

@@ -86,11 +86,7 @@ import tools.jackson.databind.node.JsonNodeFactory;
 
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {
-            "hephaestus.evaluation.controlled-clock.enabled=true",
-            "hephaestus.auth.assurance-enforced=false",
-            "hephaestus.integration.slack.signing-secret=hephaestus-evaluation",
-            "hephaestus.integration.slack.signing-secret-previous="
+        properties = {"hephaestus.evaluation.controlled-clock.enabled=true", "hephaestus.auth.assurance-enforced=false"
         })
 @ActiveProfiles("test")
 @AutoConfigureWebTestClient(timeout = "30s")
