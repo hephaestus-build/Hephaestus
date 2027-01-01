@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
 import java.time.Instant;
 import java.util.List;
@@ -61,6 +62,10 @@ class LinkedPersonAiChoicesIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     private final String subject = "7" + Math.abs(UUID.randomUUID().getMostSignificantBits() % 1_000_000);
 
@@ -145,7 +150,7 @@ class LinkedPersonAiChoicesIntegrationTest extends BaseIntegrationTest {
     }
 
     private void status(Identity link, Account.Status status) {
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE account SET status=? WHERE id=?",
                 status.name(),
                 link.getAccount().getId());

@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.mentoring.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentoring.spi.Transport;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -62,6 +63,10 @@ class LocalConversationAuthorizationIntegrationTest extends BaseIntegrationTest 
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private AccountRepository accounts;
@@ -273,11 +278,11 @@ class LocalConversationAuthorizationIntegrationTest extends BaseIntegrationTest 
         var editing = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
-                () -> jdbc.queryForList("SELECT id FROM account WHERE id = ? FOR NO KEY UPDATE", account));
+                () -> fixtureRows.queryForList("SELECT id FROM account WHERE id = ? FOR NO KEY UPDATE", account));
 
         Recheck held = inTransaction(() -> {
             Recheck answer = authorization.recheck(stamp, APP);
-            assertThat(jdbc.queryForObject("SELECT 1", Integer.class))
+            assertThat(fixtureRows.queryForObject("SELECT 1", Integer.class))
                     .as("a busy guard leaves the caller's transaction usable")
                     .isEqualTo(1);
             return answer;
@@ -296,7 +301,8 @@ class LocalConversationAuthorizationIntegrationTest extends BaseIntegrationTest 
         var editing = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
-                () -> jdbc.queryForList("SELECT id FROM workspace WHERE id = ? FOR NO KEY UPDATE", workspaceId()));
+                () -> fixtureRows.queryForList(
+                        "SELECT id FROM workspace WHERE id = ? FOR NO KEY UPDATE", workspaceId()));
 
         assertThat(inTransaction(() -> authorization.captureApp(account, APP, workspaceId())))
                 .isEqualTo(new Capture.Busy());
@@ -374,7 +380,8 @@ class LocalConversationAuthorizationIntegrationTest extends BaseIntegrationTest 
         var editing = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
-                () -> jdbc.queryForList("SELECT id FROM workspace WHERE id = ? FOR NO KEY UPDATE", workspaceId()));
+                () -> fixtureRows.queryForList(
+                        "SELECT id FROM workspace WHERE id = ? FOR NO KEY UPDATE", workspaceId()));
 
         assertThat(holdMember()).isEqualTo(Recheck.CURRENT);
         editing.commitAfter(CompletableFuture.completedFuture(null));
@@ -426,8 +433,8 @@ class LocalConversationAuthorizationIntegrationTest extends BaseIntegrationTest 
     /** The writer commits between two reads of one transaction: the later read sees what the writer stored. */
     @Test
     void shouldAnswerByWhatTheWriterStoredWhenItCommitsBetweenTwoReads() throws Exception {
-        assertThat(holdMemberWhileAWriterCommits(
-                        () -> jdbc.queryForList("SELECT id FROM workspace WHERE id = ? FOR UPDATE", workspaceId())))
+        assertThat(holdMemberWhileAWriterCommits(() ->
+                        fixtureRows.queryForList("SELECT id FROM workspace WHERE id = ? FOR UPDATE", workspaceId())))
                 .isEqualTo(Recheck.CURRENT);
         assertThat(holdMemberWhileAWriterCommits(() -> memberships.leave(workspaceId(), account)))
                 .isEqualTo(Recheck.STALE);

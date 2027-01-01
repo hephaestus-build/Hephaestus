@@ -230,7 +230,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                 "UPDATE agent_action SET restore_outcome = NULL, restore_barrier_at = NULL, check_after = NULL,"
                         + " check_leased_until = NULL, check_token = NULL WHERE ended_at IS NULL AND restore_outcome IS NOT NULL");
         jdbc.update("DELETE FROM restore_barrier");
-        SilentModeRows.remove(jdbc);
+        SilentModeRows.remove(fixtureSql);
     }
 
     @Test
@@ -299,7 +299,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     /** Proposes one stamp through a connection of its own, and returns its lane. */
     private String stamp(long workspaceId) {
-        SilentModeRows.turnOff(jdbc);
+        SilentModeRows.turnOff(fixtureSql);
         stamps.reset();
         StampIntegration.agree(sessions);
         long connectionId = Objects.requireNonNull(connections

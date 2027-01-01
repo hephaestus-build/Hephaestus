@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.ai.usage.BudgetFixtures;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackRequestDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ReportDeletion;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
@@ -96,6 +97,10 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private MyReportsService reports;
@@ -225,7 +230,7 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
             names = {"DRAFT_QUEUED", "DRAFTING", "DRAFT_WAITING"})
     void shouldOpenNoCallForAReportThatNoLongerWaitsForItsDraft(FilingState state) {
         UUID report = report();
-        jdbc.update("UPDATE product_feedback_filing SET state=? WHERE feedback_id=?", state.name(), report);
+        fixtureRows.update("UPDATE product_feedback_filing SET state=? WHERE feedback_id=?", state.name(), report);
 
         assertThatThrownBy(() -> call(report).open()).hasMessage("denied");
 
@@ -237,7 +242,7 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
     void shouldWithholdThePromptAndTheQuotaForAReportWithoutDisclosure() {
         UUID report = report();
         UUID unstarted = report();
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE product_feedback_filing SET file_disclosed=false WHERE feedback_id IN (?,?)",
                 report,
                 unstarted);
@@ -257,7 +262,7 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
 
     @Test
     void shouldWaitForRoomInTheModelsPoolAndSayThatItWaits() {
-        jdbc.update("UPDATE llm_call_pool SET max_concurrent_calls=1 WHERE id=?", model.getCallPoolId());
+        fixtureRows.update("UPDATE llm_call_pool SET max_concurrent_calls=1 WHERE id=?", model.getCallPoolId());
         UUID first = report();
         UUID second = report();
         UUID call = call(first).open();
@@ -319,7 +324,7 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
     @Test
     void shouldKeepNoLateAnswerOfAWithdrawnDraft() {
         UUID report = report();
-        jdbc.update("UPDATE product_feedback_filing SET state='STOPPED' WHERE feedback_id=?", report);
+        fixtureRows.update("UPDATE product_feedback_filing SET state='STOPPED' WHERE feedback_id=?", report);
 
         runs.ended(subject(report).key(), "A late draft", null);
 
@@ -333,7 +338,7 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
     void shouldRouteAReportWhoseRunNeverAnswered() {
         UUID report = report();
         UUID current = report();
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE product_feedback_filing SET drafting_started_at=drafting_started_at-interval '11 minutes'"
                         + " WHERE feedback_id=?",
                 report);
@@ -481,11 +486,11 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
     }
 
     private Map<String, @Nullable Object> usage(UUID call) {
-        return jdbc.queryForMap("SELECT * FROM llm_usage_event WHERE workspace_id IS NULL AND id = ?", call);
+        return fixtureRows.queryForMap("SELECT * FROM llm_usage_event WHERE workspace_id IS NULL AND id = ?", call);
     }
 
     private long calls(UUID report) {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT count(*) FROM llm_usage_event WHERE workspace_id IS NULL AND source_id = ?",
                 Long.class,
                 report));

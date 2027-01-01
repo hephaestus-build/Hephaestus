@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -28,6 +29,7 @@ class PersonSettingsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private PersonDataService personData;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     private Workspace workspace = new Workspace();

@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.connections.webhook.WebhookMetricNames;
 import de.tum.cit.aet.hephaestus.testconfig.AcrossWorkspaces;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubRepositoryPagesFixture;
 import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.GitHubMilestoneProcessor;
@@ -129,6 +130,7 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
     private ProviderEventDispatch delivery;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

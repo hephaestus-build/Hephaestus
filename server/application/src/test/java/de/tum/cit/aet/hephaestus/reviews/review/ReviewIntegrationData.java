@@ -47,11 +47,10 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceContract;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
@@ -96,7 +95,7 @@ public class ReviewIntegrationData {
     private final JdbcTemplate jdbcTemplate;
     private final JsonMapper json;
     private final ProductItemQuery productItems;
-    private final ClasspathSourceCatalogRegistry sourceCatalog;
+    private final ItemDescriptorRegistry descriptors;
     private final OwnerScope owners;
     private final ReviewItemCustody custodies;
 
@@ -163,7 +162,7 @@ public class ReviewIntegrationData {
     private Scenario scenario(ItemKind kind, PracticeDefinition definition, long nativeId, String practiceSlug) {
         var workspace = WorkspaceTestFixtures.activeWorkspace("s5-" + UUID.randomUUID());
         workspace.getFeatures().setPracticesEnabled(true);
-        WorkspaceTestFixtures.saveWithSettings(workspaces, jdbcTemplate, workspace);
+        WorkspaceTestFixtures.saveWithSettingsInTransaction(workspaces, jdbcTemplate, workspace);
         var account = accounts.saveAndFlush(new Account("S5 developer"));
         var membership = new Membership();
         membership.setId(new Membership.Id(workspace.getId(), account.getId()));
@@ -237,10 +236,7 @@ public class ReviewIntegrationData {
     }
 
     public JsonNode capturedSources(Scenario scenario) {
-        var kinds = sourceCatalog.current().sources().stream()
-                .filter(contract -> contract.appliesTo(scenario.item().getKind().value()))
-                .map(SourceContract::kind)
-                .collect(Collectors.toSet());
+        var kinds = descriptors.sourcesFor(scenario.item().getKind().value());
         return capturedSources(scenario, kinds);
     }
 

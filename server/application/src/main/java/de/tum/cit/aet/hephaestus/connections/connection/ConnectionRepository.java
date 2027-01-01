@@ -107,6 +107,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
      * The active connections of a workspace, or the named one in any state, of every kind. The caller chooses the kinds,
      * because Hibernate keeps no plan of a query with a list parameter.
      */
+    @Transactional(readOnly = true)
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$SourceConnectionRow(
                 c.id, c.kind, c.state, c.lifecycleGeneration, c.credentialsGeneration, c.version, c.config,

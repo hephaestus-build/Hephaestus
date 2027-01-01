@@ -1,10 +1,13 @@
 package de.tum.cit.aet.hephaestus.connections.integrations;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.AccessParameters;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.ItemAccess;
 import java.net.URI;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
 /** Parts in reading order. An attachment is a native reference, never an authenticated URL. */
@@ -30,7 +33,24 @@ public record ItemContent(String item, String version, List<Part> parts) {
     }
 
     @NamedInterface(name = "integrations", propagate = false)
-    public record Part(String place, Kind kind, String content, List<URI> links) {
+    public record Byline(PersonIdentity writer, @Nullable String name, Instant time, String version) {
+        public Byline {
+            if (writer == null || time == null || version.isBlank() || (name != null && name.isBlank()))
+                throw new IllegalArgumentException("Invalid author or version");
+        }
+    }
+
+    @NamedInterface(name = "integrations", propagate = false)
+    public record Part(
+            String place,
+            Kind kind,
+            String content,
+            List<URI> links,
+            @Nullable Byline byline) {
+        public Part(String place, Kind kind, String content, List<URI> links) {
+            this(place, kind, content, links, null);
+        }
+
         public Part {
             links = List.copyOf(links);
             if (place.isBlank()) throw new IllegalArgumentException("A part needs a place");

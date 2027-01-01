@@ -48,11 +48,11 @@ import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceContractVersion;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
@@ -1482,7 +1482,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 UUID.randomUUID(),
                 1,
                 Set.of(PullRequestContentSource.DIFF),
-                ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE,
+                SourceContractVersion.VERSION,
                 3);
     }
 

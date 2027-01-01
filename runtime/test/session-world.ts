@@ -17,14 +17,9 @@ import { Database, type Facts } from "./fake.ts";
 
 import { answered, Workers } from "./workers.ts";
 
-export interface Call {
-	name: string;
-	arguments: object;
-}
-// The model writes words and calls no tool.
-interface Words {
-	words: string;
-}
+import { modelStream, type Call, type Words } from "./model-stream.ts";
+
+export type { Call } from "./model-stream.ts";
 // What the model sees in one request, as the script needs it.
 export interface View {
 	personal: boolean;
@@ -88,7 +83,22 @@ const always = new Map<string, object>([
 			relations: {},
 			version: "A",
 			evidence: "e1",
-			content: [{ place: "comment", kind: "text", content: "Please add a test." }],
+			content: [
+				{
+					place: "comment",
+					kind: "text",
+					content: "Please add a test.",
+					byline: {
+						name: "Pat",
+						time: "2026-01-01T00:00:00Z",
+						version: "message-v2",
+						providerId: "hidden-provider",
+						subject: "hidden-subject",
+						teamId: "hidden-team",
+						accountId: "hidden-account",
+					},
+				},
+			],
 		},
 	],
 	["dispatch", { state: "send" }],
@@ -141,6 +151,8 @@ export class World extends AsyncDisposableStack {
 	readonly goals: { id: string; words: string; startedBy: string; state: string }[] = [];
 	// Answers in a direct message of a tool, by key.
 	readonly sent = new Map<string, string>();
+	readonly deliveries = new Map<string, string>();
+	readonly withdrawn = new Set<string>();
 	// Comments that asked for a review and started none, on one item. `decided` holds each decision that Java kept.
 	readonly requests: { id: string; offered: boolean; decided?: boolean }[] = [];
 	otherNews = false;
@@ -150,6 +162,9 @@ export class World extends AsyncDisposableStack {
 
 	// Changed by a release: the model that Java binds.
 	model = "one";
+	imageTokens?: number;
+	image?: object;
+	readonly reservations: number[] = [];
 	// The operations that Java does not have, and those that it refuses.
 	readonly missing = new Set<string>();
 	readonly refuses = new Set<string>();
@@ -228,6 +243,9 @@ export class World extends AsyncDisposableStack {
 	}
 	private other(op: string, owner: string, body: Record<string, unknown>) {
 		const same = always.get(op);
+		if (op === "open" && this.image) {
+			return { ...same, image: this.image };
+		}
 		if (same) {
 			return same;
 		}
@@ -323,7 +341,21 @@ export class World extends AsyncDisposableStack {
 				};
 			}
 			case "reply": {
-				this.sent.set(key, z.object({ text: z.string() }).parse(body).text);
+				const { message, text } = z
+					.object({
+						message: z.uuid(),
+						to: z.object({ kind: z.literal("tool"), connection: z.string(), channel: z.string() }),
+						answers: z.string(),
+						text: z.string().optional(),
+					})
+					.parse(body);
+				if (text === undefined) {
+					this.deliveries.delete(message);
+					this.withdrawn.add(message);
+				} else {
+					this.sent.set(key, text);
+					this.deliveries.set(message, text);
+				}
 				return { state: "pending", reason: "Waiting for the tool" };
 			}
 			case "opens": {
@@ -345,6 +377,7 @@ export class World extends AsyncDisposableStack {
 				return { review: `look-${String([...this.looks.keys()].indexOf(key) + 1)}` };
 			}
 			case "reserve": {
+				this.reservations.push(z.number().parse(body.maxInput));
 				return {
 					state: "granted",
 					lease: "a",
@@ -430,36 +463,8 @@ export class World extends AsyncDisposableStack {
 				response.end("{}");
 				return;
 			}
-			const chunk = {
-				id: "one",
-				created: 1,
-				model: "test",
-				object: "chat.completion.chunk",
-				choices: [
-					{
-						index: 0,
-						delta: {
-							role: "assistant",
-							...("words" in call
-								? { content: call.words }
-								: {
-										tool_calls: [
-											{
-												index: 0,
-												id: `call-${randomUUID()}`,
-												type: "function",
-												function: { name: call.name, arguments: JSON.stringify(call.arguments) },
-											},
-										],
-									}),
-						},
-						finish_reason: "words" in call ? "stop" : "tool_calls",
-					},
-				],
-				usage: { prompt_tokens: Math.ceil(raw.length / 4), completion_tokens: 10 },
-			};
 			response.setHeader("Content-Type", "text/event-stream");
-			response.end(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`);
+			response.end(modelStream(raw, call));
 			return;
 		}
 		const owner = String(request.headers["x-runtime-owner"]);
@@ -542,7 +547,11 @@ export class World extends AsyncDisposableStack {
 			{
 				HEPHAESTUS_RUNTIME_TOKEN: this.token,
 				MODEL_BINDINGS: JSON.stringify({
-					"instance:17": { model: "test", url: "https://provider/v1/chat/completions" },
+					"instance:17": {
+						model: "test",
+						imageTokens: this.imageTokens,
+						url: "https://provider/v1/chat/completions",
+					},
 				}),
 			},
 		);

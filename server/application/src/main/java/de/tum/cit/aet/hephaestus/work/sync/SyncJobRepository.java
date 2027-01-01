@@ -23,9 +23,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
 
+    @Transactional(readOnly = true)
     Optional<SyncJob> findByIdAndWorkspaceId(Long id, long workspaceId);
 
     /** Job history page. Callers supply the sort (see {@code SyncStatusService}, {@code createdAt} desc). */
+    @Transactional(readOnly = true)
     Page<SyncJob> findByConnectionIdAndWorkspaceId(long connectionId, long workspaceId, Pageable pageable);
 
     /** For the removal of a workspace. A disconnect keeps the runs. */
@@ -34,9 +36,11 @@ public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
     @Query("DELETE FROM SyncJob j WHERE j.workspaceId = :workspaceId")
     void deleteAllByWorkspaceId(@Param("workspaceId") long workspaceId);
 
+    @Transactional(readOnly = true)
     boolean existsByWorkspaceIdAndStatusIn(long workspaceId, Collection<SyncJobStatus> statuses);
 
     /** The one-active-job guard's read: present result means the connection already has a job in flight. */
+    @Transactional(readOnly = true)
     Optional<SyncJob> findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
             long workspaceId, long connectionId, Collection<SyncJobStatus> statuses);
 
@@ -49,16 +53,19 @@ public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
         WHERE j.workspaceId = :workspaceId AND j.connectionId = :connectionId AND j.type = :type
           AND j.createdAt >= :since AND j.status IN :successful AND j.trigger <> SYSTEM
         """)
+    @Transactional(readOnly = true)
     boolean hasReadSince(
             long workspaceId, long connectionId, SyncJobType type, Instant since, Collection<SyncJobStatus> successful);
 
     /** At most one for each connection. */
+    @Transactional(readOnly = true)
     List<SyncJob> findByWorkspaceIdAndStatusIn(long workspaceId, Collection<SyncJobStatus> statuses);
 
     @Query("""
         SELECT j.connectionId AS connectionId, MAX(j.finishedAt) AS finishedAt FROM SyncJob j
         WHERE j.workspaceId = :workspaceId AND j.status IN :statuses GROUP BY j.connectionId
         """)
+    @Transactional(readOnly = true)
     List<LastFinished> findLastFinished(long workspaceId, Collection<SyncJobStatus> statuses);
 
     interface LastFinished {
@@ -72,6 +79,7 @@ public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
         SELECT j.connectionId AS connectionId, MIN(j.createdAt) AS createdAt FROM SyncJob j
         WHERE j.workspaceId = :workspaceId GROUP BY j.connectionId
         """)
+    @Transactional(readOnly = true)
     List<FirstAsked> findFirstAsked(long workspaceId);
 
     interface FirstAsked {
@@ -81,6 +89,7 @@ public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
     }
 
     /** Most recent job that has actually finished — the source for connection health derivation. */
+    @Transactional(readOnly = true)
     Optional<SyncJob> findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByFinishedAtDesc(
             long workspaceId, long connectionId, Collection<SyncJobStatus> statuses);
 
@@ -197,6 +206,7 @@ public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
     @WorkspaceAgnostic("ID-based cancel-flag refresh; ids come from the in-process job handle registry")
     @Query("SELECT j.id AS id, j.cancelRequested AS cancelRequested, j.heldBy AS heldBy "
             + "FROM SyncJob j WHERE j.id IN :ids")
+    @Transactional(readOnly = true)
     List<CancelFlagProjection> findCancelFlags(@Param("ids") Collection<Long> ids);
 
     /**

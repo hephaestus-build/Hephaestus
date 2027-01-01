@@ -49,7 +49,7 @@ public record ItemKind(String value) {
             case GITHUB_PULL_REQUEST_REVIEW -> "review";
             case DOCUMENT -> "document";
             case "chat.thread" -> "conversation";
-            case CAPTURED_BOARD -> "design";
+            case CAPTURED_BOARD, "figma.file" -> "design";
             default -> value;
         };
     }

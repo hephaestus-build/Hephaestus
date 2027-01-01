@@ -451,7 +451,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
     @AfterEach
     void restoreInstanceDeliveryBrake() {
-        SilentModeRows.turnOn(jdbc);
+        SilentModeRows.turnOn(fixtureSql);
     }
 
     @Test

@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import java.time.Duration;
@@ -52,6 +53,10 @@ class AnotherLookIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
     private Scenario scenario;
     private long workspace;
     private long item;
@@ -63,7 +68,7 @@ class AnotherLookIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
         workspace = scenario.workspace().getId();
         item = scenario.item().getId();
         author = Objects.requireNonNull(scenario.account().getId());
-        jdbc.update("UPDATE account SET ai_choice='CLOUD', ai_choice_at=now() WHERE id=?", author);
+        fixtureRows.update("UPDATE account SET ai_choice='CLOUD', ai_choice_at=now() WHERE id=?", author);
         when(budget.canRequest(workspace)).thenReturn(true);
         when(models.models(eq(workspace), anyList()))
                 .thenReturn(List.of(new BoundModelSlot(
@@ -95,7 +100,7 @@ class AnotherLookIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
     @Test
     void shouldFindTheReviewOfALostAnswerAfterTheItemChanged() {
         var asked = ask("call-1", null, QUESTION);
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE github.pull_request SET head_sha=? WHERE id=?",
                 "c".repeat(40),
                 StoredWorkFixtures.mirrorId(jdbc, workspace, scenario.item().getId()));
@@ -129,7 +134,7 @@ class AnotherLookIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
 
     @Test
     void shouldReadNothingOfAPersonWhoChoseNoAi() {
-        jdbc.update("UPDATE account SET ai_choice='NO_AI', ai_choice_at=now() WHERE id=?", author);
+        fixtureRows.update("UPDATE account SET ai_choice='NO_AI', ai_choice_at=now() WHERE id=?", author);
 
         var asked = ask("call-1", null, QUESTION);
 

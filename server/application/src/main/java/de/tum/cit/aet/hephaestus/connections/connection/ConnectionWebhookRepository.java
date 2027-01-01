@@ -26,11 +26,12 @@ interface ConnectionWebhookRepository extends Repository<ConnectionWebhook, UUID
             UUID id,
             @Nullable Long projectId,
             String nativeId,
-            @Nullable String ownershipHash) {}
+            @Nullable String ownershipHash,
+            @Nullable String subscription) {}
 
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookRepository$HookRow(
-                r.id, r.target, r.route, h.id, h.projectId, h.nativeId, h.ownershipHash)
+                r.id, r.target, r.route, h.id, h.projectId, h.nativeId, h.ownershipHash, h.subscription)
             FROM ConnectionWebhookRegistration r
             JOIN ConnectionWebhook h ON h.registrationId = r.id AND h.workspaceId = r.workspaceId
             WHERE r.workspaceId = :workspaceId AND r.connectionId = :connectionId
@@ -39,7 +40,7 @@ interface ConnectionWebhookRepository extends Repository<ConnectionWebhook, UUID
 
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookRepository$HookRow(
-                r.id, r.target, r.route, h.id, h.projectId, h.nativeId, h.ownershipHash)
+                r.id, r.target, r.route, h.id, h.projectId, h.nativeId, h.ownershipHash, h.subscription)
             FROM ConnectionWebhookRegistration r
             JOIN ConnectionWebhook h ON h.registrationId = r.id AND h.workspaceId = r.workspaceId
             WHERE r.workspaceId = :workspaceId AND r.connectionId = :connectionId

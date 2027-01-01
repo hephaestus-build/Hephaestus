@@ -88,7 +88,7 @@ final class EvidenceCoverage {
                         null,
                         null,
                         List.of(),
-                        work.source(query, span.revision()),
+                        answer.source(),
                         null,
                         answer.writers());
                 var priorEntry = entries.putIfAbsent(span.source(), original);
@@ -100,14 +100,14 @@ final class EvidenceCoverage {
                     && receipt.path("status").asString().equals("complete")
                     && receipt.path("matches").asInt() == 0
                     && replay.path("result").hasNonNull("completeAt")
-                    && query.path("item").equals(work.pin().path("work"))
-                    && query.path("part").equals(receipt.path("scope"))) {
-                if (query.path("op").asString().equals("search"))
+                    && query.path("item").equals(work.pin().path("work"))) {
+                if (query.path("op").asString().equals("search")
+                        && query.path("part").equals(receipt.path("scope")))
                     searches.put(receipt, EvidenceQuery.text(query, "text"));
                 if (query.path("op").asString().equals("follow")
-                        && query.path("part").asString().equals("record")
-                        && query.path("relation").asString().equals("issues")
-                        && !query.path("incoming").asBoolean(false)) searches.put(receipt, "issue reference");
+                        && query.path("relation").equals(receipt.path("scope"))
+                        && !query.path("incoming").asBoolean(false))
+                    searches.put(receipt, EvidenceQuery.text(query, "relation"));
             }
         }
         var inspected = new ArrayList<Span>();

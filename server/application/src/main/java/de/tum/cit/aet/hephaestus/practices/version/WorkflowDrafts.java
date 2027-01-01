@@ -95,8 +95,8 @@ public class WorkflowDrafts {
     }
 
     /** A new folder supplies its own role declarations before it has a published graph. */
-    public JsonNode declarations(Set<String> kinds, String source) {
-        return vocabulary.declarations(kinds, files.meta(source).models());
+    public JsonNode declarations(long ws, Set<String> kinds, String source) {
+        return vocabulary.declarations(ws, kinds, files.meta(source).models());
     }
 
     private static @Nullable String id(@Nullable Long value) {
@@ -162,7 +162,7 @@ public class WorkflowDrafts {
                 head == null ? 0 : head.getDraftRevision(),
                 head == null ? 0 : head.getSettingRevision(),
                 Map.copyOf(links),
-                vocabulary.declarations(kinds, roles),
+                vocabulary.declarations(ws, kinds, roles),
                 selected,
                 chosen == null ? Map.of() : chosen.getFiles(),
                 compiled == null ? null : compiled.get("graph"),

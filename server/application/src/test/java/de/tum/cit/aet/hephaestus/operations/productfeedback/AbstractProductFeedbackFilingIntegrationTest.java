@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 /** Report filing with the real draft run and a test-controlled GitHub destination. */
 abstract class AbstractProductFeedbackFilingIntegrationTest extends BaseIntegrationTest {
@@ -19,9 +18,6 @@ abstract class AbstractProductFeedbackFilingIntegrationTest extends BaseIntegrat
 
     @Autowired
     protected ProductFeedbackIssueUpdates updates;
-
-    @Autowired
-    private JdbcTemplate database;
 
     /** Another class in the database may leave Silent Mode on, which holds every email and every report. */
     @BeforeEach
@@ -37,6 +33,6 @@ abstract class AbstractProductFeedbackFilingIntegrationTest extends BaseIntegrat
     }
 
     protected void setSilentMode(boolean engaged) {
-        SilentModeRows.set(database, engaged);
+        SilentModeRows.set(fixtureSql, engaged);
     }
 }

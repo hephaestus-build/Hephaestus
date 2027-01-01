@@ -85,7 +85,7 @@ class ConnectionCompletionTest extends BaseUnitTest {
 
     /** No production adapter of this kind serves a callback, so its answers can only come from here. */
     @Mock
-    private RedirectConnectionStrategy figma;
+    private RedirectConnectionStrategy sixth;
 
     @Mock
     private RedirectConnectionStrategy quillroom;
@@ -104,9 +104,9 @@ class ConnectionCompletionTest extends BaseUnitTest {
         lenient().when(connectionRepository.saveAndFlush(any(Connection.class))).thenAnswer(inv -> inv.getArgument(0));
         when(slack.kind()).thenReturn(IntegrationKind.SLACK);
         lenient().when(slack.complete(anyLong(), any(), any())).thenCallRealMethod();
-        when(figma.kind()).thenReturn(IntegrationKind.FIGMA);
-        lenient().when(figma.complete(anyLong(), any(), any())).thenCallRealMethod();
-        lenient().when(figma.instanceNoun()).thenReturn("Figma team");
+        when(sixth.kind()).thenReturn(TestTool.KIND);
+        lenient().when(sixth.complete(anyLong(), any(), any())).thenCallRealMethod();
+        lenient().when(sixth.instanceNoun()).thenReturn("Sixth team");
         when(quillroom.kind()).thenReturn(QuillroomConnection.KIND);
         service = new ConnectionCompletion(
                 connectionRepository,
@@ -120,7 +120,7 @@ class ConnectionCompletionTest extends BaseUnitTest {
                 transactionManager,
                 registrations,
                 namespaces,
-                List.of(slack, figma, quillroom));
+                List.of(slack, sixth, quillroom));
     }
 
     @Test
@@ -283,11 +283,10 @@ class ConnectionCompletionTest extends BaseUnitTest {
 
     @Test
     void shouldConnectAVerifiedInstanceWithItsConfigAndNoStoredCredential() {
-        Connection unconnected = newConnection(7L, 42L, IntegrationKind.FIGMA, null, ConnectionState.DISCONNECTED);
-        when(connectionRepository.findAllByKindAndProviderAccountIdAndStateIn(
-                        IntegrationKind.FIGMA, "4242", HOLDING_STATES))
+        Connection unconnected = newConnection(7L, 42L, TestTool.KIND, null, ConnectionState.DISCONNECTED);
+        when(connectionRepository.findAllByKindAndProviderAccountIdAndStateIn(TestTool.KIND, "4242", HOLDING_STATES))
                 .thenReturn(List.of());
-        when(connectionRepository.findByProviderAccount(42L, IntegrationKind.FIGMA, "4242"))
+        when(connectionRepository.findByProviderAccount(42L, TestTool.KIND, "4242"))
                 .thenReturn(Optional.empty());
         when(connectionLifecycle.connect(any(Connection.class), any(ConnectFinalization.Completed.class), anyLong()))
                 .thenAnswer(inv -> inv.getArgument(0));
@@ -302,27 +301,25 @@ class ConnectionCompletionTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseAnInstanceThatAnotherWorkspaceHoldsWithoutNamingIt() {
-        Connection unconnected = newConnection(7L, 42L, IntegrationKind.FIGMA, null, ConnectionState.DISCONNECTED);
-        when(connectionRepository.findAllByKindAndProviderAccountIdAndStateIn(
-                        IntegrationKind.FIGMA, "4242", HOLDING_STATES))
+        Connection unconnected = newConnection(7L, 42L, TestTool.KIND, null, ConnectionState.DISCONNECTED);
+        when(connectionRepository.findAllByKindAndProviderAccountIdAndStateIn(TestTool.KIND, "4242", HOLDING_STATES))
                 .thenReturn(List.of(heldBy(43L, ConnectionState.ACTIVE)));
 
         assertThatThrownBy(() -> service.completeConnection(unconnected, verifiedInstance(), 5L))
                 .isInstanceOf(ConnectionCompletion.InstanceConnectedElsewhereException.class)
-                .hasMessage("This Figma team is already connected to another workspace in Hephaestus."
-                        + " Disconnect Figma there first, or ask an instance admin.");
+                .hasMessage("This Sixth team is already connected to another workspace in Hephaestus."
+                        + " Disconnect Sixth there first, or ask an instance admin.");
         verify(connectionRepository, never()).saveAndFlush(any());
         verify(connectionLifecycle, never()).connect(any(), any(ConnectFinalization.Completed.class), anyLong());
     }
 
     @Test
     void shouldRefuseAnInstanceThatAConcurrentConnectBoundFirst() {
-        Connection unconnected = newConnection(7L, 42L, IntegrationKind.FIGMA, null, ConnectionState.DISCONNECTED);
-        when(connectionRepository.findAllByKindAndProviderAccountIdAndStateIn(
-                        IntegrationKind.FIGMA, "4242", HOLDING_STATES))
+        Connection unconnected = newConnection(7L, 42L, TestTool.KIND, null, ConnectionState.DISCONNECTED);
+        when(connectionRepository.findAllByKindAndProviderAccountIdAndStateIn(TestTool.KIND, "4242", HOLDING_STATES))
                 .thenReturn(List.of())
                 .thenReturn(List.of(heldBy(43L, ConnectionState.ACTIVE)));
-        when(connectionRepository.findByProviderAccount(42L, IntegrationKind.FIGMA, "4242"))
+        when(connectionRepository.findByProviderAccount(42L, TestTool.KIND, "4242"))
                 .thenReturn(Optional.empty());
         DataIntegrityViolationException violation = duplicateIn("connection");
         when(connectionRepository.saveAndFlush(any(Connection.class))).thenThrow(violation);
@@ -335,11 +332,10 @@ class ConnectionCompletionTest extends BaseUnitTest {
 
     @Test
     void shouldRethrowAViolationOfAnotherTable() {
-        Connection unconnected = newConnection(7L, 42L, IntegrationKind.FIGMA, null, ConnectionState.DISCONNECTED);
-        when(connectionRepository.findAllByKindAndProviderAccountIdAndStateIn(
-                        IntegrationKind.FIGMA, "4242", HOLDING_STATES))
+        Connection unconnected = newConnection(7L, 42L, TestTool.KIND, null, ConnectionState.DISCONNECTED);
+        when(connectionRepository.findAllByKindAndProviderAccountIdAndStateIn(TestTool.KIND, "4242", HOLDING_STATES))
                 .thenReturn(List.of());
-        when(connectionRepository.findByProviderAccount(42L, IntegrationKind.FIGMA, "4242"))
+        when(connectionRepository.findByProviderAccount(42L, TestTool.KIND, "4242"))
                 .thenReturn(Optional.empty());
         DataIntegrityViolationException violation = duplicateIn("connection_audit");
         when(connectionRepository.saveAndFlush(any(Connection.class))).thenThrow(violation);
@@ -350,7 +346,7 @@ class ConnectionCompletionTest extends BaseUnitTest {
 
     @Test
     void shouldSayThatTheWorkspaceWasConnectedInTheMeantimeWhenNoOtherWorkspaceHoldsTheInstance() {
-        Connection unconnected = newConnection(7L, 42L, IntegrationKind.FIGMA, null, ConnectionState.DISCONNECTED);
+        Connection unconnected = newConnection(7L, 42L, TestTool.KIND, null, ConnectionState.DISCONNECTED);
         DataIntegrityViolationException violation = duplicateIn("connection");
         when(connectionRepository.saveAndFlush(any(Connection.class))).thenThrow(violation);
 
@@ -380,11 +376,11 @@ class ConnectionCompletionTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseACallbackThatNamesAnotherInstanceThanTheActiveOne() {
-        Connection active = newConnection(8L, 42L, IntegrationKind.FIGMA, "4242", ConnectionState.ACTIVE);
+        Connection active = newConnection(8L, 42L, TestTool.KIND, "4242", ConnectionState.ACTIVE);
         var callback = Map.of("team", "4343");
-        when(figma.claimedInstance(callback)).thenReturn(Optional.of("4343"));
+        when(sixth.claimedInstance(callback)).thenReturn(Optional.of("4343"));
 
-        assertThatThrownBy(() -> service.validateKnownCallbackTarget(attempt(IntegrationKind.FIGMA), active, callback))
+        assertThatThrownBy(() -> service.validateKnownCallbackTarget(attempt(TestTool.KIND), active, callback))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Disconnect the current connection");
     }
@@ -406,12 +402,12 @@ class ConnectionCompletionTest extends BaseUnitTest {
     @Test
     void shouldRefuseAFirstConnectionBeforeItsCodeIsUsedWhenTheDataOfAnotherInstanceIsKept() {
         var callback = Map.of("team", "4343");
-        when(figma.claimedInstance(callback)).thenReturn(Optional.of("4343"));
+        when(sixth.claimedInstance(callback)).thenReturn(Optional.of("4343"));
         doThrow(ConnectionDataKeptException.class)
                 .when(connectionLifecycle)
-                .requireNothingToErase(42L, IntegrationKind.FIGMA, "4343");
+                .requireNothingToErase(42L, TestTool.KIND, "4343");
 
-        assertThatThrownBy(() -> service.validateKnownCallbackTarget(attempt(IntegrationKind.FIGMA), null, callback))
+        assertThatThrownBy(() -> service.validateKnownCallbackTarget(attempt(TestTool.KIND), null, callback))
                 .isInstanceOf(ConnectionDataKeptException.class);
     }
 
@@ -442,10 +438,10 @@ class ConnectionCompletionTest extends BaseUnitTest {
 
     @Test
     void shouldAcceptACallbackThatNamesNoInstance() {
-        Connection active = newConnection(8L, 42L, IntegrationKind.FIGMA, "4242", ConnectionState.ACTIVE);
-        when(figma.claimedInstance(Map.of())).thenReturn(Optional.empty());
+        Connection active = newConnection(8L, 42L, TestTool.KIND, "4242", ConnectionState.ACTIVE);
+        when(sixth.claimedInstance(Map.of())).thenReturn(Optional.empty());
 
-        assertThatCode(() -> service.validateKnownCallbackTarget(attempt(IntegrationKind.FIGMA), active, Map.of()))
+        assertThatCode(() -> service.validateKnownCallbackTarget(attempt(TestTool.KIND), active, Map.of()))
                 .doesNotThrowAnyException();
     }
 
@@ -470,7 +466,7 @@ class ConnectionCompletionTest extends BaseUnitTest {
     }
 
     private static Connection heldBy(long workspaceId, ConnectionState state) {
-        return newConnection(90L, workspaceId, IntegrationKind.FIGMA, "4242", state);
+        return newConnection(90L, workspaceId, TestTool.KIND, "4242", state);
     }
 
     private static Connection newConnection(
@@ -484,7 +480,7 @@ class ConnectionCompletionTest extends BaseUnitTest {
                 new GitHubAppConfig(providerAccountId == null ? null : Long.valueOf(providerAccountId), null);
             case "GITLAB" -> new GitLabConfig("https://gitlab.com", 42L, null);
             case "SLACK" -> new SlackConfig(providerAccountId, null, null);
-            case "FIGMA" -> new TestTool.Settings(providerAccountId);
+            case "SIXTH" -> new TestTool.Settings(providerAccountId);
             case "OUTLINE" -> new OutlineConfig("https://app.getoutline.com", providerAccountId);
             default -> throw new IllegalArgumentException("No fixture for " + kind);
         };

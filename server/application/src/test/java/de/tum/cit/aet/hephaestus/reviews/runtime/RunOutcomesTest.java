@@ -99,7 +99,17 @@ class RunOutcomesTest {
     private final FeedbackModeQuery modes = mock(FeedbackModeQuery.class);
     private final RuntimeControls controls = mock(RuntimeControls.class);
     private final RuntimePayments payments = mock(RuntimePayments.class);
-    private final RunSections sections = new RunSections(List.of());
+    private final RunSections sections = new RunSections(List.of(new SourceSections() {
+        @Override
+        public Map<SourceKind, String> sections() {
+            return Map.of(new SourceKind("scm.linked"), "closes");
+        }
+
+        @Override
+        public Map<SourceKind, String> rest() {
+            return Map.of();
+        }
+    }));
     private final EmergencyStop stop = mock(EmergencyStop.class);
     private final RunOutcomes outcomes = new RunOutcomes(
             mock(OwnerScope.class),
@@ -161,12 +171,12 @@ class RunOutcomesTest {
     @Test
     void shouldKeepTheSearchOnTheProblemThatHasNoQuote() {
         var assignment = selected().assignment(target);
-        var source = new SourceKind("scm.pull-request.description");
+        var source = new SourceKind("scm.linked");
         when(assignment.practice().reads()).thenReturn(List.of(new PinnedPractice.Read(source, ReadNeed.REQUIRED)));
         var judgment = json.readTree("""
             {"outcome":"NOT_MET","summary":"Two problems","findings":[
-             {"kind":"missing","statement":"No reference","severity":"MINOR","scope":"record",
-              "expected":"issue reference","search":{"query":{"op":"follow","relation":"issues"}},"quotes":[]},
+             {"kind":"missing","statement":"No reference","severity":"MINOR","scope":"closes",
+              "expected":"closes","search":{"query":{"op":"follow","relation":"closes"}},"quotes":[]},
              {"kind":"observed","statement":"An unrelated issue","severity":"MAJOR",
               "quotes":[{"source":"a","revision":"r1","from":1,"to":1,"quote":"exact"}]}]}
             """);
@@ -176,8 +186,8 @@ class RunOutcomesTest {
         var basis = json.valueToTree(missing.basis());
         assertThat(basis.path("type").asString()).isEqualTo("state");
         assertThat(basis.at("/search/consulted/0").asString()).isEqualTo(source.value());
-        assertThat(basis.at("/search/lookedFor").asString()).isEqualTo("issue reference");
-        assertThat(basis.at("/search/boundary").asString()).isEqualTo("Issues linked from the record");
+        assertThat(basis.at("/search/lookedFor").asString()).isEqualTo("closes");
+        assertThat(basis.at("/search/boundary").asString()).isEqualTo("closes");
         assertThat(json.valueToTree(check.problems().getLast().basis()).has("search"))
                 .isFalse();
     }
@@ -228,6 +238,8 @@ class RunOutcomesTest {
         "record:complete commits:complete,    ''",
         "record:complete commits:complete:search, commits",
         "record:complete commits:complete:follow, commits",
+        "record:complete commits:complete:outgoing, ''",
+        "record:complete commits:complete:incoming, commits",
         "record:complete commits:complete:find, commits",
         "record:complete commits:complete:member, commits",
         "record:complete commits:complete:other, commits",
@@ -262,6 +274,11 @@ class RunOutcomesTest {
                     .put("part", parts[0]);
             if (parts.length > 2) {
                 switch (parts[2]) {
+                    case "outgoing", "incoming" ->
+                        query.put("op", "follow")
+                                .put("part", "description")
+                                .put("relation", parts[0])
+                                .put("incoming", "incoming".equals(parts[2]));
                     case "other" -> query.put("item", "8");
                     case "cursor" -> receipt.put("cursor", "next");
                     case "member" -> query.put("member", "file");

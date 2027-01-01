@@ -431,7 +431,7 @@ class LockedConnectionLookupTest extends BaseUnitTest {
 
     private static ConnectionConfig config(IntegrationKind kind) {
         return switch (kind.name()) {
-            case "FIGMA" -> new TestTool.Settings("17");
+            case "FIGMA" -> TestTool.figma("17");
             case "GITHUB" -> new GitHubAppConfig(17L, null);
             case "GITLAB" -> new GitLabConfig("https://gitlab.example.test", 31L, null);
             case "SLACK" -> new SlackConfig("17", null, null);

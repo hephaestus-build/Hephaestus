@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
 import de.tum.cit.aet.hephaestus.testconfig.AcrossWorkspaces;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -157,6 +158,10 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate fixtureJdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private PeopleRegistry fixturePeople;
 
     private Project savedRepo;
@@ -188,7 +193,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         handleOnRoute(loadPayload("issue.open"));
 
-        Map<String, @Nullable Object> row = fixtureJdbc.queryForMap(
+        Map<String, @Nullable Object> row = fixtureRows.queryForMap(
                 "SELECT * FROM \"user\" WHERE native_id=? AND provider_id=?", NATIVE_USER_ID, providerId);
         assertThat(row)
                 .containsEntry("login", "erased:" + row.get("id"))
@@ -200,7 +205,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
                 .filteredOn(column -> column.getValue() != null && !"".equals(column.getValue()))
                 .extracting(Map.Entry::getKey)
                 .containsExactlyInAnyOrder("id", "native_id", "provider_id", "login", "type");
-        assertThat(fixtureJdbc.queryForMap(
+        assertThat(fixtureRows.queryForMap(
                         "SELECT author_id,title,description,web_url,authored_text_erased FROM gitlab.issue"
                                 + " WHERE project_id=? AND iid=?",
                         savedRepo.getId(),
@@ -678,7 +683,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
                                         current.getDescription()),
                                 issueVersions.of(current.getId()).value(),
                                 at);
-                fixtureJdbc.update(
+                fixtureRows.update(
                         "UPDATE account SET ai_choice='IN_HOUSE_ONLY',ai_choice_at=? WHERE id=?",
                         Timestamp.from(at),
                         recorded.developerId());
@@ -688,7 +693,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
                         .read(recordedItem, Set.of(core), null, null)
                         .fingerprints();
                 assertThat(captured).containsKey(core);
-                fixtureJdbc.update(
+                fixtureRows.update(
                         "UPDATE review_practice SET capture_decision=?::jsonb WHERE workspace_id=? AND review_id=?",
                         objectMapper
                                 .valueToTree(Map.of(
@@ -913,7 +918,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     /** Every issue and merge request of the test's repository, a hidden one included. */
     private List<@Nullable String> storedItems() {
-        return fixtureJdbc.queryForList(
+        return fixtureRows.queryForList(
                 "SELECT type FROM gitlab.issue WHERE project_id = ?", String.class, savedRepo.getId());
     }
 }

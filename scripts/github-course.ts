@@ -93,7 +93,7 @@ const unknown = new Set<string>();
 function graph(raw: string): unknown {
 	const { query } = asRecord(parseJson(raw), "GitHub GraphQL request");
 	const operation =
-		/\bquery\s+(?<name>\w+)/u.exec(asString(query, "query"))?.groups?.name ?? "unnamed";
+		/^\s*query\s+(?<name>\w+)/mu.exec(asString(query, "query"))?.groups?.name ?? "unnamed";
 	const empty = { nodes: [], totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null } };
 	const project = {
 		id: repository.node_id,

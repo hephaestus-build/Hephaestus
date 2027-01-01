@@ -267,7 +267,7 @@ export interface Java extends WorkCalls {
 		{ owner: Durable },
 		Ref & { context: number; maxOutput: number; operations: string[] }
 	>;
-	// A personal session's answer in a direct message of a tool. It leaves through Actions.
+	// A personal session's answer in a direct message of a tool. Java delivers it or updates the same delivery.
 	reply: Pair<
 		{
 			owner: Durable;
@@ -278,7 +278,8 @@ export interface Java extends WorkCalls {
 			// The message that it answers, and the thread of the tool that this message is in.
 			answers: string;
 			replyTo?: string;
-			text: string;
+			// Omit the text to remove this delivery.
+			text?: string;
 		},
 		Delivery
 	>;

@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestrictedRowRepair;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
@@ -133,11 +132,8 @@ final class PersonDataRecovery implements SmartLifecycle {
                 case "GITHUB", "GITLAB" -> teamId == null && subject.matches("[1-9][0-9]*");
                 case "SLACK" -> subject.matches("[UW][A-Z0-9]+") && teamId != null && teamId.matches("T[A-Z0-9]+");
                 case "OUTLINE" -> UUID.fromString(subject).toString().equals(subject);
-                default ->
-                    ("OIDC".equals(providerType) || PersonSourceNamespace.memberOnly(providerType))
-                            && teamId == null
-                            && !subject.isBlank()
-                            && subject.length() <= 255;
+                case "FIGMA", "OIDC" -> teamId == null && !subject.isBlank() && subject.length() <= 255;
+                default -> false;
             };
             if (!exact) throw new IllegalArgumentException();
         }

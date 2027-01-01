@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
@@ -13,6 +12,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullReques
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeDiscussion;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.IssueDetails;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.LinkedIssues;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
@@ -59,7 +59,7 @@ public class GitHubActivity {
     private final IssueDetails issueDetails;
     private final IdentityProviderLookup providers;
     private final LinkedIssues linked;
-    private final ClasspathSourceCatalogRegistry catalog;
+    private final ItemDescriptorRegistry descriptors;
 
     public record Origin(
             long workspaceId,
@@ -183,7 +183,7 @@ public class GitHubActivity {
         if (item.kind().isIssue()) {
             var issue = issues.findByIdWithRepository(id).orElse(null);
             if (issue == null
-                    || !catalog.isSourceUsePermitted(IssueContentSource.CORE, purpose)
+                    || !descriptors.isSourceUsePermitted(IssueContentSource.CORE, purpose)
                     || issue.isAuthoredTextErased()
                     || !Objects.equals(repo, issue.getRepository())) return Optional.empty();
             var row = stored.issue(issue.getId()).orElse(null);
@@ -193,7 +193,7 @@ public class GitHubActivity {
             detail = new Tracked(ticket(issue), details);
         } else {
             if (item.kind().value().equals(ItemKind.GITHUB_PULL_REQUEST_REVIEW)) {
-                if (!catalog.isSourceUsePermitted(ReviewThreadContentSource.KIND, purpose)) return Optional.empty();
+                if (!descriptors.isSourceUsePermitted(ReviewThreadContentSource.KIND, purpose)) return Optional.empty();
                 var review = stored.review(id).orElse(null);
                 if (review == null) return Optional.empty();
                 var decision = discussions.decision(review, provider);
@@ -205,17 +205,17 @@ public class GitHubActivity {
                 if (pull == null
                         || pull.isAuthoredTextErased()
                         || !Objects.equals(repo, pull.getRepository())
-                        || !catalog.isSourceUsePermitted(PullRequestContentSource.CORE, purpose)
+                        || !descriptors.isSourceUsePermitted(PullRequestContentSource.CORE, purpose)
                         || !access.partlyWithheld(List.of(item), SourceReadAudience.PROCESSING)
                                 .isEmpty()) return Optional.empty();
                 if (purpose == SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW
-                        && catalog.isSourceUsePermitted(PullRequestContentSource.DIFF, purpose)) {
+                        && descriptors.isSourceUsePermitted(PullRequestContentSource.DIFF, purpose)) {
                     changeAuthors = pins.changeAuthors(pin).map(List::copyOf).orElse(null);
                     if (changeAuthors != null) writers.addAll(changeAuthors);
                 }
                 detail = pull(pin, pull, provider, purpose, changeAuthors != null, writers, related);
                 if (purpose == SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW
-                        && catalog.isSourceUsePermitted(LinkedWorkItemContentSource.KIND, purpose)
+                        && descriptors.isSourceUsePermitted(LinkedWorkItemContentSource.KIND, purpose)
                         && pull.getClosingIssues().isEmpty()) {
                     var url = pull.getHtmlUrl();
                     var updated = pull.getUpdatedAt();
@@ -247,7 +247,7 @@ public class GitHubActivity {
     }
 
     boolean readsRepository() {
-        return catalog.isSourceUsePermitted(
+        return descriptors.isSourceUsePermitted(
                 RepositoryTreeContentSource.KIND, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW);
     }
 
@@ -282,7 +282,7 @@ public class GitHubActivity {
         writers.addAll(said.writers());
         related.addAll(said.related());
         LinkedIssues.Linked named = null;
-        if (catalog.isSourceUsePermitted(LinkedWorkItemContentSource.KIND, purpose)) {
+        if (descriptors.isSourceUsePermitted(LinkedWorkItemContentSource.KIND, purpose)) {
             named = linked.read(pin, change, provider, purpose, true, readsCommits);
             writers.addAll(named.writers());
             related.addAll(named.related());
@@ -301,7 +301,7 @@ public class GitHubActivity {
                 pull.getReviewDecision(),
                 checks != null
                                 && head.equals(checks.sha())
-                                && catalog.isSourceUsePermitted(PullRequestContentSource.CHECKS, purpose)
+                                && descriptors.isSourceUsePermitted(PullRequestContentSource.CHECKS, purpose)
                         ? checks
                         : null,
                 said,

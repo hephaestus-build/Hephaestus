@@ -1,22 +1,29 @@
 import {
 	defineDoc,
 	defineTask,
+	defineTool,
+	LiveDoc,
 	SubmissionSettled,
 	type Conversation,
 	type TaskId,
 	type EntryId,
+	type Tx,
+	type ConversationId,
 } from "@earendil-works/pi-durable";
+import { obj, str } from "@earendil-works/pi-schema";
 import { z } from "zod";
 import type { Envelope } from "#src/contract/session.ts";
+import { readText } from "#src/reads.ts";
+import { cause as source } from "#src/schema.ts";
 import { sha } from "#src/transport.ts";
 import { cx } from "./index.ts";
 import { offers, parts, type Java } from "./java.ts";
-import { results } from "./reads.ts";
+import { results, readWork, workTools } from "./reads.ts";
 import { RefusedError } from "./refused.ts";
-import { character } from "./tools.ts";
+import { character, report } from "./tools.ts";
 
 export const instructions = `${character}
-Answer the person in the current thread with your final text. Use the supplied item reference directly. Check earlier feedback before you answer. Never report success without a receipt.`;
+Answer the person in the current thread with your final text. Use the supplied item reference directly. Check earlier feedback before you answer. Never report success without a receipt. To leave the question unanswered, call end and give the reason.`;
 
 interface Question {
 	turn: string;
@@ -26,6 +33,7 @@ interface Question {
 	thread: string;
 	version: string;
 	seen: number;
+	stopped?: true;
 }
 const admissions = defineDoc<{ requests: Record<string, { id: TaskId; digest: string }> }>({
 	kind: "session.questions",
@@ -36,6 +44,25 @@ const admissions = defineDoc<{ requests: Record<string, { id: TaskId; digest: st
 	initial: () => ({ requests: {} }),
 	checkpointWhen: () => false,
 });
+const questionEntry = z.object({
+	kind: z.literal("session.question"),
+	data: z.object({ turn: z.uuid(), cause: source }),
+});
+// A follow-up can already be queued. Only the placed submission owns this tool call.
+export async function activeQuestion(tx: Tx, room: ConversationId) {
+	const { run } = await tx.doc(LiveDoc, room);
+	const id = run?.inputs.at(-1);
+	const submission = id === undefined ? undefined : await tx.submission(id);
+	if (submission?.type !== "input" || submission.status !== "placed") {
+		throw new Error("Missing question");
+	}
+	const { data } = questionEntry.parse(await tx.entry(submission.entry));
+	if (submission.requestId !== data.cause.id) {
+		throw new Error("Wrong question");
+	}
+	return data;
+}
+
 const receipt = z.strictObject({
 	state: z.enum(["missing", "pending", "confirmed", "unconfirmed", "stopped"]),
 	nativeId: z.string().optional(),
@@ -58,7 +85,7 @@ async function question(java: Java, { item, message, version, cause, turn }: Que
 	}
 	const { offers: available } = await java.call("offers", {}, offers);
 	if (available.some((offer) => offer.name === "reply")) {
-		return JSON.stringify(result);
+		return readText(result);
 	}
 }
 
@@ -86,7 +113,7 @@ export function questions(java: Java) {
 	const confirm = defineTask<Question, Phase, null>({
 		name: "session.question",
 		version: 1,
-		initial: () => ({ phase: "submit" }),
+		initial: ({ stopped }) => ({ phase: stopped === true ? "confirm" : "submit" }),
 		phases: {
 			async submit(task, runtime, ctx) {
 				const room = await runtime.conversation(runtime.conversationId, ctx);
@@ -181,11 +208,35 @@ export function questions(java: Java) {
 				);
 			},
 		},
-		abort: async (_, runtime, ctx) =>
-			runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), ctx),
+		abort: async (task, runtime, ctx) =>
+			runtime.commit(async (tx) => {
+				// Stop the answer, but still clear the acknowledgment if Java is down.
+				await tx.createTask(
+					confirm,
+					{ ...task.input, stopped: true },
+					{
+						ownership: { kind: "conversation" },
+						background: true,
+					},
+				);
+				return { status: "terminal", outcome: { status: "aborted" } };
+			}, ctx),
 	});
 	return {
 		confirm,
+		tools: [
+			...workTools(async (op, input, api) => {
+				const active = await api.commit(async (tx) => activeQuestion(tx, api.conversationId), cx);
+				return readWork(java, active, op, input, api);
+			}),
+			defineTool({
+				name: "end",
+				description: "End this turn without sending an answer. Give the reason.",
+				parameters: obj({ reason: str({ minLength: 1, maxLength: 512, pattern: String.raw`\S` }) }),
+				replay: "safe",
+				execute: async () => report("The turn ended.", true),
+			}),
+		],
 		async admit(room: Conversation, event: Envelope) {
 			const { body, cause, to } = event;
 			if (

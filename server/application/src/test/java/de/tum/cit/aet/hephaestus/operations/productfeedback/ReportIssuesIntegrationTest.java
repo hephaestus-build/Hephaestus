@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.actions.action.Wanted;
 import de.tum.cit.aet.hephaestus.actions.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackRequestDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ReportDeletion;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import java.sql.Timestamp;
@@ -84,6 +85,10 @@ class ReportIssuesIntegrationTest extends AbstractProductFeedbackFilingIntegrati
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private ObjectMapper mapper;
@@ -170,14 +175,14 @@ class ReportIssuesIntegrationTest extends AbstractProductFeedbackFilingIntegrati
     void shouldLookForTheIssueOfAnAttemptWhoseEndComesAfterTheErasure() {
         UUID report = report();
         var attempt = startedAttempt(report);
-        Instant leasedUntil = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT leased_until FROM agent_action WHERE id = ?", Instant.class, attempt.id()));
+        Instant leasedUntil = Objects.requireNonNull(fixtureRows.queryForObject(
+                "SELECT leased_until FROM agent_action WHERE id = ?", Instant.class, attempt.id()));
 
         var met = meetings.meet(Tx.stopping(this::eraseReporter, ERASURE_HOLDS_THE_REPORT), Tx.running(end(attempt)));
 
         assertThat(met.secondWaited()).isTrue();
         assertRemoval(report, attempt.id(), null);
-        assertThat(jdbc.queryForMap(
+        assertThat(fixtureRows.queryForMap(
                         "SELECT seen, next_attempt_at > ? AS after_the_lease FROM agent_action WHERE id = ?",
                         Timestamp.from(leasedUntil),
                         attempt.id()))
@@ -235,7 +240,7 @@ class ReportIssuesIntegrationTest extends AbstractProductFeedbackFilingIntegrati
         UUID report = report();
         String key = IssueActionKeys.key(UUID.randomUUID());
         UUID located = rows.heldByRestore(report, key, place().at(issue(12)), reporter);
-        jdbc.update("UPDATE agent_action SET restore_outcome = 'LOCATED' WHERE id = ?", located);
+        fixtureRows.update("UPDATE agent_action SET restore_outcome = 'LOCATED' WHERE id = ?", located);
 
         eraseReporter();
 
@@ -264,8 +269,8 @@ class ReportIssuesIntegrationTest extends AbstractProductFeedbackFilingIntegrati
 
     private UUID endedAfterARestoreCheckFoundIt(UUID report, @Nullable IssuePlace place) {
         UUID id = rows.heldByRestore(report, IssueActionKeys.key(UUID.randomUUID()), place, reporter);
-        jdbc.update("UPDATE agent_action SET restore_outcome = 'LOCATED' WHERE id = ?", id);
-        jdbc.update("""
+        fixtureRows.update("UPDATE agent_action SET restore_outcome = 'LOCATED' WHERE id = ?", id);
+        fixtureRows.update("""
                 UPDATE agent_action SET state = 'CANCELLED', stop_reason = 'WITHDRAWN', payload = NULL, ended_at = now()
                  WHERE id = ?
                 """, id);
@@ -276,8 +281,8 @@ class ReportIssuesIntegrationTest extends AbstractProductFeedbackFilingIntegrati
     void shouldStartANewWishAfterTheWriteThatMayStillRun() {
         UUID report = report();
         var attempt = startedAttempt(report);
-        Instant leasedUntil = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT leased_until FROM agent_action WHERE id = ?", Instant.class, attempt.id()));
+        Instant leasedUntil = Objects.requireNonNull(fixtureRows.queryForObject(
+                "SELECT leased_until FROM agent_action WHERE id = ?", Instant.class, attempt.id()));
 
         assertThat(replace(report, attempt.id())).isTrue();
 
@@ -335,7 +340,7 @@ class ReportIssuesIntegrationTest extends AbstractProductFeedbackFilingIntegrati
     }
 
     private Map<String, @Nullable Object> stored(UUID id) {
-        return jdbc.queryForMap("""
+        return fixtureRows.queryForMap("""
                 SELECT state, payload ->> 'wish' AS wish, seen, attempts, lane_key, subject_account_id, next_attempt_at,
                        wanted_revision, lease_epoch, write_started_at, readback_ref, stop_reason
                   FROM agent_action WHERE id = ?
@@ -350,7 +355,7 @@ class ReportIssuesIntegrationTest extends AbstractProductFeedbackFilingIntegrati
             assertThat(rows.place(removal).repository()).isEqualTo(REPOSITORY.fullName());
             assertThat(rows.place(removal).number()).isEqualTo(number);
         });
-        assertThat(jdbc.queryForMap(
+        assertThat(fixtureRows.queryForMap(
                         "SELECT subject_account_id, payload::text LIKE '%erased-report%' AS text FROM agent_action WHERE id = ?",
                         id))
                 .containsEntry("subject_account_id", null)
@@ -422,7 +427,7 @@ class ReportIssuesIntegrationTest extends AbstractProductFeedbackFilingIntegrati
     private UUID ended(UUID report, String state, String reason, Wanted wanted) {
         UUID id = UUID.randomUUID();
         String key = IssueActionKeys.key(id);
-        jdbc.update(
+        fixtureRows.update(
                 """
                 INSERT INTO agent_action (id, kind, lane_key, idempotency_key, delivery_key, readback_ref, attempts,
                     max_attempts, next_attempt_at, created_at, updated_at, wanted, state, ended_at, stop_reason, seen)

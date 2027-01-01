@@ -34,7 +34,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
@@ -72,9 +71,6 @@ class McpPracticeToolsIntegrationTest extends RealAuthIntegrationTest {
     private MembershipRepository membershipRepository;
 
     @Autowired
-    private JdbcTemplate jdbc;
-
-    @Autowired
     private PracticeVersionService versions;
 
     @Autowired
@@ -106,7 +102,7 @@ class McpPracticeToolsIntegrationTest extends RealAuthIntegrationTest {
         workspace.setDisplayName("MCP tools");
         workspace.setAccountLogin("mcp-tools-org-" + suffix);
         workspace.setAccountType(AccountType.ORG);
-        workspace = WorkspaceTestFixtures.saveWithSettings(workspaceRepository, jdbc, workspace);
+        workspace = WorkspaceTestFixtures.saveWithSettings(workspaceRepository, fixtureSql, workspace);
         Membership membership = new Membership();
         membership.setWorkspace(workspace);
         membership.setId(new Membership.Id(workspace.getId(), accountId));

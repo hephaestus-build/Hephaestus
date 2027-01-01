@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -11,13 +12,15 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.context.CaptureConsentRefusedException;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
+import de.tum.cit.aet.hephaestus.work.evidence.ReviewDescriptors;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceContractVersion;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -49,7 +52,7 @@ class ItemEvidenceCaptureTest extends BaseUnitTest {
         var second = mock(ItemSource.class);
         when(first.supports(item)).thenReturn(owners == 2);
         when(second.supports(item)).thenReturn(owners == 2);
-        var registry = new ClasspathSourceCatalogRegistry(new JsonMapper());
+        var registry = ReviewDescriptors.all();
         var contexts = new ItemEvidenceCapture(
                 List.of(first, second),
                 registry,
@@ -59,7 +62,7 @@ class ItemEvidenceCaptureTest extends BaseUnitTest {
                 UUID.randomUUID(),
                 0,
                 Set.of(new SourceKind("docs.document.core")),
-                registry.current().version().value(),
+                SourceContractVersion.VERSION,
                 3);
         assertThatThrownBy(() -> contexts.prepare(snapshot, capture))
                 .isInstanceOf(IllegalStateException.class)
@@ -70,11 +73,10 @@ class ItemEvidenceCaptureTest extends BaseUnitTest {
     @ValueSource(booleans = {true, false})
     void shouldCaptureOnlySourcesPermittedForAutomatedReview(boolean permitted) {
         var mapper = new JsonMapper();
-        var registry = mock(ClasspathSourceCatalogRegistry.class);
-        var catalog = new ClasspathSourceCatalogRegistry(mapper);
+        var registry = mock(ItemDescriptorRegistry.class);
+        var catalog = ReviewDescriptors.all();
         var kind = new SourceKind("docs.document.core");
-        when(registry.current()).thenReturn(catalog.current());
-        when(registry.catalogDigest()).thenReturn(catalog.catalogDigest());
+        when(registry.sourcesFor(anyString())).thenAnswer(call -> catalog.sourcesFor(call.getArgument(0)));
         when(registry.requireSource(kind)).thenReturn(catalog.requireSource(kind));
         when(registry.isSourceUsePermitted(kind, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
                 .thenReturn(permitted);
@@ -84,12 +86,7 @@ class ItemEvidenceCaptureTest extends BaseUnitTest {
         var owner = mock(ItemSource.class);
         when(owner.supports(item)).thenReturn(true);
         var capture = new CaptureRequest(
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                2,
-                Set.of(kind),
-                catalog.current().version().value(),
-                3);
+                UUID.randomUUID(), UUID.randomUUID(), 2, Set.of(kind), SourceContractVersion.VERSION, 3);
         if (permitted) when(owner.capture(snapshot, capture)).thenReturn(CaptureContribution.empty());
         var contexts = new ItemEvidenceCapture(
                 List.of(owner), registry, new JobFolderIndexBuilder(registry, mapper, Clock.systemUTC()));
@@ -110,13 +107,8 @@ class ItemEvidenceCaptureTest extends BaseUnitTest {
     /** What {@code prepare} throws when the item's source fails the capture of its one requested source. */
     private Throwable prepareFailing(RuntimeException failure) {
         var mapper = new JsonMapper();
-        var registry = mock(ClasspathSourceCatalogRegistry.class);
-        var catalog = new ClasspathSourceCatalogRegistry(mapper);
+        var registry = ReviewDescriptors.all();
         var kind = new SourceKind("docs.document.core");
-        when(registry.current()).thenReturn(catalog.current());
-        when(registry.requireSource(kind)).thenReturn(catalog.requireSource(kind));
-        when(registry.isSourceUsePermitted(kind, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
-                .thenReturn(true);
         var snapshot = mock(ItemSnapshot.class);
         var item = new ItemRef(1, 2, new ItemKind("docs.document"), null);
         when(snapshot.item()).thenReturn(item);
@@ -124,12 +116,7 @@ class ItemEvidenceCaptureTest extends BaseUnitTest {
         when(owner.supports(item)).thenReturn(true);
         when(owner.capture(any(), any())).thenThrow(failure);
         var capture = new CaptureRequest(
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                2,
-                Set.of(kind),
-                catalog.current().version().value(),
-                3);
+                UUID.randomUUID(), UUID.randomUUID(), 2, Set.of(kind), SourceContractVersion.VERSION, 3);
         var contexts = new ItemEvidenceCapture(
                 List.of(owner), registry, new JobFolderIndexBuilder(registry, mapper, Clock.systemUTC()));
         return catchThrowable(() -> contexts.prepare(snapshot, capture));
@@ -158,7 +145,7 @@ class ItemEvidenceCaptureTest extends BaseUnitTest {
     @ValueSource(booleans = {true, false})
     void shouldRejectAContractThatDoesNotMatchTheItem(boolean wrongVersion) {
         var mapper = new JsonMapper();
-        var registry = new ClasspathSourceCatalogRegistry(mapper);
+        var registry = ReviewDescriptors.all();
         var snapshot = mock(ItemSnapshot.class);
         var item = new ItemRef(1, 2, new ItemKind("docs.document"), null);
         when(snapshot.item()).thenReturn(item);
@@ -169,7 +156,7 @@ class ItemEvidenceCaptureTest extends BaseUnitTest {
                 UUID.randomUUID(),
                 0,
                 Set.of(new SourceKind(wrongVersion ? "docs.document.core" : "scm.pull-request.core")),
-                wrongVersion ? "999.0.0" : registry.current().version().value(),
+                wrongVersion ? "999.0.0" : SourceContractVersion.VERSION,
                 3);
         var contexts = new ItemEvidenceCapture(
                 List.of(owner), registry, new JobFolderIndexBuilder(registry, mapper, Clock.systemUTC()));
@@ -183,7 +170,7 @@ class ItemEvidenceCaptureTest extends BaseUnitTest {
     void shouldReleaseTheFirstContributionWhenTheSecondSourceRefusesConsent() {
         var mapper = new JsonMapper();
         var clock = Clock.fixed(Instant.parse("2026-10-14T00:00:00Z"), ZoneOffset.UTC);
-        var registry = new ClasspathSourceCatalogRegistry(mapper);
+        var registry = ReviewDescriptors.all();
         var snapshot = mock(ItemSnapshot.class);
         var item = new ItemRef(1, 2, new ItemKind("github.pull_request"), null);
         when(snapshot.item()).thenReturn(item);
@@ -192,12 +179,7 @@ class ItemEvidenceCaptureTest extends BaseUnitTest {
         var core = new SourceKind("scm.pull-request.core");
         var diff = new SourceKind("scm.pull-request.diff");
         var capture = new CaptureRequest(
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                0,
-                Set.of(core, diff),
-                registry.current().version().value(),
-                3);
+                UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(core, diff), SourceContractVersion.VERSION, 3);
         var released = new AtomicBoolean();
         when(owner.capture(any(), any()))
                 .thenReturn(contributionWithCleanup(() -> released.set(true)))
@@ -217,7 +199,7 @@ class ItemEvidenceCaptureTest extends BaseUnitTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldReleaseCapturedInputsAndPreserveTheOriginalFailureWhenIndexingFails(boolean cleanupFails) {
-        var registry = new ClasspathSourceCatalogRegistry(new JsonMapper());
+        var registry = ReviewDescriptors.all();
         var snapshot = mock(ItemSnapshot.class);
         var item = new ItemRef(1, 2, new ItemKind("docs.document"), null);
         when(snapshot.item()).thenReturn(item);
@@ -228,7 +210,7 @@ class ItemEvidenceCaptureTest extends BaseUnitTest {
                 UUID.randomUUID(),
                 0,
                 Set.of(new SourceKind("docs.document.core")),
-                registry.current().version().value(),
+                SourceContractVersion.VERSION,
                 3);
         var released = new AtomicBoolean();
         var cleanupFailure = new IllegalStateException("cleanup failed");
@@ -256,7 +238,7 @@ class ItemEvidenceCaptureTest extends BaseUnitTest {
     @Test
     void shouldValidateTheEntirePlanBeforeCapturingAnySource() {
         var mapper = new JsonMapper();
-        var registry = new ClasspathSourceCatalogRegistry(mapper);
+        var registry = ReviewDescriptors.all();
         var snapshot = mock(ItemSnapshot.class);
         var item = new ItemRef(1, 2, new ItemKind("github.pull_request"), null);
         when(snapshot.item()).thenReturn(item);
