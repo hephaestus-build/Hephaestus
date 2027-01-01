@@ -57,15 +57,6 @@ public interface ItemSource {
         return false;
     }
 
-    /**
-     * Pins the version that the occasion {@code eventId} recorded on {@code item}. A source that retained the occasion
-     * returns its state and roles as recorded, after it checks current access; any other source pins as
-     * {@link #pin} does. Only an event review uses this; requested reviews pin the current work.
-     */
-    default ItemSnapshot pinOccasion(ItemRef item, ItemVersion requested, UUID eventId) {
-        return pin(item, requested);
-    }
-
     /** Captures what {@code pinned} names; a request with an event ID captures what that occasion retained. */
     CaptureContribution capture(ItemSnapshot pinned, CaptureRequest request);
 

@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -29,26 +30,62 @@ import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.interceptor.DefaultTransactionAttribute;
+import org.springframework.transaction.interceptor.NameMatchTransactionAttributeSource;
+import org.springframework.transaction.interceptor.TransactionInterceptor;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.json.JsonMapper;
 
 class ProductItemQueryTest extends BaseUnitTest {
     final WorkItems rows = mock(WorkItems.class);
     final ItemSource source = mock(ItemSource.class);
-    final ProductItemQuery query = new ProductItemQuery(
-            rows,
-            List.of(source),
-            List.of(),
-            List.of(),
-            List.of(),
-            List.of(),
-            new JsonMapper(),
-            List.of(),
-            mock(ReviewWriters.class));
+    final ProductItemQuery query = queryFor(source);
+
+    private ProductItemQuery queryFor(ItemSource reader) {
+        return new ProductItemQuery(
+                rows,
+                List.of(reader),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                new JsonMapper(),
+                List.of(),
+                mock(ReviewWriters.class));
+    }
+
+    @Test
+    void shouldPinTheEventVersionThroughTheTransactionalSourceBean() throws SQLException {
+        var database = mock(DataSource.class);
+        when(database.getConnection()).thenReturn(mock(java.sql.Connection.class));
+        var attributes = new NameMatchTransactionAttributeSource();
+        attributes.addTransactionalMethod("pin", new DefaultTransactionAttribute());
+        var transactions = new TransactionInterceptor();
+        transactions.setTransactionManager(new DataSourceTransactionManager(database));
+        transactions.setTransactionAttributeSource(attributes);
+        var proxy = new ProxyFactory(source);
+        proxy.addAdvice(transactions);
+        var reader = (ItemSource) proxy.getProxy();
+        var item = new ItemRef(1, 2, new ItemKind("docs.document"), null);
+        var version = new ItemVersion("42", null);
+        var pinned = mock(ItemSnapshot.class);
+        when(source.supports(item)).thenReturn(true);
+        when(source.pin(item, version)).thenAnswer(call -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
+            return pinned;
+        });
+
+        assertThat(queryFor(reader).pinOccasion(item, version, UUID.randomUUID())).isSameAs(pinned);
+        assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {"github.issue", "github.pull_request"})
