@@ -84,17 +84,13 @@ public class GitHubScopeSync {
 
     /** A first read of an installation discovers its monitors before it reads the repositories. */
     public void syncNewConnection(long workspaceId, SyncExecutionHandle handle) {
-        var installationId = session(workspaceId).installationId();
-        boolean discovered = installationId == null || comparedWithInstallation(workspaceId, installationId);
+        // A webhook can overtake discovery. Its monitors still need a first read to prove who can see them.
+        followInstallation(session(workspaceId), handle);
         if (Thread.interrupted()) {
             handle.reportCancelled();
             return;
         }
         if (handle.stopsHere()) return;
-        if (!discovered) {
-            handle.reportWarnings(SyncProgress.of(SyncPhase.REPOSITORIES, "Repository discovery did not finish."));
-            return;
-        }
         dataSyncService.syncAllRepositories(workspaceId, handle);
     }
 
