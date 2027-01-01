@@ -199,6 +199,10 @@ For example, `Select` maps options to items. `TimeZoneSelect` adds search terms 
 An audit table knows audit events and access states. It stays in Operations even when two consoles render it.
 Shared brand marks live in `src/components/icons/`. Use the item reference from the API to show a specific piece of work.
 
+The folders `github`, `gitlab`, `slack`, `figma` and `outline` in `src/integrations/` each hold a complete library of the tool's parts, in the look and the names of the tool.
+A part there needs a story, not a page that draws it.
+Delete a part only if it is a duplicate or shows the tool wrongly, and give that reason in the commit.
+
 Three rules keep the layers apart:
 
 - **A product component takes its behavior from a primitive.**
