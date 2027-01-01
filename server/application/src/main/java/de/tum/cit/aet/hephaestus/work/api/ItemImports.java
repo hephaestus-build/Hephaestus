@@ -3,7 +3,9 @@ package de.tum.cit.aet.hephaestus.work.api;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.util.Objects;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -90,6 +92,25 @@ public class ItemImports {
         jdbc.sql("UPDATE item SET removed_at=NULL WHERE workspace_id=? AND id=? AND removed_at IS NOT NULL")
                 .params(workspace, item).update();
         return new Imported(workspace, connection, item, id);
+    }
+
+    /** Check the identity of a pin. The provider separately checks its reader and the requested part. */
+    public Optional<ItemRef> resolve(Imported pin) {
+        return jdbc.sql("""
+                SELECT i.kind,i.source_tool,p.item_id
+                FROM item_connection c
+                JOIN item i ON (i.workspace_id,i.id)=(c.workspace_id,c.item_id)
+                JOIN connection source ON (source.workspace_id,source.id)=(c.workspace_id,c.connection_id)
+                LEFT JOIN item_connection p ON (p.workspace_id,p.connection_id,p.id)=
+                    (c.workspace_id,c.connection_id,c.parent_import_id)
+                WHERE c.workspace_id=? AND c.connection_id=? AND c.item_id=? AND c.id=?
+                    AND c.ended_at IS NULL AND i.removed_at IS NULL AND source.state='ACTIVE'
+                    AND (c.parent_import_id IS NULL OR (p.id IS NOT NULL AND p.ended_at IS NULL))
+                """)
+                .params(pin.workspaceId(), pin.connectionId(), pin.itemId(), pin.importId())
+                .query((row, index) -> new ItemRef(pin.workspaceId(), pin.itemId(), new ItemKind(row.getString(1)),
+                        row.getString(2), row.getObject(3, Long.class), pin.connectionId(), pin.importId(), null))
+                .optional();
     }
 
     /** Close children first. A late withdrawal cannot close a subsequent import on the same connection. */

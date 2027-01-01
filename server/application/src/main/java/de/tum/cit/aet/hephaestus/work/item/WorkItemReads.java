@@ -42,10 +42,19 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents {
 
     @Override
     @Query(value = """
-        WITH RECURSIVE ancestry AS (SELECT id,kind,parent_id FROM item WHERE workspace_id=:workspaceId AND
-        id=:itemId UNION SELECT parent.id,parent.kind,parent.parent_id FROM item parent JOIN
-        ancestry child ON child.parent_id=parent.id WHERE parent.workspace_id=:workspaceId)
-        SELECT id FROM ancestry WHERE kind='scm.repository'
+        WITH RECURSIVE ancestry(connection_id,id,item_id,parent_import_id) AS (
+            SELECT c.connection_id,c.id,c.item_id,c.parent_import_id FROM item_connection c
+            JOIN connection source ON (source.workspace_id,source.id)=(c.workspace_id,c.connection_id)
+            WHERE c.workspace_id=:workspaceId AND c.item_id=:itemId AND c.ended_at IS NULL
+                AND source.state='ACTIVE'
+            UNION
+            SELECT p.connection_id,p.id,p.item_id,p.parent_import_id FROM item_connection p
+            JOIN ancestry a ON (p.connection_id,p.id)=(a.connection_id,a.parent_import_id)
+            WHERE p.workspace_id=:workspaceId AND p.ended_at IS NULL
+        )
+        SELECT min(i.id) FROM ancestry a JOIN item i ON i.workspace_id=:workspaceId AND i.id=a.item_id
+        WHERE i.kind IN ('github.repository','gitlab.project') AND i.removed_at IS NULL
+        HAVING count(DISTINCT i.id)=1
         """, nativeQuery = true)
     @Nullable
     Long repositoryItemId(long workspaceId, long itemId);
@@ -126,7 +135,8 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents {
 
     String RECORDED = "SELECT id,item_id AS itemId,name,item_version AS itemVersion,occurred_at AS occurredAt,"
             + "stop_reason IS NOT DISTINCT FROM 'TIME_UNKNOWN' AS timeUnknown,"
-            + "found_by AS foundBy,pin_due_at AS pinDueAt,name='scm.pull_request.merged' AS merge FROM item_event WHERE workspace_id=:workspaceId";
+            + "found_by AS foundBy,pin_due_at AS pinDueAt,name IN ('github.pull_request.merged',"
+            + "'gitlab.merge_request.merged') AS merge FROM item_event WHERE workspace_id=:workspaceId";
 
     interface RecordedRow {
         UUID getId();
