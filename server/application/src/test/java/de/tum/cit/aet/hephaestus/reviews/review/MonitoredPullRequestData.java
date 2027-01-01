@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
 import lombok.RequiredArgsConstructor;
@@ -152,6 +153,7 @@ public class MonitoredPullRequestData {
             int number,
             long connectionId) {
         var work = StoredWorkFixtures.work(jdbc, place, true, number, "Standing work", "A monitored change.");
+        if (place.gitHub()) StoredWorkFixtures.change(jdbc, work, Map.of("node_id", "PR_" + work.nativeId()));
         if (author != null)
             jdbc.update("UPDATE " + work.table() + " SET author_id = ? WHERE id = ?", author.getId(), work.id());
         var item = work.select(seed.workspace().getId(), connectionId);
