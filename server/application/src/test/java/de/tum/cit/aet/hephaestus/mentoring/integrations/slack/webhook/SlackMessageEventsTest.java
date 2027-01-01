@@ -109,6 +109,19 @@ class SlackMessageEventsTest extends BaseUnitTest {
     }
 
     @Test
+    void reportsAnUnreadFileEvenWhenSlackOmitsTheFlag() {
+        event.put("channel", "D1").put("channel_type", "im").put("subtype", "file_share");
+        var direct = new Direct(event, "UHEPH");
+        var message = events.translate(direct).getFirst();
+        assertThat(events.direct(direct, message).unreadFile()).isTrue();
+        event.remove("subtype");
+        event.putArray("files").addObject().put("id", "F1");
+        assertThat(events.direct(direct, message).unreadFile()).isTrue();
+        event.remove("files");
+        assertThat(events.direct(direct, message).unreadFile()).isFalse();
+    }
+
+    @Test
     void shouldNotStartATurnForABotOrAnEditOfTheThreadSummary() {
         event.put("user", "UHEPH");
         assertThat(events.translate(channel())).isEmpty();

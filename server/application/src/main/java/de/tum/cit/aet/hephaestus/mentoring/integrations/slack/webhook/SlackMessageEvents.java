@@ -73,8 +73,13 @@ public final class SlackMessageEvents implements Integration.Listen<SlackMessage
             throw new IllegalArgumentException("The delivery does not contain this direct message");
         if (message.kind() == Kind.MESSAGE_REMOVED) return new Observation.DirectInput("", false);
         var source = SlackChannelEvents.message(direct.event());
-        return new Observation.DirectInput(
-                source.path("text").asString(""), source.path("has_files").asBoolean(false));
+        return new Observation.DirectInput(source.path("text").asString(""), hasFile(source));
+    }
+
+    static boolean hasFile(JsonNode source) {
+        return "file_share".equals(source.path("subtype").asString(""))
+                || source.path("has_files").asBoolean(false)
+                || !source.path("files").isEmpty();
     }
 
     @Override

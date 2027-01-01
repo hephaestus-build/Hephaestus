@@ -81,9 +81,7 @@ public class SlackConversationDmMessageHandler extends MentorEventHandling<JsonN
                                 latest.path("text").asString(""),
                                 messageTs,
                                 event.path("thread_ts").asString(messageTs),
-                                "file_share".equals(event.path("subtype").asString(""))
-                                        || event.path("has_files").asBoolean(false)
-                                        || !event.path("files").isEmpty()),
+                                SlackMessageEvents.hasFile(latest)),
                         attempt);
             }
             case "message_changed" -> {
