@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Observed;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.review.AgreedMoment;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
@@ -102,18 +103,21 @@ public class SessionMoments {
     }
 
     void advance(Instant now) {
-        for (long workspace : moments.workspaces(now)) {
-            List<UUID> due = Objects.requireNonNull(transactions.execute(status -> {
+        for (long workspace : moments.workspaces(now))
+            OrganizationJobs.workspace(workspace).run(() -> advance(workspace, now));
+    }
+
+    private void advance(long workspace, Instant now) {
+        List<UUID> due = Objects.requireNonNull(transactions.execute(status -> {
+            owners.ofWorkspaceJob(workspace);
+            return moments.due(workspace, now);
+        }));
+        for (UUID id : due)
+            transactions.executeWithoutResult(status -> {
                 owners.ofWorkspaceJob(workspace);
-                return moments.due(workspace, now);
-            }));
-            for (UUID id : due)
-                transactions.executeWithoutResult(status -> {
-                    owners.ofWorkspaceJob(workspace);
-                    if (workspaces.holdActive(workspace))
-                        moments.lock(workspace, id).filter(m -> m.timeout(now)).ifPresent(this::wake);
-                });
-        }
+                if (workspaces.holdActive(workspace))
+                    moments.lock(workspace, id).filter(m -> m.timeout(now)).ifPresent(this::wake);
+            });
     }
 
     private void wake(AgreedMoment row) {

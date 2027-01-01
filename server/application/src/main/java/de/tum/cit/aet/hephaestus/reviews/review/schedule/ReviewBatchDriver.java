@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.ai.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.review.CaseRetention;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchPauseReason;
@@ -63,6 +64,10 @@ public class ReviewBatchDriver {
     }
 
     void advance(ReviewBatch batch) {
+        OrganizationJobs.workspace(batch.getWorkspaceId()).run(() -> advanceItems(batch));
+    }
+
+    private void advanceItems(ReviewBatch batch) {
         boolean automaticallyPaused = batch.getStatus() == ReviewBatchStatus.PAUSED
                 && batch.getPauseReason() != ReviewBatchPauseReason.PAUSED_BY_ADMIN;
         if (batch.getStatus() != ReviewBatchStatus.RUNNING && !automaticallyPaused) return;

@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -11,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActivationCheck;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -26,7 +29,14 @@ class ActivationChecksTest extends BaseUnitTest {
 
     @Test
     void shouldAskOnlyTheToolOfTheConnection() {
+        doAnswer(call -> {
+                    assertThat(OrganizationJobs.currentWorkspace()).contains(WORKSPACE);
+                    return null;
+                })
+                .when(github)
+                .check(WORKSPACE, CONNECTION);
         activated(IntegrationKind.GITHUB);
+        assertThat(OrganizationJobs.currentWorkspace()).isEmpty();
 
         verify(github).check(WORKSPACE, CONNECTION);
         verify(gitlab, never()).check(anyLong(), anyLong());
