@@ -102,7 +102,7 @@ export const MembersNotVisible = meta.story({
 	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByText("Members not visible")).toBeVisible();
+		await expect(panel.getByText("You cannot see the members")).toBeVisible();
 		await expect(panel.queryByRole("table")).toBeNull();
 	},
 });

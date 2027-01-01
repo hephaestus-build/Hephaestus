@@ -74,7 +74,7 @@ export function StructureContents({
 					</section>
 				)
 			) : (
-				<MembersNotVisible />
+				<MembersNotVisible structure={structure} />
 			)}
 		</div>
 	);

@@ -504,7 +504,7 @@ describe("a team in workspace activity", () => {
 		const panel = within(
 			await screen.findByRole("dialog", { name: "Platform" }, ROUTE_RENDER_WAIT),
 		);
-		await panel.findByText("No people");
+		await panel.findByText("No people here");
 		expect(panel.queryByText("Shown in workspace activity")).toBeNull();
 		expect(panel.queryByRole("button", { name: /workspace activity/u })).toBeNull();
 	});

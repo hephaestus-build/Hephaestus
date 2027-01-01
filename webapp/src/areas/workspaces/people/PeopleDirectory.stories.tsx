@@ -275,8 +275,18 @@ export const MembersNotVisible = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Members not visible")).toBeVisible();
+		await expect(canvas.getByText("You cannot see the members")).toBeVisible();
+		await expect(
+			canvas.getByText(
+				"Only the members of this group and workspace admins can see who is in it. If you are a member, connect your GitLab account.",
+			),
+		).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Connect an account" })).toHaveAttribute(
+			"href",
+			expect.stringContaining("connected-accounts"),
+		);
 		await expect(canvas.queryByRole("table")).toBeNull();
+		await expect(canvas.queryByRole("searchbox")).toBeNull();
 	},
 });
 export const GroupWithoutExpiry = meta.story({
@@ -356,7 +366,34 @@ export const Empty = meta.story({
 	args: { data: { structures: [], people: [] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("navigation", { name: "Filters" })).not.toBeInTheDocument();
-		await expect(canvas.getByText("No people")).toBeVisible();
+		await expect(canvas.getByText("No people yet")).toBeVisible();
+		await expect(
+			canvas.getByText(
+				"People appear here when they join this workspace, or when a connection finds their accounts.",
+			),
+		).toBeVisible();
+	},
+});
+/** A team that the connection read, and in which it found nobody. */
+export const EmptyStructure = meta.story({
+	args: {
+		view: { structure: "github.team.11-2" },
+		data: {
+			...atlas,
+			people: atlas.people.map((person) => ({
+				...person,
+				accounts: person.accounts.map((account) => ({
+					...account,
+					structures: account.structures.filter((key) => key !== "github.team.11-2"),
+				})),
+			})),
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No people here")).toBeVisible();
+		await expect(
+			canvas.getByText(/^Hephaestus found no members of .+ in GitHub\.$/u),
+		).toBeVisible();
 	},
 });
 export const UnnamedMember = meta.story({
@@ -371,8 +408,42 @@ export const UnnamedMember = meta.story({
 		await expect(drawer.getByText("No connected accounts")).toBeVisible();
 	},
 });
-export const NoMatches = meta.story({ args: { view: { q: "nonexistent" } } });
-export const UnavailableStructure = meta.story({ args: { view: { structure: "missing" } } });
+export const NoMatches = meta.story({
+	args: { view: { q: "nonexistent" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No matching people")).toBeVisible();
+		await expect(canvas.getByText(/No name or account matches “nonexistent”\./u)).toBeVisible();
+		await expect(canvas.getByRole("searchbox", { name: "Search people" })).toHaveValue(
+			"nonexistent",
+		);
+	},
+});
+/** The address names a team or group that the workspace does not have. */
+export const UnavailableStructure = meta.story({
+	args: { view: { structure: "missing" } },
+	play: async ({ args, canvas }) => {
+		await expect(canvas.getByText("Nothing at this address")).toBeVisible();
+		await expect(canvas.queryByText("Unavailable")).not.toBeInTheDocument();
+		await userEvent.click(canvas.getByRole("button", { name: "Show all people" }));
+		await expect(args.onChange).toHaveBeenCalledWith({ structure: undefined, person: undefined });
+	},
+});
+export const UnavailableStructureOnAPhone = meta.story({
+	globals: { theme: "dark", viewport: { value: "reflow" } },
+	args: { view: { structure: "missing" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Show all people" })).toBeVisible();
+		await expectNoPageOverflow();
+	},
+});
+export const MembersNotVisibleOnAPhone = meta.story({
+	globals: { theme: "dark", viewport: { value: "reflow" } },
+	args: MembersNotVisible.input.args,
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "Connect an account" })).toBeVisible();
+		await expectNoPageOverflow();
+	},
+});
 export const Drawer = meta.story({
 	play: async ({ canvas }) => {
 		const ada = canvas.getByRole("row", { name: /Ada Lindqvist/u });

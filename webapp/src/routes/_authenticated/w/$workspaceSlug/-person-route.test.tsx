@@ -109,11 +109,11 @@ it("shows a team whose members are not visible without reading or inventing its 
 	);
 	renderRouteAtWithRouter("/w/acme/people?tool=GITHUB&team=42");
 	const heading = await screen.findByRole("heading", { name: "Design" }, ROUTE_RENDER_WAIT);
-	screen.getByText("Members not visible");
-	expect(screen.queryByText("No people")).toBeNull();
+	screen.getByText("You cannot see the members");
+	expect(screen.queryByText(/^No people/u)).toBeNull();
 	await userEvent.click(within(heading).getByRole("link"));
 	const panel = within(await screen.findByRole("dialog", { name: "Design" }));
-	await panel.findByText("Members not visible");
+	await panel.findByText("You cannot see the members");
 	expect(read).not.toHaveBeenCalled();
 });
 it("resolves a shared person address outside the loaded rows without adding it to the list", async () => {

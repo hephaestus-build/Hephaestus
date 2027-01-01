@@ -325,10 +325,16 @@ export function PeopleDirectory({
 						/>
 					)}
 					{invalid ? (
-						<div className="space-y-3">
-							<p>Unavailable</p>
-							<InlineLink onClick={() => choose()}>Back to People</InlineLink>
-						</div>
+						<EmptyState
+							variant="plain"
+							title="Nothing at this address"
+							description="No team, group or organization of this workspace has this address. It was removed or renamed in its tool, or the address is wrong."
+							action={
+								<Button variant="outline" size="sm" onClick={() => choose()}>
+									Show all people
+								</Button>
+							}
+						/>
 					) : (
 						<div className="@container/people min-w-0 space-y-4">
 							{selected && (
@@ -380,7 +386,7 @@ export function PeopleDirectory({
 							)}
 
 							{selected?.membersVisible === false ? (
-								<MembersNotVisible />
+								<MembersNotVisible structure={selected} />
 							) : (
 								<>
 									<FilterToolbar
@@ -515,6 +521,40 @@ function peopleColumns(
 	return { view, columns, all, roles, hasChildren, membership, widths };
 }
 
+/** An empty list says which of three reasons it has: the search, the team or group, or the workspace. */
+function NoPeople({ query, selected }: { query: string; selected?: Structure }) {
+	if (query !== "") {
+		return (
+			<EmptyState
+				variant="plain"
+				title="No matching people"
+				description={
+					<>
+						No name or account {selected && <>in {selected.name} </>}matches “{query}”. Search for a
+						part of a name or of an account name.
+					</>
+				}
+			/>
+		);
+	}
+	if (selected) {
+		return (
+			<EmptyState
+				variant="plain"
+				title="No people here"
+				description={`Hephaestus found no members of ${selected.name} in ${selected.tool.name}.`}
+			/>
+		);
+	}
+	return (
+		<EmptyState
+			variant="plain"
+			title="No people yet"
+			description="People appear here when they join this workspace, or when a connection finds their accounts."
+		/>
+	);
+}
+
 export function PeopleTable({
 	retryRef,
 	state,
@@ -559,10 +599,7 @@ export function PeopleTable({
 		return (
 			<>
 				{refresh}
-				<EmptyState
-					variant="plain"
-					title={(query?.trim() ?? "") === "" ? "No people" : "No matching people"}
-				/>
+				<NoPeople query={query?.trim() ?? ""} selected={selected} />
 			</>
 		);
 	}

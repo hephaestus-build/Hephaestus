@@ -171,7 +171,8 @@ export function personIdentity(person: DirectoryEntry) {
 
 export function PersonState({ state }: { state?: LoadState }) {
 	if (state?.status === "loading") {
-		return <LevelLoading label="Loading person…" />;
+		// The heading above it already says that the person loads.
+		return <LevelLoading label="Loading accounts and memberships…" />;
 	}
 	if (state?.status === "error") {
 		return <LevelError what="this person" {...state} />;

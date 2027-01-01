@@ -150,7 +150,7 @@ export function StructureFilter({ structures, value, onChange }: StructureFilter
 					}
 				>
 					<span className="truncate">
-						{selected?.name ?? (value === undefined ? "All connections" : "Unavailable")}
+						{selected?.name ?? (value === undefined ? "All connections" : "Not found")}
 					</span>
 					<ChevronDownIcon />
 				</DrawerTrigger>

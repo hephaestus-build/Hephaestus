@@ -60,7 +60,15 @@ export const Empty = meta.story({
 		await expect(args.onBack).toHaveBeenCalledOnce();
 	},
 });
-export const Loading = meta.story({ args: { person: undefined, state: { status: "loading" } } });
+/** The heading says that the person loads, and the part below it says what else loads. */
+export const Loading = meta.story({
+	args: { person: undefined, state: { status: "loading" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent("Loading person…");
+		await expect(await canvas.findByText("Loading accounts and memberships…")).toBeVisible();
+		await expect(canvas.getAllByText("Loading person…")).toHaveLength(1);
+	},
+});
 export const ErrorState = meta.story({
 	name: "Error",
 	args: {
