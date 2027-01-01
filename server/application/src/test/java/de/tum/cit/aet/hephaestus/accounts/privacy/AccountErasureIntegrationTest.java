@@ -85,6 +85,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.EmptyConversationHistory;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
@@ -215,6 +216,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private ItemIndexService itemIndex;
@@ -2359,19 +2364,19 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         UUID otherSession = UUID.randomUUID();
         for (var entry :
                 Map.of(targetSession, targetAccount, otherSession, otherAccount).entrySet()) {
-            jdbc.update("""
+            fixtureRows.update("""
                 INSERT INTO client_session(id,account_id,client_kind,client_id,session_expires_at,auth_time,created_at)
                 VALUES (?,?,'BROWSER_EXTENSION','privacy-client',CURRENT_TIMESTAMP+INTERVAL '1 hour',
                     CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
                 """, entry.getKey(), entry.getValue().getId());
-            jdbc.update("""
+            fixtureRows.update("""
                 INSERT INTO client_sign_in_handoff(code_hash,account_id,client_kind,client_id,redirect_uri,
                     code_challenge,session_expires_at,auth_time,expires_at,created_at)
                 VALUES (?,?,'BROWSER_EXTENSION','privacy-client','https://client.example.test/callback',
                     'pkce-credential-canary',CURRENT_TIMESTAMP+INTERVAL '1 hour',CURRENT_TIMESTAMP,
                     CURRENT_TIMESTAMP+INTERVAL '60 seconds',CURRENT_TIMESTAMP)
                 """, entry.getKey().toString(), entry.getValue().getId());
-            jdbc.update(
+            fixtureRows.update(
                     """
                     INSERT INTO mcp_client_grant(id,workspace_id,account_id,client_id,client_name,redirect_uri,resource,
                         scopes,code_challenge,state,status,client_session_id,expires_at,created_at,approved_at)
