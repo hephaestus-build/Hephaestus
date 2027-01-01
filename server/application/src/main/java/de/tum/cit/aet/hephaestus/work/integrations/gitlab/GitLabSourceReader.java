@@ -77,7 +77,7 @@ class GitLabSourceReader implements SourceOperationManifest.Reader {
         if (admitted == null) return List.of();
         var current = admitted.current();
         var origin = admitted.origin();
-        boolean merge = item.kind().equals(ScmItemEvents.PULL_REQUEST);
+        boolean merge = item.kind().equals(ScmItemEvents.MERGE_REQUEST);
         var kind = merge ? PullRequestContentSource.CORE : IssueContentSource.CORE;
         String key = ScmVersion.ofContentDigest("gitlab", item.toString(), origin.toString())
                 .value();

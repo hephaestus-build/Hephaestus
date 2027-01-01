@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -588,7 +589,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
                         false,
                         base.guidance());
         var practice = versions.create(new PracticeVersionService.NewPractice(
-                workspace.getId(), "decision", kind.item(), definition, null, 0, null));
+                workspace.getId(), "decision", PracticeKind.of(kind.item()), definition, null, 0, null));
         return new Tried(workspace.getId(), workspace.getWorkspaceSlug(), admin, item, practice);
     }
 

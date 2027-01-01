@@ -88,9 +88,8 @@ public class ItemEventService {
         String version = input.itemVersion();
         var stop = stopped(input);
         String evidence = input.evidence();
-        // Frozen at observation: no later decision, review or retry extends how long the record may be used.
+        // The event and the Reviews that reference it keep this record until erasure or event deletion.
         Instant now = clock.instant();
-        Instant evidenceExpiresAt = evidence == null ? null : now.plus(properties.retainFor());
         if (version == null) {
             var fence = Objects.requireNonNull(input.pendingFence());
             // No unique key covers a row with no version, so the item lock serializes the existence check.
@@ -107,8 +106,7 @@ public class ItemEventService {
                             input.actorUserId(),
                             stop == null ? null : stop.name(),
                             stop == null ? now.plus(properties.pendingRetryAfter()) : null,
-                            evidence,
-                            evidenceExpiresAt)
+                            evidence)
                     == 1) {
                 publisher.publishEvent(new ItemEventRecorded(input.workspaceId(), id, input.itemId()));
                 return id;
@@ -132,8 +130,7 @@ public class ItemEventService {
                 input.actorUserId(),
                 input.requestedById(),
                 stop == null ? null : stop.name(),
-                evidence,
-                evidenceExpiresAt);
+                evidence);
         // A redelivered occasion keeps the evidence of its first record.
         if (inserted == 1) {
             publisher.publishEvent(new ItemEventRecorded(input.workspaceId(), id, input.itemId()));
@@ -206,8 +203,8 @@ public class ItemEventService {
     public record Unresolved(UUID id, ItemEventName name, String pendingFence) {}
 
     /**
-     * What an unresolved occasion retained, read once to complete it: its record until its expiry, an
-     * {@link ItemEventInput#unretained} statement after it, or null when it retained nothing.
+     * What an unresolved occasion retained, read once to complete it: its record, an
+     * {@link ItemEventInput#unretained} statement, or null when it retained nothing.
      */
     @Transactional(readOnly = true)
     public @Nullable String pendingEvidence(long workspaceId, UUID eventId) {
@@ -253,14 +250,13 @@ public class ItemEventService {
     }
 
     /**
-     * The evidence of exactly this pinned occasion of this item. Its record is readable only before its expiry; any
-     * other occasion states why it has none, never with a current record in its place.
+     * The evidence of exactly this pinned occasion of this item. No current record can replace it.
      */
     @Transactional(readOnly = true)
     public RetainedEvidence evidence(long workspaceId, long itemId, UUID eventId) {
         var row = repository.findEvidence(workspaceId, itemId, eventId).orElse(null);
         if (row == null || row.getItemVersion() == null) return RetainedEvidence.missing(RetainedEvidence.UNKNOWN);
-        // A follow-up keeps no record of its own: it reads its review's occasion, under that occasion's own expiry.
+        // A follow-up keeps no record of its own: it reads its review's occasion, while that occasion is retained.
         var source = carriedFrom(row);
         if (source != null) {
             var original = repository.findEvidence(workspaceId, itemId, source).orElse(null);
@@ -289,15 +285,13 @@ public class ItemEventService {
     private RetainedEvidence retained(ItemEventRepository.EvidenceRow row) {
         var unretained = row.getUnretained();
         if (unretained != null) return RetainedEvidence.missing(unretained);
-        var expiresAt = row.getEvidenceExpiresAt();
         var record = row.getEvidence();
-        if (record == null || expiresAt == null || !expiresAt.isAfter(clock.instant()))
-            return RetainedEvidence.missing(ItemEventInput.EXPIRED);
-        return new RetainedEvidence(record, null, expiresAt, row.getItemVersion());
+        return record == null ? RetainedEvidence.missing(RetainedEvidence.NOT_RETAINED)
+                : new RetainedEvidence(record, null, row.getItemVersion());
     }
 
     /**
-     * The evidence of one occasion: its record with the instant it may no longer be read, or the reason it has none.
+     * An event keeps its record until deletion or erasure.
      *
      * @param unretained {@link #NOT_RETAINED} for an occasion recorded without evidence, {@link #UNKNOWN} for no such
      *     pinned occasion, or the {@link ItemEventInput#unretained} reason that core or its source stated
@@ -307,18 +301,17 @@ public class ItemEventService {
     public record RetainedEvidence(
             @Nullable String record,
             @Nullable String unretained,
-            @Nullable Instant expiresAt,
             @Nullable String itemVersion) {
         public static final String NOT_RETAINED = "NOT_RETAINED";
         public static final String UNKNOWN = "UNKNOWN";
 
         public RetainedEvidence {
-            if ((record == null) == (unretained == null) || (record == null) != (expiresAt == null))
+            if ((record == null) == (unretained == null))
                 throw new IllegalArgumentException("Invalid retained evidence");
         }
 
         static RetainedEvidence missing(String reason) {
-            return new RetainedEvidence(null, reason, null, null);
+            return new RetainedEvidence(null, reason, null);
         }
     }
 

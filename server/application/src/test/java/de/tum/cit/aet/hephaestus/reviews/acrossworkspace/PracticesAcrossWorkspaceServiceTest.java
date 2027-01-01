@@ -322,7 +322,7 @@ class PracticesAcrossWorkspaceServiceTest {
                 item,
                 UUID.randomUUID(),
                 now.minus(Duration.ofDays(daysAgo)),
-                new ItemKind("scm.pull_request"),
+                new ItemKind("github.pull_request"),
                 outcome);
         var recorded = base.check();
         var row = ReviewCheck.builder()

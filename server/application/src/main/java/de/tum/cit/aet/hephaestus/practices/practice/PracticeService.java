@@ -20,7 +20,7 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.StalePracticeVersionException;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowPin;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowVersionService;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import jakarta.validation.Valid;
@@ -83,7 +83,7 @@ public class PracticeService {
         return create(
                 ctx,
                 request.slug(),
-                new ItemKind(request.kind()),
+                new PracticeKind(request.kind()),
                 request.definition().toDefinition(),
                 request.groupSlug(),
                 request.position(),
@@ -116,7 +116,7 @@ public class PracticeService {
     private Practice create(
             WorkspaceContext ctx,
             String slug,
-            ItemKind kind,
+            PracticeKind kind,
             PracticeDefinition definition,
             @Nullable String groupSlug,
             @Nullable Integer position,

@@ -31,7 +31,7 @@ export function catalogPractice(overrides: Partial<CatalogPractice> = {}): Catal
 	const definition = overrides.definition ?? catalogPracticeDefinition();
 	return {
 		slug: "describe-what-and-why",
-		kind: "scm.pull_request",
+		kind: "change",
 		groupSlug: null,
 		position: 0,
 		definition,

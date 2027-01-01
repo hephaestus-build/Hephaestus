@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.practices.version;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -55,7 +55,7 @@ class PracticeVersionTest extends BaseUnitTest {
     private static Practice practice() {
         var practice = new Practice();
         practice.setWorkspaceId(41L);
-        practice.setKind(new ItemKind("scm.pull_request"));
+        practice.setKind(new PracticeKind("change"));
         practice.setSlug("clear-feedback");
         return practice;
     }

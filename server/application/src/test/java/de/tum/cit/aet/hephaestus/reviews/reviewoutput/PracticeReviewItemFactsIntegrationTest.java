@@ -98,7 +98,7 @@ class PracticeReviewItemFactsIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.item.id")
                 .isEqualTo(scenario.item().getId().toString())
                 .jsonPath("$.item.kind")
-                .isEqualTo("scm.pull_request");
+                .isEqualTo("github.pull_request");
     }
 
     @Test

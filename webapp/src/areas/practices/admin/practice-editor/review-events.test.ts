@@ -59,12 +59,9 @@ describe("eventBands", () => {
 		expect(
 			bands.map((band) => [band.phase, band.events.map((option) => option.name)]),
 		).toStrictEqual([
-			["start", ["scm.pull_request.opened"]],
-			[
-				"during",
-				["scm.pull_request.ready", "scm.pull_request.synchronized", "scm.pull_request.edited"],
-			],
-			["end", ["scm.pull_request.merged", "scm.pull_request.closed"]],
+			["start", ["opened"]],
+			["during", ["ready_for_review", "new_version", "edited"]],
+			["end", ["merged", "closed"]],
 		]);
 	});
 
@@ -72,7 +69,7 @@ describe("eventBands", () => {
 		const bands = eventBands(mockPullRequestReviewItemType.events);
 
 		expect(bands.map((band) => band.events.map((option) => option.name))).toStrictEqual([
-			["scm.pull_request_review.submitted"],
+			["submitted"],
 		]);
 	});
 
@@ -82,20 +79,20 @@ describe("eventBands", () => {
 		expect(
 			bands.map((band) => [band.phase, band.events.map((option) => option.name)]),
 		).toStrictEqual([
-			["start", ["scm.issue.opened"]],
-			["during", ["scm.issue.updated"]],
-			["end", ["scm.issue.closed"]],
+			["start", ["opened"]],
+			["during", ["new_version"]],
+			["end", ["closed"]],
 		]);
-		expect(eventDef("scm.issue.updated").repeats).toBe(true);
+		expect(eventDef("new_version").repeats).toBe(true);
 	});
 
 	it("gives a document its own three events under the same three bands", () => {
 		const bands = eventBands(mockDocumentItemType.events);
 
 		expect(bands.map((band) => band.events.map((option) => option.name))).toStrictEqual([
-			["docs.document.published"],
-			["docs.document.updated"],
-			["docs.document.archived"],
+			["published"],
+			["new_version"],
+			["archived"],
 		]);
 	});
 
@@ -111,20 +108,15 @@ describe("eventBands", () => {
 
 describe("withdrawnEvents", () => {
 	it("finds nothing while every chosen event is one the item kind offers", () => {
-		expect(
-			withdrawnEvents(mockPullRequestItemType, [
-				"scm.pull_request.opened",
-				"scm.pull_request.merged",
-			]),
-		).toStrictEqual([]);
+		expect(withdrawnEvents(mockPullRequestItemType, ["opened", "merged"])).toStrictEqual([]);
 	});
 
 	it("names an event nothing on the wire explains in words, never by its id", () => {
-		const [withdrawn] = withdrawnEvents(mockDocumentItemType, ["docs.document.forked"]);
+		const [withdrawn] = withdrawnEvents(mockDocumentItemType, ["forked"]);
 
-		expect(withdrawn?.name).toBe("docs.document.forked");
+		expect(withdrawn?.name).toBe("forked");
 		expect(withdrawn?.label).toBe("An event this version no longer offers");
-		expect(eventLabel("docs.document.forked", mockDocumentItemType.events)).toBe(
+		expect(eventLabel("forked", mockDocumentItemType.events)).toBe(
 			"An event this version no longer offers",
 		);
 	});

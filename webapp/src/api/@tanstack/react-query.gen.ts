@@ -499,6 +499,10 @@ export { getItemFactsOptions, getItemFactsQueryKey } from "./react-query/getItem
 export { getItemTraceOptions, getItemTraceQueryKey } from "./react-query/getItemTrace.gen.js";
 export { getJwksOptions, getJwksQueryKey } from "./react-query/getJwks.gen.js";
 export {
+	getLastChangeReviewOptions,
+	getLastChangeReviewQueryKey,
+} from "./react-query/getLastChangeReview.gen.js";
+export {
 	getLlmUsageReportOptions,
 	getLlmUsageReportQueryKey,
 } from "./react-query/getLlmUsageReport.gen.js";

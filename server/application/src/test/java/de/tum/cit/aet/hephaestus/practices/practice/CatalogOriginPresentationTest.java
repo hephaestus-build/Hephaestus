@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.practice;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -22,7 +23,6 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeVersionDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -81,7 +81,7 @@ class CatalogOriginPresentationTest extends BaseUnitTest {
         var practice = new Practice();
         practice.setId(9007199254740993L);
         practice.setSlug("local");
-        practice.setKind(new ItemKind("scm.pull_request"));
+        practice.setKind(new PracticeKind("change"));
         practice.setCurrentVersion(version);
         practice.setCreatedAt(Instant.EPOCH);
         var current = new PracticeVersionDTO(

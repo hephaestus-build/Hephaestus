@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
-import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.util.ArrayList;
@@ -37,7 +36,6 @@ public class ReviewSnapshotQueryService implements ReviewSnapshotQuery {
     private final ReviewPracticeRepository assignments;
     private final ReviewPracticeQueries practices;
     private final ProductItemQuery items;
-    private final WorkItems itemRows;
     private final JsonMapper json;
 
     @Override
@@ -81,11 +79,7 @@ public class ReviewSnapshotQueryService implements ReviewSnapshotQuery {
                 review.getOrigin(),
                 review.getRolloutRevision(),
                 pinned(rows, versionsOf(workspaceId, rows)),
-                eventId,
-                eventId == null
-                        ? null
-                        : itemRows.event(workspaceId, review.getItemId(), eventId)
-                                .evidenceExpiresAt());
+                eventId);
     }
 
     @Override

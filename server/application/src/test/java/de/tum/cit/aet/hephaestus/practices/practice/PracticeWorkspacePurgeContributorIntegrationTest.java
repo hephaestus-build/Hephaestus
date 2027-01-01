@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.practices.practice;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.WorkspacePurgeAdmission;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.util.List;
@@ -110,7 +110,7 @@ class PracticeWorkspacePurgeContributorIntegrationTest extends AbstractWorkspace
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace,
                 "purge-practice",
-                new ItemKind("scm.pull_request"),
+                new PracticeKind("change"),
                 DefinitionTestFixtures.definition(),
                 group.getId(),
                 0,
@@ -122,7 +122,7 @@ class PracticeWorkspacePurgeContributorIntegrationTest extends AbstractWorkspace
         versions.create(new PracticeVersionService.NewPractice(
                 workspace,
                 "purge-draft",
-                new ItemKind("scm.pull_request"),
+                new PracticeKind("change"),
                 DefinitionTestFixtures.definition(),
                 null,
                 1,

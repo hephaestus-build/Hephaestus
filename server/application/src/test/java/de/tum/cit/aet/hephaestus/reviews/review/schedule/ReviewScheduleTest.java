@@ -18,7 +18,7 @@ class ReviewScheduleTest extends BaseUnitTest {
 
     @Test
     void enabledHasAReverseState() {
-        var s = ReviewSchedule.builder().kind("scm.pull_request").build();
+        var s = ReviewSchedule.builder().kind("github.pull_request").build();
         assertThat(s.isEnabled()).isTrue();
         s.setEnabled(false);
         assertThat(s.isEnabled()).isFalse();

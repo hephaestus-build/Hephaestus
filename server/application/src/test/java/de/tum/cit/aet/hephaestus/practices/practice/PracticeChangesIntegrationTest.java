@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.practice;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures.withCriteria;
 import static de.tum.cit.aet.hephaestus.practices.version.PracticeContractFixtures.currentPins;
 import static de.tum.cit.aet.hephaestus.practices.version.PracticePublication.Channel.MCP;
@@ -75,7 +76,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 class PracticeChangesIntegrationTest extends BaseIntegrationTest {
     private static final PracticeDefinition DEFINITION = DefinitionTestFixtures.definition();
-    private static final ItemKind KIND = new ItemKind("scm.pull_request");
+    private static final ItemKind KIND = new ItemKind("github.pull_request");
 
     @Autowired
     ReviewIntegrationData data;
@@ -278,7 +279,7 @@ class PracticeChangesIntegrationTest extends BaseIntegrationTest {
         var packaged = save(new Draft(
                         slug,
                         first,
-                        new CatalogPracticeDocument(KIND, null, DEFINITION),
+                        new CatalogPracticeDocument(PracticeKind.of(KIND), null, DEFINITION),
                         folder("names-issue", "Read once.")))
                 .getFirst();
         long second = id(packaged.version());
@@ -410,7 +411,7 @@ class PracticeChangesIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldNotStartADraftWhoseVersionHasAScript() {
         var draft = versions.create(new PracticeVersionService.NewPractice(
-                workspace, "stopped-draft", KIND, DEFINITION, null, 0, null, PracticeState.DRAFT, null));
+                workspace, "stopped-draft", PracticeKind.of(KIND), DEFINITION, null, 0, null, PracticeState.DRAFT, null));
         long stopped = scriptedAfter(id(draft.getCurrentVersion()));
         jdbc.update(
                 "UPDATE practice SET current_version_id = ? WHERE workspace_id = ? AND slug = ?",
@@ -802,7 +803,7 @@ class PracticeChangesIntegrationTest extends BaseIntegrationTest {
     }
 
     private long saved(long expected, PracticeDefinition definition) {
-        return id(save(new Draft(slug, expected, new CatalogPracticeDocument(KIND, null, definition), null))
+        return id(save(new Draft(slug, expected, new CatalogPracticeDocument(PracticeKind.of(KIND), null, definition), null))
                 .getFirst()
                 .version());
     }
@@ -823,7 +824,7 @@ class PracticeChangesIntegrationTest extends BaseIntegrationTest {
 
     private static Draft draft(String practice, @Nullable Long expected, String criteria, @Nullable Check check) {
         return new Draft(
-                practice, expected, new CatalogPracticeDocument(KIND, null, withCriteria(DEFINITION, criteria)), check);
+                practice, expected, new CatalogPracticeDocument(PracticeKind.of(KIND), null, withCriteria(DEFINITION, criteria)), check);
     }
 
     private static Check.Packaged folder(String practice, String prompt) {
@@ -858,7 +859,7 @@ class PracticeChangesIntegrationTest extends BaseIntegrationTest {
 
     private Practice created(String practice) {
         return versions.create(
-                new PracticeVersionService.NewPractice(workspace, practice, KIND, DEFINITION, null, 1, null));
+                new PracticeVersionService.NewPractice(workspace, practice, PracticeKind.of(KIND), DEFINITION, null, 1, null));
     }
 
     private Practice practice(String practice) {

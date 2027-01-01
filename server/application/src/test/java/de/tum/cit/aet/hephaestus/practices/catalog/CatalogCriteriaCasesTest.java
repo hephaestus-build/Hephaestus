@@ -84,7 +84,7 @@ class CatalogCriteriaCasesTest extends BaseUnitTest {
             Map<String, String> automated = new HashMap<>();
             for (var group : ShippedCatalogFixture.tree().path("groups")) {
                 for (var practice : group.path("practices")) {
-                    if (Set.of("scm.issue", "scm.pull_request")
+                    if (Set.of("issue", "change")
                                     .contains(practice.path("kind").asString())
                             && practice.path("definition")
                                     .path("reviewedBy")
@@ -99,8 +99,13 @@ class CatalogCriteriaCasesTest extends BaseUnitTest {
             }
             Set<String> covered = new HashSet<>();
             for (var scenario : mapper.readTree(Objects.requireNonNull(casesStream))) {
+                String kind = switch (scenario.required("workType").asString()) {
+                    case "pull_request" -> "change";
+                    case "issue" -> "issue";
+                    default -> throw new AssertionError("Unknown case work type");
+                };
                 for (var slug : scenario.path("expected").propertyNames()) {
-                    if (("scm." + scenario.path("workType").asString()).equals(automated.get(slug))) {
+                    if (kind.equals(automated.get(slug))) {
                         covered.add(slug);
                     }
                 }

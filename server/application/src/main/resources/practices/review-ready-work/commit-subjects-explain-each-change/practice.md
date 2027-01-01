@@ -1,13 +1,13 @@
 ---
 format: hephaestus.practice/1
 name: Write commit subjects a reviewer can follow
-kind: scm.pull_request
+kind: change
 group: review-ready-work
 reviewOn:
   events:
-    - scm.pull_request.opened
-    - scm.pull_request.ready
-    - scm.pull_request.synchronized
+    - opened
+    - ready_for_review
+    - new_version
   state: {}
 about: AUTHOR
 reads:

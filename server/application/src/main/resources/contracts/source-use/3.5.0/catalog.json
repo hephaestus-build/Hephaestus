@@ -7,20 +7,17 @@
 			"description": "The pull request record, excluding check status, merge status, and review decisions.",
 			"selectionScope": "Every permitted pull request in monitored workspace repositories, with its mirrored fields. No review record-count cap or history window applies. Existing visibility, tenancy, processor, retention and erasure checks remain in force.",
 			"itemKinds": [
-				"scm.pull_request",
-				"scm.pull_request_review"
+				"github.pull_request",
+				"gitlab.merge_request",
+				"github.pull_request_review"
 			],
 			"defaultRequirement": true,
 			"authority": "SYNCHRONIZED_MIRROR",
 			"identity": {
 				"mode": "NOT_APPLICABLE"
 			},
-			"completeness": {
-				"supportsComplete": true,
-				"supportsPartial": true,
-				"supportsEmpty": false
-			},
-			"requiredQuality": "COMPLETE",
+			"supportsComplete": true,
+			"supportsEmpty": false,
 			"privacyClass": "PERSONAL",
 			"retentionPolicy": "AGENT_EVIDENCE_RETENTION",
 			"erasurePolicy": "WORKSPACE_AND_PERSON_ERASURE",
@@ -47,20 +44,17 @@
 			"description": "Check runs, commit statuses, and the check and merge states of the reviewed head.",
 			"selectionScope": "The check runs and commit statuses observed for the reviewed head, without the application's own checks. Missing or incomplete observations remain unknown. The item source contract defines completeness and citation rules.",
 			"itemKinds": [
-				"scm.pull_request",
-				"scm.pull_request_review"
+				"github.pull_request",
+				"gitlab.merge_request",
+				"github.pull_request_review"
 			],
 			"defaultRequirement": false,
 			"authority": "SYNCHRONIZED_MIRROR",
 			"identity": {
 				"mode": "NOT_APPLICABLE"
 			},
-			"completeness": {
-				"supportsComplete": true,
-				"supportsPartial": true,
-				"supportsEmpty": true
-			},
-			"requiredQuality": "ANY_CAPTURE",
+			"supportsComplete": true,
+			"supportsEmpty": true,
 			"privacyClass": "PERSONAL",
 			"retentionPolicy": "AGENT_EVIDENCE_RETENTION",
 			"erasurePolicy": "WORKSPACE_AND_PERSON_ERASURE",
@@ -87,20 +81,17 @@
 			"description": "The change the pull request introduces: the pinned base and head commits, from which the review derives the diff.",
 			"selectionScope": "The base and head commit of one pull request, both pinned, both present in the captured repository. GitLab records the review diff base; providers that record the target tip require its merge base with the reviewed head. The diff itself, its statistics, the changed paths and the commits are derived inside the review from the captured repository with git, so nothing about the change is truncated or rendered before the review reads it. A quote of the change names a side of that range and a repository path; it is verified against the blob at that side's commit and refused when the path is not one the change touches. A pinned range with no changes is complete and empty. A range that cannot be pinned is a collection error.",
 			"itemKinds": [
-				"scm.pull_request",
-				"scm.pull_request_review"
+				"github.pull_request",
+				"gitlab.merge_request",
+				"github.pull_request_review"
 			],
 			"defaultRequirement": true,
 			"authority": "DETERMINISTIC_DERIVATION",
 			"identity": {
 				"mode": "PINNED_IDENTITY"
 			},
-			"completeness": {
-				"supportsComplete": true,
-				"supportsPartial": false,
-				"supportsEmpty": true
-			},
-			"requiredQuality": "COMPLETE",
+			"supportsComplete": true,
+			"supportsEmpty": true,
 			"privacyClass": "INTERNAL",
 			"retentionPolicy": "AGENT_EVIDENCE_RETENTION",
 			"erasurePolicy": "WORKSPACE_AND_PERSON_ERASURE",
@@ -127,20 +118,17 @@
 			"description": "Review comments left on specific lines of the pull request.",
 			"selectionScope": "All permitted inline review comments on workspace pull requests. No review record-count cap or history window applies. Existing visibility, tenancy, processor, retention and erasure checks remain in force.",
 			"itemKinds": [
-				"scm.pull_request",
-				"scm.pull_request_review"
+				"github.pull_request",
+				"gitlab.merge_request",
+				"github.pull_request_review"
 			],
 			"defaultRequirement": true,
 			"authority": "SYNCHRONIZED_MIRROR",
 			"identity": {
 				"mode": "NOT_APPLICABLE"
 			},
-			"completeness": {
-				"supportsComplete": true,
-				"supportsPartial": true,
-				"supportsEmpty": true
-			},
-			"requiredQuality": "ANY_CAPTURE",
+			"supportsComplete": true,
+			"supportsEmpty": true,
 			"privacyClass": "PERSONAL",
 			"retentionPolicy": "AGENT_EVIDENCE_RETENTION",
 			"erasurePolicy": "WORKSPACE_AND_PERSON_ERASURE",
@@ -167,22 +155,21 @@
 			"description": "Repository files and reachable Git history, supplied as context for reading the change. Not reviewed on their own.",
 			"selectionScope": "Full reachable Git history and a working copy of each permitted repository, copied from the worker's bare mirrors. The reviewed repository is pinned to the job's commit. No review record-count cap or history window applies. Existing visibility, tenancy, processor, retention and erasure checks remain in force.",
 			"itemKinds": [
-				"scm.pull_request",
-				"scm.file",
-				"scm.repository",
-				"scm.pull_request_review"
+				"github.pull_request",
+				"gitlab.merge_request",
+				"github.file",
+				"gitlab.file",
+				"github.repository",
+				"gitlab.project",
+				"github.pull_request_review"
 			],
 			"defaultRequirement": false,
 			"authority": "UPSTREAM_SNAPSHOT",
 			"identity": {
 				"mode": "PINNED_IDENTITY"
 			},
-			"completeness": {
-				"supportsComplete": true,
-				"supportsPartial": true,
-				"supportsEmpty": true
-			},
-			"requiredQuality": "ANY_CAPTURE",
+			"supportsComplete": true,
+			"supportsEmpty": true,
 			"privacyClass": "INTERNAL",
 			"retentionPolicy": "AGENT_EVIDENCE_RETENTION",
 			"erasurePolicy": "WORKSPACE_AND_PERSON_ERASURE",
@@ -209,19 +196,16 @@
 			"description": "The issue record: title, description, author, state, labels, and assignees.",
 			"selectionScope": "Every permitted issue in monitored workspace repositories, with its mirrored fields. No review record-count cap or history window applies. Existing visibility, tenancy, processor, retention and erasure checks remain in force.",
 			"itemKinds": [
-				"scm.issue"
+				"github.issue",
+				"gitlab.work_item"
 			],
 			"defaultRequirement": true,
 			"authority": "SYNCHRONIZED_MIRROR",
 			"identity": {
 				"mode": "NOT_APPLICABLE"
 			},
-			"completeness": {
-				"supportsComplete": true,
-				"supportsPartial": true,
-				"supportsEmpty": false
-			},
-			"requiredQuality": "COMPLETE",
+			"supportsComplete": true,
+			"supportsEmpty": false,
 			"privacyClass": "PERSONAL",
 			"retentionPolicy": "AGENT_EVIDENCE_RETENTION",
 			"erasurePolicy": "WORKSPACE_AND_PERSON_ERASURE",
@@ -248,19 +232,16 @@
 			"description": "The discussion recorded on the issue.",
 			"selectionScope": "All permitted comments on workspace issues. No review record-count cap or history window applies. Existing visibility, tenancy, processor, retention and erasure checks remain in force.",
 			"itemKinds": [
-				"scm.issue"
+				"github.issue",
+				"gitlab.work_item"
 			],
 			"defaultRequirement": true,
 			"authority": "SYNCHRONIZED_MIRROR",
 			"identity": {
 				"mode": "NOT_APPLICABLE"
 			},
-			"completeness": {
-				"supportsComplete": true,
-				"supportsPartial": true,
-				"supportsEmpty": true
-			},
-			"requiredQuality": "ANY_CAPTURE",
+			"supportsComplete": true,
+			"supportsEmpty": true,
 			"privacyClass": "PERSONAL",
 			"retentionPolicy": "AGENT_EVIDENCE_RETENTION",
 			"erasurePolicy": "WORKSPACE_AND_PERSON_ERASURE",
@@ -294,12 +275,8 @@
 			"identity": {
 				"mode": "NOT_APPLICABLE"
 			},
-			"completeness": {
-				"supportsComplete": true,
-				"supportsPartial": false,
-				"supportsEmpty": false
-			},
-			"requiredQuality": "COMPLETE",
+			"supportsComplete": true,
+			"supportsEmpty": false,
 			"privacyClass": "PERSONAL",
 			"retentionPolicy": "AGENT_EVIDENCE_RETENTION",
 			"erasurePolicy": "WORKSPACE_AND_PERSON_ERASURE",
@@ -333,12 +310,8 @@
 			"identity": {
 				"mode": "NOT_APPLICABLE"
 			},
-			"completeness": {
-				"supportsComplete": true,
-				"supportsPartial": true,
-				"supportsEmpty": true
-			},
-			"requiredQuality": "COMPLETE",
+			"supportsComplete": true,
+			"supportsEmpty": true,
 			"privacyClass": "SENSITIVE_PERSONAL",
 			"retentionPolicy": "AGENT_EVIDENCE_RETENTION",
 			"erasurePolicy": "WORKSPACE_AND_PERSON_ERASURE",
@@ -365,20 +338,17 @@
 			"description": "Issues that the provider closes with the pull request, and issues that its description, branch name or commit subjects name by number, as Hephaestus stores them. Complete only when the provider confirmed its list and each named number was resolved.",
 			"selectionScope": "Every permitted linked work items record in the job workspace, without record-count or history-window caps. Existing visibility, consent, withdrawal, tenancy, processor, retention and erasure checks apply before rendering.",
 			"itemKinds": [
-				"scm.pull_request",
-				"scm.pull_request_review"
+				"github.pull_request",
+				"gitlab.merge_request",
+				"github.pull_request_review"
 			],
 			"defaultRequirement": false,
 			"authority": "SYNCHRONIZED_MIRROR",
 			"identity": {
 				"mode": "NOT_APPLICABLE"
 			},
-			"completeness": {
-				"supportsComplete": true,
-				"supportsPartial": true,
-				"supportsEmpty": true
-			},
-			"requiredQuality": "ANY_CAPTURE",
+			"supportsComplete": true,
+			"supportsEmpty": true,
 			"privacyClass": "PERSONAL",
 			"retentionPolicy": "AGENT_EVIDENCE_RETENTION",
 			"erasurePolicy": "WORKSPACE_AND_PERSON_ERASURE",
@@ -405,20 +375,17 @@
 			"description": "Inline review threads, submitted decisions, and the provider's aggregate review decision.",
 			"selectionScope": "All permitted review threads in workspace pull requests, including resolution state. No review record-count cap or history window applies. Existing visibility, tenancy, processor, retention and erasure checks remain in force.",
 			"itemKinds": [
-				"scm.pull_request",
-				"scm.pull_request_review"
+				"github.pull_request",
+				"gitlab.merge_request",
+				"github.pull_request_review"
 			],
 			"defaultRequirement": false,
 			"authority": "SYNCHRONIZED_MIRROR",
 			"identity": {
 				"mode": "NOT_APPLICABLE"
 			},
-			"completeness": {
-				"supportsComplete": true,
-				"supportsPartial": true,
-				"supportsEmpty": true
-			},
-			"requiredQuality": "ANY_CAPTURE",
+			"supportsComplete": true,
+			"supportsEmpty": true,
 			"privacyClass": "PERSONAL",
 			"retentionPolicy": "AGENT_EVIDENCE_RETENTION",
 			"erasurePolicy": "WORKSPACE_AND_PERSON_ERASURE",
@@ -445,20 +412,17 @@
 			"description": "Review comments addressing the pull request as a whole rather than a specific line.",
 			"selectionScope": "All permitted pull-request discussion comments and submitted reviews in the workspace. No review record-count cap or history window applies. Existing visibility, tenancy, processor, retention and erasure checks remain in force.",
 			"itemKinds": [
-				"scm.pull_request",
-				"scm.pull_request_review"
+				"github.pull_request",
+				"gitlab.merge_request",
+				"github.pull_request_review"
 			],
 			"defaultRequirement": false,
 			"authority": "SYNCHRONIZED_MIRROR",
 			"identity": {
 				"mode": "NOT_APPLICABLE"
 			},
-			"completeness": {
-				"supportsComplete": true,
-				"supportsPartial": true,
-				"supportsEmpty": true
-			},
-			"requiredQuality": "ANY_CAPTURE",
+			"supportsComplete": true,
+			"supportsEmpty": true,
 			"privacyClass": "PERSONAL",
 			"retentionPolicy": "AGENT_EVIDENCE_RETENTION",
 			"erasurePolicy": "WORKSPACE_AND_PERSON_ERASURE",
@@ -492,12 +456,8 @@
 			"identity": {
 				"mode": "NOT_APPLICABLE"
 			},
-			"completeness": {
-				"supportsComplete": true,
-				"supportsPartial": true,
-				"supportsEmpty": false
-			},
-			"requiredQuality": "COMPLETE",
+			"supportsComplete": true,
+			"supportsEmpty": false,
 			"privacyClass": "PERSONAL",
 			"retentionPolicy": "AGENT_EVIDENCE_RETENTION",
 			"erasurePolicy": "WORKSPACE_AND_PERSON_ERASURE",

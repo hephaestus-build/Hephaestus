@@ -88,7 +88,7 @@ class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
                 .isOk()
                 .expectBody()
                 .jsonPath("$.item.kind")
-                .isEqualTo("scm.pull_request");
+                .isEqualTo("github.pull_request");
     }
 
     @Test

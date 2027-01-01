@@ -41,7 +41,7 @@ const lockNames: Record<string, readonly string[]> = {
 const basename = (path: string) => path.split("/").at(-1) ?? path;
 
 async function check(practice: Practice, person: Person | null) {
-	const pr = work.as("scm.pull_request");
+	const pr = work.as("change");
 	const paths = await pr.change.fileNames();
 	const manifests = paths.flatMap((path) => {
 		const names = lockNames[basename(path)];

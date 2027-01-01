@@ -14,7 +14,7 @@ import org.springframework.core.env.Environment;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** Work retains evidence and retries a version only until the event deadline. */
+/** Work retires unreferenced events and retries pending versions until the event deadline. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor

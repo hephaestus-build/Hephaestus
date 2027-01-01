@@ -55,15 +55,24 @@ const neutral = {
 	[ITEM_KIND.document]: { one: "document", many: "documents" },
 } satisfies Record<KnownItemKind, WorkNoun>;
 
+const practiceKinds = new Map<string, WorkNoun>([
+	["change", neutral[ITEM_KIND.pullRequest]],
+	["issue", neutral[ITEM_KIND.issue]],
+	["review", neutral[ITEM_KIND.pullRequestReview]],
+	["conversation", { one: "conversation", many: "conversations" }],
+	["document", neutral[ITEM_KIND.document]],
+	["design", { one: "design", many: "designs" }],
+]);
+
 function nounOf(kind: string, options: readonly WorkOption[]) {
-	const matching = options.filter((option) => option.kind === kind);
+	const matching = options.filter((option) => option.kind === kind || option.practiceKind === kind);
 	if (matching.length > 0) {
 		const noun = workNames(matching.map(({ name }) => ({ key: kind, name })));
 		if (noun.one !== "work") {
 			return noun;
 		}
 	}
-	return isKnownItemKind(kind) ? neutral[kind] : undefined;
+	return isKnownItemKind(kind) ? neutral[kind] : practiceKinds.get(kind);
 }
 
 /** Generic totals use the vocabulary of all contributing options. Rows carry their own noun. */
@@ -86,7 +95,7 @@ export function itemKindNoun(
 export function workKindFilterLabel(kind: string, options: readonly WorkOption[]) {
 	const names = new Set(
 		options
-			.filter((option) => option.kind === kind)
+			.filter((option) => option.kind === kind || option.practiceKind === kind)
 			.map((option) => option.name.many)
 			.filter(hasText),
 	);
@@ -105,7 +114,7 @@ export function itemKindLabel(
 	return noun ? capitalise(count === 1 ? noun.one : noun.many) : "Other work";
 }
 export function collective(kind?: string): WorkNoun {
-	if (kind === "scm.pull_request_review") {
+	if (kind === "review" || kind === ITEM_KIND.pullRequestReview) {
 		return { one: "review", many: "reviews" };
 	}
 	return { one: "work", many: "work" };

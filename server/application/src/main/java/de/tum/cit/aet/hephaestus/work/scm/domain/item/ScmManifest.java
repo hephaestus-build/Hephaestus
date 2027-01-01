@@ -49,10 +49,10 @@ public interface ScmManifest extends IntegrationManifest {
                 Status.finished("closed", "Closed"));
     }
 
-    static WorkType issues() {
+    static WorkType issues(ItemKind issue) {
         return new WorkType(
-                "issue",
-                ScmItemEvents.ISSUE,
+                issue.equals(ScmItemEvents.WORK_ITEM) ? "work_item" : "issue",
+                issue,
                 List.of(
                         Status.open("no_reply", "No reply yet", WaitsFor.ASSIGNEE),
                         Status.open("open", "Open", null),
@@ -60,16 +60,14 @@ public interface ScmManifest extends IntegrationManifest {
     }
 
     /** The tools share the codes. Only the word for the reviewed work differs between the tools. */
-    static List<ActivityWord> activityWords(Words reviewed) {
-        var work = ScmItemEvents.PULL_REQUEST;
-        var issue = ScmItemEvents.ISSUE;
+    static List<ActivityWord> activityWords(ItemKind work, ItemKind issue, Words reviewed) {
         return List.of(
                 new ActivityWord("PULL_REQUEST_OPENED", work, "opened", counted("opened", reviewed)),
                 new ActivityWord("PULL_REQUEST_MERGED", work, "merged", counted("merged", reviewed)),
                 new ActivityWord("PULL_REQUEST_CLOSED", work, "closed", counted("closed", reviewed)),
-                review("REVIEW_APPROVED", "approved", reviewed),
-                review("REVIEW_CHANGES_REQUESTED", "requested changes", reviewed),
-                review("REVIEW_COMMENTED", "reviewed", reviewed),
+                review(work, "REVIEW_APPROVED", "approved", reviewed),
+                review(work, "REVIEW_CHANGES_REQUESTED", "requested changes", reviewed),
+                review(work, "REVIEW_COMMENTED", "reviewed", reviewed),
                 new ActivityWord("COMMENTED", work, "commented", with(reviewed, "comments")),
                 new ActivityWord("COMMENTED", issue, "commented", with(new Words("issue", "issues"), "comments")),
                 new ActivityWord("CODE_COMMENTED", work, "commented on the code", with(reviewed, "code comments")),
@@ -78,8 +76,8 @@ public interface ScmManifest extends IntegrationManifest {
     }
 
     /** Three answers of one review. A second review of the same work does not count again. */
-    private static ActivityWord review(String code, String did, Words work) {
-        return new ActivityWord(code, Set.of(ScmItemEvents.PULL_REQUEST), "REVIEWED", did, counted("reviewed", work));
+    private static ActivityWord review(ItemKind kind, String code, String did, Words work) {
+        return new ActivityWord(code, Set.of(kind), "REVIEWED", did, counted("reviewed", work));
     }
 
     private static Words counted(String outcome, Words work) {

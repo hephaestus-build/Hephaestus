@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.actions.scm.feedback;
 
-import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;

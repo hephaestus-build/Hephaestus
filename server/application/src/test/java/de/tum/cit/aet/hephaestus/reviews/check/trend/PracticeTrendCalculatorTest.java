@@ -62,7 +62,7 @@ class PracticeTrendCalculatorTest {
 
         assertThat(trend.support().reviewedWork()).isEqualTo(16);
         assertThat(trend.support().standingWork()).isEqualTo(4);
-        assertThat(trend.support().reviewedWorkKind()).isEqualTo(new ItemKind("scm.pull_request"));
+        assertThat(trend.support().reviewedWorkKind()).isEqualTo(new ItemKind("github.pull_request"));
         assertThat(trend.opportunities().stream().filter(EvidenceOpportunity::decided))
                 .hasSize(12);
     }
@@ -73,7 +73,7 @@ class PracticeTrendCalculatorTest {
                 List.of(
                         judged(40L, "2026-05-01T09:00:00Z", CheckOutcome.NOT_MET),
                         judged(40L, "2026-05-02T09:00:00Z", CheckOutcome.MET),
-                        clean(41L, "2026-05-03T09:00:00Z", new ItemKind("scm.issue"))),
+                        clean(41L, "2026-05-03T09:00:00Z", new ItemKind("github.issue"))),
                 Instant.parse("2026-01-01T00:00:00Z"),
                 properties);
 

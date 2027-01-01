@@ -66,23 +66,11 @@ Both rules are enforced in `SourceContract`'s constructor, so a catalog that bre
 
 A database row is not automatically authoritative for the current state of GitHub, GitLab, Slack, or Outline.
 
-### Required capture quality
+### What a capture proves
 
-Required capture quality is a fact about the source, recorded once in the catalog as `requiredQuality`.
-Each practice that names the source does not restate it.
-
-| Value                    | Meaning                                                                                               |
-| ------------------------ | ----------------------------------------------------------------------------------------------------- |
-| `ANY_CAPTURE`            | The capture must have succeeded. Whatever it holds, including nothing, is reviewable.                 |
-| `COMPLETE`               | The capture must cover the whole selected scope. A fragment cannot ground a judgment about the whole. |
-| `COMPLETE_AND_NON_EMPTY` | Complete, and containing something.                                                                   |
-
-The three values form a ladder, not two independent booleans.
-The fourth cell of the cross-product, non-empty but possibly partial, asserts something no source can support.
-A partial capture that contains something cannot rule out that the omitted part mattered.
-
-A source that cannot report `COMPLETE` may not demand it, and a source that can never be validly empty may not demand non-emptiness.
-Both are rejected when the catalog is read, so a requirement that would refuse every review permanently cannot be stated.
+`supportsComplete` means that the reader can verify coverage of the selected scope.
+`supportsEmpty` means that a successful read can return no entries.
+An incomplete read cannot prove that a part is absent.
 
 ### Privacy classes
 
@@ -167,7 +155,7 @@ The constraints with direct authoring consequences are:
 - The review discussion source (`scm.review-threads`) carries `review_decision` in `review_threads.json`.
   The core record carries no aggregate review decision.
 - Two cannot be partial: the pull-request diff and the document core record. An available diff is
-  also pinned. Its `requiredQuality` is `COMPLETE`: a verified empty range is available evidence.
+  also pinned. A verified empty range is available evidence.
   Each practice still needs its own review selection and supported result. Capture readiness assigns neither
   applicability nor an outcome. Missing, failed or incomplete required captures remain unready.
 

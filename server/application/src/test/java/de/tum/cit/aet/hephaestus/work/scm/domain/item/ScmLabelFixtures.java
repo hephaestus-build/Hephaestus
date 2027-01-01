@@ -3,6 +3,9 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabWorkItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabMergeRequestDescriptor;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabProjectDescriptor;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubManifest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabManifest;
@@ -47,6 +50,9 @@ public final class ScmLabelFixtures {
 
     static ItemDescriptorRegistry descriptors() {
         return new ItemDescriptorRegistry(List.of(
+                new GitLabProjectDescriptor(),
+                new GitLabMergeRequestDescriptor(),
+                new GitLabWorkItemDescriptor(),
                 new RepositoryItemDescriptor(),
                 new IssueItemDescriptor(),
                 new PullRequestItemDescriptor(),

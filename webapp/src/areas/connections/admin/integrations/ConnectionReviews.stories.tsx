@@ -56,7 +56,7 @@ export const TurningOn = meta.story({
 export const ReadyToRead = meta.story({
 	play: async ({ args, canvas }) => {
 		await expect(canvas.getByText("Ready to read")).toBeVisible();
-		await expect(canvas.getByText(/hasn’t seen a pull request/u)).toBeVisible();
+		await expect(canvas.getByText("No pull request is available to show.")).toBeVisible();
 		const toggle = canvas.getByRole("switch", {
 			name: "May Hephaestus comment in these repositories?",
 		});
@@ -146,7 +146,7 @@ export const NoSelectionLeft = meta.story({
 	},
 });
 export const Loading = meta.story({
-	args: { reading: "waiting", permission: { status: "loading" }, latest: { status: "loading" } },
+	args: { reading: "loading", permission: { status: "loading" }, latest: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("switch")).not.toBeInTheDocument();
 		await expect(canvas.queryByText("Ready to read")).not.toBeInTheDocument();
@@ -186,8 +186,16 @@ export const LatestUnavailable = meta.story({
 		latest: { status: "error", error: new Error("503"), pending: false, onRetry: fn() },
 	},
 	play: async ({ canvas, args }) => {
-		await expect(canvas.queryByText(/hasn’t seen/u)).not.toBeInTheDocument();
+		await expect(canvas.queryByText(/is available to show/u)).not.toBeInTheDocument();
 		await userEvent.click(canvas.getByRole("switch"));
 		await expect(args.onChange).toHaveBeenCalledWith(false);
+	},
+});
+
+export const PermissionOnly = meta.story({
+	args: { latest: undefined },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("switch")).toBeEnabled();
+		await expect(canvas.queryByText(/pull request/u)).not.toBeInTheDocument();
 	},
 });

@@ -24,6 +24,7 @@ afterEach(restoreNavigation);
 const slackProvider: IdentityProviderView = {
 	registrationId: "slack",
 	displayName: "Slack",
+	serverId: 14,
 	providerType: "SLACK",
 	use: "LINK_ONLY",
 };
@@ -36,6 +37,7 @@ const slackIdentity: Wire<IdentityView> = {
 		nativeLabel: "U0OCTO",
 	}),
 	id: 3,
+	serverId: 14,
 	providerType: "SLACK",
 	canDisconnect: true,
 	use: "LINK_ONLY",

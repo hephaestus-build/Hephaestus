@@ -351,7 +351,6 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
                         null,
                         null,
                         null,
-                        null,
                         null))
                 .isOne());
         assertThat(decisions.find(work.workspaceId(), id)).isEmpty();

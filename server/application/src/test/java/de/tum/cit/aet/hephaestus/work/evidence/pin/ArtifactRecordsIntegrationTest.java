@@ -281,7 +281,8 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
         String slug = "proof-" + workspace;
         UUID object = UUID.randomUUID();
         UUID owner = UUID.randomUUID();
-        var address = JsonNodeFactory.instance.objectNode().put("connectionId", 2);
+        var address =
+                JsonNodeFactory.instance.objectNode().put("connectionId", 2).put("identity", "note-v1");
         address.putObject("address").put("item", "3");
         address.putArray("targets").add("4/7");
         var metadata = new ArtifactIndex.Metadata("input", "part", address, 42, List.of(), List.of("source"), null);
@@ -303,8 +304,10 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
                     .isEmpty();
             assertThat(records.page(workspace, after, new String[] {"someone-else"}, false))
                     .hasSize(1);
+            assertThat(records.version(workspace, "note-v1")).isEmpty();
             for (String kind : List.of("TRACE", "CASE")) {
                 records.recordRead(workspace, object, kind, owner, kind, address, null);
+                assertThat(records.version(workspace, "note-v1")).contains(object);
                 assertThat(records.reads(workspace, kind))
                         .singleElement()
                         .satisfies(
@@ -324,6 +327,7 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
                                     object)))
                     .isTrue();
             records.release(workspace, "CASE", owner);
+            assertThat(records.version(workspace, "note-v1")).isEmpty();
             assertThat(records.due(workspace, 10)).isEmpty();
             records.inWorkspace(
                     workspace,
