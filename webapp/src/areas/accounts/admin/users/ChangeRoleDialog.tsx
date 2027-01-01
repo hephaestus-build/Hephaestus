@@ -1,4 +1,4 @@
-import { AlertCircle, type LucideIcon } from "lucide-react";
+import { AlertCircle, ShieldCheck, ShieldOff } from "lucide-react";
 
 import type { AdminAccountView } from "@/api/types.gen";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -15,12 +15,12 @@ import {
 } from "@/components/ui/alert-dialog";
 import { hasText } from "@/lib/text";
 
-import { accountName, APP_ROLE_LABELS, type AppRole } from "./account-labels";
+import { accountName, hasAdminRole, roleAction, type AdminScope } from "./account-labels";
 
 export interface ChangeRoleDialogProps {
 	/** The user whose role is being changed; `null` keeps the dialog closed. */
 	user: AdminAccountView | null;
-	icon: LucideIcon;
+	scope: AdminScope;
 	pending: boolean;
 	/**
 	 * Server refusal (e.g. last-admin 409) shown inline while the dialog is open. The dialog stays
@@ -28,28 +28,21 @@ export interface ChangeRoleDialogProps {
 	 */
 	errorMessage?: string;
 	onOpenChange: (open: boolean) => void;
-	onConfirm: (user: AdminAccountView, nextRole: AppRole) => void;
+	onConfirm: () => void;
 }
 
-/**
- * Confirms toggling a single account between User and Instance admin. Granting Instance admin is an
- * elevation, so it is surfaced as a destructive-styled confirmation; revoking is neutral.
- *
- * The API (`UpdateAccountRequest`) only supports `appRole` today — there are
- * no status or feature-flag fields to expose, so this is intentionally a single binary
- * confirmation rather than a multi-field form.
- */
+/** Confirm one role change. A person can hold both roles independently. */
 export function ChangeRoleDialog({
 	user,
-	icon: Icon,
+	scope,
 	pending,
 	errorMessage,
 	onOpenChange,
 	onConfirm,
 }: ChangeRoleDialogProps) {
-	const isAdmin = user?.appRole === "APP_ADMIN";
-	const nextRole: AppRole = isAdmin ? "USER" : "APP_ADMIN";
-	const granting = nextRole === "APP_ADMIN";
+	const granting = user === null || !hasAdminRole(user, scope);
+	const action = roleAction(scope, granting);
+	const Icon = granting ? ShieldCheck : ShieldOff;
 	const name = accountName(user);
 
 	return (
@@ -59,21 +52,17 @@ export function ChangeRoleDialog({
 					<AlertDialogMedia>
 						<Icon className={granting ? "text-destructive" : undefined} aria-hidden />
 					</AlertDialogMedia>
-					<AlertDialogTitle>
-						{granting ? "Grant instance admin?" : "Revoke instance admin?"}
-					</AlertDialogTitle>
+					<AlertDialogTitle>{action}?</AlertDialogTitle>
 					<AlertDialogDescription>
-						{granting ? (
-							<>
-								<strong>{name}</strong> gets the {APP_ROLE_LABELS[nextRole]} role. They can manage
-								the instance and other accounts.
-							</>
-						) : (
-							<>
-								<strong>{name}</strong> loses instance admin access and returns to the{" "}
-								{APP_ROLE_LABELS[nextRole]} role.
-							</>
-						)}
+						<strong>{name}</strong>{" "}
+						{scope === "organization"
+							? granting
+								? "can manage people, sign-in methods and settings for this organization."
+								: "loses organization admin access and must sign in again."
+							: granting
+								? "gets the Instance admin role and can manage the installation."
+								: "loses instance admin access."}{" "}
+						Workspace roles stay the same.
 					</AlertDialogDescription>
 				</AlertDialogHeader>
 				{hasText(errorMessage) && (
@@ -87,13 +76,9 @@ export function ChangeRoleDialog({
 					<AlertDialogAction
 						pending={pending}
 						variant={granting ? "destructive" : "default"}
-						onClick={() => {
-							if (user !== null) {
-								onConfirm(user, nextRole);
-							}
-						}}
+						onClick={onConfirm}
 					>
-						{granting ? "Grant instance admin" : "Revoke instance admin"}
+						{action}
 					</AlertDialogAction>
 				</AlertDialogFooter>
 			</AlertDialogContent>
