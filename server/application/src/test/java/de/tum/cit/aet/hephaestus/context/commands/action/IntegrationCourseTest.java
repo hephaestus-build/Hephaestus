@@ -485,6 +485,45 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
         assertThat(last.expiresAt()).isNull();
     }
 
+    /** The erasure of a person knows only the work and the id of the comment in the tool. */
+    @Test
+    void shouldTakeBackACommentByItsPlaceAndAskTheToolOnce() {
+        open();
+        String comment = confirmed("comment");
+        String resolution = confirmed("resolve");
+        when(rows.receiptsOn(1, List.of("7"))).thenReturn(List.of(resolution, comment));
+        var written = source("comment", false);
+        String place = mapper.readValue(comment, IntegrationOutbox.Receipt.class)
+                .parts()
+                .getFirst()
+                .location()
+                .object();
+        String irreversible = mapper.readValue(resolution, IntegrationOutbox.Receipt.class)
+                .parts()
+                .getFirst()
+                .location()
+                .object();
+
+        assertThat(actions.takeBack(1, "7", place, "erasure:1", AT)).isEqualTo(IntegrationActions.TakeBack.QUEUED);
+        var removal = ArgumentCaptor.forClass(ActionRequest.class);
+        verify(queue).enqueue(removal.capture());
+        assertThat(removal.getValue().wanted()).isEqualTo(Wanted.GONE);
+        assertThat(removal.getValue().idempotencyKey()).isEqualTo(written.id(true));
+        assertThat(removal.getValue().laneKey()).isEqualTo(written.id(false));
+
+        var earlier = mock(LaneAction.class);
+        when(queue.byKeys(1, List.of(written.id(true)))).thenReturn(Map.of(written.id(true), earlier));
+        when(earlier.state()).thenReturn(ActionState.DONE, ActionState.FAILED);
+        assertThat(actions.takeBack(1, "7", place, "erasure:2", AT)).isEqualTo(IntegrationActions.TakeBack.GONE);
+        assertThat(actions.takeBack(1, "7", place, "erasure:3", AT)).isEqualTo(IntegrationActions.TakeBack.IMPOSSIBLE);
+
+        assertThat(actions.takeBack(1, "7", irreversible, "erasure:4", AT))
+                .isEqualTo(IntegrationActions.TakeBack.IMPOSSIBLE);
+        assertThat(actions.takeBack(1, "7", "unknown", "erasure:5", AT))
+                .isEqualTo(IntegrationActions.TakeBack.IMPOSSIBLE);
+        verify(queue).enqueue(removal.capture());
+    }
+
     @Test
     void rejectsAnotherOperationAndRemovalOfAnotherMessage() {
         var source = source("comment", false);

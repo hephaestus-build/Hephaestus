@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -18,17 +17,12 @@ import de.tum.cit.aet.hephaestus.context.commands.spi.ActionTargets;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
-import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.quillroom.QuillroomStore;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.context.evidence.Looked;
-import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocumentRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineTestFixtures;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.privacy.FeedbackPlanPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.PointsOnWork.Points;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackPlanDTO.Removal;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.provenance.ProvenanceVerifier;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentoring.together.Answer;
 import de.tum.cit.aet.hephaestus.mentoring.together.Entry;
 import de.tum.cit.aet.hephaestus.mentoring.together.EntryKey;
@@ -50,9 +44,6 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspacePurgeBloc
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelectionIncomplete;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStillRemoving;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -60,7 +51,6 @@ import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
-import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -70,7 +60,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -156,9 +145,6 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
-
-    @Autowired
-    private OutlineDocumentRepository outlineDocuments;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -262,8 +248,8 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         say("w1");
         assertThat(run()).containsInstanceOf(ActionResult.Done.class);
 
-        // The tool has no address for this widget, so the place is the tool and the ID that it gave to the comment.
-        assertThat(placesOutside()).containsExactly(new ExternalDelivery(ws, StampIntegration.TOOL + " stamp-1"));
+        // The work has no address, so the place is its kind and the ID that the tool gave to the comment.
+        assertThat(placesOutside()).containsExactly(new ExternalDelivery(ws, ItemKind.CAPTURED_BOARD + " stamp-1"));
     }
 
     /** The workspace switched the removal off for sessions, and new code arrives. Neither stops the author's wish. */
@@ -417,168 +403,6 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(say("w2")).isInstanceOf(Answer.Refused.class);
         assertThat(run()).isEmpty();
         assertThat(tool.writes).hasValue(1);
-    }
-
-    /** The comment tells the author, and it can show what a colleague wrote. Nothing on the work says whose erasure it is. */
-    @Test
-    void shouldTakeBackACommentThatRestsOnAnErasedColleagueAndKeepWhatTheAuthorWasTold() {
-        var colleague = restsOnAColleague("door-colleague-resting");
-        long before = plans.picture(ws, item).n();
-
-        prepareErasure(colleague);
-        prepareErasure(colleague);
-        assertThatThrownBy(() -> eraseResting(colleague))
-                .as("the tool still shows the comment")
-                .isInstanceOf(PersonDataStillRemoving.class);
-        assertThat(run()).containsInstanceOf(ActionResult.Done.class);
-        assertThat(run()).as("two passes are one removal").isEmpty();
-
-        assertThat(tool.stamps).isEmpty();
-        assertThat(entry()).extracting(Entry::state, Entry::tookBack).containsExactly(Entry.State.SAID, true);
-        assertThat(plans.since(ws, item, Sessions.shared(item), before))
-                .extracting(News::what)
-                .containsExactly("removed: the comment that must go");
-        assertThat(restingPlaces(colleague)).isEmpty();
-        assertThat(eraseResting(colleague)).isEqualTo(1);
-        assertThat(restingRows(colleague).rows()).isEmpty();
-        assertThat(intent("w1").state()).isEqualTo(Intent.State.CONFIRMED);
-    }
-
-    /** The erasure deletes the message in a later step, so the comment must name the person before that. */
-    @Test
-    void shouldTakeBackACommentOnlyWhenItsSenderHadReadWorkOfThePerson() {
-        long account = accountId(persistUser("door-colleague-read"));
-        var colleague = new PersonScope(account, List.of(), List.of());
-        long channel = WorkFixtures.active(ws, ThreadEvents.THREAD);
-        var slack = new SlackThreadTestSupport(jdbc, channel);
-        slack.seedChannel(ws, "T1", "C1", "ACTIVE");
-        long others = slack.seedThread(ws, "C1", "1795680000.000000", "1795680000.000000", 1, "{}")
-                .itemId();
-        long theirs = slack.seedThread(ws, "C1", "1795680900.000001", "1795680900.000001", 1, "{" + account + "}")
-                .itemId();
-        jdbc.update("""
-                INSERT INTO slack.message
-                    (workspace_id,connection_id,slack_team_id,slack_channel_id,slack_ts,author_account_id,text)
-                VALUES (?,?,'T1','C1','1795680900.000001',?,'Own message')
-                """, ws, channel, account);
-        say("w1");
-        assertThat(run()).containsInstanceOf(ActionResult.Done.class);
-
-        senderHadLookedAt(others);
-        prepareErasure(colleague);
-        assertThat(restingRows(colleague).rows()).isEmpty();
-        assertThat(run()).isEmpty();
-        assertThat(tool.stamps).hasSize(1);
-
-        senderHadLookedAt(theirs);
-        prepareErasure(colleague);
-        jdbc.update("DELETE FROM slack.message WHERE author_account_id=?", account);
-        assertThat(run()).containsInstanceOf(ActionResult.Done.class);
-        assertThat(tool.stamps).isEmpty();
-        assertThat(eraseResting(colleague)).isEqualTo(1);
-    }
-
-    /** The preparation has no transaction of its own, and the rows of a document open only inside their workspace. */
-    @Test
-    void shouldNameThePersonOnACommentWhoseSenderHadReadTheirDocument() {
-        var document = OutlineTestFixtures.document(
-                outlineDocuments,
-                OutlineTestFixtures.connection(
-                        connections, workspaceRepository.findById(ws).orElseThrow()));
-        var colleague = new PersonScope(
-                accountId(persistUser("door-colleague-document")),
-                List.of(),
-                List.of(),
-                List.of(),
-                List.of(Objects.requireNonNull(document.getId())),
-                List.of());
-        say("w1");
-        assertThat(run()).containsInstanceOf(ActionResult.Done.class);
-        senderHadLookedAt(Objects.requireNonNull(document.getItemId()));
-
-        assertThat(restingRows(colleague).rows()).hasSize(1);
-        prepareErasure(colleague);
-
-        jdbc.update("DELETE FROM outline.document WHERE id=?", document.getId());
-        assertThat(restingRows(colleague).rows())
-                .as("the comment names the person, also after their document is gone")
-                .hasSize(1);
-    }
-
-    private void senderHadLookedAt(long read) {
-        PostgreSQLTestContainer.ownerJdbc()
-                .update(
-                        "UPDATE send_intent SET looked=ARRAY[?] WHERE item_id=? AND intent_key='w1'",
-                        Looked.item(read),
-                        item);
-    }
-
-    /** The tool refuses. An administrator gets the place, and no words and no reason. */
-    @Test
-    void shouldGiveThePlaceOfARestingCommentThatCouldNotBeTakenBack() {
-        var colleague = restsOnAColleague("door-colleague-stuck");
-        tool.forbid("The tool is read only now.");
-
-        prepareErasure(colleague);
-        run();
-
-        assertThat(restingPlaces(colleague))
-                .containsExactly(new ExternalDelivery(ws, StampIntegration.TOOL + " stamp-1"));
-        assertThat(eraseResting(colleague))
-                .as("the administrator has seen this selection")
-                .isEqualTo(1);
-        assertThat(tool.stamps).hasSize(1);
-    }
-
-    /** A pass that began before the removal failed did not show the place to anybody. */
-    @Test
-    void shouldStopWhenTheRemovalFailedAfterTheSelection() {
-        var colleague = restsOnAColleague("door-colleague-late");
-        tool.forbid("The tool is read only now.");
-        var before = restingRows(colleague);
-        prepareErasure(colleague);
-        run();
-
-        assertThatThrownBy(() -> resting(colleague, (store, _) -> store.erase(before, colleague)))
-                .isInstanceOf(PersonDataSelectionIncomplete.class);
-    }
-
-    /** Says w1 to the author. As the evidence of its Finding says, it can show words of the returned person. */
-    private PersonScope restsOnAColleague(String login) {
-        long colleague = accountId(persistUser(login));
-        say("w1");
-        assertThat(run()).containsInstanceOf(ActionResult.Done.class);
-        PostgreSQLTestContainer.ownerJdbc()
-                .update(
-                        "UPDATE send_intent SET writer_account_ids=ARRAY[?]::bigint[] WHERE item_id=? AND intent_key='w1'",
-                        colleague,
-                        item);
-        return new PersonScope(colleague, List.of(), List.of());
-    }
-
-    /** Each pass of an erasure prepares outside a transaction, before its steps. */
-    private void prepareErasure(PersonScope person) {
-        store("resting_comment").prepareErasure(restingRows(person), person);
-    }
-
-    private long eraseResting(PersonScope person) {
-        return resting(person, (store, selected) -> store.erase(selected, person));
-    }
-
-    private PersonDataSelection restingRows(PersonScope person) {
-        return resting(person, (_, selected) -> selected);
-    }
-
-    private List<ExternalDelivery> restingPlaces(PersonScope person) {
-        return resting(person, (store, selected) -> store.externalDeliveries(selected));
-    }
-
-    private <T> T resting(PersonScope person, BiFunction<PersonDataContributor, PersonDataSelection, T> read) {
-        return Objects.requireNonNull(transactions.execute(_ -> {
-            owners.ofJob(Objects.requireNonNull(person.accountId()));
-            var store = store("resting_comment");
-            return read.apply(store, store.select(person));
-        }));
     }
 
     @Test
