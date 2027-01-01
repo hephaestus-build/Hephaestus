@@ -96,7 +96,6 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "Practice", // has direct Workspace field
             "Result", // direct workspace_id scalar
             "ReviewItemCopiedIdentity", // direct workspace_id scalar
-            "FeedbackCopiedIdentity", // direct workspace_id scalar
             "SessionRecord", // direct workspace_id scalar
             // Through Workspace.organizationId (ID-based relationship via JOIN)
             "OrganizationMembership", // organizationId -> Workspace.organizationId
