@@ -10,6 +10,11 @@ declare const __INTEGRATION_PAGES__: Readonly<Record<string, string>>;
 
 const providerGuides = [
 	[
+		"integrations/Overview",
+		"Integrations · Start here",
+		"./?path=/story/integrations-overview--start-here",
+	],
+	[
 		"integrations/Items/Ladder",
 		"Compare reference levels",
 		"./?path=/story/integrations-items-ladder--all-levels",

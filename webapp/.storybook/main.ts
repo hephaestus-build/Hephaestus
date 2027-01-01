@@ -63,6 +63,7 @@ export default defineMain({
 				groups.map(({ name }) => name),
 				"integrations",
 				[
+					"Overview",
 					"Items",
 					"Citations",
 					"GitHub",
