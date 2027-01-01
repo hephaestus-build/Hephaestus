@@ -4,6 +4,9 @@ import {
 	defineTask,
 	defineTool,
 	LiveDoc,
+	GenerationTask,
+	hook,
+	UserEntry,
 	SubmissionSettled,
 	type Harness,
 	type TaskId,
@@ -226,6 +229,35 @@ export function questions(java: Java) {
 	const extension = defineExtension({
 		name: "questions",
 		tasks: [confirm],
+		hooks: [
+			hook(GenerationTask, {
+				async onYield(answer, api, ctx) {
+					if (
+						answer.stopReason !== "stop" ||
+						answer.content.some((block) => block.type === "text" && block.text.trim().length > 0)
+					) {
+						return;
+					}
+					const live = await api.snapshot(LiveDoc, api.conversationId, ctx);
+					const run = live?.run;
+					if (run?.first === undefined || run.turns >= 3) {
+						return;
+					}
+					// Pi resets the tool limit on continuation. Its user entry survives a restart.
+					const page = await api.entries({ minEntryId: run.first }, 32, undefined, ctx);
+					if (
+						page.next !== undefined ||
+						page.items.some((entry) => entry.kind === UserEntry.kind)
+					) {
+						return;
+					}
+					return {
+						kind: "continue",
+						continue: "Your answer was empty. Answer the question or call end and give the reason.",
+					};
+				},
+			}),
+		],
 		tools: [
 			...workTools(async (op, input, api) => {
 				const active = await api.commit(async (tx) => activeQuestion(tx, api.conversationId), cx);

@@ -126,6 +126,9 @@ function answer(raw: string) {
 	}
 	const latest = messages.findLast((m) => m.role === "user");
 	const content = JSON.stringify(latest);
+	if (content.includes("Why is this empty?") || content.includes("Your answer was empty.")) {
+		return { words: " " };
+	}
 	if (content.includes("No answer needed.")) {
 		return { name: "end", arguments: { reason: "They asked for silence." } };
 	}
@@ -192,6 +195,10 @@ async function open(env: Env, key: string, body: z.infer<typeof call>["body"]) {
 	if (input.version === "withdrawn") {
 		return ok({ state: "gap", reason: "refused" });
 	}
+	const versions: Record<string, string> = {
+		empty: "Why is this empty?",
+		silent: "No answer needed.",
+	};
 	return ok({
 		...input,
 		state: "opened",
@@ -209,13 +216,12 @@ async function open(env: Env, key: string, body: z.infer<typeof call>["body"]) {
 				place: "comment",
 				kind: "text",
 				content:
-					input.version === "silent"
-						? "No answer needed."
-						: {
-								"review:11": "Did CI pass?",
-								"review:12": "Which check passed?",
-								"review:13": "Did that check fail?",
-							}[input.member],
+					versions[input.version] ??
+					{
+						"review:11": "Did CI pass?",
+						"review:12": "Which check passed?",
+						"review:13": "Did that check fail?",
+					}[input.member],
 			},
 		],
 	});

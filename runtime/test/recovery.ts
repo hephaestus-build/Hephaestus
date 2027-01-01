@@ -204,7 +204,16 @@ assert.deepEqual(settled.settle, settled.reserve);
 for (const event of [id, ...followUps.map((q) => q.id)]) {
 	assert.equal(settled.reserve.filter((r) => r.details === event).length, 2);
 }
-for (const version of ["stopping", "silent", "withdrawn", "v2", "truncated", "budget", "blocked"]) {
+for (const version of [
+	"stopping",
+	"empty",
+	"silent",
+	"withdrawn",
+	"v2",
+	"truncated",
+	"budget",
+	"blocked",
+]) {
 	const previous = state.parse(await request());
 	const next = crypto.randomUUID();
 	await request(
@@ -236,7 +245,10 @@ for (const version of ["stopping", "silent", "withdrawn", "v2", "truncated", "bu
 	if (version === "budget") {
 		assert.equal(after.reserve.at(-1)?.details, next);
 	}
-	if (version === "silent") {
+	if (version === "empty") {
+		assert.equal(after.provider.length, previous.provider.length + 2);
+		assert.equal(after.settle.filter((call) => call.details === next).length, 2);
+	} else if (version === "silent") {
 		assert.equal(after.provider.length, previous.provider.length + 1);
 		assert.equal(after.settle.at(-1)?.details, next);
 		assert.deepEqual(JSON.parse(after.provider.at(-1)?.details ?? "null"), {
