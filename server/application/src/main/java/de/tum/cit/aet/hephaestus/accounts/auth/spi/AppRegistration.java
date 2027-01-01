@@ -1,0 +1,18 @@
+package de.tum.cit.aet.hephaestus.accounts.auth.spi;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import java.util.Set;
+
+/** Credentials and permissions that an integration asks the administrator to register. */
+public record AppRegistration(
+        IntegrationKind kind,
+        Set<String> serverUrls,
+        Set<String> scopes,
+        Set<String> optionalScopes,
+        boolean signingSecret) {
+    public AppRegistration {
+        serverUrls = Set.copyOf(serverUrls);
+        scopes = Set.copyOf(scopes);
+        optionalScopes = Set.copyOf(optionalScopes);
+    }
+}
