@@ -29,7 +29,7 @@ interface SectionOwnProps
 	/**
 	 * Lets the reader fold the section away: the heading becomes a button and the choice is kept in
 	 * this browser under this key, one per page and section ("practice-reviews-overview:queue").
-	 * Only for admin pages and for guidance such as Get started; a developer's practice surface never
+	 * Only for admin pages and for guidance; a developer's practice surface never
 	 * hides its feedback.
 	 */
 	foldKey?: string;
