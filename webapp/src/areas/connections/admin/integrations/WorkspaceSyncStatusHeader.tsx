@@ -412,7 +412,9 @@ function SyncDetails({
 	announce: boolean;
 }) {
 	const now = useNow();
-	const nextRun = nextRunLabel(status.nextScheduledSyncAt, now);
+	// A connection that is not active has no next run, whatever the schedule still holds.
+	const nextRun =
+		status.connectionState === "ACTIVE" ? nextRunLabel(status.nextScheduledSyncAt, now) : undefined;
 
 	return (
 		<div className="flex flex-wrap items-center gap-x-3 gap-y-2">

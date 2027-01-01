@@ -560,6 +560,7 @@ export const ConnectionInactive = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: /sync now/iu })).not.toBeInTheDocument();
+		await expect(canvas.queryByText(/next run/u)).toBeNull();
 	},
 });
 
