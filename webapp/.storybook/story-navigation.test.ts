@@ -6,9 +6,10 @@ import { expect, it } from "vitest";
 
 import { recipes, workflows } from "@/stories/recipes";
 import { reviewIds } from "@/stories/review-ids";
+import { reviewPages } from "@/stories/review-pages";
 import { productAreas } from "@/stories/story-groups";
 
-import { componentIndex, sharedStories } from "./shared-stories";
+import { componentIndex, reviewIndex, sharedStories } from "./shared-stories";
 
 const areas = path.resolve(import.meta.dirname, "../src/areas");
 const products = readdirSync(areas, { recursive: true, encoding: "utf8" })
@@ -90,4 +91,23 @@ const reviewed = [...sharedStories().titles.values()].filter((title) =>
 it.each(reviewed)("gives %s a review ID", (title) => {
 	const component = path.posix.basename(title);
 	expect(reviewIds[component]).toMatch(/^(?:PT|UI)-\d+$/u);
+});
+
+it("gives each page one place in the Review guide", () => {
+	const placed: string[] = reviewPages.flatMap(({ pages }) => pages.map(([file]) => file));
+	expect(new Set(placed).size).toBe(placed.length);
+	const tagged = reviewIndex(sharedStories().titles).pages.map(({ file }) => file);
+	expect(tagged.filter((file) => !placed.includes(file))).toStrictEqual([]);
+	expect(placed.filter((file) => !tagged.includes(file))).toStrictEqual([]);
+});
+
+it("writes each list of tags as an array, so the Review guide can read the page tag", () => {
+	const src = path.resolve(import.meta.dirname, "../src");
+	const stories = readdirSync(src, { recursive: true, encoding: "utf8" }).filter((file) =>
+		/\.stories\.tsx?$/u.test(file),
+	);
+	const computed = stories.filter((file) =>
+		/\btags(?:\s*:\s*[^[\s]|\s*[,}])/u.test(readFileSync(path.join(src, file), "utf8")),
+	);
+	expect(computed).toStrictEqual([]);
 });

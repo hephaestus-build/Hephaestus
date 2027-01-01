@@ -8,7 +8,7 @@ import { groups } from "../src/stories/primitive-groups.ts";
 // oxlint-disable-next-line import/no-relative-parent-imports -- Storybook loads this configuration outside the app resolver.
 import { productAreas, patternGroups } from "../src/stories/story-groups.ts";
 import { storybookChunkBudgets } from "./chunk-budgets.ts";
-import { sharedStories, componentIndex } from "./shared-stories.ts";
+import { sharedStories, componentIndex, reviewIndex } from "./shared-stories.ts";
 
 const require = createRequire(import.meta.url);
 
@@ -48,6 +48,7 @@ export default defineMain({
 				"design-system",
 				[
 					"Start",
+					"Review",
 					"Foundations",
 					"Library",
 					"Workflows",
@@ -196,6 +197,7 @@ export default defineMain({
 					),
 				),
 				__PRIMITIVE_PARTS__: JSON.stringify(parts),
+				__REVIEW_INDEX__: JSON.stringify(reviewIndex(shared.titles)),
 			},
 		});
 	},

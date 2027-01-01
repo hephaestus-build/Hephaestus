@@ -1,0 +1,11 @@
+import { Meta, Story, Unstyled } from "@storybook/addon-docs/blocks";
+import * as Examples from "./examples/Review.stories";
+import styles from "./Guide.module.css";
+
+<Meta />
+
+<Unstyled>
+  <div className={styles.guide}>
+    <Story meta={Examples} of={Examples.Review} />
+  </div>
+</Unstyled>

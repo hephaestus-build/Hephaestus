@@ -1,8 +1,12 @@
 import { readdirSync, readFileSync, existsSync } from "node:fs";
 import path from "node:path";
+import { storyNameFromExport, toId } from "storybook/internal/csf";
 import { parseSync } from "vite-plus";
 // oxlint-disable-next-line import/no-relative-parent-imports -- Storybook loads its config outside the app resolver.
+import type { ReviewEntry } from "../src/stories/review-pages.ts";
+// oxlint-disable-next-line import/no-relative-parent-imports -- Storybook loads its config outside the app resolver.
 import { primitiveGroups, patternGroup } from "../src/stories/story-groups.ts";
+import { startCase } from "./component-name.ts";
 
 // Checks compare behavior across components. They appear under Design system.
 const checks = [
@@ -131,10 +135,10 @@ export function sharedStories() {
 	return { entries, titles };
 }
 
-// Only link documented siblings with a direct production import. Tests, fixtures and
-// type-only imports do not show where a reader can try a component in the product.
-export function componentIndex(shared: ReadonlyMap<string, string>) {
-	const src = path.resolve(import.meta.dirname, "../src");
+const src = path.resolve(import.meta.dirname, "../src");
+
+/** The Storybook title of each story file outside the design system, by its path under `src` without the extension. */
+function storyTitles(shared: ReadonlyMap<string, string>) {
 	const titles = new Map(shared);
 	for (const file of readdirSync(path.join(src, "areas"), { recursive: true, encoding: "utf8" })) {
 		if (/\.stories\.tsx?$/u.test(file)) {
@@ -142,6 +146,74 @@ export function componentIndex(shared: ReadonlyMap<string, string>) {
 			titles.set(`areas/${stem}`, `product/${stem}`);
 		}
 	}
+	return titles;
+}
+
+const TAGS = /tags:\s*\[(?<tags>[^\]]*)\]/gu;
+
+function hasTag(source: string, tag: string) {
+	return [...source.matchAll(TAGS)].some(
+		(match) => match.groups?.tags?.includes(`"${tag}"`) === true,
+	);
+}
+
+/**
+ * What the Review guide lists: each story file with the `page` or the `drawer-level` tag, and each
+ * shared pattern and tool component. A tag on the meta counts for the file, and a tag on a story
+ * makes that story the one to open. A tag must be an array literal, because this reads the source.
+ */
+export function reviewIndex(shared: ReadonlyMap<string, string>) {
+	const pages: ReviewEntry[] = [];
+	const levels: ReviewEntry[] = [];
+	const parts: ReviewEntry[] = [];
+	for (const [file, title] of storyTitles(shared)) {
+		const story = [".stories.tsx", ".stories.ts"]
+			.map((ext) => path.join(src, `${file}${ext}`))
+			.find((candidate) => existsSync(candidate));
+		if (story === undefined) {
+			continue;
+		}
+		const source = readFileSync(story, "utf8");
+		const exports = parseSync(story, source).module.staticExports.flatMap(
+			({ start, end, entries }) =>
+				entries.flatMap(({ exportName: { name }, isType }) =>
+					isType || name === null ? [] : [{ name, text: source.slice(start, end) }],
+				),
+		);
+		const first = exports[0];
+		if (first === undefined) {
+			continue;
+		}
+		const meta = source.slice(0, source.indexOf(first.text));
+		const entryFor = (opened: { name: string }): ReviewEntry => ({
+			file,
+			title,
+			name: startCase(path.posix.basename(title)),
+			docs: toId(title, "docs"),
+			open: toId(title, storyNameFromExport(opened.name)),
+			stories: exports.length,
+		});
+		const tagged = (tag: string) =>
+			hasTag(meta, tag) ? first : exports.find(({ text }) => hasTag(text, tag));
+		const page = tagged("page");
+		const level = tagged("drawer-level");
+		if (page) {
+			pages.push(entryFor(page));
+		}
+		if (level) {
+			levels.push(entryFor(level));
+		}
+		if (/^(?:patterns|integrations)\//u.test(title)) {
+			parts.push(entryFor(first));
+		}
+	}
+	return { pages, levels, parts };
+}
+
+// Only link documented siblings with a direct production import. Tests, fixtures and
+// type-only imports do not show where a reader can try a component in the product.
+export function componentIndex(shared: ReadonlyMap<string, string>) {
+	const titles = storyTitles(shared);
 	const graph: Record<string, string[]> = {};
 	const modules: Record<string, string> = {};
 	const parts: Record<string, string[]> = {};
