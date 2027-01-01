@@ -109,7 +109,7 @@ export class Room extends DurableObject<Env> {
 	}
 }
 const call = z.object({
-	op: z.enum(["open", "receipt", "together", "decided"]),
+	op: z.enum(["open", "offers", "receipt", "together", "decided"]),
 	key: z.string(),
 	body: z.object({
 		owner: z.strictObject({ kind: z.literal("session"), address: z.literal("shared:42") }),
@@ -129,6 +129,15 @@ const worker = {
 		if (new URL(request.url).hostname === "java") {
 			const { op, key, body } = call.parse(await request.json());
 
+			if (op === "offers") {
+				const state = await receiver.inspect();
+				return ok({
+					offers:
+						(state.blocked?.length ?? 0) > 0
+							? []
+							: [{ name: "reply", words: "Answer the thread.", inputs: [], own: [] }],
+				});
+			}
 			if (op === "open") {
 				await record(env, "question", key, {
 					input: body.input,
@@ -143,6 +152,9 @@ const worker = {
 						version: z.string(),
 					})
 					.parse(body.input);
+				if (input.version === "blocked") {
+					await receiver.record("blocked", key, "");
+				}
 				if (input.version === "withdrawn") {
 					return ok({ state: "gap", reason: "refused" });
 				}
@@ -155,7 +167,8 @@ const worker = {
 					filterHelp: "",
 					parts: {},
 					relations: {},
-					version: "v1",
+					version: input.version === "v2" ? "v1" : input.version,
+					...(input.version === "truncated" ? { gap: "incomplete", cursor: "1" } : {}),
 					evidence: "comment",
 					content: [{ place: "comment", kind: "text", content: "Did CI pass?" }],
 				});

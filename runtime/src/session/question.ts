@@ -10,7 +10,7 @@ import { z } from "zod";
 import type { Envelope } from "#src/contract/session.ts";
 import { sha } from "#src/transport.ts";
 import { cx } from "./index.ts";
-import { parts, recorded, type Java } from "./java.ts";
+import { offers, parts, type Java } from "./java.ts";
 import { results } from "./reads.ts";
 import { RefusedError } from "./refused.ts";
 import { character } from "./tools.ts";
@@ -56,7 +56,10 @@ async function question(java: Java, { item, message, version, cause, turn }: Que
 	) {
 		return;
 	}
-	return JSON.stringify(result);
+	const { offers: available } = await java.call("offers", {}, offers);
+	if (available.some((offer) => offer.name === "reply")) {
+		return JSON.stringify(result);
+	}
 }
 
 async function reply(java: Java, { cause, message, thread, seen }: Question, text: string) {
@@ -165,7 +168,8 @@ export function questions(java: Java) {
 			async confirm(task, runtime, ctx) {
 				const { id } = task.input.cause;
 				try {
-					await java.call("decided", { id }, recorded, id);
+					// An already withdrawn delivery has no row to update.
+					await java.call("decided", { id }, z.strictObject({ recorded: z.boolean() }), id);
 				} catch (error) {
 					if (!(error instanceof RefusedError)) {
 						return runtime.sleepUntil(runtime.now() + 1000, task.state.checkpoint, ctx);

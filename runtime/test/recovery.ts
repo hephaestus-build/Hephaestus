@@ -138,7 +138,17 @@ assert.equal(
 	await request(JSON.stringify({ ...wake, body: { ...wake.body, version: "v2" } })),
 	"conflict",
 );
-for (const version of ["withdrawn", "v2"]) {
+assert.equal(
+	await request(
+		JSON.stringify({
+			...wake,
+			cause: { ...cause, id: crypto.randomUUID() },
+			body: { ...wake.body, effect: "NOTE" },
+		}),
+	),
+	"invalid",
+);
+for (const version of ["withdrawn", "v2", "truncated", "blocked"]) {
 	const previous = state.parse(await request());
 	const next = crypto.randomUUID();
 	await request(
@@ -154,6 +164,7 @@ for (const version of ["withdrawn", "v2"]) {
 		.object({ turn: z.uuid() })
 		.parse(JSON.parse(after.question.at(-1)?.details ?? "null"));
 	assert.notEqual(last.turn, turn);
+	assert.deepEqual(after.receipt, previous.receipt);
 	assert.deepEqual(after.open, previous.open);
 	assert.deepEqual(after.reply, previous.reply);
 }
