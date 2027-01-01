@@ -17,8 +17,11 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.adapter.OutlineData;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection;
@@ -51,7 +54,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * admits the document's people before it saves the row.
  */
 @TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
-class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
+class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest implements ServiceWorkspace {
     private static final String SERVER = "https://outline-erasure.example.test";
     private static final String TEAM = "team-erasure";
     private static final String COLLECTION = "collection";
@@ -98,14 +101,24 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
     private long providerId;
     private String erased;
 
+    @Override
+    public long serviceWorkspaceId() {
+        return workspace.getId();
+    }
+
     @BeforeEach
     void setUp() {
         workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(
                 "outline-erased-" + UUID.randomUUID().toString().substring(0, 8)));
+        OrganizationJobs.workspace(workspace.getId()).run(this::registerSource);
+    }
+
+    private void registerSource() {
         var outline = new Connection(workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig(SERVER, TEAM));
 
         ConnectionFixtures.reachState(outline, ConnectionState.ACTIVE);
         connection = connections.saveAndFlush(outline);
+        WorkFixtures.registerServer(workspace.getId(), connection.getId());
         var collection = new OutlineCollection();
         collection.setWorkspaceId(workspace.getId());
         collection.setConnectionId(connection.getId());
@@ -215,15 +228,16 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
         String late = other();
         var held = new CountDownLatch(1);
         var release = new CountDownLatch(1);
-        CompletableFuture<Void> erasure = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
-            removals.holdForErasure(List.of(new PersonIdentity(providerId, late, TEAM)));
-            held.countDown();
-            await(release);
-            restrict(late);
-        }));
+        CompletableFuture<Void> erasure =
+                CompletableFuture.runAsync(OrganizationJobs.capture(() -> transactions.executeWithoutResult(status -> {
+                    removals.holdForErasure(List.of(new PersonIdentity(providerId, late, TEAM)));
+                    held.countDown();
+                    await(release);
+                    restrict(late);
+                })));
         await(held);
-        CompletableFuture<OutlineDocument> sync =
-                CompletableFuture.supplyAsync(() -> export(late, "Ada", null, null, List.of()));
+        CompletableFuture<OutlineDocument> sync = CompletableFuture.supplyAsync(
+                OrganizationJobs.captureSupplier(() -> export(late, "Ada", null, null, List.of())));
         awaitLockWait();
         assertThat(sync.isDone()).as("the export waits for the erasure's fence").isFalse();
 
@@ -259,10 +273,11 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
                 doc -> {
                     if (erasedOnce.compareAndSet(false, true)) {
                         // Another transaction erases the row after this one read it.
-                        CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
-                                    owners.ofPerson(person.accountId(), person.identities());
-                                    store.erase(store.select(person), person);
-                                }))
+                        CompletableFuture.runAsync(OrganizationJobs.capture(
+                                        () -> transactions.executeWithoutResult(status -> {
+                                            owners.ofPerson(person.accountId(), person.identities());
+                                            store.erase(store.select(person), person);
+                                        })))
                                 .join();
                     }
                     doc.setArchivedAt(archivedAt);
