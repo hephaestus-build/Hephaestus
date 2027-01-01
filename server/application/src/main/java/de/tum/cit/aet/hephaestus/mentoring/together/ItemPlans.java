@@ -33,7 +33,7 @@ public class ItemPlans {
     private final PlanProblemRepository problemRows;
     private final PlanEntryRepository entryRows;
     private final EndedSessionRepository endedRows;
-    private final PersonQuietRepository quietRows;
+    private final QuietTimes quietTimes;
     private final Clock clock;
 
     /**
@@ -222,14 +222,7 @@ public class ItemPlans {
     @Transactional
     public void quiet(long workspaceId, String id, @Nullable String by, long person, @Nullable Instant until) {
         locks.bind(workspaceId);
-        PersonQuiet row = quietRows.find(workspaceId, person).orElse(null);
-        if (until == null) {
-            quietRows.end(workspaceId, person);
-        } else if (row == null) {
-            quietRows.save(new PersonQuiet(workspaceId, person, id, until));
-        } else {
-            row.until(id, until);
-        }
+        quietTimes.change(workspaceId, person, id, until);
         String name = People.person(person);
         tellItemsOf(
                 workspaceId,
@@ -243,7 +236,7 @@ public class ItemPlans {
     @Transactional
     public boolean endQuietTime(Over over, Instant now) {
         locks.bind(over.workspaceId());
-        if (quietRows.deleteOver(over.workspaceId(), over.person(), now) == 0) {
+        if (!quietTimes.end(over, now)) {
             return false;
         }
         tellItemsOf(
@@ -267,31 +260,21 @@ public class ItemPlans {
 
     /** The workspaces where a quiet time is over. */
     List<Long> workspacesWithQuietOver(Instant now) {
-        return quietRows.workspacesWithQuietOver(now);
+        return quietTimes.workspacesWithQuietOver(now);
     }
 
     /** The quiet times that are over. The clock ends each with {@link #endQuietTime}. */
     @Transactional(readOnly = true)
     public List<Over> quietTimesOver(long workspaceId, Instant now) {
         locks.bind(workspaceId);
-        return quietRows.over(workspaceId, now).stream()
-                .map(one -> new Over(
-                        one.workspaceId(),
-                        one.person(),
-                        one.getUntil(),
-                        one.getMoment().getCause()))
-                .toList();
+        return quietTimes.over(workspaceId, now);
     }
 
     /** Until when a person wants quiet. Null when they do not. */
     @Transactional(readOnly = true)
     public @Nullable Instant quietUntil(long workspaceId, long person) {
         locks.bind(workspaceId);
-        return quietRows
-                .find(workspaceId, person)
-                .map(PersonQuiet::getUntil)
-                .filter(until -> until.isAfter(clock.instant()))
-                .orElse(null);
+        return quietTimes.until(workspaceId, person, clock.instant());
     }
 
     /**

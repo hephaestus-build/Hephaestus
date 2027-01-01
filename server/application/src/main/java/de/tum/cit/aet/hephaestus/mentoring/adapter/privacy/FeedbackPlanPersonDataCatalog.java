@@ -74,7 +74,7 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.Conversa
                                 + "reason,because"),
                 new Sends(),
                 new Rows("item_news", "item_id,n", "item_id,workspace_id,n,what"),
-                new Rows("person_quiet", "workspace_id,account_id", "workspace_id,quiet_until"),
+                new Rows("person_quiet", "workspace_id,account_id", "workspace_id,due_at"),
                 new Rows("agreed_moment", "workspace_id,id", "workspace_id,item_id,destination,due_at,selector"),
                 new Rows("send_pass", "item_id,sender", "item_id,workspace_id,n"),
                 new Rows("session_item_read", "item_id,session", "item_id,workspace_id,n"),
