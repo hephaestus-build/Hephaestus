@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
+import de.tum.cit.aet.hephaestus.work.ItemMembers;
+import de.tum.cit.aet.hephaestus.platform.security.StoredSystemSecrets;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
@@ -71,6 +74,40 @@ class GitLabReadTest extends BaseUnitTest {
                         OWNER, transport, integration.connect().reads()),
                 "4",
                 thread);
+    }
+
+    @Test
+    void reviewCitationsSurviveRestoringTheStoredKeyAndFailClosedOnReplacement() {
+        var original = new byte[32];
+        var replacement = new byte[32];
+        replacement[0] = 1;
+        var firstHost = reviewReader(original);
+        var restored = reviewReader(original.clone());
+        var replaced = reviewReader(replacement);
+        var citation = new ItemParts.Address(
+                WORK.kind(), WORK.id(), "reviews", Optional.of(firstHost.reviewKeys(WORK).apply("17")), Optional.empty());
+        var approval = new ItemContent.Part("state", ItemContent.Kind.TEXT, "APPROVED", List.of());
+        var writer = new PersonIdentity(3, "17", null);
+        var keys = restored.reviewKeys(WORK);
+        var current = new ItemMembers(
+                List.of(new ItemMembers.Member(keys.apply("17"), List.of(approval), Set.of(writer))),
+                Optional.empty());
+        var opened = (ItemParts.Content) current.open(citation);
+        var pinned = citation.at(opened.value().version());
+        assertThat(current.open(pinned)).isEqualTo(opened);
+        var changed = replaced.reviewKeys(WORK);
+        var rotated = new ItemMembers(
+                List.of(new ItemMembers.Member(changed.apply("17"), List.of(approval), Set.of(writer)),
+                        new ItemMembers.Member(changed.apply("18"), List.of(approval), Set.of(new PersonIdentity(3, "18", null)))),
+                Optional.empty());
+        assertThat(rotated.open(citation)).isEqualTo(ItemParts.Gap.UNAVAILABLE);
+        assertThat(rotated.open(pinned)).isEqualTo(ItemParts.Gap.UNAVAILABLE);
+    }
+
+    private static GitLabSelection reviewReader(byte[] key) {
+        StoredSystemSecrets secrets = mock();
+        when(secrets.find("gitlab-review-member")).thenReturn(Optional.of(key));
+        return new GitLabSelection(mock(), mock(), mock(), secrets);
     }
 
     @Test

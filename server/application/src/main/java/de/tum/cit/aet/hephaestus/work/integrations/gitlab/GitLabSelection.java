@@ -36,6 +36,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -364,13 +365,18 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                 .list();
     }
 
-    public ItemMembers reviews(Work work) {
+    UnaryOperator<String> reviewKeys(Work work) {
         // An approval and a reviewer state belong to the same person only within this merge request.
         var key = KeyedHash.function(secrets, REVIEW_KEY).orElseGet(() -> {
             secrets.ensure(REVIEW_KEY, 32);
             return KeyedHash.function(secrets, REVIEW_KEY).orElseThrow();
         });
         String scope = work.receiver().workspaceId() + ":" + work.id() + ":";
+        return subject -> key.apply(scope + subject);
+    }
+
+    public ItemMembers reviews(Work work) {
+        var key = reviewKeys(work);
         var reviews = jdbc.sql("""
                  SELECT v.id AS approval_id,
                         CASE WHEN v.id IS NOT NULL AND v.withdrawn_at IS NULL THEN 'APPROVED'
@@ -406,7 +412,7 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                     var submitted = instant(row, "submitted_at");
                     Member.field(fields, "submittedAt", submitted);
                     Member.field(fields, "observedAt", instant(row, "observed_at"));
-                    String member = key.apply(scope + author.subject());
+                    String member = key.apply(author.subject());
                     return new Member(member, fields, Set.of(author)).authored(author, submitted);
                 })
                 .list();
