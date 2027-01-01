@@ -105,13 +105,13 @@ class ObservedChangeTest {
 
     @Test
     void aLateOpeningCannotPinTheHeadOfALaterPush() {
-        for (var descriptor : List.<ItemDescriptor>of(new PullRequestItemDescriptor(), new GitLabMergeRequestDescriptor())) {
+        for (var descriptor :
+                List.<ItemDescriptor>of(new PullRequestItemDescriptor(), new GitLabMergeRequestDescriptor())) {
             var ref = selected(descriptor.kind());
             var name = new ItemEventName(ref.kind().value() + ".opened");
             when(events.opening(ref, name)).thenReturn(Optional.of(true));
             index.recordObservation(
-                    descriptor,
-                    new ProviderOccasion(ref, name, null, Instant.EPOCH, FoundBy.SYNC, null, null, null));
+                    descriptor, new ProviderOccasion(ref, name, null, Instant.EPOCH, FoundBy.SYNC, null, null, null));
             verify(events).opening(ref, name);
         }
         verifyNoMoreInteractions(events);

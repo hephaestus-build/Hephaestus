@@ -71,9 +71,12 @@ record ChangeInventory(WorkReads work, SharedParts store) {
                 if (response.gap().equals(Optional.of(Gap.REFUSED))) throw new SecurityException();
                 for (var address : response.items()) {
                     var path = address.member();
-                    if (path.isEmpty() || !paths.add(path.orElseThrow())
-                            || !address.kind().equals(root.kind()) || !address.item().equals(root.item())
-                            || !address.part().equals(root.part()) || !address.version().equals(root.version()))
+                    if (path.isEmpty()
+                            || !paths.add(path.orElseThrow())
+                            || !address.kind().equals(root.kind())
+                            || !address.item().equals(root.item())
+                            || !address.part().equals(root.part())
+                            || !address.version().equals(root.version()))
                         return new Listing(files, Optional.of(Gap.INCOMPLETE));
                     var answer = work.open(read, address);
                     if (answer instanceof Unread missing) {
@@ -98,7 +101,13 @@ record ChangeInventory(WorkReads work, SharedParts store) {
             var text = EvidenceService.JSON.writeValueAsString(listing);
             if (text.getBytes(StandardCharsets.UTF_8).length > ObjectKey.CAPACITY)
                 return new Listing(files, Optional.of(Gap.TOO_LARGE));
-            id = store.keep(workspace, identity, text, true, List.copyOf(dependencies), List.of(),
+            id = store.keep(
+                            workspace,
+                            identity,
+                            text,
+                            true,
+                            List.copyOf(dependencies),
+                            List.of(),
                             () -> reader.visibility(root).equals(Optional.of(visibility)))
                     .id();
         }
@@ -107,15 +116,24 @@ record ChangeInventory(WorkReads work, SharedParts store) {
         boolean workOwner = read.owner() == Owner.WORK;
         if (workOwner) address.set("address", EvidenceService.JSON.valueToTree(root));
         else address.put("address", identity);
-        index.recordRead(workspace, id, read.owner().name(), read.cause(),
-                new CanonicalDigest().add("files").add(ItemEvidence.authority(read)).hex(),
-                address, workOwner ? reader.connectionId() : null);
+        index.recordRead(
+                workspace,
+                id,
+                read.owner().name(),
+                read.cause(),
+                new CanonicalDigest()
+                        .add("files")
+                        .add(ItemEvidence.authority(read))
+                        .hex(),
+                address,
+                workOwner ? reader.connectionId() : null);
         return listing;
     }
 
     Candidates search(Read read, Search query) {
         var requested = query.root();
-        var root = new Address(requested.kind(), requested.item(), requested.part(), Optional.empty(), requested.version());
+        var root = new Address(
+                requested.kind(), requested.item(), requested.part(), Optional.empty(), requested.version());
         if (root.version().isEmpty()) {
             var current = work.open(read, root);
             if (current instanceof Unread missing) return gap(missing.reason());
@@ -127,22 +145,28 @@ record ChangeInventory(WorkReads work, SharedParts store) {
         int offset = query.page().offset();
         while (offset < listing.files().size() && matches.size() < query.page().limit()) {
             var file = listing.files().get(offset++);
-            if (requested.member().isPresent() && !requested.member().orElseThrow().equals(file.path())) continue;
+            if (requested.member().isPresent()
+                    && !requested.member().orElseThrow().equals(file.path())) continue;
             var address = file.address(root);
             if (read.reader().visibility(address).isEmpty()) return gap(Gap.REFUSED);
             if (!file.path().toLowerCase(Locale.ROOT).contains(text)) {
                 var answer = work.open(read, new Reference(address, file.object()));
                 if (answer instanceof Unread missing) return gap(missing.reason());
-                if (((Opened) answer).content().parts().stream()
-                        .noneMatch(part -> part.content().toLowerCase(Locale.ROOT).contains(text))) continue;
+                if (((Opened) answer)
+                        .content().parts().stream()
+                                .noneMatch(part ->
+                                        part.content().toLowerCase(Locale.ROOT).contains(text))) continue;
             }
             matches.add(address);
         }
         if (offset < listing.files().size())
-            return new Candidates(matches, Optional.of(Gap.INCOMPLETE),
-                    Optional.of(new Page(offset, query.page().limit())), Optional.empty());
-        return new Candidates(matches, listing.gap(), Optional.empty(),
-                listing.gap().isEmpty() ? root.version() : Optional.empty());
+            return new Candidates(
+                    matches,
+                    Optional.of(Gap.INCOMPLETE),
+                    Optional.of(new Page(offset, query.page().limit())),
+                    Optional.empty());
+        return new Candidates(
+                matches, listing.gap(), Optional.empty(), listing.gap().isEmpty() ? root.version() : Optional.empty());
     }
 
     static Candidates gap(Gap reason) {

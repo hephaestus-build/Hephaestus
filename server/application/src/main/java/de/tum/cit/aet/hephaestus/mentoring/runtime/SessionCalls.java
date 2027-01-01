@@ -67,8 +67,7 @@ class SessionCalls {
         return switch (answer) {
             case ServingAnswer.Go go -> go;
             case ServingAnswer.Wait(var reason)
-            when reason == WaitReason.BUSY ->
-                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+            when reason == WaitReason.BUSY -> throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
             case ServingAnswer.Wait _ -> throw new IllegalArgumentException("paused");
             case ServingAnswer.Ended _ -> throw new SecurityException();
         };

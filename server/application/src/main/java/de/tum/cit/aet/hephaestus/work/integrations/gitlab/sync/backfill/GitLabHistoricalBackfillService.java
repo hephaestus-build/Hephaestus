@@ -262,8 +262,8 @@ public class GitLabHistoricalBackfillService {
                         tally.itemsTotal(),
                         SyncProgress.ofResource(
                                 SyncPhase.REPOSITORIES,
-                                "Checked history for " + target.repositoryNameWithOwner() + ": " + reposDone
-                                        + " of " + reposTotal,
+                                "Checked history for " + target.repositoryNameWithOwner() + ": " + reposDone + " of "
+                                        + reposTotal,
                                 target.repositoryNameWithOwner(),
                                 reposDone,
                                 reposTotal));

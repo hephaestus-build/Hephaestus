@@ -90,5 +90,4 @@ public interface NoteRepository extends JpaRepository<Note, Long> {
             WHERE (n.issue.id = :workId OR n.mergeRequest.id = :workId) AND n.newPath IS NULL AND n.oldPath IS NULL
             """)
     List<Note> findOnWork(@Param("workId") long workId);
-
 }

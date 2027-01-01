@@ -43,8 +43,8 @@ public class DeliveredCommentLookupService implements DeliveredIssueCommentLooku
                         .add(item.getId());
         }
         var comments = new HashSet<Long>();
-        tools.forEach((source, ids) -> comments.addAll(
-                references(source.tool()).issueIds(posted.onWork(source.workspace(), ids))));
+        tools.forEach((source, ids) ->
+                comments.addAll(references(source.tool()).issueIds(posted.onWork(source.workspace(), ids))));
         return Set.copyOf(comments);
     }
 
@@ -64,7 +64,8 @@ public class DeliveredCommentLookupService implements DeliveredIssueCommentLooku
         var reviews = new HashSet<Long>();
         for (var item : items.inEachWorkspace(pullRequestId)) {
             String tool = item.getTool();
-            if (item.getWorkspaceId() != workspaceId || !new ItemKind(item.getKind()).isChange() || tool == null) continue;
+            if (item.getWorkspaceId() != workspaceId || !new ItemKind(item.getKind()).isChange() || tool == null)
+                continue;
             var ids = references(tool).ids(posted.onWork(workspaceId, List.of(item.getId())));
             var general = stored.messages(pullRequestId);
             var onLines = stored.lineComments(pullRequestId, Integer.MAX_VALUE);

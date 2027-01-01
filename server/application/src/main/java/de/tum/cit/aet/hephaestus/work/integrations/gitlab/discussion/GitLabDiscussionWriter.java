@@ -91,11 +91,7 @@ public class GitLabDiscussionWriter {
                 continue;
             }
             var result = notes.storeRead(
-                    note.data(note.nativeId(), null, null),
-                    issue,
-                    note.author(),
-                    context,
-                    CommentRead.UNCONFIRMED);
+                    note.data(note.nativeId(), null, null), issue, note.author(), context, CommentRead.UNCONFIRMED);
             if (!result.outcome().handled()) missed++;
             else if (result.outcome() == GitLabNoteProcessor.Outcome.STORED) stored++;
         }

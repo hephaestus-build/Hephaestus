@@ -153,8 +153,7 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
                 null);
         copy(save(elsewhere, work, FeedbackState.DELIVERED), FeedbackCopyKind.LINE_NOTE, "gid://gitlab/Note/209", null);
 
-        var recorded = reads.measure(
-                () -> lookup.findForPullRequest(workspace.getId(), work.id()));
+        var recorded = reads.measure(() -> lookup.findForPullRequest(workspace.getId(), work.id()));
         // The item, the receipts, and the comments and line comments of each source-control tool.
         assertThat(recorded.cost().statements()).isEqualTo(6);
         assertThat(recorded.value())
@@ -238,8 +237,7 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
             general(work, 104, marker + "\nPlease try again.");
             inline(work, 203, "A reply below the answer");
             general(work, 105, marker(provider, 301));
-            var found = reads.measure(
-                    () -> lookup.findForPullRequest(workspace.getId(), work.id()));
+            var found = reads.measure(() -> lookup.findForPullRequest(workspace.getId(), work.id()));
             assertThat(found.value()).isEqualTo(new CommentIds(Set.of(102L), Set.of(202L), Set.of(), Set.of()));
             assertThat(found.cost().statements()).isEqualTo(6);
             assertThat(lookup.findForPullRequest(elsewhere.getId(), work.id()))

@@ -218,9 +218,7 @@ class IssueContentSourceTest extends BaseUnitTest {
 
     private static DeliveredIssueCommentLookup deliveries(Set<Long> notes) {
         DeliveredIssueCommentLookup deliveries = mock(DeliveredIssueCommentLookup.class);
-        lenient()
-                .when(deliveries.findForIssue(anyLong()))
-                .thenReturn(notes);
+        lenient().when(deliveries.findForIssue(anyLong())).thenReturn(notes);
         return deliveries;
     }
 

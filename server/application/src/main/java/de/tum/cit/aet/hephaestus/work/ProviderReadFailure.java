@@ -13,6 +13,7 @@ public final class ProviderReadFailure {
         if (refusal == null) return Gap.UNAVAILABLE;
         var reply = ProviderReply.classify(ProviderReply.signalOf(refusal), Instant.now());
         return reply instanceof ProviderReply.Forbidden || reply instanceof ProviderReply.AuthLost
-                ? Gap.REFUSED : Gap.UNAVAILABLE;
+                ? Gap.REFUSED
+                : Gap.UNAVAILABLE;
     }
 }
