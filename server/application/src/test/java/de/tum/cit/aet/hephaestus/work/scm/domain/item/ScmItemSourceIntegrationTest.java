@@ -8,6 +8,7 @@ import static de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.work;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.longThat;
@@ -16,6 +17,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import de.tum.cit.aet.hephaestus.work.evidence.ReadVersions;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
@@ -980,6 +982,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(reopenedVersion).isNotEqualTo(closedVersion);
         var at = Instant.now();
         var reopened = checkData.check(scenario, CheckOutcome.MET, at, at, reopenedVersion.value());
+        recordCurrentIssue(reopened, item);
         assertThat(checks.forDevelopersSince(
                         item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true))
                 .extracting(row -> row.id())
@@ -1217,8 +1220,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 scenario.practice(),
                 itemRows.findByIdAndWorkspaceId(nextItem.itemId(), workspaceId).orElseThrow());
         var at = Instant.now().minus(1, ChronoUnit.HOURS);
-        retainCompleteCustody(checkData.check(scenario, CheckOutcome.MET, at));
-        retainCompleteCustody(checkData.check(onNext, CheckOutcome.MET, at.plusSeconds(1)));
+        recordCurrentIssue(checkData.check(scenario, CheckOutcome.MET, at), firstItem);
+        recordCurrentIssue(checkData.check(onNext, CheckOutcome.MET, at.plusSeconds(1)), nextItem);
         long first = firstWork.id();
         long next = nextWork.id();
         var withdrawn = new AtomicBoolean();
@@ -1283,6 +1286,20 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(verdicts).containsExactly(true, false);
     }
 
+    @MockitoSpyBean
+    private ReadVersions versions;
+
+    /** These checks have no workflow run. Their only input is the issue at the version the test recorded. */
+    private void recordCurrentIssue(ReviewCheck check, ItemRef item) {
+        retainCompleteCustody(check);
+        var recorded = currentVersion(item).orElseThrow();
+        assertThat(check.getRevision()).isEqualTo(recorded.value());
+        doAnswer(_ -> currentVersion(item).filter(recorded::equals).isPresent()
+                        ? ReadVersions.State.SAME : ReadVersions.State.CHANGED)
+                .when(versions)
+                .compare(any(), eq(check.getId()), eq(item.itemId()), eq(recorded));
+    }
+
     private void retainCompleteCustody(ReviewCheck check) {
         retainCustody(check);
     }
@@ -1306,6 +1323,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var scenario = parentScenario(fixture, item);
         var recorded =
                 checkData.check(scenario, CheckOutcome.NOT_MET, Instant.now().minusSeconds(30));
+        retainCompleteCustody(recorded);
         // The issue's author is another member, who chose No AI; the developer did not.
         var author = checkData.member(workspaceId);
         var identity = new Identity();
