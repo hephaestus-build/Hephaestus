@@ -3,6 +3,13 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.work.item.Item;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.NativeQuery;
@@ -11,12 +18,62 @@ import org.springframework.data.repository.Repository;
 
 /** Where the items of source control stand in the index of a workspace. What they say is in the rows of their tool. */
 public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrigins {
-    /** Whether the workspace holds the repository as an active item, also one that it no longer connects. */
-    @Query(value = """
-        SELECT EXISTS (SELECT 1 FROM item i WHERE i.workspace_id=:workspaceId AND i.kind='scm.repository'
-          AND i.parent_id IS NULL AND i.source_id=:repositoryId AND i.removed_at IS NULL)
-        """, nativeQuery = true)
-    boolean holdsRepository(long workspaceId, long repositoryId);
+    String PLACES = """
+            (SELECT id,provider_id,native_id,'github.repository' AS kind,name_with_owner AS path FROM github.repository
+             UNION ALL SELECT id,provider_id,native_id,'gitlab.project',path_with_namespace FROM gitlab.project)
+            """;
+
+    String WORK = """
+            (SELECT id,provider_id,native_id,'github.issue' AS kind,repository_id FROM github.issue
+             UNION ALL SELECT id,provider_id,native_id,'github.pull_request',repository_id FROM github.pull_request
+             UNION ALL SELECT id,provider_id,native_id,'gitlab.work_item',project_id FROM gitlab.issue
+             UNION ALL SELECT id,provider_id,native_id,'gitlab.merge_request',project_id FROM gitlab.merge_request
+             UNION ALL SELECT v.id,v.provider_id,v.native_id,'github.pull_request_review',p.repository_id
+                  FROM github.review v JOIN github.pull_request p ON p.id=v.pull_request_id)
+            """;
+
+    String ROOTS = """
+            FROM item root JOIN\s""" + PLACES + """
+             place ON place.provider_id=root.server_id AND place.kind=root.kind
+                AND CAST(place.native_id AS text)=root.native_id
+            JOIN item_connection c ON c.workspace_id=root.workspace_id AND c.item_id=root.id
+            """;
+
+    @NativeQuery("SELECT EXISTS (SELECT 1 " + ROOTS + " WHERE root.workspace_id=:workspaceId AND place.id=:repositoryId)")
+    boolean holdsRepository(long workspaceId,long repositoryId);
+
+    @WorkspaceAgnostic("An orphan can only be deleted after all workspace selections end")
+    @NativeQuery("SELECT DISTINCT root.workspace_id " + ROOTS + " WHERE place.id=ANY(CAST(:ids AS bigint[]))")
+    List<Long> workspaces(Long[] ids);
+
+    record Selection(long workspaceId,long connectionId,long itemId,String kind) {
+        public ItemRef item() {
+            return new ItemRef(workspaceId,itemId,new ItemKind(kind),connectionId);
+        }
+
+        public WorkspaceConnectionRef source() {
+            return new WorkspaceConnectionRef(
+                    IntegrationKind.fromName(Objects.requireNonNull(item().sourceTool())),
+                    workspaceId,null,connectionId);
+        }
+    }
+
+    @NativeQuery("SELECT root.workspace_id,c.connection_id,root.id,root.kind " + ROOTS + """
+            WHERE root.workspace_id=:workspaceId AND place.id=ANY(CAST(:ids AS bigint[]))
+              AND (CAST(:connectionId AS bigint) IS NULL OR c.connection_id=:connectionId)
+            ORDER BY c.connection_id,root.id
+            """)
+    List<Selection> roots(long workspaceId,@Nullable Long connectionId, Long[] ids);
+
+    @NativeQuery("""
+            SELECT i.workspace_id,c.connection_id,i.id,i.kind FROM item i
+            JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
+            WHERE i.workspace_id=:workspaceId AND i.server_id=:server AND i.native_id=CAST(:nativeId AS text)
+              AND i.kind IN ('github.repository','gitlab.project')
+              AND (CAST(:connectionId AS bigint) IS NULL OR c.connection_id=:connectionId)
+            ORDER BY c.connection_id,i.id
+            """)
+    List<Selection> rootsOnServer(long workspaceId,@Nullable Long connectionId,long server,long nativeId);
 
     @Override
     @Nullable
@@ -34,7 +91,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
 
         String getKind();
 
-        long getSourceId();
+        long getRowId();
 
         /** Null for an item that no connection brought. */
         @Nullable
@@ -53,81 +110,120 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
         String getHolderKind();
 
         @Nullable
-        Long getHolderSourceId();
+        Long getHolderRowId();
 
         /** Also true without a holder. */
         boolean getHolderRemoved();
 
         long getRootId();
 
-        long getRootSourceId();
+        long getRepositoryId();
 
         boolean getRootRemoved();
     }
 
     String NODES = """
-        SELECT i.id, i.workspace_id, i.kind, i.source_id, i.source_tool AS tool, i.removed_at IS NOT NULL AS removed,
-            own.connection_id, own.provider_id AS connected_provider_id,
-            holder.kind AS holder_kind, holder.source_id AS holder_source_id,
-            holder.id IS NULL OR holder.removed_at IS NOT NULL AS holder_removed,
-            root.id AS root_id, root.source_id AS root_source_id, root.removed_at IS NOT NULL AS root_removed
+        SELECT i.id,i.workspace_id,i.kind,coalesce(w.id,place.id) AS row_id,i.source_tool AS tool,
+            i.removed_at IS NOT NULL AS removed,c.connection_id,active.server_id AS connected_provider_id,
+            holder.kind AS holder_kind,pr.id AS holder_row_id,holder.id IS NULL OR holder.removed_at IS NOT NULL AS holder_removed,
+            root.id AS root_id,place.id AS repository_id,root.removed_at IS NOT NULL AS root_removed
         FROM item i
-        LEFT JOIN LATERAL (SELECT s.connection_id, active.provider_id FROM item_source s
-            LEFT JOIN workspace_source_provider active ON active.workspace_id=s.workspace_id
-                AND active.connection_id=s.connection_id
-            WHERE s.item_id=i.id LIMIT 1) own ON true
-        LEFT JOIN item holder ON i.kind='scm.pull_request_review' AND holder.workspace_id=i.workspace_id
-            AND holder.id=i.parent_id AND holder.source_tool IS NOT DISTINCT FROM i.source_tool
-        JOIN item root ON root.workspace_id=i.workspace_id AND root.kind='scm.repository' AND root.parent_id IS NULL
-            AND root.source_tool IS NOT DISTINCT FROM i.source_tool
-            AND root.id=CASE i.kind WHEN 'scm.repository' THEN i.id
-                WHEN 'scm.pull_request_review' THEN holder.parent_id ELSE i.parent_id END
+        JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
+        LEFT JOIN connection active ON active.workspace_id=c.workspace_id AND active.id=c.connection_id
+            AND active.state='ACTIVE' AND active.server_id=i.server_id
+        LEFT JOIN item holder ON i.kind='github.pull_request_review' AND holder.workspace_id=c.workspace_id
+            AND holder.id=c.parent_item_id AND holder.kind='github.pull_request'
+        LEFT JOIN item_connection h ON h.workspace_id=c.workspace_id AND h.item_id=holder.id AND h.connection_id=c.connection_id
+        LEFT JOIN github.pull_request pr ON pr.provider_id=holder.server_id AND CAST(pr.native_id AS text)=holder.native_id
+        JOIN item root ON root.workspace_id=i.workspace_id AND root.server_id=i.server_id
+            AND root.id=coalesce(h.parent_item_id,c.parent_item_id,i.id)
+        JOIN\s""" + PLACES + """
+         place ON place.provider_id=root.server_id AND place.kind=root.kind AND CAST(place.native_id AS text)=root.native_id
+        LEFT JOIN\s""" + WORK + """
+         w ON w.kind=i.kind AND w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
+            AND w.repository_id=place.id
         """;
 
-    /** An item without a repository above it is absent. */
-    @NativeQuery(NODES + " WHERE i.workspace_id=:workspaceId AND i.id IN (:ids)")
-    List<Node> nodes(long workspaceId, List<Long> ids);
+    String SELECTED=" AND i.acting_connection_id=c.connection_id AND (w.id IS NOT NULL OR i.id=root.id)";
 
-    /** The live items of these issues and pull requests. */
-    @NativeQuery(NODES + """
-         WHERE i.workspace_id=:workspaceId AND i.source_id=ANY(CAST(:sourceIds AS bigint[]))
-            AND i.kind IN ('scm.issue','scm.pull_request') AND i.removed_at IS NULL
-        ORDER BY i.id
-        """)
-    List<Node> ofWork(long workspaceId, Long[] sourceIds);
+    @NativeQuery(NODES + " WHERE i.workspace_id=:workspaceId AND i.id IN (:ids)" + SELECTED)
+    List<Node> nodes(long workspaceId,List<Long> ids);
 
-    @WorkspaceAgnostic("One stored issue has an item in each workspace that reads it, and a comment on it has no other")
-    @NativeQuery(NODES + " WHERE i.source_id=:sourceId AND i.kind IN ('scm.issue','scm.pull_request')"
-            + " ORDER BY i.workspace_id, i.id")
-    List<Node> inEachWorkspace(long sourceId);
+    @NativeQuery(NODES + " WHERE i.workspace_id=:workspaceId AND w.id=ANY(CAST(:ids AS bigint[]))" + SELECTED)
+    List<Node> ofWork(long workspaceId,Long[] ids);
 
-    record Indexed(long workspaceId, long itemId) {}
+    @WorkspaceAgnostic("A provider comment identifies the workspaces that selected its work")
+    @NativeQuery(NODES + " WHERE w.id=:id" + SELECTED + " ORDER BY i.workspace_id,i.id")
+    List<Node> inEachWorkspace(long id);
 
-    @WorkspaceAgnostic("A tool deleted one stored row, which has an item in each workspace that reads it")
-    @NativeQuery("SELECT i.workspace_id, i.id FROM item i WHERE i.kind=:kind AND i.source_id=:sourceId")
-    List<Indexed> indexed(String kind, long sourceId);
+    String WORK_ITEMS = """
+            FROM item i JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
+            JOIN\s""" + WORK + """
+             w ON w.kind=i.kind AND w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
+            """;
 
-    record Reader(long itemId, long connectionId) {}
+    @WorkspaceAgnostic("A deletion or erasure applies to all selections of the affected provider rows")
+    @NativeQuery("SELECT i.workspace_id,c.connection_id,i.id,i.kind " + WORK_ITEMS + """
+            WHERE w.id=ANY(CAST(:ids AS bigint[])) AND i.kind IN (:kinds)
+            ORDER BY i.workspace_id,c.connection_id,i.id
+            """)
+    List<Selection> selected(List<String> kinds,Long[] ids);
 
-    /** Each connection that reads these items now. */
+    @NativeQuery("SELECT i.workspace_id,c.connection_id,i.id,i.kind " + WORK_ITEMS + """
+            WHERE i.workspace_id=:workspaceId AND c.connection_id=:connectionId AND w.id=:id
+            AND i.kind IN (:kinds)
+            """)
+    Optional<Selection> work(long workspaceId,long connectionId,List<String> kinds,long id);
+
+    @NativeQuery("SELECT w.id " + WORK_ITEMS + """
+            WHERE i.workspace_id=:workspaceId AND c.connection_id=:connectionId AND i.id=:itemId AND i.kind=:kind
+            """)
+    Optional<Long> workRow(long workspaceId,long connectionId,long itemId,String kind);
+
+    @NativeQuery("SELECT place.id " + ROOTS + """
+            WHERE root.workspace_id=:workspaceId AND c.connection_id=:connectionId AND root.id=:itemId
+            """)
+    Optional<Long> repositoryRow(long workspaceId,long connectionId,long itemId);
+
+    @NativeQuery("SELECT DISTINCT w.id " + WORK_ITEMS + """
+            WHERE i.workspace_id=:workspaceId AND i.kind=:kind AND w.id=ANY(CAST(:ids AS bigint[]))
+            """)
+    Set<Long> held(long workspaceId,String kind,Long[] ids);
+
+    record NativeWork(long id,String kind,String nativeId) {}
+
+    @NativeQuery("SELECT w.id,w.kind,CAST(w.native_id AS text) FROM " + WORK + """
+             w WHERE w.repository_id=:repositoryId AND w.provider_id=:providerId AND w.id=:id
+              AND w.native_id IS NOT NULL AND w.kind IN (:kinds)
+            """)
+    Optional<NativeWork> nativeWork(long repositoryId,long providerId,long id,List<String> kinds);
+
     @NativeQuery("""
-        SELECT r.item_id, r.connection_id FROM item_reader r
-        WHERE r.workspace_id=:workspaceId AND r.item_id IN (:ids) AND r.ended_at IS NULL
-        ORDER BY r.item_id, r.connection_id
-        """)
-    List<Reader> readers(long workspaceId, List<Long> ids);
+            SELECT id,kind,CAST(native_id AS text) FROM (
+                SELECT id,repository_id,provider_id,native_id,'github.issue' AS kind FROM github.issue WHERE deleted_at IS NULL
+                UNION ALL SELECT id,repository_id,provider_id,native_id,'github.pull_request' FROM github.pull_request WHERE deleted_at IS NULL
+                UNION ALL SELECT id,project_id,provider_id,native_id,'gitlab.work_item' FROM gitlab.issue WHERE deleted_at IS NULL AND NOT confidential
+                UNION ALL SELECT id,project_id,provider_id,native_id,'gitlab.merge_request' FROM gitlab.merge_request WHERE deleted_at IS NULL
+            ) w WHERE repository_id=:repositoryId AND provider_id=:providerId AND native_id IS NOT NULL ORDER BY kind,native_id
+            """)
+    List<NativeWork> live(long repositoryId,long providerId);
 
-    /** The source ids of the live items of one kind right below an item. */
+    record Child(long itemId,long rowId) {}
+
+    @NativeQuery("SELECT i.id,w.id " + WORK_ITEMS + """
+            WHERE i.workspace_id=:workspaceId AND c.connection_id=:connectionId AND c.parent_item_id=:parentId
+              AND i.kind=:kind AND w.id=ANY(CAST(:ids AS bigint[]))
+            """)
+    List<Child> children(long workspaceId,long connectionId,long parentId,String kind,Long[] ids);
+
+    record Reader(long itemId,long connectionId) {}
+
     @NativeQuery("""
-        SELECT i.source_id FROM item i
-        WHERE i.workspace_id=:workspaceId AND i.parent_id=:parentId AND i.kind=:kind AND i.removed_at IS NULL
+        SELECT r.item_id,r.connection_id FROM item_connection r
+        WHERE r.workspace_id=:workspaceId AND r.item_id IN (:ids) ORDER BY r.item_id,r.connection_id
         """)
-    List<Long> sourcesBelow(long workspaceId, long parentId, String kind);
+    List<Reader> readers(long workspaceId,List<Long> ids);
 
-    /** The live repository items of a workspace. */
-    @NativeQuery(NODES + """
-         WHERE i.workspace_id=:workspaceId AND i.kind='scm.repository' AND i.removed_at IS NULL
-        ORDER BY i.id
-        """)
+    @NativeQuery(NODES + " WHERE i.workspace_id=:workspaceId AND root.id=i.id" + SELECTED + " ORDER BY i.id")
     List<Node> repositories(long workspaceId);
 }

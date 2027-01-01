@@ -102,8 +102,10 @@ public interface IssueCommentRepository extends JpaRepository<IssueComment, Long
         UNION ALL
         SELECT 'LINKED_ISSUE', i.id
         FROM target t JOIN github.issue i ON i.provider_id = t.provider_id
-        JOIN item repository ON repository.workspace_id = :workspaceId AND repository.kind = 'scm.repository'
-            AND repository.source_id = i.repository_id AND repository.removed_at IS NULL
+        JOIN github.repository place ON place.id=i.repository_id AND place.provider_id=i.provider_id
+            JOIN item repository ON repository.workspace_id=:workspaceId AND repository.kind='github.repository'
+                AND repository.server_id=place.provider_id AND repository.native_id=CAST(place.native_id AS text)
+                AND repository.removed_at IS NULL
         WHERE i.id = ANY(CAST(:issues AS bigint[])) AND i.deleted_at IS NULL
         """)
     List<Present> findPresent(
