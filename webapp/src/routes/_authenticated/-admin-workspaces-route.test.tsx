@@ -422,6 +422,7 @@ it("shows the emergency access history for the selected workspace", async () => 
 					id: 1,
 					workspaceId: 3,
 					actorId: 7,
+					actorName: "Grace Hopper",
 					reason: "Restore the team owner",
 					startedAt: "2027-01-01T10:00:00Z",
 					expiresAt: "2027-01-01T11:00:00Z",
@@ -433,5 +434,5 @@ it("shows the emergency access history for the selected workspace", async () => 
 	await user.click(await screen.findByRole("combobox", { name: "Workspace" }, ROUTE_RENDER_WAIT));
 	await user.click(await screen.findByRole("option", { name: /Design Lab/u }));
 	await screen.findByText("Restore the team owner");
-	screen.getByText("Instance administrator #7");
+	screen.getByText("Grace Hopper");
 });

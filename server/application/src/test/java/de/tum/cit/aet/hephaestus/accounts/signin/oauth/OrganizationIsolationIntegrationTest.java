@@ -198,6 +198,15 @@ class OrganizationIsolationIntegrationTest extends RealAuthIntegrationTest {
                 .expectStatus()
                 .isOk();
         get(first, token, route).expectStatus().isNotFound();
+        owner.update("UPDATE account SET organization_admin=true WHERE id=?", customer.account());
+        var history = "/admin/workspaces/" + customer.workspace() + "/emergency-access";
+        get(second, signIn(second, customer.account()), history)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$[0].actorName")
+                .isEqualTo(Objects.requireNonNull(owner.queryForObject(
+                        "SELECT display_name FROM account WHERE id=?", String.class, admin.account())));
         long next = start(first, token, access);
         owner.update(
                 "UPDATE emergency_access SET started_at=now()-interval '2 hours',expires_at=now()-interval '1 hour' WHERE id=?",

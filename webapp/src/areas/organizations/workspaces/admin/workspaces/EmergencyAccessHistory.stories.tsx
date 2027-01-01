@@ -6,6 +6,7 @@ const grant = {
 	id: 1,
 	workspaceId: 52,
 	actorId: 7,
+	actorName: "Grace Hopper",
 	reason: "Restore the team owner",
 	startedAt: new Date("2027-01-01T13:30:00Z"),
 	expiresAt: new Date("2027-01-01T14:30:00Z"),
@@ -23,6 +24,9 @@ const meta = preview.meta({
 	},
 });
 export const History = meta.story({});
+export const DeletedAccount = meta.story({
+	args: { history: { status: "ready", grants: [{ ...grant, actorName: undefined }] } },
+});
 export const ChooseTeam = meta.story({
 	args: { selected: undefined },
 	play: async ({ canvas, args }) => {

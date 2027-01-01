@@ -13807,6 +13807,19 @@ $$;
 REVOKE ALL ON FUNCTION public.emergency_route(bigint,bigint) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.emergency_route(bigint,bigint) TO hephaestus_app;
 
+-- The accounts of the grants are in the first organization, which row security hides from the organization of the workspace.
+CREATE FUNCTION public.emergency_actors(p_workspace bigint) RETURNS TABLE (account_id bigint, name text)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT a.account_id, a.display_name::text
+      FROM public.account_view a
+     WHERE a.display_name IS NOT NULL
+       AND EXISTS (SELECT FROM public.emergency_access g JOIN public.workspace w ON w.id=g.workspace_id
+                    WHERE g.instance_admin_id=a.account_id AND w.id=p_workspace
+                      AND w.id=public.current_owner_workspace() AND w.organization_id=public.current_organization())
+$$;
+REVOKE ALL ON FUNCTION public.emergency_actors(bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.emergency_actors(bigint) TO hephaestus_app;
+
 -- Keep the grant number after the workspace itself is erased.
 CREATE POLICY emergency_auth ON public.auth_event AS RESTRICTIVE FOR INSERT TO hephaestus_app
     WITH CHECK ((NOT elevated_via_instance_admin AND emergency_access_id IS NULL) OR

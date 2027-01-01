@@ -43,6 +43,7 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.app_connection_count(p_app uuid)",
             "public.provider_resource_has_owner(p_operation uuid)",
             "public.audit_first_admin(p_created boolean)",
+            "public.emergency_actors(p_workspace bigint)",
             "public.emergency_route(p_workspace bigint, p_actor bigint)",
             "public.finish_organization_erasure()",
             "public.runtime_workspace_organization(p_workspace bigint)",
