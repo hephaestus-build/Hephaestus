@@ -12,6 +12,8 @@ import { FOCUS_RING } from "@/components/ui/focus";
 import { OutboundMark } from "@/components/ui/inline-link";
 import { projectHost } from "@/domain/integrations/tool-navigation";
 import { AccountRef } from "@/domain/items/AccountRef";
+import { avatarOfSize } from "@/domain/people/picture-size";
+
 import { Mark as GitHubMark } from "@/integrations/github/components/Mark";
 import { getInitials } from "@/lib/initials";
 import type { LoadState } from "@/lib/panel-state";
@@ -49,6 +51,7 @@ export function Contributors({
 			<ContributorGrid
 				layout="page"
 				renderLogin={(login) => <AccountRef provider={projectHost.provider} name={`@${login}`} />}
+				pictureOfSize={avatarOfSize}
 				contributors={contributors}
 				loading={contributorsState.status === "loading"}
 			/>

@@ -7,11 +7,12 @@ import { PersonAvatar } from "@/components/ui/avatar";
 import { FOCUS_RING } from "@/components/ui/focus";
 import { OutboundMark } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
-import { avatarOfSize } from "@/domain/people/avatar";
 
 interface ContributorGridProps {
 	contributors: readonly Contributor[];
 	renderLogin: (login: string) => ReactNode;
+	/** The address of a picture of this many pixels, where its host serves sizes. Without it the grid loads each full picture. */
+	pictureOfSize?: (url: string, pixels: number) => string;
 	/** Reserve room for the first set of profiles. */
 	loading?: boolean;
 	/** `card` fits many people into a team card. `page` has the picture beside the name. */
@@ -54,6 +55,7 @@ const PICTURE_PIXELS = 96;
 export function ContributorGrid({
 	contributors,
 	renderLogin,
+	pictureOfSize,
 	loading = false,
 	layout = "card",
 	emptyState,
@@ -96,7 +98,11 @@ export function ContributorGrid({
 					>
 						<PersonAvatar
 							className={look.avatar}
-							person={{ avatarUrl: avatarOfSize(avatarUrl, PICTURE_PIXELS), name, login }}
+							person={{
+								avatarUrl: pictureOfSize?.(avatarUrl, PICTURE_PIXELS) ?? avatarUrl,
+								name,
+								login,
+							}}
 						/>
 						<span className={cn("flex w-full min-w-0 flex-col text-xs", look.words)}>
 							<span className={look.name}>

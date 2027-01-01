@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { avatarOfSize } from "./avatar";
+import { avatarOfSize } from "./picture-size";
 
 describe("avatarOfSize", () => {
 	it("asks GitHub for the size and keeps the version of the picture", () => {

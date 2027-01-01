@@ -9,6 +9,14 @@ export const tool = {
 	mark: Mark,
 	order: 0,
 	publicHost: "github.com",
+	pictureOfSize: (address, pixels) => {
+		if (address.hostname !== "avatars.githubusercontent.com") {
+			return;
+		}
+		const sized = new URL(address);
+		sized.searchParams.set("s", String(pixels));
+		return sized.href;
+	},
 	evidenceKinds: { change: ITEM_KIND.pullRequest, issue: ITEM_KIND.issue },
 	nouns: new Map([
 		["scm.team", team],
