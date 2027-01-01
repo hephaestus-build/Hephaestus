@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.ai.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
-
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.sun.net.httpserver.HttpServer;
@@ -31,7 +30,8 @@ class RuntimeClientTest {
         var server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         server.createContext("/", exchange -> {
             requests.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
-            var answer = json.writeValueAsBytes(json.createObjectNode().put("ok", false).put("diagnostic", diagnostic));
+            var answer = json.writeValueAsBytes(
+                    json.createObjectNode().put("ok", false).put("diagnostic", diagnostic));
             exchange.getResponseHeaders().add("Content-Type", "application/json");
             exchange.sendResponseHeaders(200, answer.length);
             try (var body = exchange.getResponseBody()) {
@@ -45,7 +45,8 @@ class RuntimeClientTest {
             assertThatThrownBy(() -> client.compile(11, 7, "default", "source", declarations))
                     .isInstanceOf(InvalidInputException.class)
                     .hasMessage(diagnostic);
-            assertThat(json.readTree(requests.remove()).at("/body/declarations")).isEqualTo(declarations);
+            assertThat(json.readTree(requests.remove()).at("/body/declarations"))
+                    .isEqualTo(declarations);
         } finally {
             server.stop(0);
         }
