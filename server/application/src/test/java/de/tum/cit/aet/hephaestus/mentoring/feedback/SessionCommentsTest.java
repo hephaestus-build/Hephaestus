@@ -111,22 +111,44 @@ class SessionCommentsTest {
         when(items.selected(1, 4)).thenReturn(Optional.of(new ObservedItems.Selected("notebook", Optional.of(2L))));
         when(actions.installed("notebook")).thenReturn(true);
         when(actions.current(client, "4", Optional.empty())).thenReturn(Optional.of(seen));
-        when(actions.available(client)).thenReturn(List.of(
-                new IntegrationActions.Offered("comment", Integration.Operation.COMMENT, "Comment.", true),
-                new IntegrationActions.Offered("reply", Integration.Operation.REPLY, "Reply.", true)));
-        var covered = Set.of(new Finding(UUID.randomUUID().toString(), UUID.randomUUID().toString(), seen.version()));
+        when(actions.available(client))
+                .thenReturn(List.of(
+                        new IntegrationActions.Offered("comment", Integration.Operation.COMMENT, "Comment.", true),
+                        new IntegrationActions.Offered("reply", Integration.Operation.REPLY, "Reply.", true)));
+        var covered = Set.of(
+                new Finding(UUID.randomUUID().toString(), UUID.randomUUID().toString(), seen.version()));
         var source = new IntegrationActions.Source(
-                owner, cause, "session", "first", "4", Optional.empty(), seen, "comment", "first", false, List.of(covered));
+                owner,
+                cause,
+                "session",
+                "first",
+                "4",
+                Optional.empty(),
+                seen,
+                "comment",
+                "first",
+                false,
+                List.of(covered));
         var original = new IntegrationActions.Original(source, new Location("100", "6:7"), covered);
         var entry = new EntryKey(UUID.randomUUID(), "33", Place.WORK);
         var intent = new Intent(
-                "first", send.by(), Intent.Kind.TELL, List.of(entry), List.of(), List.of(), 2,
-                Intent.State.CONFIRMED, null, "100");
+                "first",
+                send.by(),
+                Intent.Kind.TELL,
+                List.of(entry),
+                List.of(),
+                List.of(),
+                2,
+                Intent.State.CONFIRMED,
+                null,
+                "100");
         when(sends.confirmed(1, 4)).thenReturn(List.of(intent));
         when(actions.confirmedMessage(owner, "4", "reply", "first"))
                 .thenReturn(Optional.of(new IntegrationActions.Original(source, location, covered)))
                 .thenReturn(Optional.of(original));
-        when(actions.preview(client, original, seen)).thenReturn(Optional.of("Earlier.")).thenReturn(Optional.empty());
+        when(actions.preview(client, original, seen))
+                .thenReturn(Optional.of("Earlier."))
+                .thenReturn(Optional.empty());
         assertThat(comments.delivered(1, 4)).isEmpty();
         assertThat(comments.delivered(1, 4))
                 .containsExactly(new SessionComments.Comment("100", "Earlier.", original, intent, true));

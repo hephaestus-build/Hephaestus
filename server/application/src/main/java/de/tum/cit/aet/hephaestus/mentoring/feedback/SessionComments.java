@@ -132,11 +132,14 @@ class SessionComments {
         var result = new ArrayList<Comment>();
         var reply = correction(current);
         for (var offer : current.offers()) {
-            if (offer.operation() != Operation.EDIT && reply.filter(offer::equals).isEmpty()) continue;
+            if (offer.operation() != Operation.EDIT
+                    && reply.filter(offer::equals).isEmpty()) continue;
             for (var intent : confirmed) {
-                var original = actions.confirmedMessage(current.owner(), Long.toString(item), offer.name(), intent.key())
+                var original = actions.confirmedMessage(
+                                current.owner(), Long.toString(item), offer.name(), intent.key())
                         .orElse(null);
-                if (original == null || original.findings().isEmpty()
+                if (original == null
+                        || original.findings().isEmpty()
                         || !original.location().object().equals(intent.receipt())) continue;
                 actions.preview(client, original, current.seen())
                         .ifPresent(text -> result.add(new Comment(
