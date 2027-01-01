@@ -13153,7 +13153,7 @@ END $$;
 CREATE TRIGGER app_server BEFORE INSERT OR UPDATE ON public.integration_app
     FOR EACH ROW EXECUTE FUNCTION public.check_app_server();
 
-CREATE TRIGGER server_installation_app BEFORE INSERT OR UPDATE OF installation_app_id,workspace_id,type,server_url
+CREATE TRIGGER server_installation_app AFTER INSERT OR UPDATE OF installation_app_id,workspace_id,type,server_url
     ON public.integration_server FOR EACH ROW EXECUTE FUNCTION public.check_app_server();
 
 ALTER TABLE public.connection ADD CONSTRAINT fk_connection_app FOREIGN KEY (app_id) REFERENCES public.integration_app(id);
