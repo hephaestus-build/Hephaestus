@@ -24,7 +24,8 @@ public enum ChangeReviewReason {
     /** Other people's consent and account settings stay private, also in setup. */
     static @Nullable ChangeReviewReason of(LastChangeReviewRepository.Decision decision) {
         if (decision.reviewId() != null) return null;
-        if (decision.state() == null || "WAITING".equals(decision.state()) || "RECORDED".equals(decision.state())) return WAITING;
+        if (decision.state() == null || "WAITING".equals(decision.state()) || "RECORDED".equals(decision.state()))
+            return WAITING;
         return switch (decision.occasion()) {
             case "PRACTICES_DISABLED", "GATE_WITHHELD" -> REVIEWS_OFF;
             case "NO_ACTIVE_PRACTICE" -> NO_MATCHING_PRACTICE;
