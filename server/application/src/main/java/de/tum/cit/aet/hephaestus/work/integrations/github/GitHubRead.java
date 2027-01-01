@@ -27,6 +27,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -43,18 +44,20 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
                             "change",
                             "Open the description or search the changed files.",
                             "Search by title, repository or #number.",
-                            Map.of("description", "Title and description", "change", "File patches at a head commit"),
-                            Map.of("closes", "Issues this pull request closes")),
+                            Map.of("description", "Title and description", "change", "File patches at a head commit",
+                                    "discussion", "Search comments or open one issue: or review: member"),
+                            Map.of("closes", "Issues this pull request closes"), Set.of("discussion")),
             GITHUB_ISSUE,
                     new Kind(
                             "issue",
                             "Open the issue or follow its closing pull requests.",
                             "Search by title, repository or #number.",
-                            Map.of("description", "Title and description"),
-                            Map.of("closes", "Pull requests that close this issue")));
+                            Map.of("description", "Title and description", "discussion", "Issue comments"),
+                            Map.of("closes", "Pull requests that close this issue"), Set.of("discussion")));
     private final GitHubSelection selection;
     private final GitHubSubjects subjects;
     private final GitHubChanges changes;
+    private final GitHubDiscussion discussion;
     private final GitHubIntegrationSyncRunner sync;
 
     @Override
@@ -113,8 +116,10 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
     private Optional<Work> selected(ItemAccess<Scope> access, Address address) {
         var kind = KINDS.get(address.kind());
         if (kind == null || !kind.parts().containsKey(address.part())) return Optional.empty();
-        boolean files = address.part().equals("change");
-        if (!files && address.member().isPresent()) return Optional.empty();
+        boolean comments = address.part().equals("discussion");
+        boolean files = address.part().equals("change") || (comments && address.kind().equals(GITHUB_PULL_REQUEST)
+                && address.member().map(member -> !member.startsWith("issue:")).orElse(true));
+        if (!files && !comments && address.member().isPresent()) return Optional.empty();
         return selection
                 .one(access, address.item(), files)
                 .filter(row -> row.kind().equals(address.kind()));
@@ -138,6 +143,7 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
     public Answer open(ItemAccess<Scope> access, Address address) {
         var row = selected(access, address).orElse(null);
         if (row == null) return Gap.REFUSED;
+        if (address.part().equals("discussion")) return discussion.open(row, address);
         if (address.part().equals("change"))
             return changes.open(row.pull(address.version().orElse(row.version())), address);
         if (address.version().filter(v -> !v.equals(row.updated())).isPresent()) return Gap.UNAVAILABLE;
@@ -200,6 +206,7 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
         var root = query instanceof Search search ? search.root() : ((Follow) query).root();
         var row = selected(access, root).orElse(null);
         if (row == null) return gap(Gap.REFUSED);
+        if (query instanceof Search search && root.part().equals("discussion")) return discussion.search(row, search);
         if (query instanceof Search search && root.part().equals("change"))
             return changes.search(row.pull(root.version().orElse(row.version())), search);
         String version = root.part().equals("change") ? row.version() : row.updated();

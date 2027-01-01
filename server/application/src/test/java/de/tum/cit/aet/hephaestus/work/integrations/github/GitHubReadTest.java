@@ -27,7 +27,7 @@ class GitHubReadTest extends BaseUnitTest {
     private final Requests.Transport transport = mock();
     private final GitHubSubjects subjects = mock();
     private final GitHubIntegration configuration = new GitHubIntegration();
-    private final GitHubRead read = new GitHubRead(mock(), subjects, mock(), mock());
+    private final GitHubRead read = new GitHubRead(mock(), subjects, mock(), mock(), mock());
 
     @BeforeEach
     void select() {
