@@ -192,7 +192,11 @@ public final class StoredEventHandling {
                 subject.substring(0, subject.indexOf('.')).toUpperCase(Locale.ROOT));
         store.store(List.of(new InboxArrivals.Arrival(
                 workspaceId, provider, subject, delivery, false, ProviderEvents.details(), EMPTY)));
-        Long id = jdbc.queryForObject("SELECT id FROM provider_event WHERE delivery_key = ?", Long.class, delivery);
+        Long id = jdbc.queryForObject(
+                "SELECT id FROM provider_event WHERE workspace_id IS NOT DISTINCT FROM CAST(? AS bigint) AND delivery_key = ?",
+                Long.class,
+                workspaceId,
+                delivery);
         if (id == null) throw new IllegalStateException("The event was not stored");
         return id;
     }
@@ -201,7 +205,8 @@ public final class StoredEventHandling {
     public static long leased(ProviderEventStore store, JdbcTemplate jdbc, @Nullable Long workspaceId, String subject) {
         long id = stored(store, jdbc, workspaceId, subject);
         jdbc.update(
-                "UPDATE provider_event SET state='LEASED', lease_epoch=1, leased_until=clock_timestamp()+interval '5 minutes' WHERE id=?",
+                "UPDATE provider_event SET state='LEASED', lease_epoch=1, leased_until=clock_timestamp()+interval '5 minutes' WHERE workspace_id IS NOT DISTINCT FROM CAST(? AS bigint) AND id=?",
+                workspaceId,
                 id);
         return id;
     }
@@ -221,10 +226,16 @@ public final class StoredEventHandling {
                 workspaceId, provider, subject, delivery, false, ProviderEvents.details(), payload)));
         for (int attempt = 0; attempt < 100; attempt++) {
             String state = jdbc.queryForObject(
-                    "SELECT state FROM provider_event WHERE delivery_key = ?", String.class, delivery);
+                    "SELECT state FROM provider_event WHERE workspace_id IS NOT DISTINCT FROM CAST(? AS bigint) AND delivery_key = ?",
+                    String.class,
+                    workspaceId,
+                    delivery);
             if (!"QUEUED".equals(state) || !consumer.claimAndHandle()) {
                 return Objects.requireNonNull(jdbc.queryForObject(
-                        "SELECT state FROM provider_event WHERE delivery_key = ?", String.class, delivery));
+                        "SELECT state FROM provider_event WHERE workspace_id IS NOT DISTINCT FROM CAST(? AS bigint) AND delivery_key = ?",
+                        String.class,
+                        workspaceId,
+                        delivery));
             }
         }
         throw new IllegalStateException("The event was not handled");
