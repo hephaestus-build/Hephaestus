@@ -34,7 +34,8 @@ public final class ScmEventIdentity {
      * the key then holds no commit in its place.
      */
     public static @Nullable Push pushed(@Nullable String key) {
-        int at = key == null ? -1 : key.indexOf(PUSH);
+        if (key == null) return null;
+        int at = key.indexOf(PUSH);
         if (at < 0) return null;
         String heads = key.substring(at + PUSH.length());
         int dots = heads.indexOf("..");
