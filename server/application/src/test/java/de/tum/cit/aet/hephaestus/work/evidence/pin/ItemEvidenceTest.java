@@ -393,13 +393,30 @@ class ItemEvidenceTest {
         var page = new Page(0, 25);
         var original = ADDRESS.at("v1");
         var query = new Follow(original, "mentions", false, page);
-        var links = new Matches(List.of(), Optional.of(Gap.UNRESOLVED), Optional.empty(), Optional.empty());
+        var linked = new Read(bound(7, "9", "Design notes", "CASE", 3).reader(), saved.cause(), Owner.CASE);
+        when(bindings.linked(saved.reader())).thenReturn(List.of(linked.reader()));
+        var notes = new Address("note", "9", "body", Optional.empty(), Optional.of("v1"));
+        var links = new Matches(
+                List.of(new Located(7, notes, Optional.of("paragraph"))),
+                Optional.of(Gap.UNRESOLVED),
+                Optional.empty(),
+                Optional.empty());
         when(relations.follow(eq(saved.reader()), any())).thenReturn(links);
         evidence.saveCase(saved, "note", "3", "v1");
         provider.stored().put("3", new Note("3", "book", "author", "replacement", Instant.EPOCH, "v2", true));
         doReturn(Gap.UNAVAILABLE).when(provider).open(any(), any());
         when(relations.follow(eq(saved.reader()), any())).thenThrow(new AssertionError("Live relation read"));
         assertThat(evidence.follow(saved, query)).isEqualTo(links);
+        assertThat(((Opened) evidence.open(linked, notes))
+                        .content()
+                        .parts()
+                        .getFirst()
+                        .content())
+                .isEqualTo("Design notes");
+        unavailable.add(7L);
+        assertThatThrownBy(() -> evidence.follow(saved, query)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> evidence.open(linked, notes)).isInstanceOf(SecurityException.class);
+        unavailable.clear();
         assertThat(evidence.follow(saved, new Follow(original, "unknown", false, page))
                         .items())
                 .isEmpty();
@@ -571,6 +588,10 @@ class ItemEvidenceTest {
     private final Set<Long> unavailable = new HashSet<>();
 
     private Read bound(long connection, String item, String body) {
+        return bound(connection, item, body, "PERSONAL", 4);
+    }
+
+    private Read bound(long connection, String item, String body, String purpose, long account) {
         var notes =
                 new NotebookProvider(Map.of(item, new Note(item, "book", "author", body, Instant.EPOCH, "v1", true)));
         var grants = new ItemReads.Grants() {
@@ -579,7 +600,7 @@ class ItemEvidenceTest {
                 return new Reader(
                         1,
                         connection,
-                        4,
+                        account,
                         "https://notes" + connection + ".example",
                         new ConnectionVersion(1, 1),
                         Set.of("author"));
@@ -590,7 +611,7 @@ class ItemEvidenceTest {
                 return unavailable.contains(connection) ? Optional.of(Set.of()) : Optional.empty();
             }
         };
-        return new Read(new PartReads<>(notes.integration(), grants, "PERSONAL"), UUID.randomUUID(), Owner.TRACE);
+        return new Read(new PartReads<>(notes.integration(), grants, purpose), UUID.randomUUID(), Owner.TRACE);
     }
 
     @Test
