@@ -1,17 +1,16 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackQueryRepository.Message;
-import java.util.HashMap;
-import org.jspecify.annotations.Nullable;
-import de.tum.cit.aet.hephaestus.reviews.check.QuotesInText;
-import de.tum.cit.aet.hephaestus.reviews.check.QuoteAccess;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.FeedbackBasisDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.check.FeedbackViews;
+import de.tum.cit.aet.hephaestus.reviews.check.QuoteAccess;
+import de.tum.cit.aet.hephaestus.reviews.check.QuotesInText;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +20,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,7 +36,11 @@ public class FeedbackBasisRead {
     private final QuotesInText quotes;
     private final SessionComments comments;
 
-    record Snapshot(Message message, CheckFacts check, boolean permitted, @Nullable String body) {}
+    record Snapshot(
+            Message message,
+            CheckFacts check,
+            boolean permitted,
+            @Nullable String body) {}
 
     /** A comment can cover several Findings. One unavailable or changed source hides all its text. */
     Map<UUID, Snapshot> readAll(long ws, List<Message> rows, QuoteAccess access) {
@@ -48,8 +52,9 @@ public class FeedbackBasisRead {
             for (var comment : live.computeIfAbsent(row.itemId(), item -> comments.delivered(ws, item))) {
                 if (!row.receipt().equals(comment.receipt())) continue;
                 var refs = comment.original().findings();
-                if (refs.stream().noneMatch(ref -> ref.finding().equals(row.id().toString())
-                        && ref.check().equals(row.checkId().toString()))) continue;
+                if (refs.stream()
+                        .noneMatch(ref -> ref.finding().equals(row.id().toString())
+                                && ref.check().equals(row.checkId().toString()))) continue;
                 byFinding.put(row.id(), comment);
                 refs.forEach(ref -> ids.add(UUID.fromString(ref.check())));
             }
@@ -59,8 +64,11 @@ public class FeedbackBasisRead {
         var staff = checks.readableByStaff(ws, ids);
         var byCheck = support.stream().collect(Collectors.toMap(CheckFacts::id, Function.identity()));
         var sources = new HashMap<UUID, List<UUID>>();
-        var findings = byFinding.values().stream().flatMap(c -> c.original().findings().stream())
-                .map(ref -> UUID.fromString(ref.finding())).distinct().toList();
+        var findings = byFinding.values().stream()
+                .flatMap(c -> c.original().findings().stream())
+                .map(ref -> UUID.fromString(ref.finding()))
+                .distinct()
+                .toList();
         var links = checks.support(ws, findings);
         var result = new LinkedHashMap<UUID, Snapshot>();
         for (var row : rows) {
@@ -71,17 +79,27 @@ public class FeedbackBasisRead {
                 var id = UUID.fromString(ref.check());
                 var check = byCheck.get(id);
                 var link = links.get(UUID.fromString(ref.finding()));
-                return check != null && check.itemId() == row.itemId() && Objects.equals(check.revision(), ref.version())
-                        && link != null && link.check().equals(id) && staff.contains(id) && permitted.contains(id);
+                return check != null
+                        && check.itemId() == row.itemId()
+                        && ref.version().value().equals(check.revision())
+                        && link != null
+                        && link.check().equals(id)
+                        && staff.contains(id)
+                        && permitted.contains(id);
             })) {
-                sources.put(row.id(), refs.stream().map(ref -> UUID.fromString(ref.check())).toList());
+                sources.put(
+                        row.id(),
+                        refs.stream().map(ref -> UUID.fromString(ref.check())).toList());
             }
         }
         var words = quotes.of(ws, sources, access);
         for (var row : rows) {
             var check = Objects.requireNonNull(byCheck.get(row.checkId()));
             var allowed = words.get(row.id());
-            String body = allowed == null ? null : allowed.shown(Objects.requireNonNull(byFinding.get(row.id())).text());
+            String body = allowed == null
+                    ? null
+                    : allowed.shown(
+                            Objects.requireNonNull(byFinding.get(row.id())).text());
             result.put(row.id(), new Snapshot(row, check, permitted.contains(row.checkId()), body));
         }
         return result;
@@ -90,7 +108,8 @@ public class FeedbackBasisRead {
     FeedbackBasisDTO bound(long ws, Snapshot snapshot) {
         var row = snapshot.message();
         var permitted = snapshot.permitted() ? Set.of(row.checkId()) : Set.<UUID>of();
-        var bound = views.bound(ws, List.of(snapshot.check()), permitted, List.of(row.checkId())).getFirst();
+        var bound = views.bound(ws, List.of(snapshot.check()), permitted, List.of(row.checkId()))
+                .getFirst();
         return new FeedbackBasisDTO(row.checkId(), row.problemId(), 0, bound);
     }
 }
