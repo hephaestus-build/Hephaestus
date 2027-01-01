@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { test } from "node:test";
 import { startDigest } from "#src/start.ts";
-import { Host, within, type Env } from "#src/transport.ts";
+import { Host, javaRequest, within, type Env } from "#src/transport.ts";
 
 void test("a check waits for its run as long as an engine needs to stop", async (t) => {
 	// The chart gives the engine 320 seconds to stop, and the check asks once a second.
@@ -50,4 +50,44 @@ void test("Review start uses RuntimeProtocol field framing, including UTF-8 leng
 	assert.equal(await startDigest({ ä: "回答", a: [true, null, 1] }), digest);
 	assert.equal(await startDigest({ a: [true, null, 1], ä: "回答" }), digest);
 	assert.notEqual(await startDigest({ ä: "回答", a: [1, null, true] }), digest);
+});
+
+void test("a busy access check retries the same session request within a bound", async (t) => {
+	const waits: number[] = [];
+	Object.assign(globalThis, {
+		scheduler: {
+			wait: async (ms: number) => {
+				waits.push(ms);
+			},
+		},
+	});
+	t.after(() => Reflect.deleteProperty(globalThis, "scheduler"));
+	const requests: string[] = [];
+	let status = 503;
+	const fetch = async (_url: string, request: RequestInit) => {
+		assert.ok(typeof request.body === "string");
+		requests.push(request.body);
+		if (requests.length === 3) {
+			return Response.json({ ok: true, value: { recorded: true } });
+		}
+		return new Response(null, { status });
+	};
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Only the Java binding receives this request.
+	const env = { JAVA: { fetch } } as unknown as Env;
+	const binding = {
+		workspace: "17",
+		owner: "session:shared:1",
+		principal: "system",
+		generation: 1,
+		audience: "OPERATIONAL",
+	};
+	const send = async () => javaRequest(env, binding, "ended", "one", { end: "decided" });
+	assert.deepEqual(await send(), { ok: true, value: { recorded: true } });
+	assert.equal(new Set(requests).size, 1);
+	assert.equal(waits.length, 2);
+	await assert.rejects(send, /unavailable/u);
+	assert.equal(requests.length, 8);
+	status = 403;
+	assert.deepEqual(await send(), { ok: false, reason: "denied" });
+	assert.equal(requests.length, 9);
 });

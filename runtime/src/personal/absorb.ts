@@ -1,5 +1,5 @@
-import type { Conversation, Entry, Note } from "#src/contract/session.ts";
-import { self, type Journal } from "#src/session/journal.ts";
+import type { Conversation, Note } from "#src/contract/session.ts";
+import { self, type Conversations } from "#src/session/conversations.ts";
 import type { Posted, State } from "#src/session/timeline.ts";
 import { sha } from "#src/transport.ts";
 
@@ -35,9 +35,6 @@ function row(kv: SyncKvStorage, key: string) {
 	}
 	if (key.startsWith("status:")) {
 		return { kind: "status", value: kv.get<State>(key) } as const;
-	}
-	if (key.startsWith("entry:")) {
-		return { kind: "entry", value: kv.get<Entry>(key) } as const;
 	}
 	if (key.startsWith("cause:")) {
 		return { kind: "cause", value: kv.get<Receipt>(key) } as const;
@@ -95,19 +92,6 @@ export function append(
 			nativeId: message.sender === self ? reply(message.nativeId) : message.nativeId,
 		});
 	};
-	const moveEntry = ({ n, cause, body, at }: Entry) => {
-		kv.put(positionKey("entry:", offset + n), {
-			n: offset + n,
-			at,
-			cause: cause.source === "person" ? { ...cause, id: person(cause.id) } : cause,
-			body: {
-				...body,
-				...("sender" in body ? { sender: person(body.sender) } : {}),
-				...("by" in body ? { by: person(body.by) } : {}),
-				...("act" in body && body.act === "said" ? { message: reply(body.message) } : {}),
-			},
-		});
-	};
 	const read = (key: string, value: string) => {
 		const kept = kv.get<string>(key);
 		if (kept === undefined || Date.parse(kept) < Date.parse(value)) {
@@ -132,10 +116,6 @@ export function append(
 			}
 			case "status": {
 				kv.put(key, { ...data.value, change: offset + data.value.change });
-				break;
-			}
-			case "entry": {
-				moveEntry(data.value);
 				break;
 			}
 			case "cause": {
@@ -192,9 +172,9 @@ export function append(
 	return progress;
 }
 
-export function interrupt(journal: Journal) {
-	for (const turn of journal.pending()) {
-		journal.finish(turn, { state: "superseded", reason: "Superseded" });
+export function interrupt(conversations: Conversations) {
+	for (const turn of conversations.pending()) {
+		conversations.finish(turn, { state: "superseded", reason: "Superseded" });
 	}
-	journal.reset();
+	conversations.reset();
 }

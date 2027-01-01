@@ -1,6 +1,5 @@
-import type { Reader } from "../../docker/agents/practice-scripts/host/contract.ts";
-import { isJsonObject } from "../../docker/agents/practice-scripts/lib/core/json.ts";
 import { type connection, writeSyntheticFeedback } from "./live.ts";
+import type { Reader } from "./workflow-cases.ts";
 
 const retry = {
 	key: "record-retry-outcomes",
@@ -78,7 +77,7 @@ async function sampleReader(
 		attempts.push({
 			sample,
 			...reader,
-			cards: isJsonObject(answer) && Array.isArray(answer.cards) ? answer.cards.length : 0,
+			cards: answer && "cards" in answer ? answer.cards.length : 0,
 			requestedModel: options.model.id,
 			providerFailed: result.providerFailed,
 		});

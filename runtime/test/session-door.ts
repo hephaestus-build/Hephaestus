@@ -187,6 +187,28 @@ const count = async (n: number, conversation = side) =>
 		.object({ position: z.int(), status: z.literal("DONE"), room: z.literal(side) })
 		.parse(await timeline("turn", { id: submission.turn.id }));
 	assert.equal(asked.position, done.position);
+	const activity = async (after: number) =>
+		z
+			.array(
+				z.strictObject({
+					position: z.int(),
+					at: z.iso.datetime(),
+					source: z.string(),
+					kind: z.string(),
+					conversation: z.string(),
+					reason: z.string().optional(),
+				}),
+			)
+			.parse(await world.inspect(maya, { op: "activity", after }, "7"));
+	const actions = await activity(0);
+	assert.deepEqual(
+		actions.map((row) => [row.source, row.kind, row.conversation]),
+		[
+			["person", "said", side],
+			["person", "said", side],
+		],
+	);
+	assert.deepEqual(await activity(actions[0]?.position ?? 0), actions.slice(1));
 	const main = await list("main");
 	assert.equal(main.content.length, 0);
 
@@ -427,17 +449,45 @@ console.log("ok the web app");
 			.object({ turn: z.object({ id: z.uuid(), status: z.string() }) })
 			.parse(await timeline("submission", { id })).turn;
 	await world.until("the model has the slow question", async () => world.asked > before);
+	const discarded = randomUUID();
+	await ask(discarded, "I changed my mind");
+	await ask(next, "The next question");
+	const queued = await turnOf(discarded);
+	assert.equal(queued.status, "QUEUED");
+	await accepted(input("withdraw", { kind: "stop", conversation: "stopped", turn: queued.id }));
 	world.thinks = Promise.resolve();
 	const { id: turn } = await turnOf(slow);
 	await accepted(input("stop", { kind: "stop", conversation: "stopped", turn }));
-	await ask(next, "The next question");
 	await world.until("the next answer", async () => {
 		const answered = await turnOf(next);
 		return answered.status === "DONE";
 	});
 	const stopped = await turnOf(slow);
 	assert.equal(stopped.status, "STOPPED");
+	const withdrawn = await turnOf(discarded);
+	assert.equal(withdrawn.status, "STOPPED");
+	assert.ok(!world.prompts.some(({ raw }) => raw.includes("I changed my mind")));
+	assert.match(world.prompts.at(-1)?.raw ?? "", /The next question/u);
 	never.resolve(undefined);
+	const { script } = world;
+	let attempts = 0;
+	world.script = (model, owner) => {
+		if (model.asked !== "What can I do?") {
+			return script(model, owner);
+		}
+		attempts += 1;
+		return { words: attempts === 1 ? "The session did it." : "You can try again." };
+	};
+	const repair = randomUUID();
+	await ask(repair, "What can I do?");
+	await world.until("the final answer", async () => {
+		const result = await turnOf(repair);
+		return result.status === "DONE";
+	});
+	const repaired = await list("stopped");
+	assert.equal(repaired.content.at(-1)?.text, "You can try again.");
+	assert.equal(attempts, 2);
+	world.script = script;
 }
 console.log("ok a stopped answer holds up nothing");
 
@@ -564,9 +614,8 @@ console.log("ok a stopped answer holds up nothing");
 }
 console.log("ok a direct message, a closed history and erasure");
 
-// An answer in a direct message of a tool knows only what was said there. That tool keeps every
-// message, so nothing of the app gets into it. The app knows what was said in both.
 {
+	// A linked account uses one personal conversation across the app and direct messages.
 	const noor = world.personal("6");
 	const surface = { kind: "tool", place: crypto.randomUUID(), conversation: crypto.randomUUID() };
 	const write = async (nativeId: string, text: string, more: object = {}) =>
@@ -593,9 +642,6 @@ console.log("ok a direct message, a closed history and erasure");
 		"In the tool": [
 			{ name: "history", arguments: { request: '{"op":"search","query":"app"}' } },
 			{ name: "practices", arguments: {} },
-			{ name: "look", arguments: { about: "item:pr1" } },
-			{ name: "note", arguments: { text: "A copy", about: [], sources: [] } },
-			{ name: "profile", arguments: { change: "{}" } },
 		],
 	};
 	const told: string[][] = [];
@@ -618,22 +664,29 @@ console.log("ok a direct message, a closed history and erasure");
 		.content.find((row) => row.text === "You said: In the tool");
 	assert.deepEqual(sent?.links, []);
 	const direct = world.prompts.slice(before).map(({ raw }) => raw);
-	assert.equal(direct.length, 6);
+	assert.equal(direct.length, 3);
 	for (const raw of direct) {
 		assert.match(raw, /"name":"practices","description"/u);
-		assert.doesNotMatch(
-			raw,
-			/"name":"(?:reply|look|note|profile|take|find|open|search|follow|checks)","description"/u,
-		);
-		assert.doesNotMatch(raw, /In the app|the audit|Goal of|payments work|Ask one question/u);
+		for (const tool of [
+			"reply",
+			"note",
+			"profile",
+			"take",
+			"find",
+			"open",
+			"search",
+			"follow",
+			"checks",
+		]) {
+			assert.ok(raw.includes(`"name":"${tool}","description"`), tool);
+		}
+		for (const text of ["In the app", "the audit", "Goal of", "Ask one question"]) {
+			assert.ok(raw.includes(text), text);
+		}
 	}
-	const [found, practices, ...refusals] = told.at(-1) ?? [];
-	assert.match(found ?? "", /"matches":\[\]/u);
+	const [found, practices] = told.at(-1) ?? [];
+	assert.match(found ?? "", /noor-1/u);
 	assert.match(practices ?? "", /Payments uses these practices:\n- p1: Errors are handled/u);
-	assert.equal(refusals.length, 3);
-	for (const refusal of refusals) {
-		assert.match(refusal, /not available/u);
-	}
 	// The app reads what was said in the tool, once.
 	await accepted(write("noor-2", "And in the app again"));
 	await replies(3);
@@ -644,14 +697,14 @@ console.log("ok a direct message, a closed history and erasure");
 	await accepted(write("noor-3", "Once more"));
 	await replies(4);
 	assert.equal(world.prompts.at(-1)?.raw.split("You said: In the tool").length, 2);
-	// A second direct message goes on where the first ended, still without the app.
+	// A second direct message goes on with the most recent app message.
 	await accepted(
 		write("ts-7", "Again in the tool", { surface: { ...surface, place: randomUUID() } }),
 	);
 	await replies(5);
 	const second = world.prompts.at(-1)?.raw ?? "";
 	assert.match(second, /In the tool/u);
-	assert.doesNotMatch(second, /In the app|in the app again|Once more|the audit|Goal of/u);
+	assert.match(second, /Once more/u);
 	// Its deletion in the tool takes back every answer that could have read it.
 	await accepted(
 		world.post(
@@ -668,7 +721,7 @@ console.log("ok a direct message, a closed history and erasure");
 		),
 	);
 	assert.deepEqual(await world.answers("6"), ["You said: In the app"]);
-	// The next direct message finds the deleted words nowhere, and also nothing of the app.
+	// The next direct message finds the deleted words nowhere, but can still see the app.
 	const looked: string[][] = [];
 	world.script = (view, owner) => {
 		if (view.asked !== "What is left?") {
@@ -689,12 +742,14 @@ console.log("ok a direct message, a closed history and erasure");
 	const after = world.prompts.slice(deleted).map(({ raw }) => raw);
 	assert.equal(after.length, 3);
 	for (const raw of after) {
-		assert.doesNotMatch(raw, /In the tool|You said: Again|In the app|in the app again|the audit/u);
+		assert.doesNotMatch(raw, /In the tool|You said: Again/u);
+		assert.match(raw, /In the app/u);
 	}
 	const [matches, around] = looked.at(-1) ?? [];
-	assert.deepEqual(matches?.match(/"nativeId":"[^"]+"/gu), ['"nativeId":"ts-7"']);
+	assert.match(matches ?? "", /ts-7/u);
+	assert.match(matches ?? "", /noor-1/u);
 	assert.match(around ?? "", /Again in the tool/u);
-	// An answer there rests on nothing that a tool or the app showed, so it outlives the end of such a source.
+	// A message that reads no work survives removal of a work source.
 	const stands = async () => {
 		const left = await world.answers("6");
 		return left.includes("You said: What is left?");
@@ -711,7 +766,7 @@ console.log("ok a direct message, a closed history and erasure");
 	assert.ok(await stands());
 	world.script = script;
 }
-console.log("ok a direct message knows only what was said there");
+console.log("ok one personal conversation across the app and direct messages");
 
 // A tool is disconnected. What the person wrote there goes, with each answer that could have read
 // it. What they wrote in the app stays, and a later connection starts anew.

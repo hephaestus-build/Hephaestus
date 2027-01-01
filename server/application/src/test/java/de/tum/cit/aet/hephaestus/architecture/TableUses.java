@@ -81,8 +81,11 @@ final class TableUses {
      * as every other call. {@link #wrongContracts} proves that a function here belongs to its module, uses only the tables
      * of that module and calls no other function.
      */
-    static final Map<String, String> CONTRACTS =
-            Map.of("scm_credential_is_active", "Connections", "release_artifacts", "Work");
+    static final Map<String, String> CONTRACTS = Map.of(
+            "scm_credential_is_active", "Connections",
+            "release_artifacts", "Work",
+            // Bulk deletion and account erasure must also remove the agreed moment that a quiet period owns.
+            "delete_owned_moment", "Reviews");
 
     /**
      * Each class that uses a table across the border of the platform, and the table, by kind. The platform is below every module and

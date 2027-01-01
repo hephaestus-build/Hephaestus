@@ -2,16 +2,13 @@ import { z } from "zod";
 import type { Java, TurnEnd, Unfinished } from "#src/contract/boundary.ts";
 import type { Cause } from "#src/contract/review.ts";
 import type {
-	Act,
 	Conversation,
 	Copied,
 	Delivery,
-	Entry,
 	Envelope,
 	History,
 	HistoryPage,
 	Input,
-	Recorded,
 	Said,
 	Surface,
 } from "#src/contract/session.ts";
@@ -20,7 +17,7 @@ import type { Address, Ref } from "#src/together/forms.ts";
 
 import { Memory, refused } from "./memory.ts";
 import { opens } from "./readers.ts";
-import { Timeline, interruptions, paused, tries, type Link, type Posted } from "./timeline.ts";
+import { Timeline, paused, type Link, type Posted } from "./timeline.ts";
 import type { Inspection } from "./wire.ts";
 
 export const self = "hephaestus";
@@ -66,11 +63,8 @@ export interface Turn {
 	// Ids of problems, plan entries and threads that the turn read. A text for a person names none.
 	known: string[];
 	calls: Call[];
-	// Raised when the transcript is built again, and for each new try.
-	epoch: number;
-	try: number;
-	// How often the process stopped while the model had this turn.
-	stops?: number;
+	// A reply in flight belongs to the transcript whose readers were checked.
+	transcript: number;
 	// The requests to the model that this turn made, and when it made the first one.
 	used?: { steps: number; since: number };
 	// What earlier turns that read the same news spent. See `Cost`.
@@ -90,16 +84,16 @@ interface Cost {
 	failures: number;
 }
 // A call that the session owes Java, written in the same step as its reason.
-type Debt =
+type Callback =
 	| { op: "reply"; key: string; body: Omit<Java["reply"]["request"], "owner" | "text"> }
 	| { op: "read"; key: string; body: Together["read"]["request"] }
 	| { op: "removed"; key: string; body: Together["removed"]["request"] }
 	| { op: "spoken"; key: string; body: Together["spoken"]["request"] }
 	| { op: "ended"; key: string; body: { turn: string; end: TurnEnd; unfinished?: Unfinished } };
-export type Owed = Debt & { n: number };
+type PendingCallback = Callback & { n: number };
 export type End = Delivery | { state: "quiet" | "stopped" | "superseded"; reason: string };
 // The limits of one cause: of one question, or of the news that a session read together. They hold
-// over all tries, all turns, and every stop of the process. A model that is asked this often does
+// over all turns, and every stop of the process. A model that is asked this often does
 // not come to an end. One answer of a slow model can take 25 minutes.
 export const steps = 40;
 export const longest = 3_600_000;
@@ -131,17 +125,6 @@ export function learn(turn: Turn, news: readonly { touches: readonly string[] }[
 	turn.known = [...new Set([...turn.known, ...ids])];
 }
 const actor = (cause: Cause) => (cause.source === "person" ? cause.id : undefined);
-// The tool of a direct message. The tool keeps what is said there, and its admins can read it. So a
-// turn there knows only what was said there. A turn in the app knows the whole conversation.
-export const toolOf = (surface: Surface | undefined) =>
-	surface?.kind === "tool" ? surface.conversation : undefined;
-// The transcript of a turn. A direct message of a tool has its own: the app's never gets there.
-export const transcriptOf = ({ room, asked }: Turn) => {
-	const place = toolOf(asked?.surface);
-	return place === undefined ? room : `${room}/${place}`;
-};
-// The epoch in which the model got a turn. A later process that finds it again knows that the one before stopped.
-const asking = (position: number) => `pi:asking:${String(position)}`;
 // The calls of a turn that look at other work and have no answer yet, each with the time of its start.
 const looking = (position: number) => `pi:looking:${String(position)}:`;
 const both = (one: Copied | undefined, other: Copied): Copied => ({
@@ -159,7 +142,7 @@ const locator = (surface: Extract<Said["surface"], { kind: "tool" }>, nativeId: 
 export const replyId = (turn: Turn) =>
 	turn.asked?.surface.kind === "tool" ? (turn.replaces ?? turn.id) : `reply:${turn.position}`;
 // All writes run inside one storage.transactionSync. Each entry, message and turn has its own row.
-export class Journal {
+export class Conversations {
 	private readonly kv: SyncKvStorage;
 	readonly timeline: Timeline;
 	readonly memory: Memory;
@@ -209,23 +192,15 @@ export class Journal {
 		this.timeline.open(id);
 		return opened;
 	}
-	record(cause: Cause, body: Recorded | Act, at = new Date().toISOString()) {
+	private callback(change: Callback) {
 		const n = this.next();
-		this.kv.put(key("entry:", n), { n, at, cause, body } satisfies Entry);
-		return n;
+		this.kv.put(key("callback:", n), { ...change, n } satisfies PendingCallback);
 	}
-	entry(n: number) {
-		return this.kv.get<Entry>(key("entry:", n));
+	callbacks() {
+		return this.rows<PendingCallback>("callback:");
 	}
-	owe(debt: Debt) {
-		const n = this.next();
-		this.kv.put(key("owed:", n), { ...debt, n } satisfies Owed);
-	}
-	owed() {
-		return this.rows<Owed>("owed:");
-	}
-	paid(owed: Owed) {
-		this.kv.delete(key("owed:", owed.n));
+	confirmed(change: PendingCallback) {
+		this.kv.delete(key("callback:", change.n));
 	}
 	// When a turn failed, the next one waits: one minute, then five times as long.
 	get retryAt() {
@@ -298,10 +273,9 @@ export class Journal {
 		this.finish(turn, { state: "failed", reason: limits.time });
 		return true;
 	}
-	// The turn takes every wake up to now.
-	private claim(turn: Turn) {
+	// A wake after the inbox request can refer to news the response does not contain.
+	private claim(turn: Turn, woken: number) {
 		const read = this.kv.get<number>("read") ?? 0;
-		const woken = this.kv.get<number>("woken") ?? 0;
 		if (woken <= read) {
 			return;
 		}
@@ -363,9 +337,9 @@ export class Journal {
 		}
 		const woken = this.kv.get<number>("woken") ?? 0;
 		const at = new Date(now).toISOString();
-		const cause = this.entry(woken)?.cause ?? { source: "event", id: "wake", at };
+		const cause = this.kv.get<Cause>("wakeCause") ?? { source: "event", id: "wake", at };
 		const turn = this.enqueue(cause, this.standing.id, at, `wake:${woken}`);
-		this.claim(turn);
+		this.claim(turn, woken);
 		this.save(turn);
 		return turn;
 	}
@@ -384,17 +358,15 @@ export class Journal {
 			numbers: {},
 			known: [],
 			calls: [],
-			epoch: 0,
-			try: 1,
+			transcript: 0,
 		};
 		this.timeline.start(turn, at);
 		this.kv.put(key("pending:", position), turn);
 		return turn;
 	}
-	// Everything that arrived is read together: this turn answers every wake up to now.
-	begin(turn: Turn, seen: Seen, news: Together["inbox"]["response"]["news"] = []) {
+	begin(turn: Turn, woken: number, seen: Seen, news: Together["inbox"]["response"]["news"] = []) {
 		if (turn.room === this.standing.id) {
-			this.claim(turn);
+			this.claim(turn, woken);
 		}
 		turn.seen = seen;
 		// An item without news stands at the number that an earlier turn read.
@@ -415,10 +387,7 @@ export class Journal {
 		}
 	}
 	private stands(turn: Turn) {
-		return this.turn(turn.position)?.epoch === turn.epoch;
-	}
-	private restart(turn: Turn) {
-		this.kv.put(key("pending:", turn.position), { ...turn, epoch: turn.epoch + 1 });
+		return this.turn(turn.position)?.transcript === turn.transcript;
 	}
 	// A call is written with its key before it leaves. The key names the turn and what is
 	// asked: the same call again, after a stop of the process or in a new transcript, has
@@ -431,16 +400,8 @@ export class Journal {
 			turn.calls.push({ op, key: callKey, request, item });
 			this.save(turn);
 		}
-		if (this.kv.get(`call:${callKey}`) === undefined) {
-			this.kv.put(`call:${callKey}`, { room: turn.room, turn: turn.id });
-			this.record(turn.cause, {
-				kind: "act",
-				act: "call",
-				conversation: turn.room,
-				turn: turn.id,
-				op,
-				key: callKey,
-			});
+		if (op === "reply") {
+			this.kv.put(`call:${callKey}`, { turn: turn.id });
 		}
 	}
 	sending(turn: Turn, callKey: string, request: object) {
@@ -530,13 +491,13 @@ export class Journal {
 		if (turn) {
 			turn.copied = both(turn.copied, copied);
 			this.save(turn);
-			const name = `pi:copied:${transcriptOf(turn)}`;
+			const name = `pi:copied:${turn.room}`;
 			this.kv.put(name, both(this.kv.get<Copied>(name), turn.copied));
 		}
 	}
 	// What the words of this turn can hold a copy of.
 	copied(turn: Turn) {
-		return this.kv.get<Copied>(`pi:copied:${transcriptOf(turn)}`);
+		return this.kv.get<Copied>(`pi:copied:${turn.room}`);
 	}
 	turn(position: number) {
 		return this.kv.get<Turn>(key("pending:", position));
@@ -552,7 +513,7 @@ export class Journal {
 			this.room(turn.room)?.state === "open"
 		);
 	}
-	// A personal session holds a plan entry only while it speaks. Java learns the end from a call that is owed.
+	// A personal session holds a plan entry only while it speaks. Java learns the end from the callback.
 	// Without a text the answer never came.
 	private settle(turn: Turn, text?: string, receipt?: string) {
 		const outcome =
@@ -561,37 +522,13 @@ export class Journal {
 				: { outcome: "said" as const, text, ...(receipt === undefined ? {} : { receipt }) };
 		for (const call of turn.calls) {
 			if (call.op === "take" && call.item !== undefined) {
-				this.owe({
+				this.callback({
 					op: "spoken",
 					key: `${call.key}/${outcome.outcome}`,
 					body: { item: call.item, personal: this.address, token: call.key, ...outcome },
 				});
 			}
 		}
-	}
-	// The model gets the turn now. Returns whether an earlier process gave it the same try and stopped.
-	asks({ position, epoch }: Turn) {
-		const stopped = this.kv.get<number>(asking(position)) === epoch;
-		this.kv.put(asking(position), epoch);
-		return stopped;
-	}
-	// The turn ended without a decision: the process stopped during a model call, the model
-	// could not answer, or it called no tool. What the turn did has keys, so it can run again.
-	again(tried: Turn, reason: string, stopped = false) {
-		const turn = this.turn(tried.position);
-		// A turn whose transcript was built again meanwhile runs again anyway.
-		if (!turn || turn.epoch !== tried.epoch) {
-			return;
-		}
-		const next = stopped
-			? { ...turn, stops: (turn.stops ?? 0) + 1 }
-			: { ...turn, try: turn.try + 1 };
-		if (next.try > tries || next.stops === interruptions) {
-			this.finish(turn, { state: "failed", reason });
-			return;
-		}
-		this.kv.delete(`pi:input:${turn.position}`);
-		this.restart(next);
 	}
 	finish({ position }: Turn, end: End, text?: string, links?: Link[]) {
 		// The stored turn knows every call that it made. The caller's copy can be older.
@@ -601,7 +538,6 @@ export class Journal {
 		}
 		this.kv.delete(key("pending:", position));
 		this.kv.delete(`pi:said:${position}`);
-		this.kv.delete(asking(position));
 		for (const [name] of this.kv.list({ prefix: looking(position) })) {
 			this.kv.delete(name);
 		}
@@ -614,7 +550,7 @@ export class Journal {
 		this.report(turn, end, !decided && this.release(turn, end));
 		if (decided) {
 			if (turn.seen.items.length > 0) {
-				this.owe({
+				this.callback({
 					op: "read",
 					key: JSON.stringify([this.address, turn.id, "read"]),
 					body: { session: this.address, ...turn.seen },
@@ -626,17 +562,6 @@ export class Journal {
 			this.kv.delete("retry");
 			this.kv.delete("cost");
 		}
-		if (stands) {
-			return;
-		}
-		const act = end.state === "quiet" ? "quiet" : "failed";
-		this.record(turn.cause, {
-			kind: "act",
-			conversation: turn.room,
-			turn: turn.id,
-			act: end.state === "stopped" || end.state === "superseded" ? "stopped" : act,
-			reason: reason ?? end.state,
-		});
 	}
 	// `over`: no turn reads this news again by itself, so the plan says why nothing was decided.
 	private report({ id, seen }: Turn, end: End, over: boolean) {
@@ -645,7 +570,7 @@ export class Journal {
 		const missed = reason === limits.steps || reason === limits.time ? "limited" : "failed";
 		const stands = end.state === "confirmed" || end.state === "pending" || end.state === "quiet";
 		const outcome = stands ? "decided" : missed;
-		this.owe({
+		this.callback({
 			op: "ended",
 			key: JSON.stringify([this.address, id, "ended"]),
 			body: {
@@ -675,39 +600,25 @@ export class Journal {
 				turn,
 			);
 		}
-		this.record(turn.cause, {
-			kind: "act",
-			conversation: turn.room,
-			turn: turn.id,
-			act: "said",
-			message: copy,
-		});
 		const settled = this.kv.get<Change<"receipt">>(`settled:${turn.id}`);
 		if (settled) {
 			this.kv.delete(`settled:${turn.id}`);
 			this.timeline.settle(turn.id, this.next(), settled.state);
 		}
-		return end.state === "confirmed" &&
-			end.nativeId === copy &&
-			toolOf(turn.asked?.surface) === undefined
+		return end.state === "confirmed" && end.nativeId === copy && turn.asked?.surface.kind !== "tool"
 			? entry
 			: undefined;
 	}
 	// What an answer rests on: its question and what the model could read. A transcript that
 	// goes on holds everything before it, and the answer before this one already rests on that.
 	rests(turn: Turn, given: readonly Posted[], fresh: boolean) {
-		const place = toolOf(turn.asked?.surface);
-		const room = this.messages(turn.room).filter((m) => toolOf(m.surface) === place);
+		const room = this.messages(turn.room);
 		const last = room.findLastIndex((m) => m.sender === self);
 		this.observe(turn, [
 			...given,
 			...(fresh ? [] : room.slice(Math.max(0, last))),
 			...room.filter((m) => m.turnId === turn.id),
 		]);
-	}
-	// The newest message that the model of this turn could read.
-	newest(turn: Turn) {
-		return Math.max(0, ...(this.kv.get<number[]>(`pi:uses:${turn.position}`) ?? []));
 	}
 	observe(turn: Turn, messages: readonly Said[]) {
 		const name = `pi:uses:${turn.position}`;
@@ -755,13 +666,12 @@ export class Journal {
 			? this.rows<Posted>("message:").find((m) => m.id === room.slice(7) && m.deleted !== true)
 			: undefined;
 	}
-	// A conversation finds only what all its readers may open, and a direct message only its own.
-	history(query: History, from: Conversation, place?: string): HistoryPage {
+	// A conversation finds only what all its readers may open, regardless of where the person wrote.
+	history(query: History, from: Conversation): HistoryPage {
 		const permitted = this.rooms().filter((r) => opens(from.readers, r.readers) === "yes");
 		const requested = query.op === "messages" ? [query.conversation] : query.conversations;
 		const scope = permitted.filter((r) => !requested || requested.includes(r.id)).map((r) => r.id);
-		const shown = (m: Posted) =>
-			scope.includes(m.conversation) && (place === undefined || toolOf(m.surface) === place);
+		const shown = (m: Posted) => scope.includes(m.conversation);
 		const omitted = requested?.filter((id) => !scope.includes(id)) ?? [];
 		const meta = {
 			scope,
@@ -846,10 +756,8 @@ export class Journal {
 				}
 				return { content };
 			}
-			case "journal": {
-				return this.rows<Entry>("entry:")
-					.filter((row) => row.n > q.after)
-					.slice(0, 51);
+			case "activity": {
+				return this.timeline.activity(q.after);
 			}
 			case "notes": {
 				return this.memory.current();
@@ -880,7 +788,7 @@ export class Journal {
 			this.kv.put(`parent:${conversation}`, parent.conversation);
 		}
 		const { nativeId, surface, sender, replyTo, about, unreadFile, text } = message;
-		// A direct message of a tool shows nothing of the app, so it names nothing of it either.
+		// Only the app can attach a reference to the current page.
 		requireState(about === undefined || surface.kind === "app");
 		const turn = this.enqueue(cause, conversation, at, request, {
 			nativeId,
@@ -892,7 +800,6 @@ export class Journal {
 			text,
 		});
 		this.post(message, undefined, turn);
-		this.record(cause, { kind: "said", conversation, message: nativeId, sender }, at);
 	}
 	// The message that has this place in a tool. Hephaestus's own words are never asked for so.
 	private fromTool({ surface, nativeId }: Change<"edited" | "unsaid">, sender?: string) {
@@ -952,12 +859,6 @@ export class Journal {
 			this.memory.lost([{ kind: "message", id: previous.nativeId }]);
 			this.reset();
 		}
-		this.record(cause, {
-			kind: "edited",
-			conversation: previous.conversation,
-			message: previous.nativeId,
-			sender: person,
-		});
 	}
 	private conversation(event: Change<"conversation">) {
 		if (event.op === "open") {
@@ -1036,7 +937,6 @@ export class Journal {
 		if (old) {
 			this.reset();
 		}
-		this.record(cause, { kind: "note", id: event.id, by: person });
 	}
 	private stop(event: Change<"stop">) {
 		const state = this.timeline.state(event.turn);
@@ -1052,14 +952,11 @@ export class Journal {
 		this.kv.put(`gone:${subject}`, true);
 		const named = this.rows<Posted>("message:").filter((m) => m.sender === subject);
 		const notes = this.memory.forget(subject) + this.remove(named, true);
-		let entries = 0;
-		for (const [name, row] of this.kv.list<Entry>({ prefix: "entry:" })) {
-			if (actor(row.cause) === subject || ("sender" in row.body && row.body.sender === subject)) {
-				this.kv.delete(name);
-				entries += 1;
-			}
+		const cause = this.kv.get<Cause>("wakeCause");
+		if (cause && actor(cause) === subject) {
+			this.kv.delete("wakeCause");
 		}
-		return { notes, entries, messages: named.length };
+		return { notes, messages: named.length };
 	}
 	// Whether the message came over a connection that ended after it was written.
 	forgot({ surface, at }: Pick<Said, "surface" | "at">) {
@@ -1139,10 +1036,10 @@ export class Journal {
 			return;
 		}
 		const id = `delete:${message}`;
-		if (this.owed().some((row) => row.key === id)) {
+		if (this.callbacks().some((row) => row.key === id)) {
 			return;
 		}
-		this.owe({
+		this.callback({
 			op: "reply",
 			key: id,
 			body: { key: id, to: { kind: "tool", place: to.place }, message },
@@ -1170,11 +1067,11 @@ export class Journal {
 	}: Pick<Posted, "conversation" | "nativeId" | "sender" | "surface"> & {
 		id?: string;
 	}) {
-		const tool = sender === self && toolOf(surface) !== undefined;
+		const tool = sender === self && surface.kind === "tool";
 		if (tool) {
 			this.withdraw(message, surface);
 		}
-		this.owe({
+		this.callback({
 			op: "removed",
 			key: JSON.stringify([this.address, "removed", conversation, message]),
 			body: {
@@ -1219,11 +1116,12 @@ export class Journal {
 		this.kv.delete(`status:${turn.id}`);
 		this.settle(turn);
 	}
-	private wakeUp(cause: Cause, body: Change<"wake">, at: string) {
+	private wakeUp(cause: Cause) {
 		if (!this.room(this.standing.id)) {
 			this.open(this.standing.id);
 		}
-		this.kv.put("woken", this.record(cause, body, at));
+		this.kv.put("woken", this.next());
+		this.kv.put("wakeCause", cause);
 		this.kv.delete("parked");
 		// The instance can go on by now, so this news does not wait for the next look.
 		if (this.kv.get<{ paused?: string }>("retry")?.paused !== undefined) {
@@ -1257,7 +1155,7 @@ export class Journal {
 				break;
 			}
 			case "receipt": {
-				const call = this.kv.get<{ room: string; turn: string }>(`call:${body.key}`);
+				const call = this.kv.get<{ turn: string }>(`call:${body.key}`);
 				requireState(call);
 				if (this.timeline.state(call.turn)?.finishedAt === undefined) {
 					// The receipt can arrive before the call that it answers has returned.
@@ -1265,16 +1163,14 @@ export class Journal {
 				} else {
 					this.timeline.settle(call.turn, this.next(), body.state);
 				}
-				this.record(cause, body, at);
 				break;
 			}
 			case "wake": {
-				this.wakeUp(cause, body, at);
+				this.wakeUp(cause);
 				break;
 			}
 			case "erase": {
 				// The session ends what it holds and answers with the counts. See `forget`.
-				this.record(cause, body, at);
 				break;
 			}
 			case "rename": {
@@ -1285,12 +1181,10 @@ export class Journal {
 					// A transcript still has the old id.
 					this.reset();
 				}
-				this.record(cause, body, at);
 				break;
 			}
 			case "forget": {
 				this.forgetTool(body, at);
-				this.record(cause, body, at);
 				break;
 			}
 			case "unsaid": {
@@ -1307,7 +1201,6 @@ export class Journal {
 			}
 			case "uncopy": {
 				this.uncopy(body);
-				this.record(cause, body, at);
 				break;
 			}
 		}
@@ -1336,7 +1229,7 @@ export class Journal {
 			}
 		}
 		for (const turn of this.pending()) {
-			this.restart(turn);
+			this.kv.put(key("pending:", turn.position), { ...turn, transcript: turn.transcript + 1 });
 		}
 		this.kv.put("reset", true);
 	}
@@ -1428,11 +1321,6 @@ export class Journal {
 				this.memory.end(id, "source gone");
 			}
 		}
-		for (const [id, entry] of this.kv.list<Entry>({ prefix: "entry:" })) {
-			if ("conversation" in entry.body && rooms.has(entry.body.conversation) && before(entry.at)) {
-				this.kv.delete(id);
-			}
-		}
 		this.remove(
 			messages.filter((m) => before(m.at)),
 			true,
@@ -1443,22 +1331,8 @@ export class Journal {
 	private remove(named: readonly Posted[], whole: boolean, gone?: string) {
 		this.kv.put("epoch", this.timeline.epoch + 1);
 		const { removed, ids } = this.removeMessages(named, whole);
-		const rooms = new Set(named.map((m) => m.conversation));
 		if (gone !== undefined) {
-			rooms.add(gone);
 			this.removeRoom(gone);
-		}
-		for (const [id, { body }] of this.kv.list<Entry>({ prefix: "entry:" })) {
-			if (!("conversation" in body) || !rooms.has(body.conversation)) {
-				continue;
-			}
-			if (
-				body.conversation === gone ||
-				("message" in body && body.message !== undefined && ids.has(body.message)) ||
-				("turn" in body && ids.has(body.turn))
-			) {
-				this.kv.delete(id);
-			}
 		}
 		const turns = new Set(named.map((m) => m.turnId));
 		for (const turn of this.pending()) {

@@ -161,6 +161,8 @@ export class World extends AsyncDisposableStack {
 	otherNews = false;
 	// Runs once while Java answers this operation.
 	readonly during = new Map<string, () => Promise<void>>();
+	// Runs after Java reads the inbox, before the session receives the result.
+	afterInbox?: () => Promise<void>;
 	// Wakes for sessions that this package does not run.
 
 	// Changed by a release: the model that Java binds.
@@ -417,9 +419,9 @@ export class World extends AsyncDisposableStack {
 			1,
 			"a request holds one copy of the rows of now",
 		);
-		const direct = raw.includes("in a direct message of another tool");
+
 		const view: View = {
-			personal: direct || raw.includes("This conversation is private: only this person reads it."),
+			personal: raw.includes("This conversation is private: only this person reads it."),
 			input: input.text,
 			asked: /^The person wrote:\n(?<text>[^\n]*)/mu.exec(input.text)?.groups?.text,
 			now: now.text,
@@ -428,12 +430,10 @@ export class World extends AsyncDisposableStack {
 				.flatMap(({ role, text }) => (role === "tool" ? [text] : [])),
 			raw,
 		};
-		// The rows of now name the session: a personal session's profile and a shared session's item. A direct
-		// message holds neither, so there the call to Java before the request names it.
+		// The rows of now name the session: a personal session's profile and a shared session's item.
 		let owner = `session:shared:${String(/On item:(?<id>[^\s:]+)/u.exec(now.text)?.groups?.id)}`;
 		if (view.personal) {
-			const sender = this.calls.findLast((one) => one.op === "dispatch")?.owner;
-			owner = String(direct ? sender : /session:personal:\d+\/\d+/u.exec(raw)?.[0]);
+			owner = String(/session:personal:\d+\/\d+/u.exec(raw)?.[0]);
 		}
 		this.prompts.push({ owner, raw });
 		return this.script(view, owner);
@@ -506,6 +506,11 @@ export class World extends AsyncDisposableStack {
 			}
 			response.end(JSON.stringify({ ok: false, reason: "invalid" }));
 			return;
+		}
+		if (name === "inbox" && this.afterInbox) {
+			const after = this.afterInbox;
+			delete this.afterInbox;
+			await after();
 		}
 		if (this.die(`${name}:after`)) {
 			response.destroy();

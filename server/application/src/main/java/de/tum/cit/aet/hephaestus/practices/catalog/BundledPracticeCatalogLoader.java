@@ -36,7 +36,7 @@ public class BundledPracticeCatalogLoader {
             try {
                 check.check(workflows.getOrDefault(slug, Map.of()), workflows);
             } catch (IllegalArgumentException failure) {
-                throw new IllegalArgumentException("workflows/bundled/" + slug + ": " + failure.getMessage(), failure);
+                throw new IllegalArgumentException("Workflow " + slug + ": " + failure.getMessage(), failure);
             }
         }
         if (!remaining.isEmpty()) throw new IllegalArgumentException("Unexpected bundled workflows: " + remaining);

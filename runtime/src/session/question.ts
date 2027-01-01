@@ -21,9 +21,9 @@ import { z } from "zod";
 import type { Envelope } from "#src/contract/session.ts";
 import { readText } from "#src/reads.ts";
 import { cause as source } from "#src/schema.ts";
+import type { Conversations } from "./conversations.ts";
 import { cx } from "./index.ts";
 import { offers, parts, type Java } from "./java.ts";
-import type { Journal } from "./journal.ts";
 import { results, readWork, workTools } from "./reads.ts";
 import { RefusedError } from "./refused.ts";
 import { character, practiceTool, report, shownItems } from "./tools.ts";
@@ -138,7 +138,7 @@ type Phase =
 	| { phase: "submit" | "confirm" }
 	| { phase: "settle"; action: string }
 	| { phase: "reply"; action: string; answer: EntryId };
-export function questions(java: Java, journal: Journal) {
+export function questions(java: Java, conversations: Conversations) {
 	async function decided(id: string, turn: string) {
 		try {
 			await java.call("decided", { id, turn }, z.strictObject({ recorded: z.boolean() }), id);
@@ -162,7 +162,7 @@ export function questions(java: Java, journal: Journal) {
 				const { cause, message, thread, version } = task.input;
 				let opened: Awaited<ReturnType<typeof question>>;
 				try {
-					opened = await journal.questionRead(
+					opened = await conversations.questionRead(
 						task.input.turn,
 						async () => question(java, task.input),
 						(value) => (value ? [task.input.item] : []),
@@ -370,7 +370,7 @@ export function questions(java: Java, journal: Journal) {
 			practiceTool(java),
 			...workTools(async (op, input, api) => {
 				const active = await api.commit(async (tx) => activeQuestion(tx, api.conversationId), cx);
-				return journal.questionRead(
+				return conversations.questionRead(
 					`${active.turn}:${api.callId}`,
 					async () => readWork(java, active, op, input, api),
 					(result) => shownItems(input, result),
@@ -385,7 +385,17 @@ export function questions(java: Java, journal: Journal) {
 			}),
 		],
 	});
+	const root = async (session: Harness) =>
+		session.root(cx, {
+			agent: {
+				model: { provider: "gw", modelId: "question" },
+				instructions,
+				extensions: [extension],
+				maxTurns: rounds,
+			},
+		});
 	return {
+		root,
 		extension,
 		checked,
 		settings: { followUpMode: "one-at-a-time", afterFailedRun: "continue" } as const,
@@ -445,14 +455,7 @@ export function questions(java: Java, journal: Journal) {
 				version,
 				seen,
 			};
-			const room = await session.root(cx, {
-				agent: {
-					model: { provider: "gw", modelId: "question" },
-					instructions,
-					extensions: [extension],
-					maxTurns: rounds,
-				},
-			});
+			const room = await root(session);
 			return room.commit(async (tx) => {
 				const state = await tx.doc(admissions);
 				const previous = state.requests[index];
