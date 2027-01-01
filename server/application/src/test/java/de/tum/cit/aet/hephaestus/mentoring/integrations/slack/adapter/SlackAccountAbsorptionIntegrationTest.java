@@ -66,7 +66,6 @@ class SlackAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
         long connection = SlackThreadTestSupport.connect(connections, workspace.getId(), "T1")
                 .ref()
                 .connectionId();
-        WorkspaceTestFixtures.providerOf(workspace.getId(), connection);
         var item = WorkFixtures.supply(
                 workspace.getId(), connection, ThreadEvents.THREAD, "T1/C1/1700000000.000000", null);
         var thread = new SlackThread();
