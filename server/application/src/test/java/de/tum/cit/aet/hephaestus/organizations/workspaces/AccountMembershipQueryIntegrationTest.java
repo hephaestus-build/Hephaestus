@@ -156,7 +156,10 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseGet(() -> providers.saveAndFlush(
                         new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
-        var alias = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com/"));
+        var alias = providers
+                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com/")
+                .orElseThrow();
+        assertThat(alias.getId()).isEqualTo(provider.getId());
         var other =
                 providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, "https://git.example.org"));
         for (var account : List.of(erased, visible, foreign)) {
