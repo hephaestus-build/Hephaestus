@@ -4,8 +4,8 @@ import static de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures
 import static de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures.rename;
 import static de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures.reviewedBy;
 import static de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures.withAbout;
-import static de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures.withCriteria;
 import static de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures.withCommentAtPlace;
+import static de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures.withCriteria;
 import static de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures.withReviewOn;
 import static org.assertj.core.api.Assertions.assertThat;
 

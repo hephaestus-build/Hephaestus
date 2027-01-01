@@ -119,7 +119,8 @@ class DerivedCheckEraserOrderTest {
 
     @Test
     void shouldKeepTheSameItemsAndPersonForBothSelectionsInsideTheFence() {
-        var work = ErasedWork.of(new ItemKind("slack.thread"), List.of(32L, 33L)).about(15L, null);
+        var work =
+                ErasedWork.of(new ItemKind("slack.thread"), List.of(32L, 33L)).about(15L, null);
 
         eraser.erase(WORKSPACE, work);
 

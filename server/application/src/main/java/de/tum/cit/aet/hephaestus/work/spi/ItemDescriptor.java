@@ -12,6 +12,11 @@ import java.util.stream.Collectors;
 public interface ItemDescriptor extends SourceSections {
     ItemKind kind();
 
+    /** The native revision for parts that share the item's Review version. */
+    default String readRevision(String reviewVersion) {
+        return reviewVersion;
+    }
+
     /** An imported child declares the required parent kinds in order, from its direct parent to its root. */
     interface Child {
         List<ItemKind> ancestors();

@@ -15,6 +15,7 @@ public enum ChangeReviewReason {
     ALREADY_CURRENT,
     WAITING,
     UNAVAILABLE,
+    START_UNCONFIRMED,
     WITHHELD;
 
     public LabelDTO explanation() {
@@ -23,6 +24,7 @@ public enum ChangeReviewReason {
 
     /** Other people's consent and account settings stay private, also in setup. */
     static @Nullable ChangeReviewReason of(LastChangeReviewRepository.Decision decision) {
+        if (decision.startUnconfirmed()) return START_UNCONFIRMED;
         if (decision.reviewId() != null) return null;
         if (decision.state() == null || "WAITING".equals(decision.state()) || "RECORDED".equals(decision.state()))
             return WAITING;
