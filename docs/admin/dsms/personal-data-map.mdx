@@ -350,16 +350,15 @@ The operator's DPIA owns the risks.
 
 ## Person request implementation inventory
 
-Exact identity resolution also includes registered provider rows whose type and normalized network
-origin are identical. Host case and a default port do not create a different provider instance. The
-native subject and Slack workspace key must still match exactly. A conflicting account link on any
-such row stops the request. Display attribution is never used to resolve it.
+Hephaestus identifies a person by the server ID, the native subject and, for Slack, the workspace key.
+It uses the same server ID and subject to lock writes during erasure.
+The lock can cover several Slack workspaces. The restriction still applies to the selected workspace.
 
-Permanent suppression
-and native write locks use that same type, origin and native subject, including provider rows
-registered after erasure. Adding an equivalent provider row cannot reset a processing control.
+Within an organization, each tool has one server ID for each server address.
+Hephaestus uses lowercase letters for the scheme and host. It removes the default port and final slashes.
+It keeps the path and its case. Two installations on the same host can have different people with the same native subject.
+For OpenID Connect, Hephaestus compares the exact issuer, including a final slash.
 
-Slack workspace keys still distinguish suppression decisions. Sharing a lock does not merge Slack workspaces.
 Hephaestus checks these exact processing controls when a question arrives and again when a server starts its turn.
 An eligible model or a recreated mirrored profile cannot bypass an erased developer identity.
 This entry-point check does not itself remove copies that a running turn already holds.
@@ -368,14 +367,10 @@ The user, workspace and authored-work context sources read their current data fo
 They do not retain formatted personal-content caches. The unrelated practice-catalog cache remains.
 It contains workspace practice definitions, not copied developer profiles.
 
-Source connections register their provider instance even when nobody signs in through that provider.
-`server/application/src/main/java/de/tum/cit/aet/hephaestus/context/connections/connection/SourceProviderNamespaces.java`
-runs before activation and before an exact source URL spelling changes. Registration and native-control
-inheritance commit together, under capture admission. The synchronous listener in
-`server/application/src/main/java/de/tum/cit/aet/hephaestus/platform/privacy/IdentityRestrictionService.java`
-copies only exact type/origin/subject/Slack-workspace controls. It does not infer account ownership.
-
-A bound connection cannot be changed to a different network origin.
+Before a connection becomes active, Hephaestus registers its server even if nobody signs in through that server.
+Registration waits for an erasure in progress.
+If the address already exists for that tool, the connection uses the same server ID and the same restrictions.
+An active connection cannot change its server.
 
 Each active database store has an export and erasure contributor in its owning module.
 The shared mechanics in `server/application/src/main/java/de/tum/cit/aet/hephaestus/platform/privacy/spi/JdbcPersonDataStore.java`
