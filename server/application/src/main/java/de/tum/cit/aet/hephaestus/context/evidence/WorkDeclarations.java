@@ -87,6 +87,7 @@ public class WorkDeclarations {
                         .collect(Collectors.toSet());
                 var rest = descriptor.get().rest();
                 var complete = sources.stream()
+                        .filter(source -> !descriptors.requireSource(source).memberOnly())
                         .filter(source -> {
                             var extra = rest.get(source);
                             return extra == null

@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionClients;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.AccessRule.Reader;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.AccessRule.Request;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionVersion;
@@ -20,13 +21,18 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartReads;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
+import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.context.evidence.ReviewDescriptors;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.context.evidence.WorkDeclarations;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi.Failure;
+import de.tum.cit.aet.hephaestus.context.integrations.figma.declaration.FigmaManifest;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items.FigmaFileRepository.Access;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items.FigmaFileRepository.Selected;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -60,6 +66,24 @@ class FigmaMetadataTest {
             assertThat(descriptors.openedSources("figma.file", part)).containsExactly(new SourceKind(expected));
         }
         assertThat(descriptors.openedSources("figma.file", "unknown")).isEmpty();
+    }
+
+    @Test
+    void oneFrameCanSupportFeedbackWithoutCoveringTheFile() {
+        var source = new FigmaRead(files, clients, mock(), mock());
+        var active = mock(ItemReaders.class);
+        when(active.active(1)).thenReturn(Map.of(2L, "figma"));
+        var work = new WorkDeclarations(
+                List.of(new FigmaIntegration().figma(source, files)),
+                new IntegrationManifestRegistry(List.of(new FigmaManifest())),
+                ReviewDescriptors.all(),
+                active,
+                mock());
+        var declared = work.connected(1).getFirst();
+        var frame = new SourceKind("design.file.frame");
+        var image = new SourceKind("design.file.image");
+        assertThat(declared.sources()).contains(frame, image);
+        assertThat(declared.complete()).contains(FigmaFileDescriptor.PAGES).doesNotContain(frame, image);
     }
 
     @Test

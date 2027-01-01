@@ -84,7 +84,9 @@ public class PracticeDefinitionOptionsService {
                 .map(source -> new ReadSourceOptionDTO(
                         source.kind().value(),
                         source.displayName(),
-                        descriptors.stream()
+                        source.memberOnly()
+                                ? List.of(ReadNeed.OPTIONAL)
+                                : descriptors.stream()
                                         .filter(d -> d.reviewParts().contains(source))
                                         .allMatch(d -> workspaceId == null
                                                 || d.kind().isCapturedWork()

@@ -29,7 +29,8 @@ public class CapturedBoardDescriptor implements ItemDescriptor {
             false,
             ReviewPart.TEXT,
             Set.of(SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY),
-            Optional.empty());
+            Optional.empty(),
+            false);
 
     @Override
     public ItemKind kind() {
@@ -91,6 +92,7 @@ public class CapturedBoardDescriptor implements ItemDescriptor {
                         false,
                         ReviewPart.TEXT,
                         Set.of(SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY),
-                        Optional.empty()));
+                        Optional.empty(),
+                        false));
     }
 }
