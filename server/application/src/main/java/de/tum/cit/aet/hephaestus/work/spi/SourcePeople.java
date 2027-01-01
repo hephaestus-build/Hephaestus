@@ -27,7 +27,7 @@ public interface SourcePeople {
     interface Documents extends SourcePeople {
         String tool();
 
-        boolean owns(ItemRef item);
+        java.util.Optional<Long> documentId(ItemRef item);
     }
 
     /** Instance-wide source ids, selected only through verified native identities or stable user keys. */

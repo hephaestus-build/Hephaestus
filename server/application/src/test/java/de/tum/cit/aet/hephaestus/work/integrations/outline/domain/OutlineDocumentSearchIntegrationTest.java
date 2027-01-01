@@ -15,7 +15,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Real-Postgres proof of the full-text relevance search: {@code websearch_to_tsquery('simple', ...)} +
@@ -23,7 +22,6 @@ import org.springframework.transaction.annotation.Transactional;
  * carrying the query terms never surfaces; a weaker match ranks below a stronger one; other workspaces'
  * rows never leak.
  */
-@Transactional
 class OutlineDocumentSearchIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
@@ -154,6 +152,6 @@ class OutlineDocumentSearchIntegrationTest extends BaseIntegrationTest {
         doc.setTitle(title);
         doc.setBodyMarkdown(deletedAt == null ? body : null);
         doc.setDeletedAt(deletedAt);
-        documentRepository.save(doc);
+        databaseTestUtils.saveInWorkspace(workspace, documentRepository, doc);
     }
 }

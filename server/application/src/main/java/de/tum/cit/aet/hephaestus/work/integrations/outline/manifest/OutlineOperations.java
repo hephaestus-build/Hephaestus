@@ -66,7 +66,7 @@ public class OutlineOperations implements SourceOperationManifest.Reader {
 
     private Optional<Admission> admitted(Access access, ItemRef item, @Nullable String revision) {
         long workspace = access.workspaceId();
-        Long mirrorId = item.sourceId();
+        Long mirrorId = documents.mirrorId(item);
         Long connection = item.connectionId();
         if (!access.isForItsPerson()
                 || item.workspaceId() != workspace
@@ -74,7 +74,7 @@ public class OutlineOperations implements SourceOperationManifest.Reader {
                 || !IntegrationKind.OUTLINE.name().equals(item.sourceTool())
                 || mirrorId == null
                 || connection == null
-                || item.parentId() != null) return Optional.empty();
+) return Optional.empty();
         var source = sources.recorded(workspace, connection).filter(server -> server.connectionId() == connection);
         if (source.isEmpty()) return Optional.empty();
         var viewer = viewers.viewer(workspace, access.accountId(), source.get());
@@ -88,14 +88,16 @@ public class OutlineOperations implements SourceOperationManifest.Reader {
                 collections.findByWorkspaceIdAndConnectionIdAndCollectionId(workspace, connection, doc.collectionId());
         if (registration.isEmpty()) return Optional.empty();
         var selected = registration.get();
-        var checked = selected.getReaders().getReadersSyncedAt();
-        String subject = selected.getReaderSubject();
+        var checked = selected.getReadersSyncedAt();
         if (checked == null
-                || subject == null
-                || !viewer.get().subjects().contains(subject)
                 || !selected.isEnabled()
                 || !checked.isAfter(viewer.get().since())
                 || checked.isAfter(viewer.get().now())) return Optional.empty();
+        var user = documents
+                .documentAccess(workspace, source.get(), viewer.get(), mirrorId, true)
+                .orElse(null);
+        if (user == null || !Objects.equals(user.version(), doc.version())) return Optional.empty();
+        if (user.checkedAt().isBefore(checked)) checked = user.checkedAt();
         var accounts = new TreeSet<Long>();
         accounts.add(access.accountId());
         var writers = permission.identities(workspace, mirrorId);
@@ -119,6 +121,7 @@ public class OutlineOperations implements SourceOperationManifest.Reader {
         var selection = key("selection", selected.getId(), selected.selection().generation(), access.accountId());
         dependencies.add(key("outline", workspace, connection, epoch.lifecycle(), epoch.credential()));
         dependencies.add(selection);
+        dependencies.add(key("link", user.identityId()));
         dependencies.add(
                 key("document", item.itemId(), mirrorId, String.valueOf(revision), String.valueOf(doc.version())));
         var expiresAt = checked.plus(OutlineReaders.MAX_AGE);

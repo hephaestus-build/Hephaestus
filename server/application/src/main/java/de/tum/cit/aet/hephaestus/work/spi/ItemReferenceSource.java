@@ -26,15 +26,6 @@ public interface ItemReferenceSource {
         Map<Long, Preview> recheck();
     }
 
-    static Map<Long, Long> bySource(long workspaceId, Collection<ItemRef> items, ItemKind kind) {
-        var ids = new HashMap<Long, Long>();
-        for (var item : items) {
-            var id = item.sourceId();
-            if (item.workspaceId() == workspaceId && item.kind().equals(kind) && id != null) ids.put(id, item.itemId());
-        }
-        return ids;
-    }
-
     Map<Long, ProviderReference> references(long workspaceId, long accountId, Collection<ItemRef> items);
 
     /** Extra facts must have the same audience as the reference. Never infer a revision from a time. */

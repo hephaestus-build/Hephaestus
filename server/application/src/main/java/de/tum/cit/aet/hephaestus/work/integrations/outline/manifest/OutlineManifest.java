@@ -40,7 +40,14 @@ public class OutlineManifest implements SourceOperationManifest {
         return List.of(
                 new PlaceKind("WORKSPACE", new ItemDescriptor.Words("workspace", "workspaces"), Set.of()),
                 new PlaceKind(
-                        "COLLECTION", new ItemDescriptor.Words("collection", "collections"), Set.of("WORKSPACE")));
+                        "COLLECTION",
+                        new ItemDescriptor.Words("collection", "collections"),
+                        Set.of("WORKSPACE"),
+                        List.of(
+                                new PlaceKind.Role("admin", "Manage"),
+                                new PlaceKind.Role("read_write", "Can edit"),
+                                new PlaceKind.Role("read", "View only"))),
+                new PlaceKind("GROUP", new ItemDescriptor.Words("group", "groups"), Set.of("WORKSPACE")));
     }
 
     @Override

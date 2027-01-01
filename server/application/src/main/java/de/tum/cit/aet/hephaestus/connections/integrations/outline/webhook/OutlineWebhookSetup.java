@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineWebhookEvents;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply.ThrottleException;
@@ -87,7 +88,7 @@ public class OutlineWebhookSetup implements WebhookSetup {
             instanceWebhooks.decideBy(url);
             if (!instanceWebhooks.recognizes(url)) return new Plan.Keep(Reason.OTHER_PUBLIC_ADDRESS);
             String route = binding.stored().route();
-            if (!Boolean.FALSE.equals(live.get().enabled()) && route != null && postsTo(route, url)) {
+            if (Boolean.TRUE.equals(live.get().deliversAllEvents()) && route != null && postsTo(route, url)) {
                 if (secret.isCurrent(route)) return Plan.Change.nothing(WebhookSet.Target.SUBSCRIPTION);
                 if (secret.isAccepted(route)) delivering = Set.of(stored.id());
             }
