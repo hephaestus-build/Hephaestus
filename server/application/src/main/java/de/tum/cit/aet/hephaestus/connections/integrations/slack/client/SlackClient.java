@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.integrations.slack.client;
 
 import com.slack.api.Slack;
 import com.slack.api.methods.SlackApiException;
-import com.slack.api.model.File;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
@@ -176,14 +175,9 @@ public class SlackClient implements SlackCalls, AutoCloseable {
     }
 
     @Override
-    public ItemParts.ImageRead image(MessageGrant grant, File file) {
-        if (file.getSize() == null
-                || file.getSize() <= 0
-                || file.getUrlPrivate() == null
-                || file.isExternal()
-                || !"hosted".equals(file.getMode())
-                || !grant.teamId().equals(file.getUserTeam())) return Gap.REFUSED;
-        if (file.getSize() > ItemParts.MAX_IMAGE_BYTES) return Gap.TOO_LARGE;
+    public ItemParts.ImageRead image(MessageGrant grant, String address, String type, long size) {
+        if (size <= 0) return Gap.REFUSED;
+        if (size > ItemParts.MAX_IMAGE_BYTES) return Gap.TOO_LARGE;
         var http = slack.getHttpClient()
                 .getOkHttpClient()
                 .newBuilder()
@@ -192,7 +186,7 @@ public class SlackClient implements SlackCalls, AutoCloseable {
                 .callTimeout(longest)
                 .build();
         try {
-            var uri = URI.create(file.getUrlPrivate());
+            var uri = URI.create(address);
             for (int hop = 0; hop <= 2; hop++) {
                 if (!fileOrigin(uri)) return Gap.REFUSED;
                 var request = new Request.Builder()
@@ -211,8 +205,8 @@ public class SlackClient implements SlackCalls, AutoCloseable {
                     if (body.contentLength() > ItemParts.MAX_IMAGE_BYTES) return Gap.TOO_LARGE;
                     var bytes = body.byteStream().readNBytes(ItemParts.MAX_IMAGE_BYTES + 1);
                     if (bytes.length > ItemParts.MAX_IMAGE_BYTES) return Gap.TOO_LARGE;
-                    if (bytes.length != file.getSize()) return Gap.UNAVAILABLE;
-                    return imageBytes(file.getFiletype(), bytes);
+                    if (bytes.length != size) return Gap.UNAVAILABLE;
+                    return imageBytes(type, bytes);
                 }
             }
         } catch (IllegalArgumentException | IOException ignored) {
