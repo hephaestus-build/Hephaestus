@@ -84,8 +84,8 @@ export function PersonalAiSettingsCard({ state }: PersonalAiSettingsCardProps) {
 					</h2>
 				</CardTitle>
 				<CardDescription>
-					Choose at least one model and set both monthly budgets. Your provider account pays for
-					these questions. Workspace budgets stay separate.
+					Choose a shared model and set both monthly budgets for this organization. The installation
+					limit also applies. Workspace budgets stay separate.
 				</CardDescription>
 			</CardHeader>
 			{state.status === "loading" && (

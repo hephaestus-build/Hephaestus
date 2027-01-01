@@ -66,6 +66,7 @@ export type WorkspaceSlackConnectionSettingsProps =
 	  }
 	| {
 			state: "connected";
+			appUnavailable?: boolean;
 			problem?: ConnectionProblem;
 			scopeCheck: SlackScopeCheck;
 			/**
@@ -278,6 +279,7 @@ function MissingScopes({ scopes }: { scopes: readonly string[] }) {
 }
 
 function SlackConnected({
+	appUnavailable,
 	problem,
 	scopeCheck,
 	onReconnect,
@@ -297,19 +299,21 @@ function SlackConnected({
 
 	return (
 		<>
-			<CardContent className="space-y-2">
-				<Badge variant={TOKEN_BADGE[status].variant}>{TOKEN_BADGE[status].label}</Badge>
-				<p className="text-sm text-muted-foreground">
-					{status === "scopes-missing" ? (
-						<MissingScopes scopes={missingScopes} />
-					) : (
-						TOKEN_DESCRIPTION[status]
-					)}
-				</p>
-			</CardContent>
+			{!appUnavailable && (
+				<CardContent className="space-y-2">
+					<Badge variant={TOKEN_BADGE[status].variant}>{TOKEN_BADGE[status].label}</Badge>
+					<p className="text-sm text-muted-foreground">
+						{status === "scopes-missing" ? (
+							<MissingScopes scopes={missingScopes} />
+						) : (
+							TOKEN_DESCRIPTION[status]
+						)}
+					</p>
+				</CardContent>
+			)}
 
 			<CardFooter className="flex-wrap justify-end gap-2">
-				{scopeCheck.status !== "loading" && status !== "unreadable" && (
+				{!appUnavailable && scopeCheck.status !== "loading" && status !== "unreadable" && (
 					<Button
 						pending={scopeCheck.pending}
 						variant="outline"
@@ -319,21 +323,23 @@ function SlackConnected({
 						{scopeCheck.pending ? "Checking…" : "Check connection"}
 					</Button>
 				)}
-				<Button
-					pending={reconnectPending}
-					variant={needsReconnect ? "default" : "outline"}
-					onClick={onReconnect}
-					disabled={reconnectPending || disconnectPending}
-				>
-					{reconnectPending ? (
-						"Redirecting to Slack…"
-					) : (
-						<>
-							Reconnect Slack
-							<ExternalLinkIcon className="size-3.5" />
-						</>
-					)}
-				</Button>
+				{!appUnavailable && (
+					<Button
+						pending={reconnectPending}
+						variant={needsReconnect ? "default" : "outline"}
+						onClick={onReconnect}
+						disabled={reconnectPending || disconnectPending}
+					>
+						{reconnectPending ? (
+							"Redirecting to Slack…"
+						) : (
+							<>
+								Reconnect Slack
+								<ExternalLinkIcon className="size-3.5" />
+							</>
+						)}
+					</Button>
+				)}
 				{disconnectTarget && (
 					<Button
 						ref={keepFocusOnPage}
