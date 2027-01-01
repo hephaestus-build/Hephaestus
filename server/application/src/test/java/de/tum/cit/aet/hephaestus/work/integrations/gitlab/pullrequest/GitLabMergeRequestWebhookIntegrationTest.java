@@ -823,9 +823,9 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
                     }),
                     Tx.running(() -> transactions.execute(status -> {
                         // This is the exclusive grant a disconnect needs. It must see the sync's committed write.
-                        locks.hold(workspaceId, grant.connection().fencingToken())
-                                .orElseThrow();
-                        return stored().getUpdatedAt();
+                        assertThat(locks.hold(workspaceId, grant.connection().fencingToken()))
+                                .isPresent();
+                        return Objects.requireNonNull(stored().getUpdatedAt());
                     })));
 
             assertThat(met.secondWaited()).isTrue();
