@@ -1,14 +1,22 @@
-import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { listOrganizationsInfiniteOptions } from "@/api/@tanstack/react-query.gen";
+import {
+	listEmergencyWorkspacesOptions,
+	listOrganizationsInfiniteOptions,
+} from "@/api/@tanstack/react-query.gen";
 import {
 	assignFirstAdmin,
+	changeOrganization,
+	startEmergencyAccess,
 	createOrganization,
 	lookupFirstAdmin,
 	pendingFirstAdmin,
 } from "@/api/sdk.gen";
 import type { OrganizationView, PendingFirstAdmin } from "@/api/types.gen";
+import type { OrganizationChangeKind } from "@/areas/accounts/admin/instance/OrganizationChange";
 import type { OrganizationsCardProps } from "@/areas/accounts/admin/instance/OrganizationsCard";
+import { panelState } from "@/lib/panel-state";
 import {
 	problemDetailOf,
 	problemIsRetryable,
@@ -22,6 +30,7 @@ import { offsetPageParams } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 type Editor =
+	| { mode: "change"; organization: OrganizationView; action: OrganizationChangeKind }
 	| { mode: "create" }
 	| { mode: "checking"; organization: OrganizationView }
 	| { mode: "assign"; organization: OrganizationView; server: PendingFirstAdmin };
@@ -40,6 +49,13 @@ export function useOrganizationSettings(
 		paused,
 	);
 	const [editor, setEditor] = useState<Editor>();
+	const navigate = useNavigate();
+	const chooseTeam = editor?.mode === "change" && editor.action === "EMERGENCY";
+	const targets = listEmergencyWorkspacesOptions({
+		path: { organizationId: chooseTeam ? editor.organization.id : 0 },
+	});
+	const teams = useQuery({ ...targets, enabled: chooseTeam, gcTime: 0 });
+	useQueryReadRefusal(targets.queryKey, teams.isError, teams.error);
 	const [pending, setPending] = useState(false);
 	const [error, setError] = useState<string>();
 	if (state.status === "error" && !problemIsRetryable(state.error) && editor) {
@@ -85,7 +101,13 @@ export function useOrganizationSettings(
 			await write();
 			close();
 			toast.success(
-				editor?.mode === "create" ? "Organization created." : "First administrator changed.",
+				editor?.mode === "create"
+					? "Organization created."
+					: editor?.mode === "change"
+						? editor.action === "EMERGENCY"
+							? "Emergency access started."
+							: "Organization updated."
+						: "First administrator changed.",
 			);
 			void client.invalidateQueries({ queryKey: options.queryKey });
 		} catch (error_) {
@@ -107,9 +129,46 @@ export function useOrganizationSettings(
 		onChangeFirst: (organization) => {
 			void check(organization);
 		},
+		onSelect: (organization, action) => {
+			setError(undefined);
+			setEditor({ mode: "change", organization, action });
+		},
+		change:
+			editor?.mode === "change"
+				? {
+						organization: editor.organization,
+						action: editor.action,
+						pending,
+						error,
+						teams: panelState(teams, (workspaces) => ({ status: "ready" as const, workspaces })),
+						onCancel: close,
+						onChange: (body) => {
+							void save(async () =>
+								changeOrganization({
+									path: { id: editor.organization.id },
+									body,
+									throwOnError: true,
+								}),
+							);
+						},
+						onStart: (workspaceId, reason) => {
+							void save(async () => {
+								await startEmergencyAccess({
+									path: { organizationId: editor.organization.id, workspaceId },
+									body: { reason },
+									throwOnError: true,
+								});
+								void navigate({
+									to: "/w/$workspaceSlug/admin/settings",
+									params: { workspaceSlug: "~" + workspaceId },
+								});
+							});
+						},
+					}
+				: undefined,
 		checkingId: editor?.mode === "checking" ? editor.organization.id : undefined,
 		enrollment:
-			editor && editor.mode !== "checking"
+			editor && (editor.mode === "create" || editor.mode === "assign")
 				? {
 						pending,
 						error,

@@ -939,6 +939,42 @@ function serveTarget(status: WorkspaceListItem["status"] = "ACTIVE") {
 }
 
 describe("instance administrator workspace settings", () => {
+	it("keeps the emergency address on links and ends only the current grant", async () => {
+		const user = userEvent.setup();
+		const target = serveTarget();
+		serveSetupReads("~52");
+		const stops: string[] = [];
+		server.use(
+			http.get("*/workspaces/~52", () =>
+				HttpResponse.json({
+					...target,
+					id: 52,
+					workspaceSlug: "~52",
+					emergencyAccess: {
+						grantId: 14,
+						organizationId: 7,
+						organizationName: "North College",
+						expiresAt: new Date(Date.now() + 3600000).toISOString(),
+					},
+				}),
+			),
+			http.get("*/workspaces/~52/connections/catalog", () => HttpResponse.json([])),
+			http.delete("*/admin/organizations/7/emergency-access/52/14", ({ request }) => {
+				stops.push(request.url);
+				return HttpResponse.json({ status: 503, detail: "Please try again." }, { status: 503 });
+			}),
+		);
+		renderRouteAtWithRouter("/w/~52/admin/settings");
+		const bar = await screen.findByRole("region", { name: "Emergency access" }, ROUTE_RENDER_WAIT);
+		expect(within(bar).getByText("North College · Tutors")).toBeTruthy();
+		expect(
+			(await screen.findByRole("link", { name: /Review settings/u })).getAttribute("href"),
+		).toBe("/w/~52/admin/practices/review");
+		await user.click(within(bar).getByRole("button", { name: "End emergency access" }));
+		await within(bar).findByRole("alert");
+		expect(stops).toHaveLength(1);
+	});
+
 	it("keeps Retry focused while the administration workspace loads again", async () => {
 		const target = serveTarget();
 		const { queryClient } = renderRouteAtWithRouter("/w/tutors/admin/settings");
