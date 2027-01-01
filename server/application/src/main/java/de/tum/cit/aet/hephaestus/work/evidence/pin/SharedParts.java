@@ -13,8 +13,11 @@ import java.util.function.BooleanSupplier;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** The digest selects a reservation. Only a reference to its random address can reopen it. */
-record SharedParts(ArtifactIndex index, EvidenceObjects objects, Clock clock) {
-    private static final String PART = "part";
+record SharedParts(ArtifactIndex index, EvidenceObjects objects, Clock clock, String authority) {
+    SharedParts(ArtifactIndex index, EvidenceObjects objects, Clock clock) {
+        this(index, objects, clock, "part");
+    }
+
     private static final int INLINE_BYTES = 1024;
 
     ArtifactIndex.Stored keep(
@@ -28,14 +31,14 @@ record SharedParts(ArtifactIndex index, EvidenceObjects objects, Clock clock) {
         var bytes = text.getBytes(StandardCharsets.UTF_8);
         if (bytes.length > ObjectKey.CAPACITY || bytes.length == 0) throw EvidenceQuery.invalid();
         var digest = CanonicalDigest.sha256Hex(text);
-        var key = new CanonicalDigest().add(PART).add(identity).add(digest);
+        var key = new CanonicalDigest().add(authority).add(identity).add(digest);
         dependencies.forEach(key::add);
         accounts.forEach(id -> key.add(id.toString()));
         String request = key.hex();
         var existing = index.find(workspace, request);
         var id = UUID.randomUUID();
         var pin = EvidenceService.JSON.createObjectNode().put("identity", identity);
-        var metadata = new ArtifactIndex.Metadata(digest, PART, pin, bytes.length, accounts, dependencies, null);
+        var metadata = new ArtifactIndex.Metadata(digest, authority, pin, bytes.length, accounts, dependencies, null);
         if (allowInline && existing.isEmpty() && bytes.length <= INLINE_BYTES)
             pin.put(
                     "ciphertext",
@@ -107,7 +110,7 @@ record SharedParts(ArtifactIndex index, EvidenceObjects objects, Clock clock) {
     private ArtifactIndex.Metadata require(ArtifactIndex.Stored row, String identity) {
         var metadata = row.metadata();
         if (metadata == null
-                || !PART.equals(metadata.authority())
+                || !authority.equals(metadata.authority())
                 || row.expired(clock.instant())
                 || !identity.equals(metadata.pin().path("identity").asString(""))) throw new SecurityException();
         return metadata;
