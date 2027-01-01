@@ -1,13 +1,14 @@
-import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { withStandardPage } from "@/stories/decorators";
+import { expectDismissed, expectSettledVisible } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 
 import type { CatalogItem, CatalogRef } from "./learning-api";
-import { catalogItems, takenCatalogItems } from "./learning-fixtures";
+import { catalogItems, offeredPractice, takenCatalogItems } from "./learning-fixtures";
 import { TakeFromCatalogPage } from "./TakeFromCatalogPage";
 
 const meta = preview.meta({
@@ -19,6 +20,9 @@ const meta = preview.meta({
 		state: { status: "ready", items: catalogItems },
 		pendingKey: null,
 		onTake: fn(),
+		reading: null,
+		onRead: fn(),
+		onCloseReading: fn(),
 	},
 });
 
@@ -45,6 +49,7 @@ export const Default = meta.story({
 		await expect(first.getAllByRole("listitem")).toHaveLength(3);
 		await expect(first.getAllByText("Taken")).toHaveLength(3);
 		await expect(first.queryByRole("button", { name: /^Take with/u })).toBeNull();
+		await expect(first.getAllByRole("button", { name: /^Read/u })).toHaveLength(1);
 
 		const second = within(canvas.getByRole("region", { name: "Reviewing the work of others" }));
 		await expect(
@@ -54,6 +59,10 @@ export const Default = meta.story({
 			"This workspace has its own practice with the key ask-early. To take this one, delete yours first.",
 		);
 		await expect(second.queryByRole("button", { name: "Take Ask early" })).toBeNull();
+		await expect(
+			second.getByRole("button", { name: "Read Reviewing the work of others" }),
+		).toBeVisible();
+		await expect(second.getByRole("button", { name: "Read Ask early" })).toBeVisible();
 
 		const loose = within(canvas.getByRole("region", { name: "Without a competency" }));
 		await expect(loose.getAllByRole("listitem")).toHaveLength(2);
@@ -93,7 +102,8 @@ export const TakeACompetency = meta.story({
 		await waitFor(async () => {
 			await expect(second.getAllByText("Taken")).toHaveLength(3);
 		});
-		await expect(second.queryByRole("button")).toBeNull();
+		await expect(second.getAllByRole("button")).toHaveLength(1);
+		await expect(second.getByRole("button", { name: "Read Ask early" })).toBeVisible();
 		await expect(second.getByText(/has its own practice with the key/u)).toBeVisible();
 		await waitFor(async () => {
 			await expect(
@@ -113,6 +123,76 @@ export const TakeOnePractice = meta.story({
 		);
 		await expect(await first.findByText("With 3 practices, all taken.")).toBeVisible();
 		await expect(first.queryByRole("list")).toBeNull();
+		await waitFor(async () => {
+			await expect(
+				canvas.getByRole("heading", { name: "Limiting work to one thing" }),
+			).toHaveFocus();
+		});
+	},
+});
+
+function ReadingPage(args: Parameters<typeof TakeFromCatalogPage>[0]) {
+	return (
+		<Stateful initial={{ items: catalogItems, reading: null as CatalogRef | null }}>
+			{({ items, reading }, setState) => (
+				<TakeFromCatalogPage
+					{...args}
+					state={{ status: "ready", items }}
+					reading={
+						reading === null
+							? null
+							: { entry: reading, text: { status: "ready", offered: offeredPractice } }
+					}
+					onRead={(entry) => setState({ items, reading: entry })}
+					onCloseReading={() => setState({ items, reading: null })}
+					onTake={(entry) => {
+						args.onTake(entry);
+						setState({ items: take(items, entry), reading: null });
+					}}
+				/>
+			)}
+		</Stateful>
+	);
+}
+
+const openText = async (canvas: { getByRole: typeof screen.getByRole }) => {
+	const read = canvas.getByRole("button", { name: "Read Split a large change before review" });
+	await userEvent.click(read);
+	const sheet = within(
+		await screen.findByRole("dialog", { name: "Split a large change before review" }),
+	);
+	await expectSettledVisible(sheet.getByRole("heading", { level: 3, name: "How to do it" }));
+	return { read, sheet };
+};
+
+/** Members see a taken text at once, so an admin reads it first. Close returns to the list. */
+export const ReadAText = meta.story({
+	render: (args) => <ReadingPage {...args} />,
+	play: async ({ args, canvas }) => {
+		const { read, sheet } = await openText(canvas);
+		await userEvent.click(sheet.getByRole("button", { name: "Close" }));
+		await expectDismissed("dialog");
+		await expect(args.onTake).not.toHaveBeenCalled();
+		await waitFor(async () => {
+			await expect(read).toHaveFocus();
+		});
+	},
+});
+
+/**
+ * The take from the sheet closes it. The button that opened the sheet is gone with its row, so the
+ * heading of the competency takes the focus, as after a take from the row.
+ */
+export const TakeFromTheText = meta.story({
+	render: (args) => <ReadingPage {...args} />,
+	play: async ({ args, canvas }) => {
+		const { sheet } = await openText(canvas);
+		await userEvent.click(sheet.getByRole("button", { name: "Take" }));
+		await expect(args.onTake).toHaveBeenCalledWith(
+			expect.objectContaining({ key: "split-a-large-change" }),
+		);
+		await expectDismissed("dialog");
+		await expect(await canvas.findByText("With 3 practices, all taken.")).toBeVisible();
 		await waitFor(async () => {
 			await expect(
 				canvas.getByRole("heading", { name: "Limiting work to one thing" }),

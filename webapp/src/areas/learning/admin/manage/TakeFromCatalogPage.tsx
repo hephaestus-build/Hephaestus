@@ -22,8 +22,9 @@ import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import type { PanelState } from "@/lib/panel-state";
 import { countOf, hasText } from "@/lib/text";
 
+import { KeyInUse, canTake, takeConfirmation, takeLabel } from "./catalog-offer";
+import { CatalogTextSheet, type OfferedText } from "./CatalogTextSheet";
 import type { CatalogItem, CatalogRef } from "./learning-api";
-import { learningKindName } from "./learning-words";
 
 export interface TakeFromCatalogPageProps {
 	/** The way back to the list. */
@@ -34,19 +35,38 @@ export interface TakeFromCatalogPageProps {
 	pendingKey: string | null;
 	/** Runs at once. A competency brings its material that the workspace does not have yet. */
 	onTake: (entry: CatalogRef) => void;
+	/** The entry whose whole text is open, with that text as the route read it. */
+	reading: { entry: CatalogRef; text: OfferedText } | null;
+	onRead: (entry: CatalogRef) => void;
+	onCloseReading: () => void;
 }
 
 /**
  * What the catalog of the instance offers to a workspace: each competency with its practices, and
  * the practices without a competency. An admin takes a competency with its practices, or one practice.
+ * Members see a taken text at once, so each entry opens its whole text before the take.
  */
-export function TakeFromCatalogPage({ back, state, pendingKey, onTake }: TakeFromCatalogPageProps) {
+export function TakeFromCatalogPage({
+	back,
+	state,
+	pendingKey,
+	onTake,
+	reading,
+	onRead,
+	onCloseReading,
+}: TakeFromCatalogPageProps) {
+	const opener = useRef<Opener | null>(null);
+	// A take from the sheet can remove the button that opened it. The heading of its group is left.
+	const afterReading = () => {
+		const from = opener.current;
+		return from?.button.isConnected === true ? from.button : from?.heading;
+	};
 	return (
 		<PageLayout width="focused">
 			<PageHeader
 				back={back}
 				title="Take from the catalog"
-				description="Take a competency with its practices, or one practice alone. You can change each text afterwards."
+				description="Take a competency with its practices, or one practice alone. Members see what you take at once, and you can change each text afterwards."
 			/>
 			{state.status === "loading" && (
 				<LoadingRegion role="region" label="Loading the catalog">
@@ -65,19 +85,48 @@ export function TakeFromCatalogPage({ back, state, pendingKey, onTake }: TakeFro
 				/>
 			)}
 			{state.status === "ready" && (
-				<Catalog items={state.items} pendingKey={pendingKey} onTake={onTake} />
+				<Catalog
+					items={state.items}
+					pendingKey={pendingKey}
+					onTake={onTake}
+					onRead={(entry, from) => {
+						opener.current = from;
+						onRead(entry);
+					}}
+				/>
 			)}
+			<CatalogTextSheet
+				entry={reading?.entry ?? null}
+				text={reading?.text ?? { status: "loading" }}
+				pending={reading !== null && pendingKey === reading.entry.key}
+				disabled={pendingKey !== null}
+				onTake={onTake}
+				finalFocus={afterReading}
+				onOpenChange={(open) => {
+					if (!open) {
+						onCloseReading();
+					}
+				}}
+			/>
 		</PageLayout>
 	);
 }
 
-const canTake = (entry: CatalogRef) => !entry.taken && !entry.keyInUse;
+/** The button that opened the text of an entry, and the heading of its group. */
+interface Opener {
+	button: HTMLElement;
+	heading: HTMLElement | null;
+}
 
 function Catalog({
 	items,
 	pendingKey,
 	onTake,
-}: Pick<TakeFromCatalogPageProps, "pendingKey" | "onTake"> & { items: readonly CatalogItem[] }) {
+	onRead,
+}: Pick<TakeFromCatalogPageProps, "pendingKey" | "onTake"> & {
+	items: readonly CatalogItem[];
+	onRead: (entry: CatalogRef, from: Opener) => void;
+}) {
 	if (items.length === 0) {
 		return (
 			<EmptyState
@@ -92,7 +141,7 @@ function Catalog({
 	const competencies = items.filter((item) => item.kind === "COMPETENCY");
 	const placed = new Set(competencies.flatMap(({ material }) => material.map(({ key }) => key)));
 	const loose = items.filter((item) => item.kind !== "COMPETENCY" && !placed.has(item.key));
-	const take = { summaryByKey, pendingKey, onTake };
+	const take = { summaryByKey, pendingKey, onTake, onRead };
 	return (
 		<div className="space-y-8">
 			{items.every((item) => item.taken) && (
@@ -141,6 +190,7 @@ function CatalogGroup({
 	summaryByKey,
 	pendingKey,
 	onTake,
+	onRead,
 }: {
 	title: ReactNode;
 	description: string;
@@ -150,12 +200,13 @@ function CatalogGroup({
 	summaryByKey: ReadonlyMap<string, string>;
 	pendingKey: string | null;
 	onTake: (entry: CatalogRef) => void;
+	onRead: (entry: CatalogRef, from: Opener) => void;
 }) {
 	const heading = useRef<HTMLHeadingElement>(null);
+	const read = (entry: CatalogRef, button: HTMLElement) =>
+		onRead(entry, { button, heading: heading.current });
 	const busy = pendingKey !== null;
-	const toTake = entries.filter(canTake);
 	const settled = owner?.taken === true && entries.every((entry) => entry.taken);
-	const taken = owner?.taken === true ? <Taken /> : undefined;
 	return (
 		<Section
 			level={2}
@@ -163,20 +214,21 @@ function CatalogGroup({
 			title={title}
 			description={hasText(description) ? description : undefined}
 			actions={
-				owner !== null && canTake(owner) ? (
-					<TakeButton
-						entry={owner}
-						heading={heading}
-						pending={pendingKey === owner.key}
-						disabled={busy}
-						onTake={onTake}
-					>
-						{toTake.length === 0
-							? "Take"
-							: `Take with ${countOf(toTake.length, "practice", "practices")}`}
-					</TakeButton>
-				) : (
-					taken
+				owner === null ? undefined : (
+					<div className="ms-auto flex min-h-8 flex-wrap items-center gap-2">
+						{owner.taken ? <Taken /> : <ReadButton entry={owner} onRead={read} />}
+						{canTake(owner) && (
+							<TakeButton
+								entry={owner}
+								heading={heading}
+								pending={pendingKey === owner.key}
+								disabled={busy}
+								onTake={onTake}
+							>
+								{takeLabel(entries)}
+							</TakeButton>
+						)}
+					</div>
 				)
 			}
 		>
@@ -200,8 +252,10 @@ function CatalogGroup({
 										)}
 										{entry.keyInUse && !entry.taken && <KeyInUse entry={entry} />}
 									</ItemContent>
-									<ItemActions>
-										{entry.taken && <Taken />}
+									<ItemActions
+										className={entry.taken ? undefined : "max-sm:w-full max-sm:justify-end"}
+									>
+										{entry.taken ? <Taken /> : <ReadButton entry={entry} size="sm" onRead={read} />}
 										{canTake(entry) && (
 											<TakeButton
 												entry={entry}
@@ -227,13 +281,20 @@ function Taken() {
 	return <span className="text-sm text-muted-foreground">Taken</span>;
 }
 
-function KeyInUse({ entry }: { entry: CatalogRef }) {
-	const kind = learningKindName(entry.kind).toLowerCase();
+function ReadButton({
+	entry,
+	size,
+	onRead,
+}: {
+	entry: CatalogRef;
+	size?: "sm";
+	onRead: (entry: CatalogRef, button: HTMLElement) => void;
+}) {
 	return (
-		<p className="text-sm text-pretty text-muted-foreground">
-			This workspace has its own {kind} with the key{" "}
-			<span className="font-mono text-xs">{entry.key}</span>. To take this one, delete yours first.
-		</p>
+		<Button variant="ghost" size={size} onClick={(event) => onRead(entry, event.currentTarget)}>
+			Read
+			<span className="sr-only"> {entry.name}</span>
+		</Button>
 	);
 }
 
@@ -263,7 +324,7 @@ function TakeButton({
 			size={size}
 			pending={pending}
 			disabled={disabled}
-			data-agent-confirm={`Add “${entry.name}” to Learning of this workspace.`}
+			data-agent-confirm={takeConfirmation(entry.name)}
 			onClick={() => onTake(entry)}
 		>
 			{children}

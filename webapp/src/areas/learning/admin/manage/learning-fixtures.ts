@@ -9,6 +9,7 @@ import type {
 	EntryVersion,
 	LearningRef,
 	ManagedEntry,
+	OfferedLearning,
 	Release,
 	ShownText,
 } from "./learning-api";
@@ -422,3 +423,54 @@ export const takenCatalogItems: CatalogItem[] = catalogItems
 			.filter((practice) => !practice.keyInUse)
 			.map((practice) => ({ ...practice, taken: true })),
 	}));
+
+/** The whole text of a catalog entry, as the read of one entry answers. */
+const offeredLearning = (
+	{ key, kind, name, summary, taken, keyInUse, icon, color, material }: CatalogItem,
+	text: Pick<DraftContent, "page" | "pictures">,
+): OfferedLearning => ({
+	key,
+	kind,
+	taken,
+	keyInUse,
+	icon,
+	color,
+	text: shown({ name, summary, ...text }),
+	material,
+});
+
+const itemByKey = (key: string): CatalogItem => {
+	const found = catalogItems.find((item) => item.key === key);
+	if (found === undefined) {
+		throw new Error(`No catalog fixture has the key ${key}`);
+	}
+	return found;
+};
+
+/** A practice that the workspace can take. Its page has one picture. */
+export const offeredPractice = offeredLearning(catalogPractices.splitLarge, {
+	page: [
+		"## Why it matters",
+		"",
+		"A reviewer reads a small change with care. A change of a thousand lines gets a glance.",
+		"",
+		"## How to do it",
+		"",
+		"- Find the parts that work alone: a rename, a new function, then its first caller.",
+		"- Put each part in its own commit, in the order in which a reader needs them.",
+		"- Open one review for each part that can ship alone.",
+		"",
+		"![Three commits in the order in which a reader needs them](split-order.svg)",
+		"",
+		"## When it does not fit",
+		"",
+		"A generated change, such as a renamed package, stays in one piece. Say so in its description.",
+	].join("\n"),
+	pictures: practiceText.pictures,
+});
+
+/** A competency that the workspace can take. It has a page, and it brings two practices. */
+export const offeredCompetency = offeredLearning(itemByKey("reviewing-the-work-of-others"), {
+	page: "A review is a conversation about the change. The reviewer says what matters and why, and the author decides what to do with it.",
+	pictures: [],
+});

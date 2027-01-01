@@ -132,3 +132,13 @@ export interface CatalogItem extends CatalogRef {
 	/** Of a competency: in order. */
 	material: CatalogRef[];
 }
+
+/** The whole text of one entry of the catalog, before or after the workspace takes it. */
+export interface OfferedLearning extends Omit<CatalogRef, "name"> {
+	/** Only a competency has a mark. */
+	icon: string | null;
+	color: string | null;
+	text: ShownText;
+	/** Of a competency: in order. */
+	material: CatalogRef[];
+}
