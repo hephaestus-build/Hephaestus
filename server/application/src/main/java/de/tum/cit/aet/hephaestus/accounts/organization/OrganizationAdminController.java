@@ -1,10 +1,15 @@
 package de.tum.cit.aet.hephaestus.accounts.organization;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
+import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider.ProviderType;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
+import de.tum.cit.aet.hephaestus.accounts.auth.web.LoginProviderAdminController.CreateLoginProviderRequestDTO;
+import de.tum.cit.aet.hephaestus.accounts.organization.FirstAdminLookup.FirstAdminCandidateDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import io.swagger.v3.oas.annotations.Operation;
@@ -14,13 +19,16 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -34,10 +42,37 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class OrganizationAdminController {
     private final OrganizationAdministration administration;
+    private final FirstAdminLookup lookup;
+
+    public record PendingFirstAdminDTO(
+            @NonNull ProviderType type, @NonNull String baseUrl) {}
+
+    @GetMapping("/first-admin/lookup")
+    @RateLimited(RateLimit.PROVIDER_CALL)
+    @Operation(
+            operationId = "lookupFirstAdmin",
+            summary = "Check a username on the organization's GitHub or GitLab server")
+    public ResponseEntity<FirstAdminCandidateDTO> lookupFirstAdmin(
+            @RequestParam ProviderType type,
+            @RequestParam @NotBlank @Size(max = 512) String baseUrl,
+            @RequestParam @NotBlank @Size(max = 255) String username) {
+        return ResponseEntity.ok(lookup.lookup(type, baseUrl, username));
+    }
+
+    @GetMapping("/{id}/first-admin")
+    @Operation(operationId = "pendingFirstAdmin", summary = "Get the sign-in server for a pending first administrator")
+    public ResponseEntity<PendingFirstAdminDTO> pendingFirstAdmin(@PathVariable long id) {
+        return ResponseEntity.of(administration.pending(id));
+    }
 
     public record CreateOrganizationRequestDTO(
             @NotBlank @Size(max = 255) String name,
-            @NotBlank @Size(max = 253) String host) {}
+            @NotBlank @Size(max = 253) String host,
+            @NotNull @Valid CreateLoginProviderRequestDTO signIn,
+            @NotBlank @Size(max = 255) String firstAdminSubject) {}
+
+    public record FirstAdminRequestDTO(
+            @NotBlank @Size(max = 255) String subject) {}
 
     public record OrganizationViewDTO(
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
@@ -64,12 +99,27 @@ public class OrganizationAdminController {
                 OffsetPageDTO.from(administration.list(page, size).map(OrganizationViewDTO::from)));
     }
 
+    @PutMapping("/{id}/first-admin")
+    @RequiresRecentSignIn
+    @Audited(ledger = AuditLedger.AUTH_EVENT, type = "FIRST_ADMIN_ASSIGNED")
+    @Operation(operationId = "assignFirstAdmin", summary = "Change the first administrator before they sign in")
+    public ResponseEntity<Void> assignFirstAdmin(@PathVariable long id, @Valid @RequestBody FirstAdminRequestDTO body) {
+        administration.assign(CurrentAccount.requireId(), id, body.subject());
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @RequiresRecentSignIn
     @Audited(ledger = AuditLedger.AUTH_EVENT, type = "ORGANIZATION_CREATED")
     @Operation(operationId = "createOrganization", summary = "Create an organization on its own host")
     public ResponseEntity<OrganizationViewDTO> create(@Valid @RequestBody CreateOrganizationRequestDTO body) {
-        var row = administration.create(CurrentAccount.requireId(), body.name(), body.host());
+        var row = administration.create(
+                CurrentAccount.requireId(),
+                body.name(),
+                body.host(),
+                body.signIn().draft(),
+                body.firstAdminSubject());
         return ResponseEntity.status(HttpStatus.CREATED).body(OrganizationViewDTO.from(row));
     }
 }

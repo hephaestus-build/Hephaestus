@@ -19,6 +19,7 @@ import com.nimbusds.jwt.SignedJWT;
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountIdentityQueryService;
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountService;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.accounts.auth.consent.ConsentService;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
@@ -32,8 +33,10 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.IdentityAttributes;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -72,6 +75,7 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseCookie;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -166,6 +170,109 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
     @AfterAll
     static void stopIssuer() {
         IDP.server.close();
+    }
+
+    @Autowired
+    private ConsentService consent;
+
+    @Test
+    void shouldGiveTheFirstWorkspaceOnlyToTheAssignedSubjectOnThisHost() throws Exception {
+        var first = fixtureSql.first();
+        var admin = fixtureSql.read(ignored -> administrator());
+        String token = first.bind().call(() -> {
+            var id = Objects.requireNonNull(admin.getId());
+            var status = consent.status(id);
+            consent.completeFirstLogin(
+                    id,
+                    new ConsentService.FirstLoginConsentDTO(
+                            status.noticeVersion(),
+                            true,
+                            status.researchOrganization() == null ? null : false,
+                            status.researchOrganization()));
+            return sessionOf(admin);
+        });
+        String host = "new-school.example.test";
+        String issuer = IDP.issuer("admission");
+        var signIn = Map.of(
+                "registrationId",
+                "school",
+                "type",
+                "OIDC",
+                "baseUrl",
+                issuer,
+                "clientId",
+                CLIENT_ID,
+                "clientSecret",
+                CLIENT_SECRET);
+        web.post()
+                .uri("/admin/organizations")
+                .headers(h -> h.setBearerAuth(token))
+                .bodyValue(Map.of("host", host, "name", "School", "firstAdminSubject", "previous", "signIn", signIn))
+                .exchange()
+                .expectStatus()
+                .isCreated();
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        long target = Objects.requireNonNull(
+                owner.queryForObject("SELECT id FROM organization WHERE host=?", Long.class, host));
+        assertThat(owner.queryForList("SELECT id FROM account WHERE organization_id=?", Long.class, target))
+                .isEmpty();
+        changeFirstAdmin(token, target, "chosen").expectStatus().isNoContent();
+        var browser = web.mutate().defaultHeader(HttpHeaders.HOST, host).build();
+        var previous = new LinkedMultiValueMap<String, String>();
+        assertThat(signInAt(browser, previous, "school", null, UnaryOperator.identity(), "previous", false, "school")
+                        .sessionCookie())
+                .isTrue();
+        assertThat(owner.queryForList(
+                        "SELECT id FROM account WHERE organization_id=? AND organization_admin", Long.class, target))
+                .isEmpty();
+        var chosen = new LinkedMultiValueMap<String, String>();
+        assertThat(signInAt(browser, chosen, "school", null, UnaryOperator.identity(), "chosen", false, "school")
+                        .sessionCookie())
+                .isTrue();
+        long local = Objects.requireNonNull(owner.queryForObject(
+                "SELECT id FROM account WHERE organization_id=? AND organization_admin AND app_role <> 'APP_ADMIN'",
+                Long.class,
+                target));
+        assertThat(local).isNotEqualTo(admin.getId());
+        changeFirstAdmin(token, target, "previous").expectStatus().isEqualTo(409);
+        assertThat(owner.queryForList(
+                        "SELECT acting_account_id FROM auth_event WHERE event_type='FIRST_ADMIN_ASSIGNED' AND organization_id=?",
+                        Long.class,
+                        first.id()))
+                .containsExactly(admin.getId(), admin.getId());
+        assertThat(owner.queryForList(
+                        "SELECT account_id FROM auth_event WHERE event_type='ORGANIZATION_ROLE_CHANGED' AND organization_id=?",
+                        Long.class,
+                        target))
+                .containsExactly(local);
+        var organization = new OrganizationContext(target, host, false);
+        organization.bind().run(() -> {
+            var status = consent.status(local);
+            consent.completeFirstLogin(
+                    local,
+                    new ConsentService.FirstLoginConsentDTO(
+                            status.noticeVersion(),
+                            true,
+                            status.researchOrganization() == null ? null : false,
+                            status.researchOrganization()));
+        });
+        browser.post()
+                .uri("/workspaces")
+                .headers(h -> h.setBearerAuth(Objects.requireNonNull(chosen.getFirst(authProperties.cookieName()))))
+                .bodyValue(Map.of("workspaceSlug", "first-team", "displayName", "First team"))
+                .exchange()
+                .expectStatus()
+                .isCreated();
+        assertThat(owner.queryForList("SELECT organization_id FROM workspace WHERE slug='first-team'", Long.class))
+                .containsExactly(target);
+    }
+
+    private WebTestClient.ResponseSpec changeFirstAdmin(String token, long id, String subject) {
+        return web.put()
+                .uri("/admin/organizations/{id}/first-admin", id)
+                .headers(h -> h.setBearerAuth(token))
+                .bodyValue(Map.of("subject", subject))
+                .exchange();
     }
 
     @Test
@@ -906,7 +1013,6 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
     }
 
     /** The whole browser round trip: begin, authorization redirect, the issuer's answer, the callback. */
-    @SuppressWarnings("JavaUtilDate") // Nimbus claim sets take java.util.Date.
     private SignIn signIn(
             String registration,
             @Nullable Account linking,
@@ -914,12 +1020,25 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
             String subject,
             boolean forged,
             String callbackRegistration) {
-        MultiValueMap<String, String> jar = new LinkedMultiValueMap<>();
+        return signInAt(
+                web, new LinkedMultiValueMap<>(), registration, linking, claims, subject, forged, callbackRegistration);
+    }
+
+    @SuppressWarnings("JavaUtilDate") // Nimbus claim sets take java.util.Date.
+    private SignIn signInAt(
+            WebTestClient browser,
+            MultiValueMap<String, String> jar,
+            String registration,
+            @Nullable Account linking,
+            UnaryOperator<JWTClaimsSet.Builder> claims,
+            String subject,
+            boolean forged,
+            String callbackRegistration) {
         // A browser sends its session cookie on every request of the flow, the callback included.
         if (linking != null) jar.add(authProperties.cookieName(), sessionOf(linking));
         String begin =
                 "/auth/login?provider=" + registration + (linking == null ? "" : "&mode=link&returnTo=/settings");
-        var started = web.get()
+        var started = browser.get()
                 .uri(begin)
                 .cookies(cookies -> cookies.addAll(jar))
                 .exchange()
@@ -928,7 +1047,7 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
                 .expectBody(Void.class)
                 .returnResult();
         keep(jar, started);
-        var authorize = web.get()
+        var authorize = browser.get()
                 .uri(root(location(started)))
                 .cookies(cookies -> cookies.addAll(jar))
                 .exchange()
@@ -954,7 +1073,7 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
         // what it is given once more.
         String callback =
                 "/api/login/oauth2/code/" + callbackRegistration + "?code=" + code + "&state=" + request.get("state");
-        var answered = web.get()
+        var answered = browser.get()
                 .uri(root(URI.create(callback)))
                 .cookies(cookies -> cookies.addAll(jar))
                 .exchange()
@@ -962,6 +1081,7 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
                 .is3xxRedirection()
                 .expectBody(Void.class)
                 .returnResult();
+        keep(jar, answered);
         boolean session = answered.getResponseCookies().keySet().stream()
                 .anyMatch(name -> name.endsWith("HEPHAESTUS_AT")
                         && answered.getResponseCookies().getFirst(name) != null

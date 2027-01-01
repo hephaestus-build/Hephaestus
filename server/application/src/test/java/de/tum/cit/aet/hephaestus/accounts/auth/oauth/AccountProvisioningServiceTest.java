@@ -114,7 +114,8 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
                 events,
                 removals,
                 people,
-                AuthPropertiesFixture.defaults());
+                AuthPropertiesFixture.defaults(),
+                mock(FirstAdministrator.class));
         ReflectionTestUtils.setField(service, "entityManager", mock(EntityManager.class));
     }
 
