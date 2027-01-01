@@ -5,10 +5,12 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.integrations.DirectReplies;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.connections.integrations.MessageId;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Actor;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Kind;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ActionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Change;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
@@ -231,10 +233,10 @@ public final class SlackMessageEvents implements Integration.Listen<SlackMessage
                 kind,
                 item,
                 deletion ? "deleted" : "posted",
-                version,
+                version.map(ProviderVersion::new),
                 Optional.of(thread),
-                Optional.of(ts),
-                root.equals(ts) ? Optional.empty() : Optional.of(root),
+                Optional.of(new MessageId(ts)),
+                root.equals(ts) ? Optional.empty() : Optional.of(new MessageId(root)),
                 user.isBlank() ? Actor.UNKNOWN : Actor.PERSON,
                 Optional.of(user).filter(value -> !value.isBlank()),
                 Optional.ofNullable(SlackTs.toInstant(occurrence)),
