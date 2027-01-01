@@ -61,7 +61,7 @@ describe("the copy on the work's open codes", () => {
 });
 
 describe("where a note sits", () => {
-	it("names a file note by its path, and a line note by its path and lines", () => {
+	it("names a comment on a file by its path, and a comment at a place by its path and lines", () => {
 		expect(noteLocation({ kind: "FILE_NOTE", path: "docs/a.md", body: "b" })).toBe("docs/a.md");
 		const line = { kind: "LINE_NOTE", path: "a.ts", side: "RIGHT", body: "b" } as const;
 		expect(noteLocation({ ...line, startLine: 4, endLine: 4 })).toBe("a.ts, line 4");

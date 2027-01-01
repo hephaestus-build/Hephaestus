@@ -63,7 +63,7 @@ export interface PracticeDefinitionDraft {
 	criteria: string;
 	/** Which files the practice reads. Kept unchanged because this form does not edit it. */
 	extensions: PracticeReads["extensions"];
-	lineNotes: boolean;
+	commentAtPlace: boolean;
 	whyItMatters: string;
 	whatGoodLooksLike: string;
 	goingWell: string;
@@ -107,7 +107,7 @@ export function blankDraft(itemType: PracticeItemTypeOption | undefined): Practi
 		...freshKindDraft(itemType),
 		reviewedBy: reviewedByDraftOf({ by: "HEPHAESTUS", humanReason: null, limits: [] }),
 		criteria: "",
-		lineNotes: true,
+		commentAtPlace: true,
 		whyItMatters: "",
 		whatGoodLooksLike: "",
 		goingWell: "",
@@ -133,7 +133,7 @@ export function draftOf(value: PracticeDefinitionValue): PracticeDefinitionDraft
 		reviewedBy: reviewedByDraftOf(definition.reviewedBy),
 		criteria: definition.criteria,
 		extensions: definition.reads.extensions,
-		lineNotes: definition.lineNotes,
+		commentAtPlace: definition.commentAtPlace,
 		whyItMatters: guidance.whyItMatters ?? "",
 		whatGoodLooksLike: guidance.whatGoodLooksLike ?? "",
 		goingWell: guidance.goingWell ?? "",
@@ -180,7 +180,7 @@ export function definitionOfDraft(
 		reviewedBy: reviewedByOf(draft.reviewedBy),
 		criteria: draft.criteria,
 		script: null,
-		lineNotes: draft.lineNotes,
+		commentAtPlace: draft.commentAtPlace,
 		guidance: {
 			whyItMatters: reviewTextOrNull(draft.whyItMatters),
 			whatGoodLooksLike: textOrNull(draft.whatGoodLooksLike),

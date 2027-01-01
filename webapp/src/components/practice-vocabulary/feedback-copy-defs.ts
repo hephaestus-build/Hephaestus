@@ -32,16 +32,16 @@ export const FEEDBACK_COPY_KIND_DEFS = {
 		description: "One comment on the work as a whole, or the card on the practice page.",
 	},
 	LINE_NOTE: {
-		label: "Line note",
+		label: "Comment at a place",
 		icon: MapPinIcon,
 		badgeVariant: "outline",
-		description: "Anchored to specific lines, so it is read next to what it is about.",
+		description: "Shown beside the part of the work it describes.",
 	},
 	FILE_NOTE: {
-		label: "File note",
+		label: "Comment on a file",
 		icon: FileTextIcon,
 		badgeVariant: "outline",
-		description: "Anchored to one file rather than to lines in it.",
+		description: "Shown on one file.",
 	},
 	CHAT_TURN: {
 		label: "Conversation answer",
@@ -142,8 +142,8 @@ export function isPartialPackage(counts: FeedbackCopyCounts): boolean {
 
 export const KIND_NOUNS = {
 	SUMMARY: ["summary", "summaries"],
-	LINE_NOTE: ["line note", "line notes"],
-	FILE_NOTE: ["file note", "file notes"],
+	LINE_NOTE: ["comment at a place", "comments at specific places"],
+	FILE_NOTE: ["comment on a file", "comments on files"],
 	CHAT_TURN: ["conversation answer", "conversation answers"],
 } satisfies Record<string, [singular: string, plural: string]>;
 

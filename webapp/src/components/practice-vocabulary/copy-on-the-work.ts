@@ -157,9 +157,9 @@ export function withheldReasonText(reason: string): string | undefined {
 		: undefined;
 }
 
-/** Where a note sits in the work: a path, with its lines for a line note. */
+/** Where a note sits in the work: a path, with its lines for a comment at a place. */
 export function noteLocation(note: CopyNote): string {
-	// Only a line note has lines; a note of a kind this build does not know shows its path alone.
+	// Only a comment at a place has lines; a note of a kind this build does not know shows its path alone.
 	if (note.kind !== "LINE_NOTE") {
 		return note.path;
 	}
