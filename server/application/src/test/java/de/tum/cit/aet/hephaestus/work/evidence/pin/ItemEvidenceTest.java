@@ -147,6 +147,15 @@ class ItemEvidenceTest {
                 })
                 .when(index)
                 .recordRead(eq(1L), any(), anyString(), any(), anyString(), any(), any());
+        when(index.previous(eq(1L), anyString(), any())).thenAnswer(call -> {
+            var requested = call.<JsonNode>getArgument(2);
+            return Optional.ofNullable(receipts.get(call.<String>getArgument(1)))
+                    .filter(row -> {
+                        var saved = row.required("address");
+                        return List.of("item", "kind", "part", "member").stream()
+                                .allMatch(field -> saved.path(field).equals(requested.path(field)));
+                    });
+        });
         when(index.reads(eq(1L), anyString()))
                 .thenAnswer(call -> Optional.ofNullable(receipts.get(call.<String>getArgument(1))).stream()
                         .toList());
