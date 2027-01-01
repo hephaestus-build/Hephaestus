@@ -1,4 +1,4 @@
-import { createContext, type ReactNode } from "react";
+import { createContext } from "react";
 
 /**
  * The hosts that a link in model-written text may point to: the workspace's `linkHosts`, as the
@@ -29,8 +29,3 @@ export function linkIsAllowed(href: string, hosts: readonly string[]): boolean {
 			: host === allowed,
 	);
 }
-
-/** A workspace can open a permitted address inside Work. Other addresses keep the external link. */
-export const MarkdownWorkLink = createContext<
-	((href: string, label: ReactNode) => ReactNode) | undefined
->(undefined);
