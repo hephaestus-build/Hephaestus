@@ -25,7 +25,7 @@ public final class EvidenceSnapshotFixtures {
 
     /** A pull-request snapshot with no sources yet; add at least one with {@link #availableSource}. */
     public static ObjectNode snapshot(ObjectMapper mapper) {
-        return snapshot(mapper, "scm.pull_request");
+        return snapshot(mapper, "github.pull_request");
     }
 
     public static ObjectNode snapshot(ObjectMapper mapper, String itemKind) {

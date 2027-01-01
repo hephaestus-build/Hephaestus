@@ -29,13 +29,26 @@ class ReviewFeedbackTabCountAdapterTest extends BaseUnitTest {
         when(reads.count(eq(WS), any())).thenReturn(5L);
 
         var found =
-                tab.count(WS, new ReviewFeedbackTabCount.Scope(review, 11L, "scm.issue", "tests", "core", from, to));
+                tab.count(WS, new ReviewFeedbackTabCount.Scope(review, 11L, "github.issue", "tests", "core", from, to));
 
         var filter = ArgumentCaptor.forClass(FeedbackQueryFilter.class);
         verify(reads).count(eq(WS), filter.capture());
         assertThat(found).isEqualTo(5L);
         assertThat(filter.getValue())
                 .isEqualTo(new FeedbackQueryFilter(
-                        review, 11L, "scm.issue", "tests", "core", null, null, null, null, null, null, null, from, to));
+                        review,
+                        11L,
+                        "github.issue",
+                        "tests",
+                        "core",
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        from,
+                        to));
     }
 }

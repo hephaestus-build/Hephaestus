@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -56,6 +55,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
@@ -2728,7 +2728,13 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 original.lineNotes(),
                 original.guidance());
         versions.create(new PracticeVersionService.NewPractice(
-                prepared.item().workspaceId(), "core-only", PracticeKind.of(ScmItemEvents.PULL_REQUEST), definition, null, 1, null));
+                prepared.item().workspaceId(),
+                "core-only",
+                PracticeKind.of(ScmItemEvents.PULL_REQUEST),
+                definition,
+                null,
+                1,
+                null));
     }
 
     /** Whether a provider read ran in a transaction, and whether the workspace row was locked at it. */
@@ -3494,7 +3500,13 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 original.lineNotes(),
                 original.guidance());
         versions.create(new PracticeVersionService.NewPractice(
-                workspace, slug, PracticeKind.of(ScmItemEvents.PULL_REQUEST), definition, null, 0, memberAccount(workspace)));
+                workspace,
+                slug,
+                PracticeKind.of(ScmItemEvents.PULL_REQUEST),
+                definition,
+                null,
+                0,
+                memberAccount(workspace)));
         var practice = practices.findByWorkspaceIdAndSlug(workspace, slug).orElseThrow();
         practice.setFeedbackMode(mode);
         return practices.saveAndFlush(practice).getId();
@@ -4045,7 +4057,13 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var definition = DefinitionTestFixtures.definition(
                 ScmItemEvents.PULL_REQUEST, "Describe the work " + number, "Explain the work.", null);
         versions.create(new PracticeVersionService.NewPractice(
-                workspace.getId(), "event-test-" + number, PracticeKind.of(ScmItemEvents.PULL_REQUEST), definition, null, number, null));
+                workspace.getId(),
+                "event-test-" + number,
+                PracticeKind.of(ScmItemEvents.PULL_REQUEST),
+                definition,
+                null,
+                number,
+                null));
     }
 
     private void deliver(Prepared prepared, String action, GitHubPullRequestDTO payload) {
@@ -4118,19 +4136,26 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                         .version())
                 .isEqualTo(prepared.version());
 
-        jdbc.update("UPDATE item_event SET occurred_at = ? WHERE id = ?",
-                Timestamp.from(clock.instant().minus(ledger.historyFor()).minusSeconds(1)), occasion.getId());
+        jdbc.update(
+                "UPDATE item_event SET occurred_at = ? WHERE id = ?",
+                Timestamp.from(clock.instant().minus(ledger.historyFor()).minusSeconds(1)),
+                occasion.getId());
         var admitted = reviews.findByWorkspaceIdAndEventId(prepared.item().workspaceId(), occasion.getId())
                 .orElseThrow();
         for (int pass = 0; pass < 2; pass++) {
             ScheduledLocks.free(jdbc, ItemEventMaintenance.class, "sweep");
             maintenance.sweep();
-            var swept = events.findById(occasion.getId()).map(OccasionHistory::of).orElseThrow();
+            var swept =
+                    events.findById(occasion.getId()).map(OccasionHistory::of).orElseThrow();
             assertThat(swept.getEvidence()).isEqualTo(occasion.getEvidence());
             assertThat(swept.getItemVersion()).isEqualTo(prepared.version().value());
-            assertThat(snapshots.find(prepared.item().workspaceId(), admitted.getId()).orElseThrow().eventId())
+            assertThat(snapshots
+                            .find(prepared.item().workspaceId(), admitted.getId())
+                            .orElseThrow()
+                            .eventId())
                     .isEqualTo(occasion.getId());
-            assertThat(source.pinOccasion(prepared.item(), prepared.version(), occasion.getId()).version())
+            assertThat(source.pinOccasion(prepared.item(), prepared.version(), occasion.getId())
+                            .version())
                     .isEqualTo(prepared.version());
         }
     }
@@ -6145,7 +6170,11 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var original = DefinitionTestFixtures.definition(kind, "Describe the work", "Explain the work.", null);
         var definition = new PracticeDefinition(
                 original.name(),
-                new ReviewOn(Stream.concat(Stream.of(name), alsoOn.stream()).map(ItemEventName::common).toList(), state),
+                new ReviewOn(
+                        Stream.concat(Stream.of(name), alsoOn.stream())
+                                .map(ItemEventName::common)
+                                .toList(),
+                        state),
                 original.appliesWhen(),
                 reviewed ? AboutRole.REVIEWER : AboutRole.AUTHOR,
                 checks == null
@@ -6227,7 +6256,13 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 original.lineNotes(),
                 original.guidance());
         versions.create(new PracticeVersionService.NewPractice(
-                workspace.getId(), "event-test", PracticeKind.of(ScmItemEvents.PULL_REQUEST), definition, null, 0, authorAccount));
+                workspace.getId(),
+                "event-test",
+                PracticeKind.of(ScmItemEvents.PULL_REQUEST),
+                definition,
+                null,
+                0,
+                authorAccount));
         // Whole seconds, so the stored and the captured times compare exactly.
         Instant mergedAt = Instant.now().truncatedTo(ChronoUnit.SECONDS).minusSeconds(3600);
         var pull = pulls.open(type, fixture.repository(), 3, author);

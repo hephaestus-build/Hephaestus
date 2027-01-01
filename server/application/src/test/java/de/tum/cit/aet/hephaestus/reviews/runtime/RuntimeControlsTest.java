@@ -145,7 +145,7 @@ class RuntimeControlsTest {
         when(runs.findByWorkspaceIdAndRunId(5, run.getRunId())).thenReturn(Optional.of(run));
         controls.deliver(request);
         verifyNoInteractions(client);
-        run.record(0, true, Instant.EPOCH);
+        run.record(0, "canceled", Instant.EPOCH);
         var reply = RuntimeProtocol.object().put("ok", true);
         reply.putObject("value").put("state", "canceled");
         when(client.control(5, run.getRunId(), "account:13", 1, "PERSONAL", false))

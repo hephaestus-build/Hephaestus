@@ -675,7 +675,8 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         // A connection whose monitor ended gives nobody access to the work.
         listed(workspace, one, shared, reader);
         assertThat(ids(workspace)).containsExactly(first);
-        jdbc.update("DELETE FROM github.connected_repository WHERE connection_id=?", one);
+        WorkFixtures.withdraw(space, one, root.itemId());
+        jdbc.update("DELETE FROM github.connected_repository WHERE workspace_id=? AND connection_id=?", space, one);
         assertThat(ids(workspace)).containsExactly(first);
         assertThat(jdbc.queryForObject(
                         "SELECT acting_connection_id FROM item WHERE id=?", Long.class, Long.parseLong(first)))
@@ -1672,7 +1673,11 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                         peer.getId()));
         long space = Objects.requireNonNull(workspace.getId());
         long parent = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT parent_id FROM item WHERE workspace_id=? AND id=?", Long.class, space, Long.parseLong(change)));
+                "SELECT parent_item_id FROM item_connection WHERE workspace_id=? AND item_id=? AND connection_id=?",
+                Long.class,
+                space,
+                Long.parseLong(change),
+                WorkspaceTestFixtures.sourceId(space)));
         StoredWorkFixtures.selectWork(space, parent, stored);
         jdbc.update("""
                 INSERT INTO github.comment(provider_id,native_id,issue_id,author_id,body,created_at,updated_at)

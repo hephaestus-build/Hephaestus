@@ -226,6 +226,7 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
         var done = (ActionResult.Done) send(source, false);
         String result = Objects.requireNonNull(done.readbackRef());
         when(rows.confirmed(1, source.id(false))).thenReturn(Optional.of(result));
+        when(rows.liveOriginal(1, source.id(false))).thenReturn(Optional.of(result));
         return result;
     }
 

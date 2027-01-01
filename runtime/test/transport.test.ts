@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { test } from "node:test";
+import { startDigest } from "#src/start.ts";
 import { Host, within, type Env } from "#src/transport.ts";
 
 void test("a check waits for its run as long as an engine needs to stop", async (t) => {
@@ -42,4 +43,11 @@ void test("work ends at its time limit", async () => {
 		}),
 		{ name: "AbortError" },
 	);
+});
+
+void test("Review start uses RuntimeProtocol field framing, including UTF-8 lengths", async () => {
+	const digest = "ea433d48a4821be800dcbf35156dbf73b6c98d35fe33192520f0078e32931b57";
+	assert.equal(await startDigest({ ä: "回答", a: [true, null, 1] }), digest);
+	assert.equal(await startDigest({ a: [true, null, 1], ä: "回答" }), digest);
+	assert.notEqual(await startDigest({ ä: "回答", a: [1, null, true] }), digest);
 });

@@ -67,7 +67,9 @@ public record ScmOccasionEvidence(
 
     public ScmOccasionEvidence {
         if (schema != SCHEMA) throw new IllegalArgumentException("Unsupported SCM occasion evidence");
-        if (!kind.equals(ScmItemEvents.PULL_REQUEST.value()) && !kind.equals(ScmItemEvents.PULL_REQUEST_REVIEW.value()))
+        if (!kind.equals(ScmItemEvents.PULL_REQUEST.value())
+                && !kind.equals(ScmItemEvents.MERGE_REQUEST.value())
+                && !kind.equals(ScmItemEvents.PULL_REQUEST_REVIEW.value()))
             throw new IllegalArgumentException("SCM occasion evidence covers pull requests and reviews only");
         if ((itemVersion == null) != (baseVersion == null) || (itemVersion == null) != (work.base() == null))
             throw new IllegalArgumentException("SCM occasion evidence pins its version and diff base together");
@@ -143,7 +145,8 @@ public record ScmOccasionEvidence(
     ScmOccasionEvidence pinned(ItemVersion version) {
         var parsed = ScmVersion.parse(version).orElseThrow(() -> new IllegalArgumentException("Invalid SCM version"));
         if (itemVersion != null
-                || !kind.equals(ScmItemEvents.PULL_REQUEST.value())
+                || (!kind.equals(ScmItemEvents.PULL_REQUEST.value())
+                        && !kind.equals(ScmItemEvents.MERGE_REQUEST.value()))
                 || !parsed.head().equals(work.head()))
             throw new IllegalArgumentException("The version is not this occasion's");
         var expected = ScmVersion.pullRequest(parsed.base(), parsed.head(), work.title(), work.body());

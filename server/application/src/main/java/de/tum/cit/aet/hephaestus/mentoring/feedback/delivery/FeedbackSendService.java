@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -112,7 +113,7 @@ public class FeedbackSendService {
                 case EDIT, READBACK -> throw new IllegalStateException("A retired feedback action is still open.");
                 case RETRACT -> corrector.correct(attempt, target, owner);
                 case POST -> {
-                    if (target.item().kind().equals("scm.pull_request")) {
+                    if (new ItemKind(target.item().kind()).isChange()) {
                         var waiting = readBack(attempt, target, owner);
                         if (waiting != null) return waiting;
                     } else issueCopyUnconfirmed = endIssueCopies(attempt, owner);

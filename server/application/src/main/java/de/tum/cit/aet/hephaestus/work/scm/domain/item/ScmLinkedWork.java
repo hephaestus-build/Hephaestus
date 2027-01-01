@@ -50,9 +50,7 @@ public class ScmLinkedWork implements WorkRelations {
     public List<WorkRelationDTO> related(
             ItemRef root, long accountId, Visible reference, @Nullable String revision, int limit) {
         var source = access.selectedRow(root).orElse(null);
-        if (source == null
-                || !(root.kind().equals(ScmItemEvents.ISSUE) || root.kind().equals(ScmItemEvents.PULL_REQUEST)))
-            return List.of();
+        if (source == null || !(root.kind().isIssue() || root.kind().isChange())) return List.of();
         var links = read(root.workspaceId(), accountId, Map.of(source, reference), limit)
                 .get(source);
         if (links == null || links.itemId() != root.itemId() || !Objects.equals(revision, links.revision()))
@@ -85,7 +83,8 @@ public class ScmLinkedWork implements WorkRelations {
                     || !(peer.reference() instanceof Visible target)
                     || !"AVAILABLE".equals(target.availability())
                     || !target.origin().equals(item.origin())) continue;
-            var kind = item.kind().equals(ScmItemEvents.PULL_REQUEST.value())
+            var kind = (item.kind().equals(ScmItemEvents.PULL_REQUEST.value())
+                            || item.kind().equals(ScmItemEvents.MERGE_REQUEST.value()))
                     ? WorkRelationKind.CLOSES
                     : WorkRelationKind.CLOSED_BY;
             links.peers()

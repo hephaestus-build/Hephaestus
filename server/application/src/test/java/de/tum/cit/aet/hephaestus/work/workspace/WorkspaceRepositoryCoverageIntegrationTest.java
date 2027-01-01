@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBun
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncProgress;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;

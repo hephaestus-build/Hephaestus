@@ -47,7 +47,7 @@ public final class PracticeContractFixtures {
                 null,
                 inUse,
                 inUse ? "ACTIVE" : "DRAFT",
-                "scm.pull_request",
+                "change",
                 false,
                 feedbackMode == null
                         ? PracticeFeedbackMode.FOLLOWS_WORKSPACE

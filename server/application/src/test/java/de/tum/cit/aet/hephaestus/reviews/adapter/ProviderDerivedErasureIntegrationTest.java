@@ -50,7 +50,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
     private static final ItemKind DOCUMENT = new ItemKind("docs.document");
-    private static final ItemKind PULL_REQUEST = new ItemKind("scm.pull_request");
+    private static final ItemKind PULL_REQUEST = new ItemKind("github.pull_request");
     private static final ItemKind THREAD = new ItemKind("chat.thread");
 
     @Autowired

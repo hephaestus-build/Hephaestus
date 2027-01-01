@@ -1,6 +1,9 @@
+import { compile } from "@earendil-works/pi-schema";
 import { z } from "zod";
 import type { Runtime } from "#src/contract/boundary.ts";
 import type { Answer, Query, Quote, Read, Reason } from "#src/contract/review.ts";
+import { readSchemas, readResults, type ReadName, type ReadResult } from "#src/contract/work.ts";
+import { readNames } from "./reads.ts";
 
 export const id = z
 	.string()
@@ -156,29 +159,25 @@ export const reason = z.enum([
 	"UNPROVEN_ABSENCE",
 	"CONTRADICTION",
 ]) satisfies z.ZodType<Reason>;
-const path = id.refine(
-	(s) => !s.startsWith("/") && !s.includes("\\") && !s.split("/").includes(".."),
-);
-const glob = path.optional();
 const cursor = id.optional();
-export const query = z.discriminatedUnion("op", [
-	z.strictObject({ op: z.literal("source"), scope, cursor }),
-	z.strictObject({ op: z.literal("list"), root: z.union([z.literal(""), path]), glob, cursor }),
-	z.strictObject({
-		op: z.literal("search"),
-		scope,
-		mode: z.enum(["literal", "regex", "issueReference"]),
-		pattern: id,
-		glob,
-		cursor,
-	}),
-	z
-		.strictObject({ op: z.literal("range"), path, from: line, to: line, cursor })
-		.refine((x) => x.from <= x.to && x.to - x.from < 2000),
-	z.strictObject({ op: z.literal("diff"), base: id, glob, cursor }),
-	z.strictObject({ op: z.literal("history"), path, cursor }),
-	z.strictObject({ op: z.literal("references"), symbol: id, index: id, cursor }),
-]) satisfies z.ZodType<Query>;
+
+export const query = z
+	.fromJSONSchema({
+		anyOf: readNames.map((op) => {
+			const schema = z
+				.looseObject({
+					properties: z.record(z.string(), z.looseObject({})),
+					required: z.array(z.string()),
+				})
+				.parse(readSchemas[op]);
+			return {
+				...schema,
+				properties: { op: { const: op, type: "string" }, ...schema.properties },
+				required: ["op", ...schema.required],
+			};
+		}),
+	})
+	.pipe(z.custom<Query>());
 const omission = z.strictObject({ source: id.optional(), reason });
 const receipt = z.strictObject({
 	id,
@@ -215,6 +214,43 @@ export const read = z
 			x.pages.every((p) => p.from <= p.to && p.receipt === x.receipt.id) &&
 			(["complete", "partial"].includes(x.receipt.status) || x.pages.length === 0),
 	) satisfies z.ZodType<Read>;
+
+export function readResult<K extends ReadName>(op: K) {
+	const validator = compile(readResults[op]);
+	return z.custom<ReadResult<K>>((value) => validator.check(value));
+}
+export function pinnedRead<K extends ReadName>(op: K) {
+	return read
+		.safeExtend({ result: readResult(op) })
+		.refine((value) => value.receipt.query.op === op && validResult(value));
+}
+function validResult({ receipt: record, result, pages }: Read & { result: ReadResult<ReadName> }) {
+	const q = record.query;
+	if (result.state !== "opened" && pages.length > 0) {
+		return false;
+	}
+	if (result.state === "gap") {
+		return record.status !== "complete";
+	}
+	if (record.status === "complete" && (result.gap !== undefined || result.cursor !== undefined)) {
+		return false;
+	}
+	if (result.state === "opened") {
+		return (
+			q.op === "open" &&
+			result.item === q.item &&
+			result.part === q.part &&
+			result.member === q.member &&
+			(q.version === undefined || result.version === q.version)
+		);
+	}
+	return (
+		record.status !== "complete" ||
+		(result.completeAt !== undefined &&
+			result.completeAt !== "" &&
+			record.matches === result.items.length)
+	);
+}
 
 const fields = { statement, quotes: z.tuple([quote], quote) };
 export const observed = z.object({ ...fields, kind: z.literal("observed") });
@@ -486,13 +522,17 @@ function proven(
 	return (
 		c.scope === c.search.scope &&
 		c.search.matches === 0 &&
-		q.op === "search" &&
-		q.scope === c.scope &&
-		(q.mode === "literal" ||
-			(q.mode === "issueReference" && q.scope === "record" && c.expected === "issue reference")) &&
-		q.pattern === c.expected &&
-		q.glob === undefined &&
+		(q.op === "search" || q.op === "follow") &&
+		q.item === c.search.pin.work &&
+		q.part === c.scope &&
+		q.member === undefined &&
 		q.cursor === undefined &&
+		(q.op === "search"
+			? q.text === c.expected
+			: q.relation === "issues" &&
+				q.incoming !== true &&
+				q.part === "record" &&
+				c.expected === "issue reference") &&
 		reads.some((r) => r.receipt.status === "complete" && equal(c.search, complete.parse(r.receipt)))
 	);
 }

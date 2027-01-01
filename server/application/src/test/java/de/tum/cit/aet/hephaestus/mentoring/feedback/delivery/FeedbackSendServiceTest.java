@@ -74,7 +74,7 @@ class FeedbackSendServiceTest {
     @BeforeEach
     void setup() {
         target = mock(CommentTarget.class);
-        when(item.kind()).thenReturn("scm.issue");
+        when(item.kind()).thenReturn("github.issue");
         when(target.item()).thenReturn(item);
         var integration = mock(WorkspaceConnectionRef.class);
         when(integration.kind()).thenReturn(IntegrationKind.GITHUB);
@@ -193,7 +193,7 @@ class FeedbackSendServiceTest {
 
     FeedbackSendService pullRequest(
             List<InlineCommentWriter> writers, FeedbackCopyState summary, FeedbackCopyState line) {
-        when(item.kind()).thenReturn("scm.pull_request");
+        when(item.kind()).thenReturn("github.pull_request");
         when(notes.kind()).thenReturn(IntegrationKind.GITHUB);
         when(notes.liveHead(target)).thenReturn(LiveHead.CURRENT);
         when(transactions.claim(eq(1L), eq(id), eq(owner)))
@@ -232,7 +232,7 @@ class FeedbackSendServiceTest {
     void shouldDeferBeforeTargetResolutionWhenSilentModeHoldsReadback(boolean reconciling) {
         var silent = mock(SilentModeQuery.class);
         when(silent.isSilentModeEngaged()).thenReturn(true);
-        when(item.kind()).thenReturn("scm.pull_request");
+        when(item.kind()).thenReturn("github.pull_request");
         if (reconciling) payload.put("reconciles", UUID.randomUUID().toString());
         var state = FeedbackCopyState.WRITE_STARTED;
         when(transactions.claim(eq(1L), eq(id), eq(owner)))
@@ -328,7 +328,7 @@ class FeedbackSendServiceTest {
         var silent = mock(SilentModeQuery.class);
         // Free before the send contacts the provider, engaged by the time it would read the package back.
         when(silent.isSilentModeEngaged()).thenReturn(false, true);
-        when(item.kind()).thenReturn("scm.pull_request");
+        when(item.kind()).thenReturn("github.pull_request");
         when(notes.kind()).thenReturn(IntegrationKind.GITHUB);
         when(transactions.claim(eq(1L), eq(id), eq(owner)))
                 .thenReturn(new FeedbackSendTransactions.Attempt(

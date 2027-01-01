@@ -54,7 +54,7 @@ final class TestDatabaseEraser {
     }
 
     /**
-     * Deletes every row outside {@link #KEPT_TABLES} in one transaction, but not the migration's sweep signing key. It
+     * Deletes every row outside {@link #KEPT_TABLES} in one transaction, except the first organization and sweep key. It
      * fails with {@code lock_not_available} when another transaction holds a table for a write.
      */
     synchronized void erase() throws SQLException {
@@ -66,7 +66,11 @@ final class TestDatabaseEraser {
                     + tables.stream().map(TestDatabaseEraser::quoted).collect(joining(", "))
                     + " IN EXCLUSIVE MODE NOWAIT");
             for (String table : filled(connection, tables)) {
-                String kept = table.equals(SECRETS) ? " WHERE name <> '" + RowSweepAdmissionKey.NAME + "'" : "";
+                String kept = switch (table) {
+                    case SECRETS -> " WHERE name <> '" + RowSweepAdmissionKey.NAME + "'";
+                    case "organization" -> " WHERE NOT first_organization";
+                    default -> "";
+                };
                 statement.addBatch("DELETE FROM " + quoted(table) + kept);
             }
             statement.executeBatch();

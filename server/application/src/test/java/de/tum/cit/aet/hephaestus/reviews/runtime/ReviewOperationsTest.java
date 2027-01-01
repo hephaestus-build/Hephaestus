@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewMethodVerifier;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.StepDetails;
@@ -69,6 +70,8 @@ class ReviewOperationsTest {
             .id(UUID.randomUUID())
             .audience(ReviewAudience.OPERATIONAL)
             .kind(ReviewKind.TRIAL)
+            .origin(ReviewOrigin.TRIAL)
+            .orderedAt(Instant.EPOCH)
             .requestedById(8L)
             .checks(checks())
             .runtimePin(pin)
@@ -95,6 +98,28 @@ class ReviewOperationsTest {
         when(evidence.permits(locked.access(), review.getId(), run.getRunId(), pin))
                 .thenReturn(permitted);
         return operations.invoke(locked.binding(), op, body);
+    }
+
+    @Test
+    void shouldReadOnlyForTheCauseAndPinOfTheActiveRun() {
+        var body = RuntimeProtocol.object();
+        body.putObject("owner").put("kind", "run").put("id", run.getRunId().toString());
+        body.set("pin", pin);
+        var input = body.putObject("input").put("item", "7");
+        body.set("cause", RuntimeStartBody.cause(review).put("id", "other"));
+        assertThatThrownBy(() -> invoke(true, "open", body)).hasMessage("denied");
+        verify(evidence, never()).read(any(), any(), any(), any(), any(), any());
+
+        body.set("cause", RuntimeStartBody.cause(review));
+        var answer = RuntimeProtocol.object().put("state", "opened");
+        when(evidence.read(any(), eq(review.getId()), eq(run.getRunId()), eq("open"), eq(pin), eq(input)))
+                .thenReturn(answer)
+                .thenAnswer(call -> {
+                    review.requestCancel();
+                    return answer;
+                });
+        assertThat(invoke(true, "open", body)).isEqualTo(answer);
+        assertThatThrownBy(() -> invoke(true, "open", body)).hasMessage("stale");
     }
 
     private static ObjectNode step(String id) {

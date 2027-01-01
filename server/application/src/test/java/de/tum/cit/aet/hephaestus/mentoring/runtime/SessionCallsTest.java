@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -18,6 +19,7 @@ import de.tum.cit.aet.hephaestus.mentoring.together.TogetherCalls;
 import de.tum.cit.aet.hephaestus.practices.contract.CatalogPractice;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook;
+import de.tum.cit.aet.hephaestus.work.evidence.WorkTools;
 import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
@@ -29,11 +31,13 @@ import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
@@ -51,6 +55,7 @@ class SessionCallsTest {
     private final SessionModel models = mock(SessionModel.class);
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final AnotherLook looks = mock(AnotherLook.class);
+    private final WorkTools tools = mock(WorkTools.class);
     private final WorkCallbacks work = new WorkCallbacks(
             members,
             mock(WorkspaceLocks.class),
@@ -62,12 +67,32 @@ class SessionCallsTest {
                     together,
                     practices,
                     workspaces,
-                    new SessionTurns(meters)),
+                    new SessionTurns(meters),
+                    tools),
             looks,
             mock(OpenQuestions.class),
             mock(BoardFeedbackDesk.class),
             mock(OnWork.class),
+            mock(),
             new TransactionTemplate(mock(PlatformTransactionManager.class)));
+
+    @Test
+    void shouldBindReadsToOneTurnOfTheSharedItemAndRecheckAccess() {
+        var go = new ServingAnswer.Go(Set.of(DataHandlingTier.IN_HOUSE));
+        var body = json.createObjectNode().put("turn", UUID.randomUUID().toString());
+        var input = body.putObject("input").put("item", "item:87");
+        var answer = json.createObjectNode().put("state", "opened");
+        when(tools.shared(eq(11L), eq(5L), any(), any(), eq(input))).thenReturn(answer);
+        when(members.mayServeHeld(any())).thenReturn(go, go, go, go, go).thenThrow(new SecurityException());
+        assertThat(work.invoke(WORK, "open", body)).isEqualTo(answer);
+        assertThat(work.invoke(WORK, "follow", body)).isEqualTo(answer);
+        body.put("turn", UUID.randomUUID().toString());
+        assertThatThrownBy(() -> work.invoke(WORK, "open", body)).isInstanceOf(SecurityException.class);
+        var causes = ArgumentCaptor.forClass(UUID.class);
+        verify(tools, times(3)).shared(eq(11L), eq(5L), causes.capture(), any(), eq(input));
+        var ids = causes.getAllValues();
+        assertThat(ids.getFirst()).isEqualTo(ids.get(1)).isNotEqualTo(ids.getLast());
+    }
 
     private ObjectNode call(String op) {
         return (ObjectNode) json.readTree("""

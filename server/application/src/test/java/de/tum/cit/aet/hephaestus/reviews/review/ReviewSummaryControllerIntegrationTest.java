@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
@@ -188,7 +188,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
         var event = UUID.randomUUID();
         jdbc.sql("""
             INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by)
-            VALUES(:id,:ws,:item,'scm.pull_request.opened',:version,:at,'WEBHOOK')
+            VALUES(:id,:ws,:item,'github.pull_request.opened',:version,:at,'WEBHOOK')
             """)
                 .param("id", event)
                 .param("ws", check.getWorkspaceId())
@@ -585,7 +585,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 : data.operationalCheck(scenario, CheckOutcome.MET, Instant.now());
         var event = UUID.randomUUID();
         jdbc.sql(
-                        "INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by) VALUES (:id,:ws,:item,'scm.pull_request.updated','v1',now(),'WEBHOOK')")
+                        "INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by) VALUES (:id,:ws,:item,'github.pull_request.updated','v1',now(),'WEBHOOK')")
                 .param("id", event)
                 .param("ws", check.getWorkspaceId())
                 .param("item", check.getItemId())

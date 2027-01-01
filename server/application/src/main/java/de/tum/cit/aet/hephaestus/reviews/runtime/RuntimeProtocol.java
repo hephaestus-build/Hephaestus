@@ -184,7 +184,10 @@ final class RuntimeProtocol {
                     require(
                             Set.of(
                                             "step",
-                                            "read",
+                                            "find",
+                                            "open",
+                                            "search",
+                                            "follow",
                                             "agent",
                                             "each",
                                             "parallel",
@@ -322,16 +325,29 @@ final class RuntimeProtocol {
             if (text(claim, "kind").equals("missing")) {
                 names += " expected scope search";
                 var search = claim.path("search");
+                var query = search.path("query");
+                var scope = text(claim, "scope");
+                var expected = text(claim, "expected");
+                boolean matches = switch (text(query, "op")) {
+                    case "search" -> expected.equals(text(query, "text"));
+                    case "follow" ->
+                        scope.equals("record")
+                                && expected.equals("issue reference")
+                                && text(query, "relation").equals("issues")
+                                && !query.path("incoming").asBoolean(false);
+                    default -> false;
+                };
                 require(
-                        text(claim, "scope").equals(text(search, "scope"))
+                        matches
+                                && scope.equals(text(search, "scope"))
+                                && scope.equals(text(query, "part"))
+                                && text(query, "item").equals(text(search.path("pin"), "work"))
                                 && text(search, "status").equals("complete")
-                                && text(claim, "expected").equals(text(search.path("query"), "pattern"))
-                                && text(search.path("query"), "op").equals("search")
-                                && Set.of("literal", "issueReference").contains(text(search.path("query"), "mode"))
-                                && !search.path("query").has("cursor")
+                                && !query.has("cursor")
+                                && !query.has("member")
                                 && !search.has("cursor")
-                                && !search.path("query").has("glob")
                                 && search.path("matches").isIntegralNumber()
+                                && search.path("matches").canConvertToLong()
                                 && search.path("matches").asLong() == 0,
                         "invalid");
             } else require(text(claim, "kind").equals("observed"), "invalid");

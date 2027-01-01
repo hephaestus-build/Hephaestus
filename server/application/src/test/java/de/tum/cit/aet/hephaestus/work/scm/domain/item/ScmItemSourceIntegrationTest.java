@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static de.tum.cit.aet.hephaestus.reviews.check.CheckTestFixtures.facts;
 import static de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.change;
 import static de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.message;
@@ -47,6 +46,7 @@ import de.tum.cit.aet.hephaestus.mentoring.feedback.delivery.FeedbackTargetResol
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
@@ -2187,7 +2187,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         if (item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW))
             definition = DefinitionTestFixtures.withAbout(
                     DefinitionTestFixtures.withReviewOn(
-                            definition, new ReviewOn(List.of(ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED.common()), Map.of())),
+                            definition,
+                            new ReviewOn(List.of(ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED.common()), Map.of())),
                     AboutRole.REVIEWER);
         return scenario(fixture, item, definition);
     }

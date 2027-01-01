@@ -93,11 +93,11 @@ class EvidenceAdapter implements Evidence, ActionTargets {
     @Override
     public Optional<ActionTargets.Address> address(long workspaceId, long itemId) {
         return monitored(workspaceId, itemId)
-                .filter(found -> found.item().kind().equals(ScmItemEvents.PULL_REQUEST))
+                .filter(found -> found.item().kind().isChange())
                 .map(found -> new ActionTargets.Address(
                         found.manifest().kind(),
                         Objects.requireNonNull(found.item().connectionId()),
-                        ScmItemEvents.PULL_REQUEST.value(),
+                        found.item().kind().value(),
                         found.work().repository().nativeId() + "#"
                                 + found.work().number()));
     }
@@ -105,15 +105,20 @@ class EvidenceAdapter implements Evidence, ActionTargets {
     @Override
     public Optional<ActionTargets.Located> locate(long workspaceId, long connectionId, String kind, String item) {
         var key = ACTION_ITEM.matcher(item);
-        if (!kind.equals(ScmItemEvents.PULL_REQUEST.value()) || !key.matches()) return Optional.empty();
+        if (!key.matches()) return Optional.empty();
+        var change = ScmItemEvents.CHANGES.stream()
+                .filter(k -> k.isChange() && k.value().equals(kind))
+                .findFirst()
+                .orElse(null);
+        if (change == null) return Optional.empty();
         long nativeId = Long.parseLong(key.group(1));
         int number = Integer.parseInt(key.group(2));
         return stored.monitored(workspaceId).stream()
                 .filter(row ->
                         row.connectionId() == connectionId && row.repository().nativeId() == nativeId)
                 .findFirst()
-                .flatMap(row -> stored.numbered(row.repository().id(), ScmItemEvents.PULL_REQUEST, number))
-                .flatMap(id -> items.findOnConnection(workspaceId, connectionId, ScmItemEvents.PULL_REQUEST, id))
+                .flatMap(row -> stored.numbered(row.repository().id(), change, number))
+                .flatMap(id -> items.findOnConnection(workspaceId, connectionId, change, id))
                 .flatMap(this::monitored)
                 .map(found -> new ActionTargets.Located(
                         found.item().itemId(),
@@ -144,10 +149,8 @@ class EvidenceAdapter implements Evidence, ActionTargets {
     private Optional<StoredWork> stored(ItemRef item) {
         Long sourceId = items.selectedRow(item).orElse(null);
         if (sourceId == null) return Optional.empty();
-        if (item.kind().equals(ScmItemEvents.ISSUE))
-            return stored.issue(sourceId).map(StoredIssue::work);
-        if (item.kind().equals(ScmItemEvents.PULL_REQUEST))
-            return stored.change(sourceId).map(StoredChange::work);
+        if (item.kind().isIssue()) return stored.issue(sourceId).map(StoredIssue::work);
+        if (item.kind().isChange()) return stored.change(sourceId).map(StoredChange::work);
         if (item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)) {
             var parent = items.findParent(item, ScmItemEvents.PULL_REQUEST).orElse(null);
             if (parent == null) return Optional.empty();

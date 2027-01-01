@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.practices.practice;
 
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static de.tum.cit.aet.hephaestus.practices.version.PracticeContractFixtures.currentPins;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -12,6 +11,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewDigests;
 import de.tum.cit.aet.hephaestus.practices.contract.WorkflowMetaDTO;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.practices.version.AppliesWhen;
 import de.tum.cit.aet.hephaestus.practices.version.AppliesWhenClause;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
@@ -48,7 +48,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final PracticeDefinition DEFINITION = DefinitionTestFixtures.definition();
-    private static final ItemKind KIND = new ItemKind("scm.pull_request");
+    private static final ItemKind KIND = new ItemKind("github.pull_request");
 
     @Autowired
     PracticeVersionService versions;
@@ -221,8 +221,8 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 DEFINITION.script(),
                 DEFINITION.lineNotes(),
                 DEFINITION.guidance());
-        assertThatThrownBy(() -> versions.create(
-                        new PracticeVersionService.NewPractice(workspace, "too-large", PracticeKind.of(KIND), large, null, 0, null)))
+        assertThatThrownBy(() -> versions.create(new PracticeVersionService.NewPractice(
+                        workspace, "too-large", PracticeKind.of(KIND), large, null, 0, null)))
                 .hasMessageContaining("within 768 KiB");
 
         var adopted = versions.create(new PracticeVersionService.NewPractice(
@@ -437,8 +437,8 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private Practice practice(long workspace, String slug) {
-        return versions.create(
-                new PracticeVersionService.NewPractice(workspace, slug, PracticeKind.of(KIND), DEFINITION, null, 0, null));
+        return versions.create(new PracticeVersionService.NewPractice(
+                workspace, slug, PracticeKind.of(KIND), DEFINITION, null, 0, null));
     }
 
     private static long id(PracticeVersion version) {

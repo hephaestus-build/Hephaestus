@@ -20,7 +20,12 @@ class ScmDiscussionEntries implements DiscussionEntries {
 
     @Override
     public Set<ItemKind> kinds() {
-        return Set.of(ScmItemEvents.ISSUE, ScmItemEvents.PULL_REQUEST, ScmItemEvents.PULL_REQUEST_REVIEW);
+        return Set.of(
+                ScmItemEvents.ISSUE,
+                ScmItemEvents.PULL_REQUEST,
+                ScmItemEvents.PULL_REQUEST_REVIEW,
+                ScmItemEvents.WORK_ITEM,
+                ScmItemEvents.MERGE_REQUEST);
     }
 
     @Override

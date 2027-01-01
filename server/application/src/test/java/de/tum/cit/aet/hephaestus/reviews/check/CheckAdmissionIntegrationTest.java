@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.check;
 
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
@@ -39,6 +38,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
@@ -361,8 +361,8 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         long bob = Objects.requireNonNull(data.member(ws).getId());
         var pending = admissions.pending(thread, Instant.now(), alice);
         var review = pending.review().getId();
-        var other = practiceVersions.create(
-                new PracticeVersionService.NewPractice(ws, "keep-context", PracticeKind.of(kind), definition, null, 0, alice));
+        var other = practiceVersions.create(new PracticeVersionService.NewPractice(
+                ws, "keep-context", PracticeKind.of(kind), definition, null, 0, alice));
         var second = practices.findById(other.getId()).orElseThrow();
         admissions.assigned(pending, second);
         data.freeze(pending.review(), bob, thread.practice());
@@ -1526,7 +1526,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         return new ItemEventInput(
                 workspace,
                 ref.itemId(),
-                new ItemEventName("scm.pull_request.opened"),
+                new ItemEventName("github.pull_request.opened"),
                 version.value(),
                 Instant.now().minusSeconds(30),
                 FoundBy.WEBHOOK,
@@ -1606,7 +1606,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
     @Test
     void shouldSayThatTheWorkIsGoneAndStartNoReviewWhenAnScmDeletionIsRecorded() {
-        var kind = new ItemKind("scm.issue");
+        var kind = new ItemKind("github.issue");
         scenario = data.scenario(
                 kind,
                 DefinitionTestFixtures.definition(kind, "Explain the issue", "Explain the requested work.", null));
@@ -1620,7 +1620,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             return itemIndex.record(new ItemEventInput(
                     workspace,
                     item,
-                    new ItemEventName("scm.issue.deleted"),
+                    new ItemEventName("github.issue.deleted"),
                     Objects.requireNonNull(current.getRevision()),
                     at,
                     FoundBy.WEBHOOK,

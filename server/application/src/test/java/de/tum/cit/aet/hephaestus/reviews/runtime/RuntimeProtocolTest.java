@@ -62,14 +62,40 @@ class RuntimeProtocolTest {
     }
 
     @Test
+    void shouldRecognizeEachReadOperationInProgress() {
+        var event = json.createObjectNode().put("kind", "progress");
+        var step = event.putObject("progress")
+                .put("node", "n")
+                .put("attempt", 1)
+                .put("at", "2027-01-01T00:00:00Z")
+                .put("state", "running");
+        step.putArray("path").add("n");
+        for (String op : new String[] {"find", "open", "search", "follow"}) {
+            step.put("operation", op);
+            RuntimeProtocol.event(event);
+        }
+        step.put("operation", "read");
+        assertThatThrownBy(() -> RuntimeProtocol.event(event)).hasMessage("invalid");
+    }
+
+    @Test
     void shouldRequireTheRecordedSearchInsteadOfAnUnrelatedQuoteForAMissingReference() {
         var judgment = json.readTree("""
             {"summary":"No reference","outcome":"NOT_MET","findings":[{"kind":"missing","statement":"No reference",
             "expected":"issue reference","scope":"record","quotes":[],"severity":"MINOR","search":{"status":"complete",
-            "scope":"record","matches":0,"query":{"op":"search","scope":"record","mode":"issueReference","pattern":"issue reference"}}}]}
+            "scope":"record","matches":0,"pin":{"work":"7"},"query":{"op":"follow","item":"7","part":"record","relation":"issues"}}}]}
             """);
         RuntimeProtocol.judgment(judgment);
         var claim = (ObjectNode) judgment.at("/findings/0");
+        var query = (ObjectNode) claim.at("/search/query");
+        query.put("incoming", true);
+        assertThatThrownBy(() -> RuntimeProtocol.judgment(judgment)).hasMessage("invalid");
+        query.remove("incoming");
+        query.remove("relation");
+        query.put("op", "search").put("text", "issue reference");
+        RuntimeProtocol.judgment(judgment);
+        query.put("item", "8");
+        assertThatThrownBy(() -> RuntimeProtocol.judgment(judgment)).hasMessage("invalid");
         claim.put("kind", "observed").remove("search");
         claim.remove("expected");
         claim.remove("scope");

@@ -3,6 +3,9 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabMergeRequestDescriptor;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabProjectDescriptor;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabWorkItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import java.io.IOException;
 import java.util.stream.Stream;
@@ -33,6 +36,9 @@ class ScmItemDescriptorSchemaTest extends BaseUnitTest {
                 new PullRequestItemDescriptor(),
                 new PullRequestReviewItemDescriptor(),
                 new IssueItemDescriptor(),
+                new GitLabProjectDescriptor(),
+                new GitLabMergeRequestDescriptor(),
+                new GitLabWorkItemDescriptor(),
                 new RepositoryItemDescriptor());
     }
 }

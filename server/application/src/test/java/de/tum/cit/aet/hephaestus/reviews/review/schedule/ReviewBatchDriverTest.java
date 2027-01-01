@@ -60,7 +60,7 @@ class ReviewBatchDriverTest extends BaseUnitTest {
         batch = ReviewBatch.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(1)
-                .kind("scm.pull_request")
+                .kind("github.pull_request")
                 .origin(ReviewBatchOrigin.BACKFILL)
                 .status(ReviewBatchStatus.RUNNING)
                 .createdAt(now)

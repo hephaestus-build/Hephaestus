@@ -11,7 +11,7 @@ const pin = {
 	asOf: "2026-01-01T00:00:00Z",
 	manifest: { id: "m", digest: "m" },
 };
-const query = { op: "source", scope: "record" } as const;
+const query = { op: "open", item: "work", part: "record" } as const;
 const citation = { source: "s", revision: "r", from: 1, to: 2, quote: "one\n  two" };
 const page = {
 	...citation,
@@ -65,16 +65,19 @@ void test("the tool exposes its fields and repairs a malformed read without disp
 			const schema = tool?.tools[0]?.function.parameters;
 			assert.ok(schema?.properties?.judgment !== undefined);
 			assert.ok(schema.properties.kind !== undefined);
-			assert.ok(schema.properties.query !== undefined);
-			assert.ok(schema.properties.op !== undefined);
+			assert.deepEqual(
+				tool?.tools.map((t) => t.function.name),
+				["respond", "find", "open", "search", "follow"],
+			);
+			assert.equal(tool.tool_choice, "required");
 			if (index === 0) {
 				return say({ read: "untrusted-value" });
 			}
 			if (index === 1) {
 				const message = messages.at(-1)?.content ?? "";
-				assert.match(message, /op.*read.*query/u);
+				assert.match(message, /read.*function.*op/u);
 				assert.doesNotMatch(message, /untrusted-value/u);
-				return say({ op: "read", query });
+				return say(query);
 			}
 			return say(good);
 		},
@@ -261,7 +264,7 @@ void test("citation repair stays in the same conversation with the read, bad ans
 			{ kind: "observed", statement: "wrong", quotes: [{ ...citation, source: "wrong" }] },
 		],
 	};
-	const responses = [{ op: "read", query }, bad, good];
+	const responses = [query, bad, good];
 	const result = await investigate(
 		options,
 		[],
@@ -311,7 +314,7 @@ void test("a read outside the allowlist and a spent allowance of the workflow ca
 	};
 	const ask = async () => {
 		calls += 1;
-		return say({ op: "read", query });
+		return say(query);
 	};
 	await assert.rejects(
 		investigate({ ...options, tools: { allow: ["search"] } }, [], work, ask),
@@ -338,7 +341,7 @@ void test("an investigation has no call limit of its own", async () => {
 		},
 		async (_messages, index) =>
 			index < 30
-				? say({ op: "read", query: { op: "range", path: "a.ts", from: index + 1, to: index + 1 } })
+				? say({ op: "open", item: "work", part: "files", member: String(index + 1) })
 				: say(good),
 		undefined,
 		session,
@@ -359,9 +362,9 @@ void test("the same read gets a correction the second time and forces the answer
 		},
 		async (messages, index, tool) => {
 			requests.push(messages.at(-1)?.content ?? "");
-			const canRead = tool?.tools[0]?.function.parameters.properties?.query !== undefined;
+			const canRead = tool?.tools.some((t) => t.function.name === "open");
 			assert.equal(canRead, index < 3);
-			return index < 3 ? say({ op: "read", query }) : say(good);
+			return index < 3 ? say(query) : say(good);
 		},
 	);
 	assert.equal(reads, 1);
@@ -384,7 +387,7 @@ void test("a conversation above the request size gives up its oldest read and ke
 		async (messages, index) => {
 			sizes.push(JSON.stringify(messages).length);
 			return index < 3
-				? say({ op: "read", query: { op: "range", path: "a.ts", from: index + 1, to: index + 1 } })
+				? say({ op: "open", item: "work", part: "files", member: String(index + 1) })
 				: say(good);
 		},
 		undefined,
@@ -623,7 +626,7 @@ void test("a diff presents exact citation coordinates both initially and after a
 		async (messages, index) => {
 			requests.push(messages.at(-1)?.content ?? "");
 			if (index === 0) {
-				return say({ op: "read", query });
+				return say(query);
 			}
 			return say({
 				...good,
@@ -664,7 +667,11 @@ const changeTarget = {
 } satisfies Target;
 const change: Read = {
 	...original,
-	receipt: { ...original.receipt, scope: "change", query: { op: "source", scope: "change" } },
+	receipt: {
+		...original.receipt,
+		scope: "change",
+		query: { op: "open", item: "work", part: "change" },
+	},
 };
 void test("a complete change asks for a verdict with single-line observations and pins the cited page", async () => {
 	const observed = {
@@ -830,7 +837,7 @@ void test("a complete change and record distinguish an empty list of issues from
 			...original.receipt,
 			id: "issues",
 			scope: "issues",
-			query: { op: "source", scope: "issues" },
+			query: { op: "open", item: "work", part: "issues" },
 			matches: 0,
 			scanned: 0,
 			total: 0,
@@ -900,7 +907,7 @@ void test("a missing reference cites the verified empty search without an unrela
 	const receipt = {
 		...original.receipt,
 		id: "no-reference",
-		query: { op: "search", scope: "record", mode: "issueReference", pattern: "issue reference" },
+		query: { op: "follow", item: "work", part: "record", relation: "issues" },
 		matches: 0,
 	} satisfies Read["receipt"];
 	const draft = {

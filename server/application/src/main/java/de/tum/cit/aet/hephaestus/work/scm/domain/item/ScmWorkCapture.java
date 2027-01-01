@@ -76,13 +76,13 @@ public class ScmWorkCapture {
     }
 
     boolean readsDiscussion(ItemKind kind, CaptureRequest request) {
-        if (kind.equals(ScmItemEvents.ISSUE)) return request.sources().contains(IssueContentSource.COMMENTS);
+        if (kind.isIssue()) return request.sources().contains(IssueContentSource.COMMENTS);
         return retains(kind) && request.sources().stream().anyMatch(ScmDiscussionSource.PULL_REQUEST::contains);
     }
 
     /** The item kinds whose event reviews read only what their occasion retained. */
     static boolean retains(ItemKind kind) {
-        return kind.equals(ScmItemEvents.PULL_REQUEST) || kind.equals(ScmItemEvents.PULL_REQUEST_REVIEW);
+        return kind.isChange() || kind.equals(ScmItemEvents.PULL_REQUEST_REVIEW);
     }
 
     /**
@@ -334,7 +334,7 @@ public class ScmWorkCapture {
         }
         List<CaptureContribution> contributions = new ArrayList<>();
         try {
-            if (context.pinned().item().kind().equals(ScmItemEvents.ISSUE))
+            if (context.pinned().item().kind().isIssue())
                 contributions.add(
                         issueContent.capture(context, context.request().sources()));
             else {

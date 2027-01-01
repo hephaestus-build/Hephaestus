@@ -33,8 +33,7 @@ public class ScmItemMergeTimeQuery implements ItemMergeTimeQuery {
             throw new ItemCaptureException(
                     ItemCaptureCode.ITEM_NOT_VISIBLE, "Item does not belong to the requested workspace");
         var supported = refs.stream()
-                .filter(ref -> ref.kind().equals(ScmItemEvents.PULL_REQUEST)
-                        || ref.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW))
+                .filter(ref -> ref.kind().isChange() || ref.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW))
                 .distinct()
                 .toList();
         if (supported.isEmpty()) return Map.of();

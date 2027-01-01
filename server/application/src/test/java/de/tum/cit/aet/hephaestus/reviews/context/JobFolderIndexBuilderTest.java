@@ -165,7 +165,7 @@ class JobFolderIndexBuilderTest extends BaseUnitTest {
                 List.of(),
                 List.of(text));
 
-        var prepared = builder().build(new ItemKind("scm.pull_request"), Map.of(captured, contribution));
+        var prepared = builder().build(new ItemKind("github.pull_request"), Map.of(captured, contribution));
 
         byte[] staged = Objects.requireNonNull(prepared.files().get("context/item.json"));
         assertThat(new String(staged, StandardCharsets.UTF_8))
@@ -196,7 +196,7 @@ class JobFolderIndexBuilderTest extends BaseUnitTest {
                 List.of(),
                 List.of());
 
-        var prepared = builder().build(new ItemKind("scm.pull_request"), Map.of(captured, contribution));
+        var prepared = builder().build(new ItemKind("github.pull_request"), Map.of(captured, contribution));
 
         assertThat(prepared.files().get("context/citable/new/src/label.ts")).isEqualTo(code);
         assertThat(prepared.files().get("context/change.json")).isEqualTo(change);
@@ -212,7 +212,7 @@ class JobFolderIndexBuilderTest extends BaseUnitTest {
                 List.of("scm.pull-request.core", "scm.pull-request.diff", "scm.repository.tree", "docs.document.core"))
             contributions.put(new SourceKind(kind), CaptureContribution.empty());
         var prepared = new JobFolderIndexBuilder(registry, mapper, clock)
-                .build(new ItemKind("scm.pull_request"), contributions);
+                .build(new ItemKind("github.pull_request"), contributions);
         var actual = mapper.readTree(prepared.files().get(SandboxLayout.MANIFEST_PATH));
         var expected =
                 mapper.readTree(Files.readString(Path.of("src/test/resources/agent/folder-citation-index.json")));
@@ -246,7 +246,7 @@ class JobFolderIndexBuilderTest extends BaseUnitTest {
                 List.of(),
                 texts);
         var prepared = new JobFolderIndexBuilder(new ClasspathSourceCatalogRegistry(mapper), mapper, clock)
-                .build(new ItemKind("scm.pull_request"), Map.of(source, contribution));
+                .build(new ItemKind("github.pull_request"), Map.of(source, contribution));
         var fixture = mapper.createObjectNode();
         var contents = fixture.putObject("contents");
         files.forEach((path, bytes) -> contents.put(path, new String(bytes, StandardCharsets.UTF_8)));

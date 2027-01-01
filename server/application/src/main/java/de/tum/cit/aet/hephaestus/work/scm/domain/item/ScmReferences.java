@@ -142,7 +142,7 @@ public class ScmReferences {
                     source = sources.getOrDefault(providerId, Map.of()).get(owner);
             }
             if (source == null || path.isBlank()) return ProviderReference.UNAVAILABLE;
-            var kind = ScmItemEvents.REPOSITORY;
+            var kind = source.kind().name().equals("GITLAB") ? ScmItemEvents.PROJECT : ScmItemEvents.REPOSITORY;
             return new Visible(
                     "AVAILABLE",
                     Long.toString(id),
@@ -174,7 +174,11 @@ public class ScmReferences {
             var label = source.manifest().nativeNumber(kind, number);
             var place = repository instanceof Visible visible
                             && visible.origin().equals(source.origin())
-                            && visible.kind().equals(ScmItemEvents.REPOSITORY.value())
+                            && visible.kind()
+                                    .equals(
+                                            source.kind().name().equals("GITLAB")
+                                                    ? ScmItemEvents.PROJECT.value()
+                                                    : ScmItemEvents.REPOSITORY.value())
                     ? visible.asPlace()
                     : ProviderReference.UNAVAILABLE;
             boolean review = kind.equals(ScmItemEvents.PULL_REQUEST_REVIEW);

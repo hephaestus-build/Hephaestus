@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.workspace;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor.Words;
+import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersionScheme;
 import de.tum.cit.aet.hephaestus.work.spi.WorkType;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
@@ -18,7 +21,7 @@ public record WorkTypeDTO(
                 example = "gitlab.merge_request")
         String key,
 
-        @NonNull @Schema(description = "The stored kind of the item, which tools can share")
+        @NonNull @Schema(description = "The native kind of the item")
         String kind,
 
         @NonNull WorkNounDTO name,
@@ -33,6 +36,13 @@ public record WorkTypeDTO(
         @NonNull List<AboutRole> roles,
         @NonNull List<String> peopleRoles,
         @NonNull List<CopyCapability> onWork) {
+
+    @JsonProperty
+    @Schema(description = "The kind of work a practice selects across tools")
+    public @Nullable String practiceKind() {
+        var common = new ItemKind(kind).common();
+        return common.equals(kind) ? null : common;
+    }
 
     @Schema(name = "WorkStatus")
     public record WorkStatusDTO(
@@ -58,5 +68,11 @@ public record WorkTypeDTO(
     public record WorkEventDTO(
             @NonNull String key,
             @NonNull String label,
-            @NonNull ItemVersionScheme versionScheme) {}
+            @NonNull ItemVersionScheme versionScheme) {
+        @JsonProperty
+        @Schema(description = "The event a practice selects across tools")
+        public String practiceEvent() {
+            return new ItemEventName(key).common();
+        }
+    }
 }

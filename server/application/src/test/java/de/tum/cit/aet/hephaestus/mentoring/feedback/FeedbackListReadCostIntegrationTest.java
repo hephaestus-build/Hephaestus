@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.ReviewFeedbackDTO;
@@ -8,6 +7,7 @@ import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackLocation;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeGroup;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeGroupRepository;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.check.QuoteAccess;
@@ -106,7 +106,7 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
         var filter = new FeedbackQueryFilter(
                 null,
                 null,
-                "scm.pull_request",
+                "github.pull_request",
                 null,
                 null,
                 null,
@@ -141,7 +141,7 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
                 .param("source", ids.getFirst())
                 .update();
         var filter = new FeedbackQueryFilter(
-                null, null, "scm.pull_request", null, null, null, null, null, null, null, null, null, null, null);
+                null, null, "github.pull_request", null, null, null, null, null, null, null, null, null, null, null);
         assertThat(feedback.list(workspaceId, ALL, PageRequest.of(0, 10), QuoteAccess.CLOSED)
                         .getContent())
                 .extracting(ReviewFeedbackDTO::id)
@@ -399,7 +399,7 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
         var id = UUID.randomUUID();
         jdbc.sql("""
             INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,item_tool,person_account_id,destination,state,body,created_at,delivered_at)
-            VALUES(:id,:ws,:review,:item,'scm.pull_request','GITHUB',:developer,'ON_WORK','DELIVERED','Recorded feedback.',:at,:at)
+            VALUES(:id,:ws,:review,:item,'github.pull_request','GITHUB',:developer,'ON_WORK','DELIVERED','Recorded feedback.',:at,:at)
             """)
                 .param("id", id)
                 .param("ws", check.getWorkspaceId())

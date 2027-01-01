@@ -33,13 +33,13 @@ class ReviewScheduleServiceTest extends BaseUnitTest {
     @Test
     void datedWorkRequiresALookbackWithinTheCadence() {
         assertThatThrownBy(() -> service.create(
-                        context, new ReviewScheduleInputDTO("scm.pull_request", ReviewCadence.DAILY, 0, true)))
+                        context, new ReviewScheduleInputDTO("github.pull_request", ReviewCadence.DAILY, 0, true)))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> service.create(
-                        context, new ReviewScheduleInputDTO("scm.pull_request", ReviewCadence.DAILY, 3, true)))
+                        context, new ReviewScheduleInputDTO("github.pull_request", ReviewCadence.DAILY, 3, true)))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() ->
-                        service.create(context, new ReviewScheduleInputDTO("scm.issue", ReviewCadence.WEEKLY, 8, true)))
+        assertThatThrownBy(() -> service.create(
+                        context, new ReviewScheduleInputDTO("github.issue", ReviewCadence.WEEKLY, 8, true)))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -48,7 +48,7 @@ class ReviewScheduleServiceTest extends BaseUnitTest {
         var s = ReviewSchedule.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(1)
-                .kind("scm.pull_request")
+                .kind("github.pull_request")
                 .version(2)
                 .enabled(true)
                 .build();

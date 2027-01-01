@@ -38,11 +38,11 @@ class PracticeDefinitionOptionsServiceTest extends BaseUnitTest {
         var coverage = mock(ItemEventCoverage.class);
         var descriptor = mock(ItemDescriptor.class);
         var event = mock(ItemEventDefinition.class);
-        var name = new ItemEventName("scm.pull_request.opened");
+        var name = new ItemEventName("github.pull_request.opened");
         when(items.all()).thenReturn(List.of(descriptor));
         when(sources.current()).thenReturn(catalog);
         when(catalog.sources()).thenReturn(List.of());
-        when(descriptor.kind()).thenReturn(new ItemKind("scm.pull_request"));
+        when(descriptor.kind()).thenReturn(new ItemKind("github.pull_request"));
         when(descriptor.reviewable()).thenReturn(true);
         when(descriptor.roles()).thenReturn(Set.of(AboutRole.AUTHOR));
         when(descriptor.events()).thenReturn(List.of(event));
@@ -71,7 +71,7 @@ class PracticeDefinitionOptionsServiceTest extends BaseUnitTest {
                 tree.displayName(),
                 tree.description(),
                 tree.selectionScope(),
-                Set.of("scm.issue"),
+                Set.of("github.issue"),
                 tree.defaultRequirement(),
                 tree.authority(),
                 tree.identityPolicy(),

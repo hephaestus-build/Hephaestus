@@ -368,7 +368,7 @@ class ReviewPlanner {
     }
 
     static boolean hasBaseBranch(ItemKind kind) {
-        return kind.value().equals("scm.pull_request") || ReviewWriters.isReview(kind);
+        return kind.isChange() || ReviewWriters.isReview(kind);
     }
 
     /**

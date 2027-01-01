@@ -34,7 +34,7 @@ class CaseFilesTest extends BaseUnitTest {
     private final JsonMapper json = JsonMapper.builder().build();
     private final CaseFiles files = new CaseFiles(json, mock(CaseFileRepository.class));
     private final ItemSnapshot snapshot = new ItemSnapshot(
-            new ItemRef(1, 2, new ItemKind("scm.pull_request"), null),
+            new ItemRef(1, 2, new ItemKind("github.pull_request"), null),
             new ItemVersion("1", null),
             null,
             Map.of(),

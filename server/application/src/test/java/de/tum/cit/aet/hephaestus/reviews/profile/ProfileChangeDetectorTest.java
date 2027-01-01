@@ -239,13 +239,14 @@ class ProfileChangeDetectorTest {
     private static Map<Long, ItemRefDTO> items() {
         return Map.of(
                 21L,
-                new ItemRefDTO("21", "scm.pull_request", null, null, ProviderReference.UNAVAILABLE),
+                new ItemRefDTO("21", "github.pull_request", null, null, ProviderReference.UNAVAILABLE),
                 22L,
-                new ItemRefDTO("22", "scm.pull_request", null, null, ProviderReference.UNAVAILABLE));
+                new ItemRefDTO("22", "github.pull_request", null, null, ProviderReference.UNAVAILABLE));
     }
 
     private static Work work(long id, String at) {
-        return new Work(new ItemKind("scm.pull_request"), id, UUID.randomUUID(), UUID.randomUUID(), Instant.parse(at));
+        return new Work(
+                new ItemKind("github.pull_request"), id, UUID.randomUUID(), UUID.randomUUID(), Instant.parse(at));
     }
 
     private static PracticeStandingDTO practice(

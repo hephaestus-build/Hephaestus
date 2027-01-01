@@ -200,26 +200,16 @@ class MemberReviewReadinessServiceTest extends BaseUnitTest {
     @Test
     void shouldListTheSortedDistinctEventsOfOnlyThePracticesThatReviewTheMember() {
         stored.clear();
-        stored.add(practice(
-                1,
-                withEvents(
-                        DefinitionTestFixtures.definition(),
-                        "new_version",
-                        "opened")));
-        stored.add(practice(
-                2,
-                withEvents(DefinitionTestFixtures.definition(), "ready_for_review", "opened")));
+        stored.add(practice(1, withEvents(DefinitionTestFixtures.definition(), "new_version", "opened")));
+        stored.add(practice(2, withEvents(DefinitionTestFixtures.definition(), "ready_for_review", "opened")));
         // About nobody, reviewed by people, or bound to an event its item kind does not raise: none reviews the member.
         stored.add(practice(
-                3,
-                withEvents(
-                        DefinitionTestFixtures.withAbout(DefinitionTestFixtures.definition(), null),
-                        "merged")));
+                3, withEvents(DefinitionTestFixtures.withAbout(DefinitionTestFixtures.definition(), null), "merged")));
         stored.add(practice(4, withEvents(reviewedBy(ReviewedByKind.PEOPLE), "closed")));
         stored.add(practice(5, withEvents(DefinitionTestFixtures.definition(), "submitted")));
 
         assertThat(service.readiness(WORKSPACE, ACCOUNT).events())
-                .containsExactly("new_version", "opened", "ready_for_review");
+                .containsExactly("change.new_version", "change.opened", "change.ready_for_review");
     }
 
     private @Nullable ReviewReadinessBlocker blocker() {
@@ -241,9 +231,7 @@ class MemberReviewReadinessServiceTest extends BaseUnitTest {
     }
 
     private static PracticeDefinition withEvents(PracticeDefinition definition, String... events) {
-        return DefinitionTestFixtures.withReviewOn(
-                definition,
-                new ReviewOn(List.of(events), Map.of()));
+        return DefinitionTestFixtures.withReviewOn(definition, new ReviewOn(List.of(events), Map.of()));
     }
 
     private static PracticeDefinition reviewedBy(ReviewedByKind by) {

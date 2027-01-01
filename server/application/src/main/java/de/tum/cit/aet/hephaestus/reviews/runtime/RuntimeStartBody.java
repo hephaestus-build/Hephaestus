@@ -6,6 +6,7 @@ import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.text;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.version.RuntimePackages;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.work.evidence.EvidenceWriters;
 import java.util.HashMap;
@@ -31,6 +32,15 @@ class RuntimeStartBody {
     private final EvidenceWriters writers;
     private final JsonMapper json;
 
+    static ObjectNode cause(Review review) {
+        var cause = review.cause();
+        // The time of the cause orders the reviews: when the event occurred, or when somebody asked.
+        return object().put("source", cause.source().wire())
+                .put("id", cause.id())
+                .put("at", review.getOrderedAt().toString())
+                .put("root", cause.first());
+    }
+
     JsonNode of(RunAuthority.Locked held, JsonNode pin) {
         var review = held.review();
         var run = held.run();
@@ -40,13 +50,7 @@ class RuntimeStartBody {
         require(published.version().equals(version), "stale");
         var body = object().put("review", review.getId().toString())
                 .put("run", run.getRunId().toString());
-        var cause = review.cause();
-        // The time of the cause is the one that orders the reviews: when the event occurred, or when somebody asked.
-        body.putObject("cause")
-                .put("source", cause.source().wire())
-                .put("id", cause.id())
-                .put("at", review.getOrderedAt().toString())
-                .put("root", cause.first());
+        body.set("cause", cause(review));
         if (review.getQuestion() != null) {
             var question = body.putObject("question").put("words", review.getQuestion());
             var sources = review.getQuestionSources();

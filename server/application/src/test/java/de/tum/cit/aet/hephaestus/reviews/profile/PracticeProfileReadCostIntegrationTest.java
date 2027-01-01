@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.profile;
 
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
@@ -21,6 +20,7 @@ import de.tum.cit.aet.hephaestus.mentoring.feedback.page.dto.PracticePageFeedbac
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeGuidance;
@@ -175,7 +175,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
         works = List.of(scenario, onNewWork(), onNewWork());
         signInIdentity();
         inShownGroup();
-        when(source.kinds()).thenReturn(Set.of(new ItemKind("scm.pull_request")));
+        when(source.kinds()).thenReturn(Set.of(new ItemKind("github.pull_request")));
         when(source.permits(any(), any())).thenReturn(true);
         when(source.permits(any(), any(), any())).thenReturn(true);
         var developer = Jwt.withTokenValue("profile-read-cost")

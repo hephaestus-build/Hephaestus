@@ -1017,14 +1017,14 @@ export type ChangePracticeStateRequest = {
 };
 
 export type ChangeReview = {
-	event?: string;
+	event: string;
 	explanation?: Label;
-	itemId?: number;
+	itemId: number;
 	reason?: ChangeReviewReason;
 	reviewId?: string;
-	seenAt?: string;
+	seenAt: string;
 	status?: ReviewStatus;
-	title?: string;
+	title: string;
 	url?: string;
 };
 
@@ -6681,7 +6681,7 @@ export type MemberReviewReadiness = {
 	 */
 	blocker: ReviewReadinessBlocker | null;
 	/**
-	 * The sorted, distinct item events (such as scm.pull_request.opened) that can start a review of the member's work, from the practices that Hephaestus reviews about the person who did the work. A review also needs the work's repository and the practice's own conditions to match, and a null blocker.
+	 * The distinct practice events (such as change.opened) that can start a review of the member's work, from the practices that Hephaestus reviews about the person who did the work. A review also needs the work's repository and the practice's own conditions to match, and a null blocker.
 	 */
 	events: Array<string>;
 };
@@ -13508,6 +13508,10 @@ export type WorkDurations = {
 export type WorkEvent = {
 	key: string;
 	label: string;
+	/**
+	 * The event a practice selects across tools
+	 */
+	practiceEvent?: string;
 	versionScheme: ItemVersionScheme;
 };
 
@@ -13956,13 +13960,17 @@ export type WorkType = {
 	 */
 	key: string;
 	/**
-	 * The stored kind of the item, which tools can share
+	 * The native kind of the item
 	 */
 	kind: string;
 	name: WorkNoun;
 	onWork: Array<CopyCapability>;
 	part: WorkNoun;
 	peopleRoles: Array<string>;
+	/**
+	 * The kind of work a practice selects across tools
+	 */
+	practiceKind?: string;
 	roles: Array<AboutRole>;
 	/**
 	 * In the tool's order. An item is in at most one; empty if the type has only activity
