@@ -28,7 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 public interface MergeRequestRepository extends JpaRepository<MergeRequest, Long> {
     @Query("""
             SELECT m FROM MergeRequest m JOIN FETCH m.project
-            JOIN Item i ON i.serverId=m.serverId AND i.nativeId=CAST(m.nativeId AS String)
+            JOIN Item i ON i.serverId=m.serverId AND i.nativeNumber=m.nativeId
             JOIN ItemConnection c ON c.id.workspaceId=i.workspaceId AND c.id.itemId=i.id
             WHERE i.workspaceId=:workspaceId AND c.id.connectionId=:connectionId AND i.id=:itemId
               AND i.sourceTool='GITLAB' AND i.kind=:kind AND i.removedAt IS NULL AND m.deletedAt IS NULL

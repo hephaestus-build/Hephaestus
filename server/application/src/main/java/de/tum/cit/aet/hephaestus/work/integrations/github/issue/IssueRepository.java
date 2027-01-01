@@ -109,13 +109,13 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
     @Query(value = """
             SELECT count(*) AS total, count(*) FILTER (WHERE child.state='CLOSED') AS completed
             FROM github.issue p
-            JOIN item parent ON parent.server_id=p.server_id AND parent.native_id=CAST(p.native_id AS text)
+            JOIN item parent ON parent.server_id=p.server_id AND parent.native_number=p.native_id
                 AND parent.kind='github.issue' AND parent.removed_at IS NULL
             JOIN item_relation r ON r.workspace_id=parent.workspace_id AND r.to_item_id=parent.id
                 AND r.connection_id=parent.acting_connection_id AND r.kind='parent'
             JOIN item s ON s.workspace_id=r.workspace_id AND s.id=r.from_item_id AND s.kind=parent.kind
                 AND s.server_id=parent.server_id AND s.removed_at IS NULL
-            JOIN github.issue child ON child.server_id=s.server_id AND CAST(child.native_id AS text)=s.native_id
+            JOIN github.issue child ON child.server_id=s.server_id AND child.native_id=s.native_number
                 AND child.repository_id=p.repository_id AND child.deleted_at IS NULL
             WHERE parent.workspace_id=:workspaceId AND p.id=:parentId
             """, nativeQuery = true)

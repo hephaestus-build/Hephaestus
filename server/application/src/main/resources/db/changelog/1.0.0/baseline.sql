@@ -6447,9 +6447,6 @@ CREATE TABLE public.git_commit (
     changed_files integer NOT NULL,
     author_email character varying(255),
     committer_email character varying(255),
-    signature_valid boolean,
-    authored_by_committer boolean,
-    committed_via_web boolean,
     parent_count integer,
     last_sync_at timestamp with time zone,
     created_at timestamp with time zone,
@@ -6457,11 +6454,7 @@ CREATE TABLE public.git_commit (
     repository_id bigint NOT NULL,
     author_id bigint,
     committer_id bigint,
-    signature_state character varying(32),
-    signature_was_signed_by_github boolean,
     parent_shas text,
-    status_check_rollup_state character varying(32),
-    on_behalf_of_login character varying(255),
     git_details_captured_at timestamp(6) with time zone,
     authored_text_erased boolean DEFAULT false NOT NULL,
     author_erased boolean DEFAULT false NOT NULL,
@@ -6594,6 +6587,7 @@ CREATE TABLE public.item (
     server_id bigint,
     source_tool varchar(48),
     native_id text,
+    native_number bigint GENERATED ALWAYS AS (CASE WHEN source_tool IN ('GITHUB','GITLAB') THEN native_id::bigint END) STORED,
     submission_id bigint,
     acting_connection_id bigint,
     created_at timestamptz NOT NULL DEFAULT now(),
@@ -9765,11 +9759,13 @@ CREATE INDEX idx_issue_author_id ON github.issue USING btree (author_id);
 
 CREATE INDEX idx_issue_closed_by_id ON github.issue USING btree (closed_by_id);
 
+CREATE INDEX idx_issue_created ON github.issue USING btree (repository_id, created_at) WHERE (deleted_at IS NULL);
+
 CREATE INDEX idx_issue_issue_type_id ON github.issue USING btree (issue_type_id);
 
 CREATE INDEX idx_issue_label_label_id ON github.issue_label USING btree (label_id);
 
-CREATE INDEX idx_issue_live ON github.issue USING btree (repository_id) WHERE (deleted_at IS NULL);
+CREATE INDEX idx_issue_live ON github.issue USING btree (repository_id, COALESCE(updated_at, created_at)) WHERE (deleted_at IS NULL);
 
 CREATE INDEX idx_issue_milestone_id ON github.issue USING btree (milestone_id);
 
@@ -9795,7 +9791,9 @@ CREATE INDEX idx_pull_request_commit_pull_request ON github.pull_request_commit 
 
 CREATE INDEX idx_pull_request_label_label ON github.pull_request_label USING btree (label_id);
 
-CREATE INDEX idx_pull_request_live ON github.pull_request USING btree (repository_id) WHERE (deleted_at IS NULL);
+CREATE INDEX idx_pull_request_created ON github.pull_request USING btree (repository_id, created_at) WHERE (deleted_at IS NULL);
+
+CREATE INDEX idx_pull_request_live ON github.pull_request USING btree (repository_id, COALESCE(updated_at, created_at)) WHERE (deleted_at IS NULL);
 
 CREATE INDEX idx_pull_request_merged_by ON github.pull_request USING btree (merged_by_id);
 
@@ -9877,6 +9875,10 @@ CREATE INDEX idx_issue_closed_by ON gitlab.issue USING btree (closed_by_id);
 
 CREATE INDEX idx_issue_label_label ON gitlab.issue_label USING btree (label_id);
 
+CREATE INDEX idx_issue_created ON gitlab.issue USING btree (project_id, created_at) WHERE (deleted_at IS NULL);
+
+CREATE INDEX idx_issue_live ON gitlab.issue USING btree (project_id, COALESCE(updated_at, created_at)) WHERE (deleted_at IS NULL);
+
 CREATE INDEX idx_issue_milestone ON gitlab.issue USING btree (milestone_id);
 
 CREATE INDEX idx_item_retry_oldest ON gitlab.item_retry USING btree (workspace_id, connected_project_id, kind, last_attempt_at, iid);
@@ -9890,6 +9892,10 @@ CREATE INDEX idx_merge_request_closed_by ON gitlab.merge_request USING btree (cl
 CREATE INDEX idx_merge_request_commit_commit ON gitlab.merge_request_commit USING btree (commit_id);
 
 CREATE INDEX idx_merge_request_label_label ON gitlab.merge_request_label USING btree (label_id);
+
+CREATE INDEX idx_merge_request_created ON gitlab.merge_request USING btree (project_id, created_at) WHERE (deleted_at IS NULL);
+
+CREATE INDEX idx_merge_request_live ON gitlab.merge_request USING btree (project_id, COALESCE(updated_at, created_at)) WHERE (deleted_at IS NULL);
 
 CREATE INDEX idx_merge_request_merge_user ON gitlab.merge_request USING btree (merge_user_id);
 
@@ -13909,7 +13915,7 @@ BEGIN
     WITH copies AS (
         UPDATE public.item_connection c SET words = NULL, link_keys = NULL
         FROM public.item i
-        WHERE i.server_id = OLD.server_id AND i.kind = TG_ARGV[0] AND i.native_id = OLD.native_id::text
+        WHERE i.server_id = OLD.server_id AND i.kind = TG_ARGV[0] AND i.native_number = OLD.native_id
           AND c.workspace_id = i.workspace_id AND c.item_id = i.id
         RETURNING c.workspace_id, c.connection_id, c.item_id
     )
@@ -14571,7 +14577,7 @@ CREATE INDEX idx_first_admin_organization_id_server_id ON public.first_admin (or
 CREATE INDEX idx_identity_organization_id_account_id ON public.identity (organization_id, account_id);
 CREATE INDEX idx_integration_app_organization_id_server_id ON public.integration_app (organization_id, server_id);
 CREATE INDEX idx_integration_app_organization_id_workspace_id ON public.integration_app (organization_id, workspace_id);
-CREATE INDEX idx_item_server_kind_native ON public.item (server_id, kind, native_id);
+CREATE INDEX idx_item_server_kind_native ON public.item (server_id, kind, native_number, workspace_id);
 CREATE INDEX idx_item_workspace_id_acting_connection_id_id ON public.item (workspace_id, acting_connection_id, id);
 CREATE INDEX idx_item_connection_workspace_id_connection_id_source_tool_serv ON public.item_connection (workspace_id, connection_id, source_tool, server_id);
 CREATE INDEX idx_item_connection_workspace_id_item_id_source_tool_server_id ON public.item_connection (workspace_id, item_id, source_tool, server_id);

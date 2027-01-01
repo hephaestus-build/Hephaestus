@@ -211,7 +211,7 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
 
     @NativeQuery("""
             SELECT r.id FROM github.repository r JOIN item i ON i.server_id=r.server_id
-              AND i.native_id=CAST(r.native_id AS text) AND i.kind='github.repository'
+              AND i.native_number=r.native_id AND i.kind='github.repository'
             JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
             WHERE i.workspace_id=:workspaceId AND c.connection_id=:connectionId AND i.id=:itemId
               AND i.removed_at IS NULL AND c.parent_item_id IS NULL
@@ -220,10 +220,10 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
 
     @NativeQuery("""
             SELECT w.id FROM item i JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
-            JOIN (SELECT id,server_id,native_id,'github.issue' AS kind FROM github.issue WHERE deleted_at IS NULL
-                  UNION ALL SELECT id,server_id,native_id,'github.pull_request' FROM github.pull_request WHERE deleted_at IS NULL
-                  UNION ALL SELECT id,server_id,native_id,'github.pull_request_review' FROM github.review) w
-            ON w.kind=i.kind AND w.server_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
+            JOIN (SELECT id,server_id,native_id,'github.issue' AS kind,deleted_at FROM github.issue
+                  UNION ALL SELECT id,server_id,native_id,'github.pull_request',deleted_at FROM github.pull_request
+                  UNION ALL SELECT id,server_id,native_id,'github.pull_request_review',NULL FROM github.review) w
+            ON w.kind=i.kind AND w.server_id=i.server_id AND w.native_id=i.native_number AND w.deleted_at IS NULL
             WHERE i.workspace_id=:workspaceId AND i.id=:itemId AND c.connection_id=:connectionId
               AND i.kind=:kind AND i.removed_at IS NULL
             """)

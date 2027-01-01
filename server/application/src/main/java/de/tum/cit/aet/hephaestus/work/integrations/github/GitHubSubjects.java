@@ -26,22 +26,24 @@ public class GitHubSubjects {
                 AND active.connection_id=c.connection_id AND active.server_id=i.server_id AND active.kind='GITHUB'
             JOIN item root ON root.workspace_id=c.workspace_id AND root.id=c.parent_item_id
                 AND root.kind='github.repository' AND root.removed_at IS NULL
-            JOIN github.repository r ON r.server_id=root.server_id AND CAST(r.native_id AS text)=root.native_id
+            JOIN github.repository r ON r.server_id=root.server_id AND r.native_id=root.native_number
             JOIN github.connected_repository selected ON selected.workspace_id=c.workspace_id
                 AND selected.connection_id=c.connection_id AND selected.server_id=r.server_id
                 AND selected.native_id=r.native_id AND selected.name_with_owner=r.name_with_owner
-            -- Project the text key before the join so row security permits an index lookup on item.native_id.
             JOIN (
-                SELECT 'github.pull_request' AS kind,repository_id,native_id,CAST(native_id AS text) AS native_text,
+                SELECT 'github.pull_request' AS kind,repository_id,native_id,
                        node_id,number,id,head_sha,updated_at,title,body,author_id,server_id,
-                       state,created_at,closed_at,merged_at,author_id=merged_by_id AS merged_by_author,base_sha
-                FROM github.pull_request WHERE deleted_at IS NULL AND NOT authored_text_erased
+                       state,created_at,closed_at,merged_at,author_id=merged_by_id AS merged_by_author,base_sha,
+                       deleted_at IS NOT NULL OR authored_text_erased AS hidden
+                FROM github.pull_request
                 UNION ALL
-                SELECT 'github.issue',repository_id,native_id,CAST(native_id AS text) AS native_text,
+                SELECT 'github.issue',repository_id,native_id,
                        node_id,number,id,NULL,updated_at,title,body,author_id,server_id,
-                       state,created_at,closed_at,NULL,NULL,NULL
-                FROM github.issue WHERE deleted_at IS NULL AND NOT authored_text_erased
-            ) w ON w.kind=i.kind AND w.server_id=i.server_id AND w.repository_id=r.id AND w.native_text=i.native_id
+                       state,created_at,closed_at,NULL,NULL,NULL,
+                       deleted_at IS NOT NULL OR authored_text_erased
+                FROM github.issue
+            ) w ON w.kind=i.kind AND w.server_id=i.server_id AND w.repository_id=r.id AND w.native_id=i.native_number
+                AND NOT w.hidden
             LEFT JOIN public."user" a ON a.id=w.author_id AND a.server_id=w.server_id
             WHERE (a.id IS NULL OR NOT public.person_identity_erased(a.server_id,CAST(a.native_id AS text),''))
               AND i.workspace_id=? AND c.connection_id=? AND i.removed_at IS NULL

@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemRowDTO.Perso
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemRowDTO.WorkPersonDTO;
 import de.tum.cit.aet.hephaestus.work.people.PersonKeys;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ReadableItems;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemReferences;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.place.ScmPlaces;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.place.ToolPlaces;
@@ -71,7 +70,7 @@ class WorkItemRowRepository {
 
     private static final String TYPE = "(i.source_tool||':'||i.kind)";
     /** The repository or project of the work, with its tool: both tools can give it the same number. */
-    private static final String PLACE = "(root.source_tool||':'||place.id)";
+    private static final String PLACE = "(place.source_tool||':'||place.id)";
 
     /**
      * The repository is one of those of the chosen teams or groups. No two tools give a repository the same number, but
@@ -204,8 +203,8 @@ class WorkItemRowRepository {
             @Nullable Long median,
             @Nullable Long upper) {}
 
-    private static final String ROW = "SELECT i.id,i.kind,w.id,root.id,"
-            + "selected.connection_id,i.source_tool,"
+    private static final String ROW = "SELECT i.id,i.kind,w.id,place.item_id,"
+            + "place.connection_id,i.source_tool,"
             + STATUS + ",w.created_at," + LAST + "," + ReadableItems.FILES + " ";
     // Where ROW has these columns. The first six are the reference of the item.
     private static final int ROW_STATUS = 6;
@@ -281,19 +280,7 @@ class WorkItemRowRepository {
 
     private Listed page(Admitted reader, Filter filter, boolean oldestFirst, @Nullable TimeIdCursor after, int size) {
         var statement = new Statement(reader, resolved(reader, filter));
-        var sql = new StringBuilder(ROW).append(statement.text(""));
-        if (after != null) {
-            sql.append(
-                    oldestFirst
-                            ? " AND (w.created_at,i.id)>(:afterAt,:afterId)"
-                            : " AND (" + LAST + ",i.id)<(:afterAt,:afterId)");
-            statement.values.put("afterAt", after.at());
-            statement.values.put("afterId", after.id());
-        }
-        sql.append(oldestFirst ? " ORDER BY w.created_at,i.id" : " ORDER BY " + LAST + " DESC,i.id DESC")
-                .append(" LIMIT :limit");
-        statement.values.put("limit", size + 1);
-        var rows = statement.query(session(), sql.toString()).getResultList();
+        var rows = statement.first(session(), oldestFirst, after, size + 1);
         boolean more = rows.size() > size;
         if (more) rows = rows.subList(0, size);
         var content = items(reader, rows);
@@ -822,6 +809,39 @@ class WorkItemRowRepository {
             return ReadableItems.JOINS + join + text;
         }
 
+        /**
+         * The first rows in the order of a list. Each repository gives its own first rows, which an index has in this
+         * order. So a page does not read and sort all work that the reader may open.
+         */
+        List<Object[]> first(Session session, boolean oldestFirst, @Nullable TimeIdCursor after, int limit) {
+            String time = oldestFirst ? "w.created_at" : LAST;
+            String direction = oldestFirst ? "" : " DESC";
+            var sql = new StringBuilder("SELECT listed.* FROM ")
+                    .append(ReadableItems.REPOSITORIES)
+                    .append(" CROSS JOIN LATERAL (")
+                    .append(ROW)
+                    .append(" FROM ")
+                    .append(ReadableItems.ITEMS)
+                    .append(text);
+            if (after != null) {
+                // The first comparison alone starts the index at the right place.
+                sql.append(
+                        oldestFirst
+                                ? " AND w.created_at>=:afterAt AND (w.created_at,i.id)>(:afterAt,:afterId)"
+                                : " AND " + LAST + "<=:afterAt AND (" + LAST + ",i.id)<(:afterAt,:afterId)");
+                values.put("afterAt", after.at());
+                values.put("afterId", after.id());
+            }
+            sql.append(" ORDER BY " + time + direction + ",i.id" + direction + " LIMIT :limit) listed ORDER BY ")
+                    .append((oldestFirst ? ROW_OPENED : ROW_CHANGED) + 1)
+                    .append(direction)
+                    .append(",1")
+                    .append(direction)
+                    .append(" LIMIT :limit");
+            values.put("limit", limit);
+            return query(session, sql.toString()).getResultList();
+        }
+
         /** The time that a period of this question compares; a day groups by it. */
         String moment() {
             return "merged".equals(query.get("stage")) ? "w.closed_at" : "w.created_at";
@@ -839,9 +859,8 @@ class WorkItemRowRepository {
         }
 
         List<Latest> latest(Session session) {
-            var sql = "SELECT i.id," + LAST + " " + text("") + " ORDER BY 2 DESC,1 DESC LIMIT " + LATEST;
-            return query(session, sql).getResultList().stream()
-                    .map(row -> new Latest(number(row[0]), Objects.requireNonNull(instant(row[1]))))
+            return first(session, false, null, LATEST).stream()
+                    .map(row -> new Latest(number(row[0]), Objects.requireNonNull(instant(row[ROW_CHANGED]))))
                     .toList();
         }
 
@@ -849,13 +868,11 @@ class WorkItemRowRepository {
         boolean offered(Session session) {
             var ofTool = new StringBuilder();
             own(ToolWork::places, ofTool);
-            var sql = "SELECT count(*) " + ScmItemQueryRepository.ROOTS
-                    + " JOIN " + ReadableItems.READABLE + " ON readable.connection_id=c.connection_id"
-                    + " AND readable.repository_id=place.id AND root.workspace_id=:workspaceId AND root.removed_at IS NULL"
-                    + " JOIN LATERAL (VALUES (CASE root.kind WHEN 'github.repository' THEN 'github.issue' ELSE 'gitlab.work_item' END,readable.issues),"
-                    + "(CASE root.kind WHEN 'github.repository' THEN 'github.pull_request' ELSE 'gitlab.merge_request' END,readable.changes)) AS granted(kind,level) ON granted.level>0"
+            var sql = "SELECT count(*) FROM " + ReadableItems.REPOSITORIES
+                    + " JOIN LATERAL (VALUES (CASE place.kind WHEN 'github.repository' THEN 'github.issue' ELSE 'gitlab.work_item' END,place.issues),"
+                    + "(CASE place.kind WHEN 'github.repository' THEN 'github.pull_request' ELSE 'gitlab.merge_request' END,place.changes)) AS granted(kind,level) ON granted.level>0"
                     + " WHERE (CAST(:types AS text[]) IS NULL"
-                    + " OR (root.source_tool||':'||granted.kind)=ANY(CAST(:types AS text[])))"
+                    + " OR (place.source_tool||':'||granted.kind)=ANY(CAST(:types AS text[])))"
                     + " AND (CAST(:places AS text[]) IS NULL OR " + PLACE + "=ANY(CAST(:places AS text[])))"
                     + " AND (CAST(:teams AS bigint[]) IS NULL OR " + OF_TEAMS.formatted("teams")
                     + " OR " + OF_TEAMS.formatted("groups") + ")"

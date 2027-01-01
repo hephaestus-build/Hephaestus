@@ -142,22 +142,24 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                 AND active.connection_id=c.connection_id AND active.server_id=i.server_id AND active.kind='GITLAB'
             JOIN item root ON root.workspace_id=c.workspace_id AND root.id=c.parent_item_id
                 AND root.kind='gitlab.project' AND root.removed_at IS NULL
-            JOIN gitlab.project r ON r.server_id=root.server_id AND CAST(r.native_id AS text)=root.native_id
+            JOIN gitlab.project r ON r.server_id=root.server_id AND r.native_id=root.native_number
             JOIN gitlab.connected_project selected ON selected.workspace_id=c.workspace_id
                 AND selected.connection_id=c.connection_id AND selected.server_id=r.server_id
                 AND selected.native_id=r.native_id AND selected.path_with_namespace=r.path_with_namespace
-            -- Project the text key before the join so row security permits an index lookup on item.native_id.
             JOIN (
-                SELECT 'gitlab.merge_request' AS kind,project_id,native_id,CAST(native_id AS text) AS native_text,
+                SELECT 'gitlab.merge_request' AS kind,project_id,native_id,
                        iid,id,head_sha,updated_at,title,description,author_id,server_id,
-                       state,created_at,closed_at,merged_at,author_id=merge_user_id AS merged_by_author,base_sha
-                FROM gitlab.merge_request WHERE deleted_at IS NULL AND NOT authored_text_erased
+                       state,created_at,closed_at,merged_at,author_id=merge_user_id AS merged_by_author,base_sha,
+                       deleted_at IS NOT NULL OR authored_text_erased AS hidden
+                FROM gitlab.merge_request
                 UNION ALL
-                SELECT 'gitlab.work_item',project_id,native_id,CAST(native_id AS text) AS native_text,
+                SELECT 'gitlab.work_item',project_id,native_id,
                        iid,id,NULL,updated_at,title,description,author_id,server_id,
-                       state,created_at,closed_at,NULL,NULL,NULL
-                FROM gitlab.issue WHERE NOT confidential AND deleted_at IS NULL AND NOT authored_text_erased
-            ) w ON w.kind=i.kind AND w.server_id=i.server_id AND w.project_id=r.id AND w.native_text=i.native_id
+                       state,created_at,closed_at,NULL,NULL,NULL,
+                       confidential OR deleted_at IS NOT NULL OR authored_text_erased
+                FROM gitlab.issue
+            ) w ON w.kind=i.kind AND w.server_id=i.server_id AND w.project_id=r.id AND w.native_id=i.native_number
+                AND NOT w.hidden
             LEFT JOIN public."user" a ON a.id=w.author_id AND a.server_id=w.server_id
             WHERE (a.id IS NULL OR NOT public.person_identity_erased(a.server_id,CAST(a.native_id AS text),''))
               AND i.workspace_id=? AND c.connection_id=? AND i.removed_at IS NULL

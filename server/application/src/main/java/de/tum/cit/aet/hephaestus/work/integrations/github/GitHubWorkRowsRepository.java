@@ -103,7 +103,7 @@ interface GitHubWorkRowsRepository extends Repository<PullRequest, Long> {
             ON copy.id.workspaceId=admitted.workspaceId AND copy.id.itemId=admitted.id
             WHERE admitted.workspaceId=:workspaceId AND admitted.removedAt IS NULL
             AND admitted.sourceTool='GITHUB' AND admitted.kind=:kind AND admitted.serverId=p.serverId
-            AND admitted.nativeId=CAST(p.nativeId AS String))
+            AND admitted.nativeNumber=p.nativeId)
         """)
     List<PullRequest> findListedChanges(long workspaceId, ItemKind kind, Collection<Long> ids);
 
@@ -114,7 +114,7 @@ interface GitHubWorkRowsRepository extends Repository<PullRequest, Long> {
             ON copy.id.workspaceId=admitted.workspaceId AND copy.id.itemId=admitted.id
             WHERE admitted.workspaceId=:workspaceId AND admitted.removedAt IS NULL
             AND admitted.sourceTool='GITHUB' AND admitted.kind=:kind AND admitted.serverId=i.serverId
-            AND admitted.nativeId=CAST(i.nativeId AS String))
+            AND admitted.nativeNumber=i.nativeId)
         """)
     List<Issue> findListedIssues(long workspaceId, ItemKind kind, Collection<Long> ids);
 

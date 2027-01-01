@@ -22,15 +22,16 @@ interface GitLabWorkRepository extends Repository<Item, Long> {
         SELECT w.id,p.id, p.server_id, p.native_id AS project_id, w.native_id, w.iid, a.native_id AS author_id,
                p.path_with_namespace AS repository
         FROM item i
-        JOIN (SELECT id,'gitlab.work_item' AS kind,server_id,project_id,native_id,iid,author_id FROM gitlab.issue
-              WHERE deleted_at IS NULL AND NOT confidential
-            UNION ALL SELECT id,'gitlab.merge_request',server_id,project_id,native_id,iid,author_id FROM gitlab.merge_request
-              WHERE deleted_at IS NULL) w ON w.server_id=i.server_id AND CAST(w.native_id AS text)=i.native_id AND w.kind=i.kind
+        JOIN (SELECT id,'gitlab.work_item' AS kind,server_id,project_id,native_id,iid,author_id,
+                deleted_at IS NOT NULL OR confidential AS hidden FROM gitlab.issue
+            UNION ALL SELECT id,'gitlab.merge_request',server_id,project_id,native_id,iid,author_id,
+                deleted_at IS NOT NULL FROM gitlab.merge_request) w
+            ON w.server_id=i.server_id AND w.native_id=i.native_number AND w.kind=i.kind AND NOT w.hidden
         JOIN gitlab.project p ON p.id=w.project_id AND p.server_id=w.server_id
         JOIN item_connection held ON held.workspace_id=i.workspace_id AND held.item_id=i.id AND held.connection_id=:connectionId
         JOIN item parent ON parent.id=held.parent_item_id AND parent.workspace_id=i.workspace_id
           AND parent.source_tool=i.source_tool
-          AND parent.kind='gitlab.project' AND parent.native_id=CAST(p.native_id AS text) AND parent.server_id=p.server_id AND parent.removed_at IS NULL
+          AND parent.kind='gitlab.project' AND parent.native_number=p.native_id AND parent.server_id=p.server_id AND parent.removed_at IS NULL
         JOIN "user" a ON a.id=w.author_id AND a.server_id=p.server_id AND a.native_id>0
         WHERE i.workspace_id=:workspaceId AND i.id=:itemId
           AND i.kind=:kind AND i.source_tool='GITLAB' AND i.removed_at IS NULL

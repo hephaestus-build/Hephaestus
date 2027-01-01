@@ -392,7 +392,7 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
             JOIN item i ON i.workspace_id=c.workspace_id AND i.id=c.item_id
                  AND i.server_id=p.server_id AND i.kind='github.pull_request_review' AND i.removed_at IS NULL
             JOIN github.review v ON v.server_id=i.server_id AND v.pull_request_id=p.row_id
-                 AND CAST(v.native_id AS text)=i.native_id
+                 AND v.native_id=i.native_number
             JOIN public."user" a ON a.id=v.author_id AND a.server_id=v.server_id
             WHERE i.workspace_id=? AND p.kind='github.pull_request'
               AND v.submitted_at IS NOT NULL AND v.state<>'PENDING' AND NOT v.authored_text_erased

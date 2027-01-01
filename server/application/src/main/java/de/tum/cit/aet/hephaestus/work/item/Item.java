@@ -13,6 +13,8 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 import lombok.Getter;
+import org.hibernate.annotations.Generated;
+import org.hibernate.generator.EventType;
 import org.jspecify.annotations.Nullable;
 
 @Entity
@@ -60,6 +62,14 @@ public class Item {
 
     @Column(name = "native_id", columnDefinition = "text", updatable = false)
     private @Nullable String nativeId;
+
+    /**
+     * {@link #nativeId} as the number that GitHub and GitLab use. Row security keeps PostgreSQL from using an index for
+     * a join on a cast, so a join with the rows of these tools names this column.
+     */
+    @Generated(event = EventType.INSERT)
+    @Column(name = "native_number", insertable = false, updatable = false)
+    private @Nullable Long nativeNumber;
 
     @Column(name = "submission_id", updatable = false)
     private @Nullable Long submissionId;

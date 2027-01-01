@@ -25,7 +25,7 @@ interface GitLabChangeEvidenceRepository extends Repository<MergeRequest, Long> 
 
     /** The note {@code n} is on the changes of the merge request {@code w} that this connection reads now. */
     String NOTES = """
-            FROM item i JOIN gitlab.merge_request w ON w.server_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
+            FROM item i JOIN gitlab.merge_request w ON w.server_id=i.server_id AND w.native_id=i.native_number
             JOIN gitlab.note n ON n.merge_request_id=w.id AND (n.new_path IS NOT NULL OR n.old_path IS NOT NULL)
             LEFT JOIN gitlab.discussion d ON d.id=n.discussion_id AND d.merge_request_id=w.id
             WHERE i.kind=:change AND w.id=:changeId AND
@@ -41,7 +41,7 @@ interface GitLabChangeEvidenceRepository extends Repository<MergeRequest, Long> 
                   AND address->'address'->>'part'='change'
             ) v
             JOIN item i ON i.workspace_id=v.workspace_id AND i.id=v.item_id AND i.kind=:change
-            JOIN gitlab.merge_request w ON w.server_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
+            JOIN gitlab.merge_request w ON w.server_id=i.server_id AND w.native_id=i.native_number
             WHERE w.head_sha<>v.sha AND w.discussions_read_whole
               AND EXISTS (SELECT FROM artifact_reference head
                   WHERE head.workspace_id=v.workspace_id AND head.item_id=v.item_id AND head.connection_id=v.connection_id
@@ -116,17 +116,18 @@ interface GitLabChangeEvidenceRepository extends Repository<MergeRequest, Long> 
             JOIN (SELECT :#{#kinds.issue()} AS kind,id,server_id,native_id,project_id,web_url,iid,title,false AS draft,
                     NULL AS target_branch,NULL AS source_branch,NULL AS head_sha,read_whole_at,NULL AS pipeline_status,
                     NULL AS pipeline_sha,NULL AS merge_status,discussions_read_whole,discussions_unstored_notes,
-                    discussions_observed_at
-                FROM gitlab.issue WHERE deleted_at IS NULL AND NOT authored_text_erased AND NOT confidential
+                    discussions_observed_at,deleted_at IS NOT NULL OR authored_text_erased OR confidential AS hidden
+                FROM gitlab.issue
                 UNION ALL SELECT :#{#kinds.change()},id,server_id,native_id,project_id,web_url,iid,title,draft,target_branch,
                     source_branch,head_sha,read_whole_at,head_pipeline_status,head_pipeline_sha,
-                    detailed_merge_status,discussions_read_whole,discussions_unstored_notes,discussions_observed_at
-                FROM gitlab.merge_request WHERE deleted_at IS NULL AND NOT authored_text_erased) w
-                ON w.server_id=i.server_id AND CAST(w.native_id AS text)=i.native_id AND w.kind=i.kind
+                    detailed_merge_status,discussions_read_whole,discussions_unstored_notes,discussions_observed_at,
+                    deleted_at IS NOT NULL OR authored_text_erased
+                FROM gitlab.merge_request) w
+                ON w.server_id=i.server_id AND w.native_id=i.native_number AND w.kind=i.kind AND NOT w.hidden
             JOIN item parent ON parent.workspace_id=i.workspace_id AND parent.id=selected.parent_item_id
                 AND parent.kind=:#{#kinds.repository()} AND parent.removed_at IS NULL
             JOIN gitlab.project p ON p.id=w.project_id AND p.server_id=w.server_id
-            WHERE i.id=:itemId AND i.source_tool=:tool AND parent.server_id=p.server_id AND parent.native_id=CAST(p.native_id AS text)
+            WHERE i.id=:itemId AND i.source_tool=:tool AND parent.server_id=p.server_id AND parent.native_number=p.native_id
                 AND length(w.title)<=512 AND length(p.path_with_namespace)<=512
                 AND
             """ + READ_NOW)

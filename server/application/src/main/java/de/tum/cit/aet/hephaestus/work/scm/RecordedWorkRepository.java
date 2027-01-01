@@ -18,11 +18,11 @@ interface RecordedWorkRepository extends Repository<Item, Long> {
     @Query(value = """
         SELECT min(i.created_at) FROM item i
         WHERE i.workspace_id=:workspaceId AND (EXISTS(SELECT FROM\s""" + ScmItemQueryRepository.WORK + """
-             w WHERE w.server_id=i.server_id AND CAST(w.native_id AS text)=i.native_id AND w.kind=i.kind
+             w WHERE w.server_id=i.server_id AND w.native_id=i.native_number AND w.kind=i.kind
                  AND w.id=ANY(CAST(:changes AS bigint[])))
             OR EXISTS(SELECT FROM\s""" + ScmItemQueryRepository.PLACES + """
              place JOIN git_commit c ON c.repository_id=place.id
-             WHERE place.server_id=i.server_id AND CAST(place.native_id AS text)=i.native_id AND place.kind=i.kind
+             WHERE place.server_id=i.server_id AND place.native_id=i.native_number AND place.kind=i.kind
                AND (c.author_id=ANY(CAST(:users AS bigint[])) OR c.committer_id=ANY(CAST(:users AS bigint[]))
                   OR EXISTS(SELECT FROM commit_contributor p WHERE p.commit_id=c.id AND p.user_id=ANY(CAST(:users AS bigint[]))))))
         """, nativeQuery = true)

@@ -225,7 +225,7 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
     String UNREAD_COMMITS = """
         FROM github.pull_request i LEFT JOIN item work
             ON work.workspace_id = :workspaceId AND work.kind='github.pull_request' AND work.server_id=i.server_id
-            AND work.native_id=CAST(i.native_id AS text) AND work.removed_at IS NULL
+            AND work.native_number=i.native_id AND work.removed_at IS NULL
         WHERE i.repository_id = :repositoryId AND i.deleted_at IS NULL
           AND i.head_sha IS NOT NULL
           AND i.commits_read_head IS DISTINCT FROM i.head_sha
@@ -442,7 +442,7 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             SELECT p.* FROM item i JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
             JOIN active_connection a ON a.workspace_id=c.workspace_id AND a.connection_id=c.connection_id
                 AND a.server_id=i.server_id AND a.kind='GITHUB'
-            JOIN github.pull_request p ON p.server_id=i.server_id AND CAST(p.native_id AS text)=i.native_id
+            JOIN github.pull_request p ON p.server_id=i.server_id AND p.native_id=i.native_number
             WHERE i.workspace_id=:workspaceId AND c.connection_id=:connectionId AND i.id=:itemId
                 AND i.kind='github.pull_request' AND i.removed_at IS NULL
                 AND p.id=:rowId AND p.head_sha=:head AND p.deleted_at IS NULL AND NOT p.authored_text_erased
@@ -464,7 +464,7 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             SELECT i.* FROM item_relation r JOIN item s ON s.workspace_id=r.workspace_id AND s.id=r.from_item_id
             JOIN item t ON t.workspace_id=r.workspace_id AND t.id=r.to_item_id AND t.kind='github.issue'
             JOIN item_connection c ON c.workspace_id=t.workspace_id AND c.item_id=t.id AND c.connection_id=r.connection_id
-            JOIN github.issue i ON i.server_id=t.server_id AND CAST(i.native_id AS text)=t.native_id
+            JOIN github.issue i ON i.server_id=t.server_id AND i.native_id=t.native_number
             WHERE r.workspace_id=:workspaceId AND r.connection_id=coalesce(:connectionId,s.acting_connection_id)
                 AND r.from_item_id=:itemId AND r.kind='closes' AND i.deleted_at IS NULL
             ORDER BY i.repository_id,i.number

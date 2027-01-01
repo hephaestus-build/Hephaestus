@@ -311,8 +311,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
 
     /** Columns whose name matches the person heuristic but that hold no person. */
     private static final Map<String, String> NOT_A_PERSON = Map.ofEntries(
-            Map.entry("git_commit.authored_by_committer", "Whether the author also committed the commit: a flag"),
-            Map.entry("git_commit.signature_was_signed_by_github", "Whether GitHub signed the commit: a flag"),
             Map.entry(
                     "membership.listed_by_connection_ids",
                     "The connections that list the member. The column names no person, and goes with the membership"),
@@ -321,9 +319,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                     "case_expectation.proven_by",
                     "What proves the expected answer: the work, a person or an invented case, as a fixed word"),
             Map.entry("github.organization.login", "The login of a provider organization"),
-            Map.entry(
-                    "git_commit.on_behalf_of_login",
-                    "The login of the organization on whose behalf a web commit was made"),
             Map.entry("llm_model.operated_by", "Who operates the model: the own organisation or the provider"),
             Map.entry(
                     "workspace_llm_model.operated_by", "Who operates the model: the own organisation or the provider"),

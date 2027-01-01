@@ -100,7 +100,7 @@ public interface ConnectedProjectRepository extends JpaRepository<ConnectedProje
             SELECT i.id AS item_id, p.id AS project_id, p.native_id, p.path_with_namespace AS path, server.server_url
             FROM public.item_connection c
             JOIN public.item i ON i.workspace_id = c.workspace_id AND i.id = c.item_id
-            JOIN gitlab.project p ON p.server_id=i.server_id AND CAST(p.native_id AS text)=i.native_id
+            JOIN gitlab.project p ON p.server_id=i.server_id AND p.native_id=i.native_number
             JOIN public.integration_server_view server ON server.id = p.server_id
             JOIN public.active_connection s ON s.workspace_id = c.workspace_id
                 AND s.connection_id = c.connection_id AND s.server_id = p.server_id

@@ -38,9 +38,8 @@ public class ScmPersonDataCatalog implements PersonDataCatalog.WorkStores {
 
     private static final String GIT_COMMIT_COLUMNS =
             "id,sha,message,message_body,html_url,authored_at,committed_at,additions,deletions,changed_files,"
-                    + "author_email,signature_valid,authored_by_committer,committed_via_web,parent_count,last_sync_at,"
-                    + "created_at,updated_at,repository_id,author_id,signature_state,signature_was_signed_by_github,"
-                    + "parent_shas,status_check_rollup_state,git_details_captured_at";
+                    + "author_email,parent_count,last_sync_at,created_at,updated_at,repository_id,author_id,"
+                    + "parent_shas,git_details_captured_at";
 
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;

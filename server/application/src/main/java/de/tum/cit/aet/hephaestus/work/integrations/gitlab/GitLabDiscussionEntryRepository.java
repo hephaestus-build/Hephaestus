@@ -63,7 +63,7 @@ interface GitLabDiscussionEntryRepository extends Repository<Note, Long> {
             SELECT 'LINKED_ISSUE',i.id FROM target t JOIN gitlab.issue i ON i.server_id=t.server_id
                 JOIN gitlab.project place ON place.id=i.project_id AND place.server_id=i.server_id
             JOIN item repository ON repository.workspace_id=:workspaceId AND repository.kind='gitlab.project'
-                AND repository.server_id=place.server_id AND repository.native_id=CAST(place.native_id AS text)
+                AND repository.server_id=place.server_id AND repository.native_number=place.native_id
                 AND repository.removed_at IS NULL
             WHERE i.id=ANY(CAST(:#{#requested.linkedIssues()} AS bigint[])) AND i.deleted_at IS NULL AND NOT i.confidential
             """)

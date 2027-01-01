@@ -109,7 +109,7 @@ public interface IssueCommentRepository extends JpaRepository<IssueComment, Long
         FROM target t JOIN github.issue i ON i.server_id = t.server_id
         JOIN github.repository place ON place.id=i.repository_id AND place.server_id=i.server_id
             JOIN item repository ON repository.workspace_id=:workspaceId AND repository.kind='github.repository'
-                AND repository.server_id=place.server_id AND repository.native_id=CAST(place.native_id AS text)
+                AND repository.server_id=place.server_id AND repository.native_number=place.native_id
                 AND repository.removed_at IS NULL
         WHERE i.id = ANY(CAST(:issues AS bigint[])) AND i.deleted_at IS NULL
         """)

@@ -132,51 +132,11 @@ public class Commit {
     private int changedFiles;
 
     /**
-     * Whether the commit has a valid cryptographic signature (GPG/SSH).
-     * Null when the commit has not been enriched yet.
-     */
-    @Column(name = "signature_valid")
-    private Boolean signatureValid;
-
-    /**
-     * Whether the commit was authored by the same person who committed it.
-     * False for cherry-picks, rebases, or patches applied by a different person.
-     * Null when the commit has not been enriched yet.
-     */
-    @Column(name = "authored_by_committer")
-    private Boolean authoredByCommitter;
-
-    /**
-     * Whether the commit was made via the GitHub web interface.
-     * True for edits, file creations, and merge commits done through the web UI.
-     * Null when the commit has not been enriched yet.
-     */
-    @Column(name = "committed_via_web")
-    private Boolean committedViaWeb;
-
-    /**
      * Number of parent commits. 0 = root commit, 1 = normal commit, 2+ = merge commit.
      * Null when the commit has not been enriched yet.
      */
     @Column(name = "parent_count")
     private Integer parentCount;
-
-    /**
-     * The signature verification state from GitHub's GitSignatureState enum.
-     * Provides granular detail beyond the boolean {@link #signatureValid} flag,
-     * e.g. VALID, INVALID, BAD_CERT, EXPIRED_KEY, UNSIGNED, etc.
-     * Null when the commit has not been enriched yet.
-     */
-    @Column(name = "signature_state", length = 32)
-    private String signatureState;
-
-    /**
-     * Whether the commit signature was created by GitHub itself
-     * (e.g. for web UI edits, merge commits).
-     * Null when the commit has not been enriched yet.
-     */
-    @Column(name = "signature_was_signed_by_github")
-    private Boolean signatureWasSignedByGitHub;
 
     /**
      * Comma-separated SHAs of parent commits (up to 3 parents fetched).
@@ -186,22 +146,6 @@ public class Commit {
      */
     @Column(name = "parent_shas", columnDefinition = "TEXT")
     private String parentShas;
-
-    /**
-     * The aggregated CI status check rollup state for this commit.
-     * One of: ERROR, EXPECTED, FAILURE, PENDING, SUCCESS.
-     * Null when the commit has not been enriched yet or has no status checks.
-     */
-    @Column(name = "status_check_rollup_state", length = 32)
-    private String statusCheckRollupState;
-
-    /**
-     * The login of the organization on whose behalf this commit was made.
-     * Populated from GitHub's {@code Commit.onBehalfOf} GraphQL field.
-     * Null when the commit was not made on behalf of an organization.
-     */
-    @Column(name = "on_behalf_of_login", length = 255)
-    private String onBehalfOfLogin;
 
     /**
      * The time when this commit was last synced.

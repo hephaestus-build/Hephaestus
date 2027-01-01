@@ -53,7 +53,7 @@ interface GitLabWorkRowsRepository extends Repository<MergeRequest, Long> {
             ON copy.id.workspaceId=admitted.workspaceId AND copy.id.itemId=admitted.id
             WHERE admitted.workspaceId=:workspaceId AND admitted.removedAt IS NULL
             AND admitted.sourceTool='GITLAB' AND admitted.kind=:kind AND admitted.serverId=w.serverId
-            AND admitted.nativeId=CAST(w.nativeId AS String))
+            AND admitted.nativeNumber=w.nativeId)
         """)
     List<GitLabIssue> findListedIssues(long workspaceId, ItemKind kind, Collection<Long> ids);
 
@@ -64,7 +64,7 @@ interface GitLabWorkRowsRepository extends Repository<MergeRequest, Long> {
             ON copy.id.workspaceId=admitted.workspaceId AND copy.id.itemId=admitted.id
             WHERE admitted.workspaceId=:workspaceId AND admitted.removedAt IS NULL
             AND admitted.sourceTool='GITLAB' AND admitted.kind=:kind AND admitted.serverId=w.serverId
-            AND admitted.nativeId=CAST(w.nativeId AS String))
+            AND admitted.nativeNumber=w.nativeId)
         """)
     List<MergeRequest> findListedChanges(long workspaceId, ItemKind kind, Collection<Long> ids);
 

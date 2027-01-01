@@ -26,19 +26,23 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
              UNION ALL SELECT id,server_id,native_id,'gitlab.project',path_with_namespace FROM gitlab.project)
             """;
 
+    /**
+     * PostgreSQL uses an index of each table for a join on this union only if each branch reads one table, has no
+     * {@code WHERE} and gives each column the same type. So a caller filters outside.
+     */
     String WORK = """
             (SELECT id,server_id,native_id,'github.issue' AS kind,repository_id FROM github.issue
              UNION ALL SELECT id,server_id,native_id,'github.pull_request',repository_id FROM github.pull_request
              UNION ALL SELECT id,server_id,native_id,'gitlab.work_item',project_id FROM gitlab.issue
              UNION ALL SELECT id,server_id,native_id,'gitlab.merge_request',project_id FROM gitlab.merge_request
-             UNION ALL SELECT v.id,v.server_id,v.native_id,'github.pull_request_review',p.repository_id
-                  FROM github.review v JOIN github.pull_request p ON p.id=v.pull_request_id)
+             UNION ALL SELECT v.id,v.server_id,v.native_id,'github.pull_request_review',
+                  (SELECT p.repository_id FROM github.pull_request p WHERE p.id=v.pull_request_id) FROM github.review v)
             """;
 
     String ROOTS = """
             FROM item root JOIN\s""" + PLACES + """
              place ON place.server_id=root.server_id AND place.kind=root.kind
-                AND CAST(place.native_id AS text)=root.native_id
+                AND place.native_id=root.native_number
             JOIN item_connection c ON c.workspace_id=root.workspace_id AND c.item_id=root.id
             """;
 
@@ -148,13 +152,13 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
         LEFT JOIN item holder ON i.kind='github.pull_request_review' AND holder.workspace_id=c.workspace_id
             AND holder.id=c.parent_item_id AND holder.kind='github.pull_request'
         LEFT JOIN item_connection h ON h.workspace_id=c.workspace_id AND h.item_id=holder.id AND h.connection_id=c.connection_id
-        LEFT JOIN github.pull_request pr ON pr.server_id=holder.server_id AND CAST(pr.native_id AS text)=holder.native_id
+        LEFT JOIN github.pull_request pr ON pr.server_id=holder.server_id AND pr.native_id=holder.native_number
         JOIN item root ON root.workspace_id=i.workspace_id AND root.server_id=i.server_id
             AND root.id=coalesce(h.parent_item_id,c.parent_item_id,i.id)
         JOIN\s""" + PLACES + """
-         place ON place.server_id=root.server_id AND place.kind=root.kind AND CAST(place.native_id AS text)=root.native_id
+         place ON place.server_id=root.server_id AND place.kind=root.kind AND place.native_id=root.native_number
         LEFT JOIN\s""" + WORK + """
-         w ON w.kind=i.kind AND w.server_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
+         w ON w.kind=i.kind AND w.server_id=i.server_id AND w.native_id=i.native_number
             AND w.repository_id=place.id
         """;
 
@@ -169,7 +173,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
     String WORK_ITEMS = """
             FROM item i JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
             JOIN\s""" + WORK + """
-             w ON w.kind=i.kind AND w.server_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
+             w ON w.kind=i.kind AND w.server_id=i.server_id AND w.native_id=i.native_number
             """;
 
     @WorkspaceAgnostic("A deletion or erasure applies to all selections of the affected provider rows")
@@ -247,7 +251,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
             JOIN item_connection pc ON pc.workspace_id=parent.workspace_id AND pc.item_id=parent.id
                 AND pc.connection_id=c.connection_id
             JOIN\s""" + WORK + """
-             p ON p.kind=parent.kind AND p.server_id=parent.server_id AND CAST(p.native_id AS text)=parent.native_id
+             p ON p.kind=parent.kind AND p.server_id=parent.server_id AND p.native_id=parent.native_number
             WHERE i.workspace_id=:workspaceId AND c.connection_id=:connectionId AND w.id=:issueId
             """)
     Optional<Related> parentIssue(long workspaceId, long connectionId, long issueId);
@@ -258,7 +262,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
             JOIN item change ON change.workspace_id=r.workspace_id AND change.id=r.from_item_id
             JOIN\s""" + WORK + """
              source ON source.kind=change.kind AND source.server_id=change.server_id
-                AND CAST(source.native_id AS text)=change.native_id
+                AND source.native_id=change.native_number
             WHERE i.workspace_id=:workspaceId AND c.connection_id=:connectionId AND w.id=:issueId
             ORDER BY source.repository_id,source.id
             """)
