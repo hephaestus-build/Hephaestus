@@ -247,8 +247,8 @@ class EarlierEditIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest
             assertThat(stopped.externalDeliveries()).containsExactly(new ExternalDelivery(workspace.getId(), url));
             assertThat(children()).extracting(FeedbackCopy::getId).containsExactly(original.getId());
 
-            long admin =
-                    Objects.requireNonNull(persistInstanceAdmin("Administrator").getId());
+            long admin = Objects.requireNonNull(
+                    persistOrganizationAdmin("Administrator").getId());
             erasure.requestErasure(request, admin, true, false);
             erasure.run(request);
             assertThat(erasure.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);

@@ -99,6 +99,8 @@ class SessionsOfAPurgedWorkspaceIntegrationTest extends AbstractWorkspaceIntegra
 
     @BeforeEach
     void startTheSessions() {
+        data = fixtureSql.asCaller(data);
+        lifecycle = fixtureSql.asCaller(lifecycle);
         scenario = gitLab ? monitored.ofGitLab(data.scenario()) : monitored.of(data.scenario());
         workspace = scenario.workspace().getId();
         item = scenario.item().getId();

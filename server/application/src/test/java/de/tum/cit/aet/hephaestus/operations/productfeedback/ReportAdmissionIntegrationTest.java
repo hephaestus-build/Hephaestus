@@ -35,7 +35,6 @@ import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.PersonalSpaceFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -877,12 +876,11 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
 
     private Workspace workspaceOfAuthor() {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("sent-from-" + UUID.randomUUID()));
-        PostgreSQLTestContainer.ownerJdbc()
-                .update(
-                        "INSERT INTO membership (workspace_id, account_id, role, role_source)"
-                                + " VALUES (?, ?, 'MEMBER', 'PERSON')",
-                        workspace.getId(),
-                        author);
+        fixtureRows.update(
+                "INSERT INTO membership (workspace_id, account_id, role, role_source)"
+                        + " VALUES (?, ?, 'MEMBER', 'PERSON')",
+                workspace.getId(),
+                author);
         return workspace;
     }
 

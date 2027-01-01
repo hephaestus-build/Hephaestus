@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
@@ -41,6 +42,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Supplier;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -136,27 +138,35 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
         String work = Long.toString(item.itemId());
         var allowed = new SourceOperations.Access(space, accountId(author), "review", "fixture", 1, "PERSONAL");
         var denied = new SourceOperations.Access(space, accountId(other), "review", "fixture", 1, "PERSONAL");
-        assertThat(readers.proof(space, connection, repo, allowed.accountId())).isPresent();
-        assertThat(readers.proof(space, connection, repo, denied.accountId())).isEmpty();
-        String revision = items.currentVersion(item).orElseThrow().value();
-        var snapshot = operations.capture(allowed, work, revision).orElseThrow();
+        assertThat(in(space, () -> readers.proof(space, connection, repo, allowed.accountId())))
+                .isPresent();
+        assertThat(in(space, () -> readers.proof(space, connection, repo, denied.accountId())))
+                .isEmpty();
+        String revision = in(item.workspaceId(), () -> items.currentVersion(item))
+                .orElseThrow()
+                .value();
+        var snapshot = in(allowed.workspaceId(), () -> operations.capture(allowed, work, revision))
+                .orElseThrow();
         assertThat(snapshot.sections())
                 .flatExtracting(SourceOperations.Section::entries)
                 .extracting(SourceOperations.Entry::text)
                 .contains(description);
         var admin = new SourceOperations.Access(space, allowed.accountId(), "case", "case", 1, "OPERATIONAL");
-        var saved = operations.captureCase(admin, work, revision).orElseThrow();
+        var saved = in(admin.workspaceId(), () -> operations.captureCase(admin, work, revision))
+                .orElseThrow();
         var paths = snapshot.sections().stream()
                 .flatMap(section -> section.entries().stream())
                 .map(SourceOperations.Entry::path)
                 .toList();
         if (gitlab) assertThat(paths).contains("item/description.md");
         else assertThat(paths).contains("item/record.json", "item/checks.json", "item/comments/872006.json");
-        assertThat(operations.permits(allowed, work, revision, snapshot.dependencies()))
+        assertThat(in(
+                        allowed.workspaceId(),
+                        () -> operations.permits(allowed, work, revision, snapshot.dependencies())))
                 .isTrue();
-        var refused = operations.capture(denied, work, revision);
+        var refused = in(denied.workspaceId(), () -> operations.capture(denied, work, revision));
         assertThat(refused).isEmpty();
-        assertThat(operations.permits(denied, work, revision, snapshot.dependencies()))
+        assertThat(in(denied.workspaceId(), () -> operations.permits(denied, work, revision, snapshot.dependencies())))
                 .isFalse();
 
         // A review takes minutes. People go on talking, a check finishes and the list of readers is confirmed again.
@@ -169,30 +179,46 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
         StoredWorkFixtures.change(jdbc, change, Map.of("updated_at", Timestamp.from(finished)));
         StoredWorkFixtures.message(jdbc, change, author.getId(), "The reload test covers this.", finished);
         list(space, connected, place, Set.of(author.getNativeId()));
-        assertThat(operations.permits(allowed, work, revision, snapshot.dependencies()))
+        assertThat(in(
+                        allowed.workspaceId(),
+                        () -> operations.permits(allowed, work, revision, snapshot.dependencies())))
                 .isTrue();
-        assertThat(operations.permits(denied, work, revision, snapshot.dependencies()))
+        assertThat(in(denied.workspaceId(), () -> operations.permits(denied, work, revision, snapshot.dependencies())))
                 .isFalse();
-        assertThat(operations.capture(allowed, work, revision).orElseThrow().sections())
+        assertThat(in(allowed.workspaceId(), () -> operations.capture(allowed, work, revision))
+                        .orElseThrow()
+                        .sections())
                 .flatExtracting(SourceOperations.Section::entries)
                 .extracting(SourceOperations.Entry::text)
                 .anyMatch(text -> text.contains("The reload test covers this."));
 
         list(space, connected, place, Set.of());
-        assertThat(operations.permits(allowed, work, revision, snapshot.dependencies()))
+        assertThat(in(
+                        allowed.workspaceId(),
+                        () -> operations.permits(allowed, work, revision, snapshot.dependencies())))
                 .isFalse();
-        assertThat(operations.capture(allowed, work, revision)).isEmpty();
-        assertThat(operations.permitsCase(admin, work, saved.accounts(), saved.dependencies()))
+        assertThat(in(allowed.workspaceId(), () -> operations.capture(allowed, work, revision)))
+                .isEmpty();
+        assertThat(in(
+                        admin.workspaceId(),
+                        () -> operations.permitsCase(admin, work, saved.accounts(), saved.dependencies())))
                 .isFalse();
 
         // A saved case keeps its version while the work goes on. Access that ended ends the use of the case.
         list(space, connected, place, Set.of(author.getNativeId()));
         StoredWorkFixtures.change(
                 jdbc, change, Map.of(gitlab ? "description" : "body", "The description says more now."));
-        assertThat(items.currentVersion(item).orElseThrow().value()).isNotEqualTo(revision);
-        assertThat(operations.permits(allowed, work, revision, snapshot.dependencies()))
+        assertThat(in(item.workspaceId(), () -> items.currentVersion(item))
+                        .orElseThrow()
+                        .value())
+                .isNotEqualTo(revision);
+        assertThat(in(
+                        allowed.workspaceId(),
+                        () -> operations.permits(allowed, work, revision, snapshot.dependencies())))
                 .isFalse();
-        assertThat(operations.permitsCase(admin, work, saved.accounts(), saved.dependencies()))
+        assertThat(in(
+                        admin.workspaceId(),
+                        () -> operations.permitsCase(admin, work, saved.accounts(), saved.dependencies())))
                 .isTrue();
         assertThat(operations.permitsCase(
                         new SourceOperations.Access(space, denied.accountId(), "case", "case", 1, "OPERATIONAL"),
@@ -201,7 +227,9 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
                         saved.dependencies()))
                 .isFalse();
         list(space, connected, place, Set.of());
-        assertThat(operations.permitsCase(admin, work, saved.accounts(), saved.dependencies()))
+        assertThat(in(
+                        admin.workspaceId(),
+                        () -> operations.permitsCase(admin, work, saved.accounts(), saved.dependencies())))
                 .isFalse();
     }
 
@@ -224,7 +252,9 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(discussion(capture(fixture)).status()).isEqualTo("partial");
         assertThat(discussion(capture(fixture)).entries()).hasSize(1);
         countComments(fixture, 1);
-        String revision = items.currentVersion(fixture.item()).orElseThrow().value();
+        String revision = in(fixture.item().workspaceId(), () -> items.currentVersion(fixture.item()))
+                .orElseThrow()
+                .value();
         var answered = capture(fixture);
         assertThat(discussion(answered).status()).isEqualTo("complete");
         assertThat(discussion(answered).entries())
@@ -233,12 +263,15 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(answered.dependencies())
                 .contains(CommentErasure.generalKey(
                         access.workspaceId(), fixture.item().itemId(), reply));
-        assertThat(itemSources.commented(access.workspaceId(), fixture.work().id()))
+        assertThat(in(
+                        access.workspaceId(),
+                        () -> itemSources.commented(
+                                access.workspaceId(), fixture.work().id())))
                 .singleElement()
                 .satisfies(copy ->
                         assertThat(copy.getId()).isEqualTo(fixture.item().itemId()));
         assertThat(answered.accounts()).contains(accountId(fixture.other()));
-        assertThat(operations.permits(access, work, revision, answered.dependencies()))
+        assertThat(in(access.workspaceId(), () -> operations.permits(access, work, revision, answered.dependencies())))
                 .isTrue();
 
         // Another workspace of the same person does not see the issue.
@@ -247,8 +280,11 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
         workspaces.saveAndFlush(neighbour);
         var elsewhere =
                 new SourceOperations.Access(neighbour.getId(), access.accountId(), "review", "fixture", 1, "PERSONAL");
-        assertThat(operations.capture(elsewhere, work, revision)).isEmpty();
-        assertThat(operations.permits(elsewhere, work, revision, answered.dependencies()))
+        assertThat(in(elsewhere.workspaceId(), () -> operations.capture(elsewhere, work, revision)))
+                .isEmpty();
+        assertThat(in(
+                        elsewhere.workspaceId(),
+                        () -> operations.permits(elsewhere, work, revision, answered.dependencies())))
                 .isFalse();
 
         // A person who declined takes the words away. The review must not take the rest for the whole discussion.
@@ -259,9 +295,12 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(discussion(partial).entries()).isEmpty();
 
         if (type == IdentityProviderType.GITLAB) {
-            String current = items.currentVersion(fixture.item()).orElseThrow().value();
+            String current = in(fixture.item().workspaceId(), () -> items.currentVersion(fixture.item()))
+                    .orElseThrow()
+                    .value();
             StoredWorkFixtures.change(jdbc, fixture.work(), Map.of("confidential", true));
-            assertThat(operations.capture(access, work, current)).isEmpty();
+            assertThat(in(access.workspaceId(), () -> operations.capture(access, work, current)))
+                    .isEmpty();
         }
     }
 
@@ -338,7 +377,9 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     private SourceOperations.Snapshot capture(Discussed fixture) {
-        String revision = items.currentVersion(fixture.item()).orElseThrow().value();
+        String revision = in(fixture.item().workspaceId(), () -> items.currentVersion(fixture.item()))
+                .orElseThrow()
+                .value();
         return operations
                 .capture(fixture.access(), Long.toString(fixture.item().itemId()), revision)
                 .orElseThrow();
@@ -403,5 +444,9 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
         submitted.setSubmittedAt(comment.getCreatedAt());
         comment.setReview(reviews.saveAndFlush(submitted));
         comments.saveAndFlush(comment);
+    }
+
+    private static <T> T in(long workspace, Supplier<T> read) {
+        return OrganizationJobs.workspace(workspace).call(read::get);
     }
 }

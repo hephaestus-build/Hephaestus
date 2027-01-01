@@ -238,7 +238,7 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     private long feedbackAdminId() {
         return Objects.requireNonNull(
-                persistInstanceAdmin("Feedback administrator").getId());
+                persistOrganizationAdmin("Feedback administrator").getId());
     }
 
     private UUID submitReportWithReporterEmail(Member reporter, String email) {
@@ -453,7 +453,7 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Test
     void shouldRequireOneToFiveHundredReportIdsWhenFilingSavedReports() {
         long adminId = Objects.requireNonNull(
-                persistInstanceAdmin("Feedback administrator").getId());
+                persistOrganizationAdmin("Feedback administrator").getId());
         Consumer<HttpHeaders> admin = headers -> headers.setBearerAuth("mock-jwt-admin-" + adminId);
         String id = UUID.randomUUID().toString();
         for (String body : List.of(
@@ -725,7 +725,7 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     private UUID startErasure(long accountId) {
         long adminId = Objects.requireNonNull(
-                persistInstanceAdmin("Feedback administrator").getId());
+                persistOrganizationAdmin("Feedback administrator").getId());
         UUID requestId =
                 personData.preview(adminId, accountId, List.of()).request().getId();
         personData.requestErasure(requestId, adminId, false, false);

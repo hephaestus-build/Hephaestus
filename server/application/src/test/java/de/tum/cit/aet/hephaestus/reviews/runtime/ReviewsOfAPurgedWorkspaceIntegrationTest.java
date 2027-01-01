@@ -109,6 +109,9 @@ class ReviewsOfAPurgedWorkspaceIntegrationTest extends AbstractCheckAdmissionInt
 
     @BeforeEach
     void setUp() {
+        data = fixtureSql.asCaller(data);
+        lifecycle = fixtureSql.asCaller(lifecycle);
+        admissions = fixtureSql.asCaller(admissions);
         scenario = data.scenario();
         workspace = Objects.requireNonNull(scenario.workspace().getId());
         person = Objects.requireNonNull(scenario.account().getId());

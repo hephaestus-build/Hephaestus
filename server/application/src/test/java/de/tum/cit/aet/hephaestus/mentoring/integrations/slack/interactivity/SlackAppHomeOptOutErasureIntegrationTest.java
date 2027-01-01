@@ -46,6 +46,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackPartic
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackPersonErasureService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackInteractiveReplyAdapter;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.onboarding.SlackAppHomeService;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
@@ -692,8 +693,9 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private void handleBlockActions(ObjectNode action) {
-        transactions.executeWithoutResult(
-                status -> handler.receive(SlackEventFixture.click(workspaceId, action, Instant.now())));
+        OrganizationJobs.workspace(workspaceId)
+                .run(() -> transactions.executeWithoutResult(
+                        status -> handler.receive(SlackEventFixture.click(workspaceId, action, Instant.now()))));
     }
 
     private ObjectNode optOut(String slackUserId) {

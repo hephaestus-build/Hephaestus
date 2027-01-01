@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -157,7 +158,9 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
         ConnectionConfig config = IntegrationKind.GITHUB.equals(kind)
                 ? new GitHubAppConfig(null, null)
                 : new SlackConfig("instance-" + fixtureWorkspaceId, null, null);
-        var connection = new Connection(fixtureWorkspaceId, kind, config);
+        var connection = config instanceof SlackConfig slack
+                ? ConnectionFixtures.slack(fixtureWorkspaceId, slack)
+                : new Connection(fixtureWorkspaceId, kind, config);
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         return Objects.requireNonNull(connections.saveAndFlush(connection).getId());
     }
@@ -231,7 +234,8 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
                 transactions,
                 jdbc,
                 () -> fixtureRows.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", accountId));
-        var callback = CompletableFuture.supplyAsync(() -> store.tryConsume(nonce, binding));
+        var callback =
+                CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(() -> store.tryConsume(nonce, binding)));
         block.commitAfter(callback);
 
         assertThat(callback.get(20, TimeUnit.SECONDS)).isFalse();
@@ -279,10 +283,10 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     private Callable<Boolean> consume(String nonce, ConnectAttempt binding, CountDownLatch ready, CountDownLatch go) {
-        return () -> {
+        return OrganizationJobs.captureCall(() -> {
             ready.countDown();
             go.await(10, TimeUnit.SECONDS);
             return store.tryConsume(nonce, binding);
-        };
+        });
     }
 }

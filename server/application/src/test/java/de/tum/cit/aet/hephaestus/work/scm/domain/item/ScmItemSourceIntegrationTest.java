@@ -1802,7 +1802,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
     private void erase(Fixture fixture, User person) {
         var administrator = new Account("Administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         long adminId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         var erasure = personData

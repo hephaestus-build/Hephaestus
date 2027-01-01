@@ -197,6 +197,10 @@ class QuestionDuringErasureIntegrationTest extends AbstractCheckAdmissionIntegra
 
     /** The listeners run at once: only the order against the question counts here. */
     private void erase(Erasure erasure) {
+        fixtureSql.first().bind().run(() -> tell(erasure));
+    }
+
+    private void tell(Erasure erasure) {
         ToolDisconnects listeners = AopTestUtils.getTargetObject(disconnects);
         var since = Instant.now().minus(Duration.ofDays(1));
         switch (erasure) {

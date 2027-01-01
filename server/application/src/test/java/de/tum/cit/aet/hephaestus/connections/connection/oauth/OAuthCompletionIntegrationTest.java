@@ -41,6 +41,7 @@ import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Clock;
@@ -202,7 +203,9 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private Workspace freshWorkspace(String prefix) {
-        return workspaces.save(WorkspaceTestFixtures.activeWorkspace(prefix + "-" + UUID.randomUUID()));
+        var fresh = workspaces.save(WorkspaceTestFixtures.activeWorkspace(prefix + "-" + UUID.randomUUID()));
+        workspaceMembershipService.createMembership(fresh, actorAccountId, Membership.WorkspaceRole.ADMIN);
+        return fresh;
     }
 
     /** What Hephaestus holds against a new connection of the team. */

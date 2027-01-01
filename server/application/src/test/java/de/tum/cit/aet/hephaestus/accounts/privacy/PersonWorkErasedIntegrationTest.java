@@ -48,7 +48,7 @@ class PersonWorkErasedIntegrationTest extends AbstractWorkspaceIntegrationTest {
         ensureMembership(workspace, user, Membership.WorkspaceRole.MEMBER);
         developer = accountId(user);
         administrator =
-                Objects.requireNonNull(persistInstanceAdmin("Administrator").getId());
+                Objects.requireNonNull(persistOrganizationAdmin("Administrator").getId());
         for (String ts : List.of("1795680900.000001", "1795680000.000000"))
             jdbc.update("""
                     INSERT INTO slack.message (workspace_id,slack_team_id,slack_channel_id,slack_ts,author_account_id,text)

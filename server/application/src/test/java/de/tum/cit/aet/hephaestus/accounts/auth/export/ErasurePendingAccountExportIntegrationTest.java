@@ -120,7 +120,7 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
         workspace = createWorkspace("export-pending", "Hephaestus", "export-pending-org", AccountType.ORG, developer);
         teammate = accountId(developer);
         administrator =
-                Objects.requireNonNull(persistInstanceAdmin("Administrator").getId());
+                Objects.requireNonNull(persistOrganizationAdmin("Administrator").getId());
         var provider = gitProviderRepository.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.GITLAB, "https://export-pending.example"));
         userRepository.saveAndFlush(TestUserFactory.createUser(5622L, "erased-developer", provider));

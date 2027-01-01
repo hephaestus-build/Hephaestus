@@ -590,6 +590,9 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
         String suffix = UUID.randomUUID().toString();
         var owner = persistUser("problem-" + suffix);
         var workspace = createWorkspace("problem-" + suffix, "Problem test", "problem-org", AccountType.ORG, owner);
-        return connections.save(new Connection(workspace.getId(), kind, config));
+        return connections.save(
+                config instanceof SlackConfig slack
+                        ? ConnectionFixtures.slack(workspace.getId(), slack)
+                        : new Connection(workspace.getId(), kind, config));
     }
 }

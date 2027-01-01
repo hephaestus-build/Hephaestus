@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
@@ -101,7 +101,7 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
         long ws = scenario.workspace().getId();
         outline = OutlineTestFixtures.connection(connections, scenario.workspace());
         slack = ended(ConnectionFixtures.slack(ws, new SlackConfig("T99", "Notes", null)));
-        github = ended(new Connection(ws, IntegrationKind.GITHUB, new GitHubPatConfig(null)));
+        github = ended(new Connection(ws, IntegrationKind.GITHUB, new GitHubAppConfig(null, null)));
         derived = Map.of(
                 PULL_REQUEST, derive(data.onOtherWork(scenario, PULL_REQUEST, aSource(), github.getId())),
                 DOCUMENT, derive(data.onOtherWork(scenario, DOCUMENT, aSource(), outline.getId())),

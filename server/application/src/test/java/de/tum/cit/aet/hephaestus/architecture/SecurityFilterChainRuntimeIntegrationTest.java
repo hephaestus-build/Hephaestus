@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.OAuthLoginPaths;
 import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.HostScope;
 import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.AuthRateLimitFilter;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import jakarta.servlet.http.Cookie;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -282,6 +283,7 @@ class SecurityFilterChainRuntimeIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    @UnboundEntryPoint
     void csrfFilterGuardsOnlyTheCookieAppChain() throws Exception {
         assertThat(filterChains).isNotEmpty();
         // Only the app resource-server chain authenticates browser cookies. Worker/webhook and
@@ -313,9 +315,13 @@ class SecurityFilterChainRuntimeIntegrationTest extends BaseIntegrationTest {
         var continued = new AtomicBoolean();
         var authenticated = new AtomicBoolean();
         try {
-            bearer.get().doFilter(request, new MockHttpServletResponse(), (ignoredRequest, ignoredResponse) -> {
-                continued.set(true);
-                authenticated.set(SecurityContextHolder.getContext().getAuthentication() != null);
+            // An earlier filter of the server binds the organization of the host.
+            fixtureSql.first().bind().call(() -> {
+                bearer.get().doFilter(request, new MockHttpServletResponse(), (ignoredRequest, ignoredResponse) -> {
+                    continued.set(true);
+                    authenticated.set(SecurityContextHolder.getContext().getAuthentication() != null);
+                });
+                return null;
             });
         } finally {
             SecurityContextHolder.clearContext();

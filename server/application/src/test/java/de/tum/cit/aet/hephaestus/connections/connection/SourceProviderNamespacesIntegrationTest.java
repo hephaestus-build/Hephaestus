@@ -385,7 +385,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
         assertThat(scope.accountId()).isNull();
         assertThat(scope.outlineDocumentIds()).containsExactly(target.getId());
         var admin = new Account("Administrator");
-        admin.setAppRole(Account.AppRole.APP_ADMIN);
+        admin.setOrganizationAdmin(true);
         long adminId = Objects.requireNonNull(accounts.saveAndFlush(admin).getId());
         var preview = persons.preview(adminId, null, List.of(exact));
         // A document that the person created is their own work: the export carries its title and body.
@@ -442,7 +442,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
         assertThat(scope.identities()).containsExactly(new PersonIdentity(provider.getId(), "U42", "T1"));
         assertThat(first.getState()).isEqualTo(ConnectionState.ACTIVE);
         var admin = new Account("Administrator");
-        admin.setAppRole(Account.AppRole.APP_ADMIN);
+        admin.setOrganizationAdmin(true);
         long adminId = Objects.requireNonNull(accounts.saveAndFlush(admin).getId());
         var preview = persons.preview(adminId, null, scope.identities());
         persons.requestErasure(preview.request().getId(), adminId, true, false);

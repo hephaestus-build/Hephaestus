@@ -1160,7 +1160,7 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
 
     private void eraseAccount(long account) {
         var administrator = new Account("Erasure administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         long admin = Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         UUID request = personData.preview(admin, account, List.of()).request().getId();
         personData.requestErasure(request, admin, true, false);

@@ -6,8 +6,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.StartedSetupDTO;
+import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -29,6 +31,9 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.web.util.UriComponentsBuilder;
 
 class StartedSetupIntegrationTest extends OfferedToolsIntegrationTest {
+    @Autowired
+    private SystemSecrets secrets;
+
     @Autowired
     private WebTestClient client;
 
@@ -146,7 +151,9 @@ class StartedSetupIntegrationTest extends OfferedToolsIntegrationTest {
         var creator = persistUser(name);
         // Only a person who has signed in holds the role of an admin.
         TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identities, creator);
-        return createWorkspace(name, "Setups", name, AccountType.ORG, creator);
+        var created = createWorkspace(name, "Setups", name, AccountType.ORG, creator);
+        WorkFixtures.slackApp(created.getId()).signWith(secrets, "test");
+        return created;
     }
 
     private long join(Workspace joined, Membership.WorkspaceRole role) {

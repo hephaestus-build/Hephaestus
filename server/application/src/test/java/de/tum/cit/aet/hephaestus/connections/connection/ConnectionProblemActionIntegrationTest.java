@@ -256,7 +256,9 @@ class ConnectionProblemActionIntegrationTest extends OfferedToolsIntegrationTest
     }
 
     private Connection connection(ConnectionConfig config, ConnectionProblemType reported, boolean unreadable) {
-        Connection connection = new Connection(workspace.getId(), config.kind(), config);
+        Connection connection = config instanceof SlackConfig slack
+                ? ConnectionFixtures.slack(workspace.getId(), slack)
+                : new Connection(workspace.getId(), config.kind(), config);
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         var writer = unreadable ? new CredentialBundleConverter("z".repeat(32)) : converter;
         connection.setCredentials(new BearerToken("old", null), writer);

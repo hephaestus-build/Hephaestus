@@ -273,7 +273,7 @@ class SessionCopiesErasureIntegrationTest extends BaseIntegrationTest {
         var connection = OutlineTestFixtures.connection(connections, scenario.workspace());
         var document = stored(OutlineTestFixtures.document(mirror, connection));
         document.setCreatedBySubject("erased-writer");
-        mirror.saveAndFlush(document);
+        OrganizationJobs.workspace(workspace).run(() -> mirror.saveAndFlush(document));
         var provider = providers.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.OUTLINE, Objects.requireNonNull(connection.getOrigin())));
         return new PersonIdentity(
@@ -295,8 +295,9 @@ class SessionCopiesErasureIntegrationTest extends BaseIntegrationTest {
 
         switch (end) {
             case DELETED_IN_OUTLINE ->
-                transactions.executeWithoutResult(
-                        status -> documents.deletedInOutline(workspace, Objects.requireNonNull(document.getId())));
+                OrganizationJobs.workspace(workspace)
+                        .run(() -> transactions.executeWithoutResult(status ->
+                                documents.deletedInOutline(workspace, Objects.requireNonNull(document.getId()))));
             case COLLECTION_REMOVED -> removeCollection(outline, document);
             case DISCONNECTED -> disconnect(outline);
         }
@@ -409,7 +410,8 @@ class SessionCopiesErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private void removeCollection(Connection outline, OutlineDocument document) {
-        assertThat(collections.eraseAgain(workspace, outline.getId(), document.getCollectionId()))
+        assertThat(OrganizationJobs.workspace(workspace)
+                        .call(() -> collections.eraseAgain(workspace, outline.getId(), document.getCollectionId())))
                 .isTrue();
     }
 

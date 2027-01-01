@@ -91,7 +91,7 @@ class PersonSettingsIntegrationTest extends AbstractWorkspaceIntegrationTest {
             names = {"ERASING", "FAILED"})
     void shouldRefuseAMarkFromTheAdmissionOfAnErasureUntilItsEnd(PersonDataRequest.State state) {
         long administrator = Objects.requireNonNull(
-                persistInstanceAdmin("Erasure administrator").getId());
+                persistOrganizationAdmin("Erasure administrator").getId());
         var identity =
                 new PersonIdentity(person.getServerId(), person.getNativeId().toString(), null);
         var request = personData

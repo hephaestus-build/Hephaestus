@@ -451,7 +451,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .thenAnswer(call -> call.<String>getArgument(0).endsWith(ready + ".json"));
 
         await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
-            shipping.retry();
+            fixtureSql.first().bind().run(shipping::retry);
             assertThat(fixtureRows.queryForList(
                             "SELECT shipped_at IS NOT NULL FROM privacy_journal WHERE entry_id = ?",
                             Boolean.class,
@@ -509,7 +509,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     private void completeAfterShipping(UUID id) {
         await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
-            shipping.retry();
+            fixtureSql.first().bind().run(shipping::retry);
             personData.run(id);
             assertThat(personData.get(id).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         });

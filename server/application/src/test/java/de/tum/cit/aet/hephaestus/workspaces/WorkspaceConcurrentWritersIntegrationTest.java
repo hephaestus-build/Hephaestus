@@ -418,7 +418,7 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
                 persistUser("erasing-admin-" + UUID.randomUUID().toString().substring(0, 8));
         long administratorUserId = Objects.requireNonNull(administratorUser.getId());
         long administratorId = accountId(administratorUser);
-        jdbc.update("UPDATE account SET status='ACTIVE',app_role='APP_ADMIN' WHERE id=?", administratorId);
+        jdbc.update("UPDATE account SET status='ACTIVE',organization_admin=true WHERE id=?", administratorId);
         var actor = actor(userRepository.findById(fixture.userId()).orElseThrow());
         var person = new PersonIdentity(actor.serverId(), actor.providerUserKey(), null);
         UUID request = Objects.requireNonNull(personData
@@ -493,7 +493,7 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
         var administratorUser =
                 persistUser("erasing-admin-" + UUID.randomUUID().toString().substring(0, 8));
         long administratorId = accountId(administratorUser);
-        jdbc.update("UPDATE account SET status='ACTIVE',app_role='APP_ADMIN' WHERE id=?", administratorId);
+        jdbc.update("UPDATE account SET status='ACTIVE',organization_admin=true WHERE id=?", administratorId);
         var actor = actor(userRepository.findById(fixture.userId()).orElseThrow());
         var person = new PersonIdentity(actor.serverId(), actor.providerUserKey(), null);
         UUID request = Objects.requireNonNull(personData
@@ -591,7 +591,7 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
     void shouldWriteNoDepartureForAPersonThatAnErasureIsDeleting() {
         var fixture = memberFixture();
         long administratorId =
-                Objects.requireNonNull(persistInstanceAdmin("Erasing admin").getId());
+                Objects.requireNonNull(persistOrganizationAdmin("Erasing admin").getId());
         UUID request = admittedErasure(administratorId, fixture.accountId());
 
         ProviderSyncs.sync(transactions, providerSyncLocks, providerMembers, fixture.workspace(), Map.of());
@@ -672,7 +672,7 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
     void shouldLetAProviderSyncFinishWhileAnErasureStepHoldsTheListedPersonsAccount() throws Exception {
         var fixture = memberFixture();
         long administratorId =
-                Objects.requireNonNull(persistInstanceAdmin("Erasing admin").getId());
+                Objects.requireNonNull(persistOrganizationAdmin("Erasing admin").getId());
         admittedErasure(administratorId, fixture.accountId());
 
         CountDownLatch holding = new CountDownLatch(1);
@@ -727,7 +727,7 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
         var administratorUser = persistUser("erasing-admin-" + suffix);
         long administratorUserId = Objects.requireNonNull(administratorUser.getId());
         long administratorId = accountId(administratorUser);
-        jdbc.update("UPDATE account SET status='ACTIVE',app_role='APP_ADMIN' WHERE id=?", administratorId);
+        jdbc.update("UPDATE account SET status='ACTIVE',organization_admin=true WHERE id=?", administratorId);
         UUID request = admittedErasure(administratorId, fixture.accountId());
         ErasureFixtures.pastTheOpenWrites(jdbc, request);
 

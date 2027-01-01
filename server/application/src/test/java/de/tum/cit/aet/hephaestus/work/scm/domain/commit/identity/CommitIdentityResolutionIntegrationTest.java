@@ -253,6 +253,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         callerChanges = fixtureSql.asCaller(changes);
         callerConnections = fixtureSql.asCaller(sourceConnections);
         providers = fixtureSql.asCaller(providers);
+        connections = fixtureSql.asCaller(connections);
         users = fixtureSql.asCaller(users);
         commits = fixtureSql.asCaller(commits);
         contributors = fixtureSql.asCaller(contributors);

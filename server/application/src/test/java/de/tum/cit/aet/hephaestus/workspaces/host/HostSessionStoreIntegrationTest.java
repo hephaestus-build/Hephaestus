@@ -163,7 +163,7 @@ class HostSessionStoreIntegrationTest extends BaseIntegrationTest {
 
     private UUID eraseThroughARequest(long subject) {
         var administrator = AccountFixtures.withStatus("Operator", Account.Status.ACTIVE);
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         long administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         var preview = personData.preview(administratorId, subject, List.of());

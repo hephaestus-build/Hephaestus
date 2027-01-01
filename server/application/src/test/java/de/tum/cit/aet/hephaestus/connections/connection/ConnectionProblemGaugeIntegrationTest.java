@@ -140,6 +140,10 @@ class ConnectionProblemGaugeIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     private Connection connection() {
+        return fixtureSql.first().bind().call(this::connected);
+    }
+
+    private Connection connected() {
         String suffix = UUID.randomUUID().toString();
         Workspace workspace = createWorkspace(
                 "gauge-" + suffix, "Gauge test", "gauge-org", AccountType.ORG, persistUser("gauge-" + suffix));

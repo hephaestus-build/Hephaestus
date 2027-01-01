@@ -1007,6 +1007,10 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     }
 
     private Run connect(boolean app, SyncJobService serverJobs, int cooldownMinutes) {
+        return fixtureSql.first().bind().call(() -> connected(app, serverJobs, cooldownMinutes));
+    }
+
+    private Run connected(boolean app, SyncJobService serverJobs, int cooldownMinutes) {
         ConnectionConfig config = app ? new GitHubAppConfig(123L, null) : new GitHubPatConfig(null);
         Connection connection = new Connection(workspace.getId(), IntegrationKind.GITHUB, config);
         ConnectionFixtures.confirmRoot(connection, new Connection.Root(900L, AccountType.ORG, "initial-group", null));
@@ -1016,10 +1020,9 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
             monitorRepository.saveAndFlush(connectedRepository(
                     workspace, connection.getId(), repository.getNameWithOwner(), repository.getNativeId()));
         }
-        assertThat(fixtureSql.asCaller(syncTargets).getSyncTargetsForScope(workspace.getId(), IntegrationKind.GITHUB))
+        assertThat(syncTargets.getSyncTargetsForScope(workspace.getId(), IntegrationKind.GITHUB))
                 .hasSize(2);
-        fixtureSql
-                .asCaller(new StoredSyncJob(requests, jobs, transactions))
+        new StoredSyncJob(requests, jobs, transactions)
                 .run(
                         new SyncJobRequest(
                                 workspace.getId(),

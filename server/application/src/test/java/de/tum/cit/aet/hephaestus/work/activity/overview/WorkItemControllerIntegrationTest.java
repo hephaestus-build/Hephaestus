@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
@@ -1695,12 +1696,12 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .collect(Collectors.toMap(user -> "github.account." + user.getId(), User::getLogin));
         var acts = activity.stream()
                 .filter(reader -> reader.covers(IntegrationKind.GITHUB))
-                .flatMap(reader -> reader
-                        .activity(
+                .flatMap(reader -> OrganizationJobs.workspace(workspace.getId())
+                        .call(() -> reader.activity(
                                 space,
                                 accountId(author),
                                 Instant.parse("2026-12-22T00:00:00Z"),
-                                Instant.parse("2026-12-23T00:00:00Z"))
+                                Instant.parse("2026-12-23T00:00:00Z")))
                         .events()
                         .stream())
                 .map(event -> names.get(Objects.requireNonNull(event.actor()).key()) + " " + event.kind());
@@ -1780,12 +1781,12 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         var acts = activity.stream()
                 .filter(reader -> reader.covers(IntegrationKind.GITHUB))
-                .flatMap(reader -> reader
-                        .activity(
+                .flatMap(reader -> OrganizationJobs.workspace(workspace.getId())
+                        .call(() -> reader.activity(
                                 Objects.requireNonNull(workspace.getId()),
                                 accountId(author),
                                 Instant.parse("2026-12-21T00:00:00Z"),
-                                Instant.parse("2026-12-23T00:00:00Z"))
+                                Instant.parse("2026-12-23T00:00:00Z")))
                         .events()
                         .stream());
         assertThat(acts)
