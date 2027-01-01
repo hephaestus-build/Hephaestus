@@ -68,13 +68,13 @@ public class DisconnectErasureCheck {
     public static Map<Erased, Set<String>> derivedTables() {
         var tables = new EnumMap<Erased, Set<String>>(Erased.class);
         tables.put(
-                Erased.PRACTICE_RESULTS,
+                Erased.PRACTICE_CHECKS,
                 Set.of(
-                        "result",
+                        "review_check",
                         "problem",
                         "finding",
                         "evidence",
-                        "result_mark",
+                        "check_mark",
                         "review_item",
                         "review_item_copied_identity"));
         tables.put(
@@ -177,7 +177,7 @@ public class DisconnectErasureCheck {
             Workspace workspace, long person, String itemKind, long sourceId, @Nullable Long connectionId) {
         var work = practices.work(
                 workspace, "disconnected-practice", itemKind, sourceId, ReviewAudience.PERSONAL, connectionId);
-        var result = practices.resultWithProblem(work, person, WORDS, WORDS);
+        var result = practices.checkWithProblem(work, person, WORDS, WORDS);
         var piece = practices.feedback(result, FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, WORDS);
         ChatReceipts.insert(jdbc, piece, null, Instant.now());
         assertThat(jdbc.update("""
@@ -198,10 +198,10 @@ public class DisconnectErasureCheck {
      */
     public String seedOtherReview(Workspace workspace, long person, String itemKind) {
         var work = practices.work(workspace, "other-practice", itemKind, 880_901L);
-        var result = practices.resultWithProblem(work, person, OTHER_WORK, OTHER_WORK);
+        var result = practices.checkWithProblem(work, person, OTHER_WORK, OTHER_WORK);
         practices.feedback(result, FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, OTHER_WORK);
         return """
-                SELECT (SELECT count(*) FROM result whole_row WHERE whole_row::text LIKE '%%%1$s%%')
+                SELECT (SELECT count(*) FROM review_check whole_row WHERE whole_row::text LIKE '%%%1$s%%')
                      * (SELECT count(*) FROM feedback whole_row WHERE whole_row::text LIKE '%%%1$s%%')
                 """.formatted(OTHER_WORK);
     }

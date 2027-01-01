@@ -23,7 +23,7 @@ import de.tum.cit.aet.hephaestus.mentoring.feedback.ConversationFeedbackRows;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackPostTestSupport;
 import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesWorkspacePurgeAdapter;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRetentionService;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -105,7 +105,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
     private ApplicationContext context;
 
     @Autowired
-    private ResultRetentionService retention;
+    private CheckRetentionService retention;
 
     /** Slack's next answers to the deletes of Hephaestus's own replies; "deleted" when none is left. */
     private final Deque<SlackReplyDeletion.Outcome> slack = new ArrayDeque<>();
@@ -1676,7 +1676,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     /** Ends the send of {@link #sending} through the real outbox, whose owner keeps the location of the answer. */
-    private void endSend(Asked asked, ActionResult result) {
+    private void endSend(Asked asked, ActionResult check) {
         ActionTestSupport.record(
                 context,
                 new ActionAttempt(
@@ -1693,7 +1693,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
                         null,
                         _ -> false,
                         null),
-                result);
+                check);
         assertThat(jdbc.queryForObject(
                         "SELECT ended_at IS NOT NULL FROM agent_action WHERE id=?", Boolean.class, asked.question()))
                 .isTrue();

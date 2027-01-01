@@ -59,7 +59,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessag
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
@@ -201,7 +201,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     private ItemIndexService items;
 
     @Autowired
-    private ResultRepository results;
+    private CheckRepository checks;
 
     @Autowired
     private FeedbackRepository feedbacks;
@@ -978,7 +978,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private void assertStored(BoundConversation conversation) {
-        assertThat(results.findById(conversation.resultId())).isPresent();
+        assertThat(checks.findById(conversation.checkId())).isPresent();
         assertThat(feedbacks.findById(conversation.feedbackId())).isPresent();
         assertThat(messages.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, TS))
                 .isTrue();
@@ -998,15 +998,15 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         var item = items.importRoot(
                 new ItemRegistration(workspaceId, ThreadEvents.THREAD, threadId, null), connection.getId());
         BoundConversation conversation = SlackThreadTestSupport.seedBoundConversation(
-                reviews, assignments, reviewItems, item, results, feedbacks, bases, workspaceId, practice, memberId);
-        assertThat(results.findById(conversation.resultId())).isPresent();
+                reviews, assignments, reviewItems, item, checks, feedbacks, bases, workspaceId, practice, memberId);
+        assertThat(checks.findById(conversation.checkId())).isPresent();
         assertThat(feedbacks.findById(conversation.feedbackId())).isPresent();
         return conversation;
     }
 
     private void assertErased(BoundConversation conversation) {
         // Bulk erasure does not evict managed objects. Check the rows inside the transaction too.
-        assertThat(results.existsById(conversation.resultId())).isFalse();
+        assertThat(checks.existsById(conversation.checkId())).isFalse();
         assertThat(feedbacks.existsById(conversation.feedbackId())).isFalse();
         assertThat(messages.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, TS))
                 .isFalse();

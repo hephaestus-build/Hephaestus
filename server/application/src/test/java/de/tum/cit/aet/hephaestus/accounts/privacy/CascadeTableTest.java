@@ -232,17 +232,17 @@ class CascadeTableTest extends BaseUnitTest {
                     Action.KEEP,
                     List.of(),
                     "A narrowing changes no message."),
-            // PRACTICE_RESULT
+            // PRACTICE_CHECK
             new Cell(
                     CascadeCause.REMOVAL,
-                    CascadeDependent.PRACTICE_RESULT,
+                    CascadeDependent.PRACTICE_CHECK,
                     Action.KEEP,
                     List.of(),
                     "A practice result is about a provider item's work, such as a Slack thread, not about a"
                             + " conversation entry. Removing an entry changes no result."),
             new Cell(
                     CascadeCause.SOURCE_ERASURE,
-                    CascadeDependent.PRACTICE_RESULT,
+                    CascadeDependent.PRACTICE_CHECK,
                     Action.KEEP,
                     List.of(
                             "mentoring.integrations.slack.events.SlackIngestServiceTest#"
@@ -250,14 +250,14 @@ class CascadeTableTest extends BaseUnitTest {
                             DERIVED_RESULTS + "shouldEraseOnlyTheRowsOfTheEndedWorkUnlessItsToolDeletedIt",
                             DERIVED_RESULTS + "shouldEraseOnlyTheRowsOfTheWorkThatTheEndedConnectionBrought"),
                     "A Slack channel erasure, a Slack disconnect, an Outline disconnect and an SCM mirror erasure"
-                            + " delete the results about their work and the feedback based on them (DerivedResultEraser)."
+                            + " delete the results about their work and the feedback based on them (DerivedCheckEraser)."
                             + " An Outline collection removal"
                             + " does this for the documents whose rows it deletes. A document that Outline deleted and"
                             + " a repository removal keep the results about the work, which follow the feedback"
                             + " retention (personal-data map, practice proof)."),
             new Cell(
                     CascadeCause.ERASURE,
-                    CascadeDependent.PRACTICE_RESULT,
+                    CascadeDependent.PRACTICE_CHECK,
                     Action.ERASE,
                     List.of("accounts.privacy.AccountErasureIntegrationTest"
                             + "#shouldEraseNotMetResultsAndTheirProblemsWithoutTouchingAnotherPersonsResult"),
@@ -265,7 +265,7 @@ class CascadeTableTest extends BaseUnitTest {
                             + " Another person's result loses the proof that names the person."),
             new Cell(
                     CascadeCause.NARROWING,
-                    CascadeDependent.PRACTICE_RESULT,
+                    CascadeDependent.PRACTICE_CHECK,
                     Action.KEEP,
                     List.of(),
                     "A narrowing keeps the source, so the results about its work stay: a stopped repository keeps"
@@ -368,9 +368,9 @@ class CascadeTableTest extends BaseUnitTest {
     static final Map<String, Set<CascadeDependent>> DEPENDENT_STORES = Map.ofEntries(
             Map.entry("agent_action", EnumSet.of(CascadeDependent.WAITING_SLACK_MESSAGE)),
             Map.entry("account_export", EnumSet.of(CascadeDependent.EXPORT)),
-            Map.entry("result", EnumSet.of(CascadeDependent.PRACTICE_RESULT)),
-            Map.entry("feedback", EnumSet.of(CascadeDependent.PRACTICE_RESULT)),
-            Map.entry("review_item", EnumSet.of(CascadeDependent.PRACTICE_RESULT)));
+            Map.entry("review_check", EnumSet.of(CascadeDependent.PRACTICE_CHECK)),
+            Map.entry("feedback", EnumSet.of(CascadeDependent.PRACTICE_CHECK)),
+            Map.entry("review_item", EnumSet.of(CascadeDependent.PRACTICE_CHECK)));
 
     /**
      * The stores of the person-data map that hold no words of a conversation entry. A provider's own record of a Slack
@@ -508,10 +508,10 @@ class CascadeTableTest extends BaseUnitTest {
             "provider_event_replay",
             "research_disclosure",
             "research_disclosure_subject",
-            "migrated_result_text",
-            "result_mark",
-            "result_mark_created_actor",
-            "result_mark_removed_actor",
+            "migrated_check_text",
+            "check_mark",
+            "check_mark_created_actor",
+            "check_mark_removed_actor",
             "review",
             "review_batch",
             "review_feedback",

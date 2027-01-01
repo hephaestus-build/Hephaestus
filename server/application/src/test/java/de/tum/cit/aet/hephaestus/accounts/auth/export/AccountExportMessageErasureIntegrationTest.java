@@ -13,10 +13,10 @@ import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackOutcomes;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentoring.memory.ProfileRemovalAdapter;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.EmptyMentorHistory;
 import de.tum.cit.aet.hephaestus.testconfig.HeapOrder;
@@ -177,8 +177,8 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest imp
     void shouldCommitSourceExpiryAndConcurrentPersonErasure() throws Exception {
         var scenario = data.scenario();
         long owner = Objects.requireNonNull(scenario.account().getId());
-        var result = data.result(scenario, ResultOutcome.NOT_MET, AT);
-        UUID feedback = deliveredFeedback(result, owner, "DELIVERED", null, "Feedback that is erased.");
+        var check = data.check(scenario, CheckOutcome.NOT_MET, AT);
+        UUID feedback = deliveredFeedback(check, owner, "DELIVERED", null, "Feedback that is erased.");
         var transactions = new TransactionTemplate(transactionManager);
         long first = Objects.requireNonNull(jdbc.queryForObject("SELECT nextval('account_export_id_seq')", Long.class));
         long second =
@@ -231,17 +231,17 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest imp
     void shouldExpireTheReadyExportOfTheDeveloperWhoseFeedbackAnErasureDeletes() {
         var scenario = data.scenario();
         long developer = Objects.requireNonNull(scenario.account().getId());
-        var result = data.result(scenario, ResultOutcome.NOT_MET, AT);
+        var check = data.check(scenario, CheckOutcome.NOT_MET, AT);
         UUID derived = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,"
                         + "delivered_at) VALUES (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'ON_WORK','DELIVERED',?,?,?)",
                 derived,
-                result.getWorkspaceId(),
-                result.getReviewId(),
-                result.getItemId(),
-                result.getItemId(),
-                result.getWorkspaceId(),
+                check.getWorkspaceId(),
+                check.getReviewId(),
+                check.getItemId(),
+                check.getItemId(),
+                check.getWorkspaceId(),
                 developer,
                 "Feedback derived from the erased person's review.",
                 Timestamp.from(AT),
@@ -265,17 +265,17 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest imp
     void shouldExpireTheReadyExportWhenAnErasureDeletesAPostedPieceBeforeItsFeedback() {
         var scenario = data.scenario();
         long developer = Objects.requireNonNull(scenario.account().getId());
-        var result = data.result(scenario, ResultOutcome.NOT_MET, AT);
+        var check = data.check(scenario, CheckOutcome.NOT_MET, AT);
         UUID feedback = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,"
                         + "delivered_at) VALUES (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'ON_WORK','DELIVERED','Kept feedback.',?,?)",
                 feedback,
-                result.getWorkspaceId(),
-                result.getReviewId(),
-                result.getItemId(),
-                result.getItemId(),
-                result.getWorkspaceId(),
+                check.getWorkspaceId(),
+                check.getReviewId(),
+                check.getItemId(),
+                check.getItemId(),
+                check.getWorkspaceId(),
                 developer,
                 Timestamp.from(AT),
                 Timestamp.from(AT));
@@ -294,7 +294,7 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest imp
                        state,posted_at FROM sample JOIN stored USING(id)
                 """,
                         piece,
-                        result.getWorkspaceId(),
+                        check.getWorkspaceId(),
                         feedback,
                         "A note that quoted the erased person.",
                         Timestamp.from(AT),
@@ -315,17 +315,17 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest imp
     void shouldExpireTheReadyExportOfTheDeveloperWhoseFeedbackIsWithdrawn() {
         var scenario = data.scenario();
         long developer = Objects.requireNonNull(scenario.account().getId());
-        var result = data.result(scenario, ResultOutcome.NOT_MET, AT);
+        var check = data.check(scenario, CheckOutcome.NOT_MET, AT);
         UUID withdrawn = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,"
                         + "delivered_at) VALUES (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'ON_WORK','DELIVERED',?,?,?)",
                 withdrawn,
-                result.getWorkspaceId(),
-                result.getReviewId(),
-                result.getItemId(),
-                result.getItemId(),
-                result.getWorkspaceId(),
+                check.getWorkspaceId(),
+                check.getReviewId(),
+                check.getItemId(),
+                check.getItemId(),
+                check.getWorkspaceId(),
                 developer,
                 "Feedback that turned out to be wrong.",
                 Timestamp.from(AT),
@@ -336,11 +336,11 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest imp
         long unrelatedExport = readyExport(unrelated);
         assertThat(payload(developerExport, developer)).contains("Feedback that turned out to be wrong.");
 
-        decide(result.getWorkspaceId(), withdrawn, "RESTORE");
+        decide(check.getWorkspaceId(), withdrawn, "RESTORE");
         assertThat(read(developerExport, developer).getStatus())
                 .as("a decision that hides nothing leaves the export")
                 .isEqualTo(AccountExport.Status.READY);
-        decide(result.getWorkspaceId(), withdrawn, "WITHDRAW");
+        decide(check.getWorkspaceId(), withdrawn, "WITHDRAW");
 
         AccountExport expired = read(developerExport, developer);
         assertThat(expired.getStatus()).isEqualTo(AccountExport.Status.EXPIRED);
@@ -355,18 +355,18 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest imp
     void shouldExpireTheReadyExportThatShowsAnEditOfTheWithdrawnFeedback() {
         var scenario = data.scenario();
         long developer = Objects.requireNonNull(scenario.account().getId());
-        var result = data.result(scenario, ResultOutcome.NOT_MET, AT);
-        UUID original = deliveredFeedback(result, developer, "REPLACED", null, "The first version of the feedback.");
+        var check = data.check(scenario, CheckOutcome.NOT_MET, AT);
+        UUID original = deliveredFeedback(check, developer, "REPLACED", null, "The first version of the feedback.");
         // Replaced before its delivery, so only the edit chain leads from the withdrawn feedback to a delivered one.
         jdbc.update("UPDATE feedback SET delivered_at = NULL WHERE id = ?", original);
-        deliveredFeedback(result, developer, "DELIVERED", original, "The edited feedback that is withdrawn.");
+        deliveredFeedback(check, developer, "DELIVERED", original, "The edited feedback that is withdrawn.");
         long exportId = readyExport(developer);
         assertThat(payload(exportId, developer))
                 .as("the export shows only the edit")
                 .contains("The edited feedback that is withdrawn.")
                 .doesNotContain("The first version of the feedback.");
 
-        decide(result.getWorkspaceId(), original, "WITHDRAW");
+        decide(check.getWorkspaceId(), original, "WITHDRAW");
 
         AccountExport expired = read(exportId, developer);
         assertThat(expired.getStatus()).isEqualTo(AccountExport.Status.EXPIRED);
@@ -379,9 +379,9 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest imp
     void shouldExpireTheReadyExportWhenACorrectionRetractsAPostedFinding() {
         var scenario = data.scenario();
         long developer = Objects.requireNonNull(scenario.account().getId());
-        var result = data.result(scenario, ResultOutcome.NOT_MET, AT);
-        long workspace = result.getWorkspaceId();
-        UUID feedbackId = deliveredFeedback(result, developer, "DELIVERED", null, "Feedback with one posted finding.");
+        var check = data.check(scenario, CheckOutcome.NOT_MET, AT);
+        long workspace = check.getWorkspaceId();
+        UUID feedbackId = deliveredFeedback(check, developer, "DELIVERED", null, "Feedback with one posted finding.");
         UUID piece = postedFinding(workspace, feedbackId);
         long exportId = readyExport(developer);
         assertThat(payload(exportId, developer)).contains("A finding that turned out to be wrong.");
@@ -405,9 +405,9 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest imp
     void shouldKeepTheExportWhenOnlyTheRequestToRemoveACommentChanges() {
         var scenario = data.scenario();
         long developer = Objects.requireNonNull(scenario.account().getId());
-        var result = data.result(scenario, ResultOutcome.NOT_MET, AT);
-        long workspace = result.getWorkspaceId();
-        UUID feedbackId = deliveredFeedback(result, developer, "DELIVERED", null, "Feedback with one posted finding.");
+        var check = data.check(scenario, CheckOutcome.NOT_MET, AT);
+        long workspace = check.getWorkspaceId();
+        UUID feedbackId = deliveredFeedback(check, developer, "DELIVERED", null, "Feedback with one posted finding.");
         UUID piece = postedFinding(workspace, feedbackId);
         long exportId = readyExport(developer);
         assertThat(payload(exportId, developer)).contains("A finding that turned out to be wrong.");
@@ -425,9 +425,9 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest imp
     void shouldKeepTheExportWhenTheFeedbackOfARetractedFindingWasNeverDelivered() {
         var scenario = data.scenario();
         long developer = Objects.requireNonNull(scenario.account().getId());
-        var result = data.result(scenario, ResultOutcome.NOT_MET, AT);
-        long workspace = result.getWorkspaceId();
-        UUID feedbackId = deliveredFeedback(result, developer, "READY", null, "Feedback that awaits delivery.");
+        var check = data.check(scenario, CheckOutcome.NOT_MET, AT);
+        long workspace = check.getWorkspaceId();
+        UUID feedbackId = deliveredFeedback(check, developer, "READY", null, "Feedback that awaits delivery.");
         jdbc.update("UPDATE feedback SET delivered_at=NULL WHERE workspace_id=? AND id=?", workspace, feedbackId);
         UUID piece = postedFinding(workspace, feedbackId);
         long exportId = readyExport(developer);
@@ -467,12 +467,12 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest imp
     void shouldExpireTheReadyExportWhenAQuietEditReplacesTheDeliveredOriginal() {
         var scenario = data.scenario();
         long developer = Objects.requireNonNull(scenario.account().getId());
-        var result = data.result(scenario, ResultOutcome.NOT_MET, AT);
-        long workspace = result.getWorkspaceId();
-        UUID original = deliveredFeedback(result, developer, "DELIVERED", null, "The original words of the feedback.");
+        var check = data.check(scenario, CheckOutcome.NOT_MET, AT);
+        long workspace = check.getWorkspaceId();
+        UUID original = deliveredFeedback(check, developer, "DELIVERED", null, "The original words of the feedback.");
         long exportId = readyExport(developer);
         assertThat(payload(exportId, developer)).contains("The original words of the feedback.");
-        deliveredFeedback(result, developer, "DELIVERED", original, "The quietly edited feedback.");
+        deliveredFeedback(check, developer, "DELIVERED", original, "The quietly edited feedback.");
 
         moveOriginal(workspace, original, FeedbackState.DELIVERED);
         assertThat(read(exportId, developer).getStatus())
@@ -523,13 +523,13 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest imp
             AccountExport.Status status) {
         var scenario = data.scenario();
         long developer = Objects.requireNonNull(scenario.account().getId());
-        var result = data.result(scenario, ResultOutcome.NOT_MET, AT);
+        var check = data.check(scenario, CheckOutcome.NOT_MET, AT);
         String words = "Feedback before the update.";
-        UUID id = deliveredFeedback(result, developer, before.name(), null, words);
+        UUID id = deliveredFeedback(check, developer, before.name(), null, words);
         if (!delivered) {
             jdbc.update(
                     "UPDATE feedback SET delivered_at = NULL WHERE workspace_id = ? AND id = ?",
-                    result.getWorkspaceId(),
+                    check.getWorkspaceId(),
                     id);
         }
         long exportId = readyExport(developer);
@@ -539,7 +539,7 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest imp
                 after.name(),
                 bodyChanged ? "Feedback after the update." : words,
                 Timestamp.from(AT),
-                result.getWorkspaceId(),
+                check.getWorkspaceId(),
                 id);
 
         var export = read(exportId, developer);
@@ -556,17 +556,17 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest imp
         });
     }
 
-    private UUID deliveredFeedback(Result result, long developer, String state, @Nullable UUID replaces, String body) {
+    private UUID deliveredFeedback(ReviewCheck check, long developer, String state, @Nullable UUID replaces, String body) {
         UUID id = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,"
                         + "delivered_at,replaces_id,composition) VALUES (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'ON_WORK',?,?,?,?,?,CAST(? AS jsonb))",
                 id,
-                result.getWorkspaceId(),
-                result.getReviewId(),
-                result.getItemId(),
-                result.getItemId(),
-                result.getWorkspaceId(),
+                check.getWorkspaceId(),
+                check.getReviewId(),
+                check.getItemId(),
+                check.getItemId(),
+                check.getWorkspaceId(),
                 developer,
                 state,
                 body,

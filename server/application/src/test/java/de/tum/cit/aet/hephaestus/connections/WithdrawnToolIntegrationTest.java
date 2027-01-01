@@ -24,9 +24,9 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.integrations.quillroom.QuillroomConnection;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookController;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -95,7 +95,7 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
     private ReviewIntegrationData data;
 
     @Autowired
-    private ResultRepository results;
+    private CheckRepository checks;
 
     @BeforeEach
     void clean() {
@@ -172,11 +172,11 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
         var item = items.importRoot(new ItemRegistration(ws, DocumentEvents.DOCUMENT, withdrawn, null), id);
         assertThat(item.itemId()).isEqualTo(target.item().getId());
         assertThat(item.sourceTool()).isEqualTo(stored.getKind().name());
-        var removed = data.result(target, ResultOutcome.NOT_MET, Instant.now()).getId();
-        var result = data.result(peer, ResultOutcome.NOT_MET, Instant.now());
-        var retained = result.getId();
+        var removed = data.check(target, CheckOutcome.NOT_MET, Instant.now()).getId();
+        var check = data.check(peer, CheckOutcome.NOT_MET, Instant.now());
+        var retained = check.getId();
         var isolated =
-                data.result(elsewhere, ResultOutcome.NOT_MET, Instant.now()).getId();
+                data.check(elsewhere, CheckOutcome.NOT_MET, Instant.now()).getId();
         assertThat(items.workspacesWithSources(Set.of(DocumentEvents.DOCUMENT.value()), List.of(source)))
                 .containsExactly(ws);
         var partKind = new ItemKind("test.part");
@@ -186,7 +186,7 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
         var exported = new SourceItems.Match(ws, peer.item().getId(), true);
         var part = new SourceItems.Match(ws, child.itemId(), false);
         assertThat(personalReviews.reviewIds(null, List.of(), List.of(), List.of(source)))
-                .containsExactly(result.getReviewId());
+                .containsExactly(check.getReviewId());
         assertThat(items.idsOfSources(
                         ws, List.of(new ItemIndexService.Source(DocumentEvents.DOCUMENT.value(), source))))
                 .isEmpty();
@@ -221,9 +221,9 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
         documents.deselect(item);
         assertThat(restored.disconnectAgain(stored.getWorkspaceId(), id, Instant.now()))
                 .isFalse();
-        assertThat(results.findByIdAndWorkspaceId(removed, ws)).isEmpty();
-        assertThat(results.findByIdAndWorkspaceId(retained, ws)).isPresent();
-        assertThat(results.findByIdAndWorkspaceId(isolated, other.workspace().getId()))
+        assertThat(checks.findByIdAndWorkspaceId(removed, ws)).isEmpty();
+        assertThat(checks.findByIdAndWorkspaceId(retained, ws)).isPresent();
+        assertThat(checks.findByIdAndWorkspaceId(isolated, other.workspace().getId()))
                 .isPresent();
         assertThat(copies.find(List.of(), List.of(), List.of(source))).containsExactlyInAnyOrder(exported, part);
     }

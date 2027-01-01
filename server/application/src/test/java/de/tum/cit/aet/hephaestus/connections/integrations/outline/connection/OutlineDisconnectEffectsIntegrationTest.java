@@ -97,7 +97,7 @@ class OutlineDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrati
         tables.put(Erased.COLLECTIONS, Set.of("outline.collection"));
 
         var kept = DisconnectErasureCheck.keptEverywhere();
-        kept.put(Kept.OTHER_RESULTS, check.seedOtherReview(workspace, person, "scm.pull_request"));
+        kept.put(Kept.OTHER_CHECKS, check.seedOtherReview(workspace, person, "scm.pull_request"));
 
         check.verify(connection, strategy, false, person, tables, kept);
     }
