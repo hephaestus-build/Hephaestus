@@ -5,6 +5,7 @@ export const setup = {
 	source: tool,
 	scope: { one: "file", many: "files" },
 	add: { label: "Connect", rest: tool.name },
+	offers: "Designs and boards in Work, and reviews of the files you choose.",
 	select: () => "Include a Figma file, a FigJam board or a folder.",
 	credentials: {
 		credential: "token",

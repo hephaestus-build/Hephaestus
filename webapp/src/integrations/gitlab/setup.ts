@@ -31,6 +31,7 @@ export const setup = {
 	syncProgress: true,
 	select: selectForReview,
 	add: { label: "Add group", rest: `to ${tool.name}` },
+	offers: "Reviews of merge requests, issues, and code in the projects you choose.",
 	scmDisconnect: () => "GITLAB",
 	manualTokenRevocation: "BOT_TOKEN",
 	credentials: {

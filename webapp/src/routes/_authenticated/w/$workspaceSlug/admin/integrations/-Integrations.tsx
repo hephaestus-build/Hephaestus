@@ -175,7 +175,8 @@ export function Integrations({ workspaceSlug, search, draft, headingId }: Integr
 	);
 	const tools = kinds.flatMap((kind): WorkspaceConnectionTool[] => {
 		const entries = catalog.filter((entry) => entry.kind === kind);
-		const words = setupByProvider.get(kind)?.add;
+		const setup = setupByProvider.get(kind);
+		const words = setup?.add;
 		const { name, mark } = toolSource(kind);
 		const rows = levelOf(kind)
 			? connections
@@ -190,7 +191,9 @@ export function Integrations({ workspaceSlug, search, draft, headingId }: Integr
 				? { ...words, link: <DetailStackLink entry={{ kind: "add", id: kind }} /> }
 				: undefined;
 		const scope = connectionScope({ kind, scope: entries[0]?.scope });
-		return rows.length > 0 || add ? [{ kind, name, mark, scope, add, connections: rows }] : [];
+		return rows.length > 0 || add
+			? [{ kind, name, mark, scope, offers: setup?.offers, add, connections: rows }]
+			: [];
 	});
 
 	const nameOf = (entry: (typeof stack)[number]) => {

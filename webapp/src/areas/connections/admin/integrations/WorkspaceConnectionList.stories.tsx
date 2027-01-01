@@ -3,6 +3,7 @@ import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { ConnectionDetail, ConnectionProgress } from "@/api/types.gen";
+import { setupByProvider } from "@/integrations/setup";
 import { toolSource } from "@/integrations/tools";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -13,20 +14,6 @@ import {
 	type WorkspaceConnectionRow,
 	type WorkspaceConnectionTool,
 } from "./WorkspaceConnectionList";
-
-const WORDS: Record<
-	string,
-	{ scope: WorkspaceConnectionTool["scope"]; add: string; rest: string }
-> = {
-	GITHUB: {
-		scope: { one: "repository", many: "repositories" },
-		add: "Add organization",
-		rest: "to GitHub",
-	},
-	GITLAB: { scope: { one: "project", many: "projects" }, add: "Add group", rest: "to GitLab" },
-	SLACK: { scope: { one: "channel", many: "channels" }, add: "Connect", rest: "Slack" },
-	OUTLINE: { scope: { one: "collection", many: "collections" }, add: "Connect", rest: "Outline" },
-};
 
 function link(id: number) {
 	return <Link to="." search={{ detail: [`connection:${id}`] }} resetScroll={false} />;
@@ -73,18 +60,20 @@ function tool(
 	offered = true,
 ): WorkspaceConnectionTool {
 	const { name, mark } = toolSource(kind);
+	const setup = setupByProvider.get(kind);
 	return {
 		kind,
 		name,
 		mark,
-		scope: WORDS[kind]?.scope ?? { one: "resource", many: "resources" },
-		add: offered
-			? {
-					label: WORDS[kind]?.add ?? "Connect",
-					rest: WORDS[kind]?.rest ?? name,
-					link: <Link to="." search={{ detail: [`add:${kind}`] }} resetScroll={false} />,
-				}
-			: undefined,
+		scope: setup?.scope ?? { one: "resource", many: "resources" },
+		offers: setup?.offers,
+		add:
+			offered && setup?.add
+				? {
+						...setup.add,
+						link: <Link to="." search={{ detail: [`add:${kind}`] }} resetScroll={false} />,
+					}
+				: undefined,
 		connections,
 	};
 }
@@ -128,13 +117,24 @@ export const SeveralConnections = meta.story({
 	},
 });
 
-/** A new workspace: each tool that the instance offers, with its way to connect. */
+/** A new workspace: each tool that the instance offers, what it brings, and its way to connect. */
 export const NoConnections = meta.story({
 	args: {
-		tools: [tool("GITHUB", []), tool("GITLAB", []), tool("SLACK", []), tool("OUTLINE", [])],
+		tools: [
+			tool("GITHUB", []),
+			tool("GITLAB", []),
+			tool("SLACK", []),
+			tool("OUTLINE", []),
+			tool("FIGMA", []),
+		],
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("listitem")).toBeNull();
+		await expect(
+			within(canvas.getByRole("region", { name: "Figma" })).getByText(
+				"Designs and boards in Work, and reviews of the files you choose.",
+			),
+		).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Add group to GitLab" })).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Connect Slack" })).toBeVisible();
 	},
@@ -152,8 +152,13 @@ export const TwoOutlineConnections = meta.story({
 	},
 });
 
+/** A connected tool shows its connection. Only a tool without one says what it brings. */
 export const OneConnection = meta.story({
 	args: { tools: [tool("GITHUB", [acme]), tool("GITLAB", []), tool("SLACK", [])] },
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByText(/pull requests/u)).toBeNull();
+		await expect(canvas.getByText(/merge requests/u)).toBeVisible();
+	},
 });
 
 /** The row names the problem and its one next step. The other connection of the tool is not affected. */

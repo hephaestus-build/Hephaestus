@@ -197,6 +197,8 @@ describe("the Figma connection of a workspace", () => {
 			]),
 		);
 		expect(placesOf(dialog)).toStrictEqual(["access"]);
+		// The list behind the step says what the connection brings.
+		screen.getByText("Designs and boards in Work, and reviews of the files you choose.");
 		// No connection means no files to read: the level asks for none.
 		expect(level.queryByRole("heading", { name: "Files" })).toBeNull();
 	});

@@ -39,6 +39,7 @@ export const setup = {
 	syncProgress: true,
 	select: selectForReview,
 	add: { label: "Add organization", rest: `to ${tool.name}` },
+	offers: "Reviews of pull requests, issues, and code in the repositories you choose.",
 	scmDisconnect: (entry) => (entry.managedAtProvider ? "GITHUB_APP" : "GITHUB_TOKEN"),
 	/** An installation ID alone cannot establish the administration URL. */
 	installationUrl: (entry) =>

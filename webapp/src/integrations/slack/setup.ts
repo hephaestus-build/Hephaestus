@@ -7,6 +7,8 @@ export const setup = {
 	source: tool,
 	scope: { one: "channel", many: "channels" },
 	add: { label: "Connect", rest: tool.name },
+	offers:
+		"Conversations with Hephaestus in direct messages, and answers in the channels you choose.",
 	select: (noun, name) => `Choose ${article(noun)} to monitor in ${name}.`,
 	credentials: {
 		...TOKEN,

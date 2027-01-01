@@ -6,6 +6,8 @@ export const setup = {
 	source: tool,
 	scope: { one: "collection", many: "collections" },
 	add: { label: "Connect", rest: tool.name },
+	offers:
+		"Answers that use your documents, and reviews of the documents in the collections you choose.",
 	select: (noun, name) => `Select ${article(noun)} to sync from ${name}.`,
 	credentials: {
 		credential: "API key",

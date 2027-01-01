@@ -27,6 +27,8 @@ export interface WorkspaceConnectionTool {
 	mark?: Glyph;
 	/** What a connection of this tool includes, in the tool's own word. */
 	scope: { one: string; many: string };
+	/** What a connection of this tool brings. The list says it while the tool has none. */
+	offers?: string;
 	/** Present while an admin can connect one more here. */
 	add?: { label: string; rest: string; link: ReactElement };
 	connections: readonly WorkspaceConnectionRow[];
@@ -140,14 +142,15 @@ function ConnectionRow({
 
 /**
  * The connections of a workspace, by tool. Integrations and the creation of a workspace show the same
- * list. A tool without a connection is its heading and its add link.
+ * list. A tool without a connection is its heading, what it brings, and its add link.
  */
 export function WorkspaceConnectionList({ tools }: WorkspaceConnectionListProps) {
 	return (
 		<div className="flex flex-col gap-8">
-			{tools.map(({ kind, name, mark: Mark, scope, add, connections }) => (
+			{tools.map(({ kind, name, mark: Mark, scope, offers, add, connections }) => (
 				<Section
 					key={kind}
+					description={connections.length === 0 ? offers : undefined}
 					title={
 						<span className="flex items-center gap-2">
 							{Mark && <Mark aria-hidden size={20} />}

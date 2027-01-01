@@ -64,6 +64,8 @@ export interface Setup {
 	source: Pick<LibraryAdapter, "provider" | "name" | "mark" | "order">;
 	/** The button that connects one more, and the rest of its name for a reader who does not see the heading: "Add organization", "to GitHub". Absent when the tool is not connected on Integrations. */
 	add?: { label: string; rest: string };
+	/** What a workspace gets from a connection, for the list before one exists. */
+	offers: string;
 	scope: ScopeWords;
 	select?: (scope: ScopeWords, name: string) => string;
 	syncProgress?: boolean;

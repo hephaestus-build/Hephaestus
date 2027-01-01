@@ -83,7 +83,8 @@ function IntegrationsBehind({
 	tool: ReturnType<typeof levelTool>;
 	connected: boolean;
 }) {
-	const add = setupByProvider.get(tool.kind)?.add;
+	const setup = setupByProvider.get(tool.kind);
+	const add = setup?.add;
 	return (
 		<PageLayout>
 			<PageHeader title="Integrations" />
@@ -94,6 +95,7 @@ function IntegrationsBehind({
 						name: tool.name,
 						mark: tool.mark,
 						scope: tool.scope,
+						offers: setup?.offers,
 						add:
 							connected || add === undefined
 								? undefined
