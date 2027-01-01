@@ -18,13 +18,14 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.ai.spi.HistoryCustody;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
-import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -70,7 +71,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import tools.jackson.databind.JsonNode;
@@ -475,8 +475,18 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(oldest.getId());
     }
 
+    @Test
+    void shouldKeepBoardProblemsOutOfPersonalHistory(@Autowired BoardStorageData boards) {
+        long workspace = scenario.workspace().getId();
+        OrganizationJobs.workspace(workspace).run(() -> {
+            var board = boards.review(scenario, scenarioAccountId, "Board", Instant.now());
+            assertThat(assessments.checkOfProblem(workspace, scenarioAccountId, board.problemId()))
+                    .isEmpty();
+        });
+    }
+
     @ParameterizedTest
-    @ValueSource(strings = {"colleague", "another workspace", "left", "board review", "withdrawn source"})
+    @ValueSource(strings = {"colleague", "another workspace", "left", "withdrawn source"})
     void shouldNotReadTheResultOfAProblemThatTheDeveloperMayNotRead(String restriction) {
         long workspace = scenario.workspace().getId();
         var check = data.check(scenario, CheckOutcome.NOT_MET, Instant.now());
@@ -499,7 +509,6 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
             case "left" ->
                 fixtureRows.update(
                         "UPDATE membership SET left_at=now() WHERE workspace_id=? AND account_id=?", workspace, reader);
-            case "board review" -> new BoardReviewRows(JdbcClient.create(jdbc)).asBoardReview(check.getReviewId());
             case "withdrawn source" -> decide(purpose -> false);
             default -> throw new IllegalArgumentException(restriction);
         }
@@ -771,8 +780,11 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
     }
 
     private String storedVersion(ReviewIntegrationData.Scenario work) {
-        var ref = productItems.require(work.workspace().getId(), work.item().getId());
-        return productItems.pin(ref, null).version().value();
+        long workspace = work.workspace().getId();
+        return OrganizationJobs.workspace(workspace).call(() -> {
+            var ref = productItems.require(workspace, work.item().getId());
+            return productItems.pin(ref, null).version().value();
+        });
     }
 
     /** The conversation's overview and its detail read state the same comparison. */
