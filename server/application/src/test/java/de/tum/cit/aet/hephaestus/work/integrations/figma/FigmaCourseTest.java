@@ -224,8 +224,12 @@ class FigmaCourseTest {
                         "\"x\":-5,\"y\":7,\"region_width\":30,\"region_height\":20"));
         var content = new FigmaFileComments(1, List.of(note)).content("9");
         var part = content.value().parts().getFirst();
-        assertThat(part.content()).contains("Canvas at (-5, 7) · 30 × 20 · pin at bottom-right").doesNotContain("writer", "2026-03-05");
-        assertThat(FigmaFileController.FigmaPartDTO.from(part).content()).startsWith("2026-03-05T13:00:00Z").doesNotContain("writer");
+        assertThat(part.content())
+                .contains("Canvas at (-5, 7) · 30 × 20 · pin at bottom-right")
+                .doesNotContain("writer", "2026-03-05");
+        assertThat(FigmaFileController.FigmaPartDTO.from(part).content())
+                .startsWith("2026-03-05T13:00:00Z")
+                .doesNotContain("writer");
         assertThat(part.byline())
                 .isNotNull()
                 .satisfies(author -> assertThat(author.name()).isNull());
@@ -235,7 +239,8 @@ class FigmaCourseTest {
     @Test
     void shouldKeepVersionAuthorsInTheBylineAndNeverDisplayTheirId() {
         var client = connected();
-        var file = new FigmaFileRepository.Selected("9", "abc123", "Checkout", "figma", "41", UUID.randomUUID(), true, "file:abc123");
+        var file = new FigmaFileRepository.Selected(
+                "9", "abc123", "Checkout", "figma", "41", UUID.randomUUID(), true, "file:abc123");
         answer("""
                 {"versions":[
                 {"id":"41","user":{"id":"writer","handle":"Sam"},"created_at":"2026-03-05T13:00:00Z","label":"Checkout","description":"Saved cards"},
@@ -244,9 +249,13 @@ class FigmaCourseTest {
         var history = FigmaRead.versions(client, file, Optional.empty());
         var parts = history.value().parts();
         assertThat(parts).extracting(part -> part.content()).containsExactly("Checkout Saved cards", "Version 40");
-        assertThat(history.writers()).extracting(writer -> writer.subject()).containsExactlyInAnyOrder("writer", "other");
-        assertThat(FigmaFileController.FigmaPartDTO.from(parts.getFirst()).content()).isEqualTo("Sam · 2026-03-05T13:00:00Z Checkout Saved cards");
-        assertThat(FigmaFileController.FigmaPartDTO.from(parts.getLast()).content()).isEqualTo("2026-03-04T13:00:00Z Version 40");
+        assertThat(history.writers())
+                .extracting(writer -> writer.subject())
+                .containsExactlyInAnyOrder("writer", "other");
+        assertThat(FigmaFileController.FigmaPartDTO.from(parts.getFirst()).content())
+                .isEqualTo("Sam · 2026-03-05T13:00:00Z Checkout Saved cards");
+        assertThat(FigmaFileController.FigmaPartDTO.from(parts.getLast()).content())
+                .isEqualTo("2026-03-04T13:00:00Z Version 40");
     }
 
     private JsonNode body(ClientRequest request) {
@@ -311,7 +320,9 @@ class FigmaCourseTest {
         assertThat(question.content())
                 .contains("Frame 6:7 at (0, 0)", "Which button?")
                 .doesNotContain("node_offset", "Sam", "author", "2026-03-05");
-        assertThat(FigmaFileController.FigmaPartDTO.from(question).content()).startsWith("Sam · 2026-03-05T13:02:00Z ").containsOnlyOnce("Sam");
+        assertThat(FigmaFileController.FigmaPartDTO.from(question).content())
+                .startsWith("Sam · 2026-03-05T13:02:00Z ")
+                .containsOnlyOnce("Sam");
         assertThat(question.byline()).isNotNull().satisfies(author -> {
             assertThat(author.writer().subject()).isEqualTo("author");
             assertThat(author.name()).isEqualTo("Sam");
@@ -360,7 +371,8 @@ class FigmaCourseTest {
     @Test
     void shouldPreserveTheQuestionWhileOnlyOurAcknowledgementChanges() {
         var client = connected();
-        String conversation = "{\"comments\":[" + ROOT + "," + QUESTION.replace("\"message\":", "\"reactions\":[],\"message\":") + "]}";
+        String conversation = "{\"comments\":[" + ROOT + ","
+                + QUESTION.replace("\"message\":", "\"reactions\":[],\"message\":") + "]}";
         String reaction = """
                 [{"user":{"id":"writer"},"emoji":":eyes:"}]
                 """;
@@ -375,9 +387,13 @@ class FigmaCourseTest {
         assertThat(other.value().parts().getFirst().content()).contains(":eyes:");
         assertThat(other.writers()).extracting(writer -> writer.subject()).contains("other");
 
-        var dispatcher = new ActionDispatcher(FigmaActions.declarations((owner, item) -> Optional.of("abc123")), key -> Optional.empty());
+        var dispatcher = new ActionDispatcher(
+                FigmaActions.declarations((owner, item) -> Optional.of("abc123")), key -> Optional.empty());
         var address = new ActionInput.Address("9", Optional.of("100"));
-        var react = action(dispatcher, client, "react",
+        var react = action(
+                dispatcher,
+                client,
+                "react",
                 new ActionInput.React(address, new ActionHandler.Location("101", "100"), "eyes"));
         answer(conversation.replace("[]", reaction));
         var writes = new ArrayList<String>();

@@ -188,9 +188,7 @@ public class FigmaFileController {
                     null);
             List<FigmaPartDTO> parts = content == null
                     ? List.of()
-                    : content.value().parts().stream()
-                            .map(FigmaPartDTO::from)
-                            .toList();
+                    : content.value().parts().stream().map(FigmaPartDTO::from).toList();
             Gap gap = content == null ? (Gap) answer : content.gap().orElse(null);
             FigmaImageDTO image = null;
             if (content != null && part.equals("frame")) {

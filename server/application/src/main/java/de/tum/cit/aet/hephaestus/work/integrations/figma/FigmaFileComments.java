@@ -34,7 +34,8 @@ record FigmaFileComments(long server, List<JsonNode> messages) {
                 for (int i = reactions.size() - 1; i >= 0; i--) {
                     var reaction = reactions.path(i);
                     if (ACKNOWLEDGEMENT.equals(text(reaction, "emoji"))
-                            && client.principal().account().equals(text(reaction.path("user"), "id"))) reactions.remove(i);
+                            && client.principal().account().equals(text(reaction.path("user"), "id")))
+                        reactions.remove(i);
                 }
             }
         }
