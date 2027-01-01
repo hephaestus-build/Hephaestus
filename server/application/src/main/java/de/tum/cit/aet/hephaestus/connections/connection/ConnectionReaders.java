@@ -72,6 +72,15 @@ class ConnectionReaders implements ItemReaders {
     }
 
     @Override
+    public Destination review(long workspaceId, long connectionId, String kind, String item, String revision) {
+        var origin = reader(workspaceId, connectionId, 0, Purpose.REVIEW, Optional.empty());
+        var destination = origin.reviewDestination(kind, item, revision);
+        return new Destination(
+                reader(workspaceId, connectionId, 0, Purpose.REVIEW, Optional.of(sharing(origin, destination, this))),
+                destination);
+    }
+
+    @Override
     public Destination shared(long workspaceId, long connectionId, String kind, String item) {
         var origin = reader(workspaceId, connectionId, 0, Purpose.SHARED, Optional.empty());
         var destination = origin.destination(kind, item);

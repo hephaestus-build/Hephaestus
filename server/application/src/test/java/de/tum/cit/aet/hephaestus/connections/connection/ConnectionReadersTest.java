@@ -21,6 +21,8 @@ import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @Tag("unit")
 class ConnectionReadersTest {
@@ -53,8 +55,9 @@ class ConnectionReadersTest {
         assertThat(audience.covers(3, target, "full", false, false)).isFalse();
     }
 
-    @Test
-    void anUnlinkedGuestReadsOnlyOrdinaryPartsOfTheSelectedItemAtThatVersion() {
+    @ParameterizedTest
+    @ValueSource(strings = {"SHARED", "REVIEW"})
+    void anUnlinkedGuestReadsOnlyOrdinaryPartsOfTheSelectedItemAtThatVersion(String purpose) {
         var provider = spy(new NotebookProvider(Map.of()));
         var revision = Optional.of("v1");
         var thread = new Address("note", "1", "comments", Optional.of("question"), revision);
@@ -78,9 +81,11 @@ class ConnectionReadersTest {
         var grants = mock(ItemReads.Grants.class);
         when(grants.check(any()))
                 .thenReturn(new Reader(1, 2, 0, "origin", new ConnectionVersion(1, 1), Set.of("author")));
-        var origin = new PartReads<>(provider.integration(), grants, "SHARED");
+        var origin = new PartReads<>(provider.integration(), grants, purpose);
+        if (purpose.equals("REVIEW"))
+            assertThat(origin.reviewDestination("note", "1", "v1")).isEqualTo(body);
         var audience = ConnectionReaders.sharing(origin, thread, mock(ItemReaders.class));
-        var reader = new PartReads<>(provider.integration(), grants, "SHARED", Optional.of(audience));
+        var reader = new PartReads<>(provider.integration(), grants, purpose, Optional.of(audience));
         var comments = new Address("note", "1", "comments", Optional.empty(), Optional.empty());
         var atDigest = comments.at("comments-digest");
         doReturn(Optional.empty()).when(provider).visibility(any(), eq(comments.at("v1")));

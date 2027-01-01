@@ -108,9 +108,21 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
         var current = reads.get(request(root), item)
                 .filter(value -> value.item().equals(item))
                 .orElseThrow(SecurityException::new);
-        var destination = root.at(current.version());
+        return checked(root.at(current.version()));
+    }
+
+    public Address reviewDestination(String kind, String item, String revision) {
+        if (accountId() != 0 || !purpose.equals("REVIEW") || shared.isPresent()) throw new SecurityException();
+        var part = source.sharedPart(kind).orElseThrow(SecurityException::new);
+        return checked(new Address(kind, item, part, Optional.empty(), Optional.of(revision)));
+    }
+
+    private Address checked(Address destination) {
+        if (!declared(destination)) throw new SecurityException();
         return reads.read(request(destination), access -> {
-            if (access.permitted().filter(ids -> !ids.contains(item)).isPresent()
+            if (access.permitted()
+                            .filter(ids -> !ids.contains(destination.item()))
+                            .isPresent()
                     || source.restricted(access, destination)
                     || source.visibility(access, destination)
                             .filter(value -> !value.isBlank())
@@ -121,7 +133,10 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
 
     /** The caller has matched the item and connection. Check the destination and the exact projection again. */
     public boolean visibleToItemReaders(Address destination, Address target, String projection) {
-        if (accountId() != 0 || !purpose.equals("SHARED") || !declared(destination) || !declared(target)) return false;
+        if (accountId() != 0
+                || !Set.of("SHARED", "REVIEW").contains(purpose)
+                || !declared(destination)
+                || !declared(target)) return false;
         var kind = kinds.get(target.kind());
         if (kind == null
                 || destination.version().isEmpty()
@@ -137,6 +152,7 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
                                 .filter(value -> !value.isBlank())
                                 .isPresent()
                         && source.visibility(access, target).equals(Optional.of(projection))
+                        && !source.restricted(access, destination)
                         && !source.restricted(access, target));
     }
 
