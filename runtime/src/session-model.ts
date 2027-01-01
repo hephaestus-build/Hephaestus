@@ -121,6 +121,7 @@ export async function waitForGrant(
 	}
 }
 
+const user = z.object({ role: z.literal("user") });
 const tool = z.object({ role: z.literal("tool"), content: z.string() });
 const opened = z.object({
 	state: z.literal("opened"),
@@ -199,7 +200,7 @@ export function metered(
 			// Pi knows this answer: it sums up the older part of the conversation and asks again.
 			return Response.json({ error: { message: "Prompt is too long" } }, { status: 413 });
 		}
-		// A durable session's role is its kind: `personal` or `work`.
+		// A durable session's role is its kind: `personal` or `shared`.
 		const role = session?.slice(0, session.indexOf(":")) ?? "calibration";
 		const inputDigest = await sha(content);
 		// A rate limit ends one attempt. The next attempt waits while the pool pauses.
@@ -218,13 +219,14 @@ export function metered(
 				await settle({ ...info, end: "refused", reason: "MODEL_UNBOUND" });
 				throw new Error("Model unavailable");
 			}
-			// Keep the fresh facts about this turn last.
+			// A user message may follow the tool results. Never split the calls from their results.
+			const split = input.messages.length - Number(user.safeParse(input.messages.at(-1)).success);
 			const messages =
 				images.length === 0
 					? input.messages
 					: [
-							...(await withImages(input.messages.slice(0, -1), images, model.imageTokens)),
-							input.messages.at(-1),
+							...(await withImages(input.messages.slice(0, split), images, model.imageTokens)),
+							...input.messages.slice(split),
 						];
 			const dispatch = await reached(
 				async () => javaRequest(env, binding, "dispatch", call, info),

@@ -486,15 +486,19 @@ async function collect(
 		let cursor: string | undefined;
 		const seen = new Set<string>();
 		for (;;) {
-			const part =
-				scope === "closes" || scope === "mentions"
-					? await kit.follow({
-							item: kit.pin.work,
-							part: "description",
-							relation: scope,
-							...at(cursor),
-						})
-					: await kit.open({ item: kit.pin.work, part: scope, ...at(cursor) });
+			let part;
+			if (scope === "closes" || scope === "mentions") {
+				part = await kit.follow({
+					item: kit.pin.work,
+					part: "description",
+					relation: scope,
+					...at(cursor),
+				});
+			} else if (scope === "change") {
+				part = await kit.search({ item: kit.pin.work, part: scope, text: "", ...at(cursor) });
+			} else {
+				part = await kit.open({ item: kit.pin.work, part: scope, ...at(cursor) });
+			}
 			evidence.push(part);
 			for (const link of part.result.state === "candidates" ? part.result.items : []) {
 				if (link.version === undefined || link.version === "") {

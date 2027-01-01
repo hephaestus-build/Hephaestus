@@ -14,6 +14,10 @@ class ScmVersionTest extends BaseUnitTest {
         var second = ScmVersion.pullRequest("c".repeat(40), "b".repeat(40), "Title", null);
         assertThat(first.value()).isNotEqualTo(second.value());
         assertThat(ScmVersion.reviewedHead(first)).isEqualTo("b".repeat(40));
+        var descriptor = new PullRequestItemDescriptor();
+        assertThat(descriptor.readRevision(first.value())).isEqualTo("b".repeat(40));
+        assertThat(descriptor.readRevision(second.value())).isEqualTo("b".repeat(40));
+        assertThatThrownBy(() -> descriptor.readRevision(first.value() + "x")).isInstanceOf(SecurityException.class);
     }
 
     @Test

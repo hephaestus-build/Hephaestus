@@ -42,12 +42,14 @@ import de.tum.cit.aet.hephaestus.connections.integrations.notebook.NotebookProvi
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Opened;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Owner;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Read;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Reference;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Unread;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkTools;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import java.awt.image.BufferedImage;
@@ -552,6 +554,47 @@ class ItemEvidenceTest {
         blocked = 3;
         assertThat(tools.invoke(read, fixed, "open", open).path("reason").asString())
                 .isEqualTo("refused");
+    }
+
+    @Test
+    void onlyTheSelectedConnectionCanSupplyTheReviewedSource() throws IOException {
+        var items = mock(WorkItems.class);
+        when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "note"));
+        when(items.items(1, Set.of(3L))).thenReturn(List.of(new WorkItems.Stored(3, "note", null, 2L, null, null)));
+        var root = read(3, "REVIEW");
+        when(bindings.bind(1, 2, 3, ItemReaders.Purpose.REVIEW)).thenReturn(root.reader());
+        var access = new PinnedSources.Access(1, 3, "run", UUID.randomUUID().toString(), 1, "PERSONAL");
+        var descriptors = mock(ItemDescriptorRegistry.class);
+        var source = new SourceKind("note.body");
+        when(descriptors.openedSource("note", "body")).thenReturn(Optional.of(source));
+        var tools = new WorkTools(evidence, items, bindings, descriptors, mock(), mock());
+        var other = bound(7, "3", "other connection");
+        var find = EvidenceService.JSON.createObjectNode().put("kind", "note").put("filter", "");
+        var local = tools.invoke(root, List.of(), "find", find).at("/items/0/item").asString();
+        var linked = tools.invoke(other, List.of(), "find", find).at("/items/0/item").asString();
+        assertThat(local).startsWith("item:3:").isNotEqualTo(linked);
+        when(bindings.linked(root.reader())).thenReturn(List.of(other.reader()));
+        var input = EvidenceService.JSON.createObjectNode().put("part", "body").put("version", "v1");
+        for (String item : List.of(local, "item:3", "3")) {
+            var answer = tools.pinned(access, root.cause(), 3, "v1", "open", input.put("item", item));
+            assertThat(answer.source()).isEqualTo(source);
+            assertThat(answer.result().required("item").asString()).isEqualTo(item);
+        }
+        var elsewhere = tools.pinned(access, root.cause(), 3, "different-revision", "open", input.put("item", linked));
+        assertThat(elsewhere.source()).isEqualTo(new SourceKind("work.part"));
+        assertThat(elsewhere.result().at("/content/0/content").asString()).isEqualTo("other connection");
+        input.put("item", "item:3:" + "0".repeat(64));
+        assertThat(tools.pinned(access, root.cause(), 3, "v1", "open", input)
+                        .result()
+                        .path("reason")
+                        .asString())
+                .isEqualTo("refused");
+        var follow = input.put("item", local).put("relation", "mentions");
+        assertThat(tools.pinned(access, root.cause(), 3, "v1", "follow", follow)
+                        .result()
+                        .path("reason")
+                        .asString())
+                .isEqualTo("unsupported");
     }
 
     @Test

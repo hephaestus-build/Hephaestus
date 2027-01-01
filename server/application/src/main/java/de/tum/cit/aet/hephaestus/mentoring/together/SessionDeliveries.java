@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentoring.together;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Effect;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Finding;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Route;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -33,6 +34,7 @@ public class SessionDeliveries {
             @Nullable String message,
             @Nullable String parent,
             @Nullable String thread,
+            @Nullable Address messageAddress,
             List<Finding> findings) {
         static Input of(Route route) {
             var event = route.source().event();
@@ -43,6 +45,7 @@ public class SessionDeliveries {
                     event.message().orElse(null),
                     event.parent().orElse(null),
                     event.thread().orElse(null),
+                    event.messageAddress().orElse(null),
                     route.findings().stream()
                             .sorted(Comparator.comparing(Finding::check)
                                     .thenComparing(Finding::finding)
@@ -70,6 +73,14 @@ public class SessionDeliveries {
                     input.put("effect", stored.effect().name());
                     if (stored.version() != null) input.put("version", stored.version());
                     if (stored.message() != null) input.put("message", stored.message());
+                    var address = stored.messageAddress();
+                    if (address != null) {
+                        if (!address.item().equals(Long.toString(item)))
+                            throw new SecurityException("Wrong message item");
+                        input.put("messagePart", address.part())
+                                .put("messageMember", address.member().orElseThrow())
+                                .put("messageVersion", address.version().orElseThrow());
+                    }
                     if (stored.parent() != null) input.put("parent", stored.parent());
                     if (stored.thread() != null) input.put("thread", stored.thread());
                     input.set("findings", json.valueToTree(stored.findings()));
