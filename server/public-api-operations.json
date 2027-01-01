@@ -1508,6 +1508,13 @@
 		]
 	},
 	{
+		"operation": "POST /admin/restore-barrier/confirm",
+		"access": "public",
+		"callers": [
+			"operator"
+		]
+	},
+	{
 		"operation": "POST /admin/restore-barrier/hold",
 		"access": "public",
 		"callers": [

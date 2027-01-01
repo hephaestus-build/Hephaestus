@@ -1461,8 +1461,8 @@ await test("with backups on, the server may get exactly the two backup CronJobs,
 });
 
 await test("an API endpoint alone grants the server no token, network access or permissions", () => {
-	for (const profile of ["dev", "small", "cluster", "external"] as const) {
-		const resources = rendered(layersFor(profile));
+	for (const size of ["dev", "small", "cluster", "external"] as const) {
+		const resources = rendered(layersFor(size));
 		assert.deepEqual(
 			serverApiAccess(resources),
 			{
@@ -1472,7 +1472,7 @@ await test("an API endpoint alone grants the server no token, network access or 
 				namespace: undefined,
 				rules: [],
 			},
-			profile,
+			size,
 		);
 		assert.equal(env(workload(resources, "server"), "HEPHAESTUS_RELEASE_POD"), undefined);
 	}
