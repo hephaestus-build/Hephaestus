@@ -731,13 +731,12 @@ least one not confirmed gone (`externalCopiesUnconfirmed`). The erasure dialog a
 record one of the two, never both. The privacy journal keeps the value. A self-service account deletion stops
 until an administrator resolves the copies.
 
-When a person deletes a question, Hephaestus also deletes its reply from Slack, if Slack posted it less than 24 hours before.
-If Slack did not confirm such a reply, Hephaestus looks for it in the direct message and deletes it if it finds it.
-The outbox action holds the reply's locator until it ends, and the person's erasure deletes the action.
+When a person deletes a question in Slack, Hephaestus uses the recorded answer location to request deletion of its reply.
+A disconnected app cannot delete a reply.
 
-An erasure deletes only the Slack replies that it lists. These copies stay in Slack:
+An erasure deletes only the Slack replies that it lists. These copies can stay in Slack:
 
-- An older reply that repeated words from an erased channel. The channel erasure does not list it, but the person's own erasure does.
+- A reply in a direct message that repeated words from an erased channel.
   See [Find older Slack replies after a channel erasure](../remove-feedback-from-a-provider.mdx#find-older-slack-replies-after-a-channel-erasure).
 - A reply that an erasure from before this release did not list.
 - A copy from 0.x.
