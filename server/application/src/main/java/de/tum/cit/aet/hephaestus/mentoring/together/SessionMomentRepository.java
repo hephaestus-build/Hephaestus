@@ -17,7 +17,7 @@ interface SessionMomentRepository extends Repository<AgreedMoment, UUID> {
 
     @Query("""
         SELECT m.id FROM AgreedMoment m WHERE m.workspaceId=:workspaceId AND m.connectionId=:connection
-        AND m.itemId=:item AND m.selector=:event AND m.runId IS NULL AND m.reachedBy IS NULL
+        AND m.itemId=:item AND m.workflowId IS NULL AND m.selector=:event AND m.runId IS NULL AND m.reachedBy IS NULL
         """)
     List<UUID> matching(long workspaceId, long connection, long item, String event);
 
@@ -26,7 +26,7 @@ interface SessionMomentRepository extends Repository<AgreedMoment, UUID> {
     List<Long> workspaces(Instant now);
 
     @Query("""
-        SELECT m.id FROM AgreedMoment m WHERE m.workspaceId=:workspaceId AND m.itemId IS NOT NULL
+        SELECT m.id FROM AgreedMoment m WHERE m.workspaceId=:workspaceId AND m.itemId IS NOT NULL AND m.workflowId IS NULL
         AND m.runId IS NULL AND m.dueAt<=:now AND m.reachedBy IS NULL ORDER BY m.dueAt,m.id
         """)
     List<UUID> due(long workspaceId, Instant now);
@@ -34,7 +34,7 @@ interface SessionMomentRepository extends Repository<AgreedMoment, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
         SELECT m FROM AgreedMoment m WHERE m.workspaceId=:workspaceId AND m.id=:id
-        AND m.itemId IS NOT NULL AND m.runId IS NULL AND m.reachedBy IS NULL
+        AND m.itemId IS NOT NULL AND m.workflowId IS NULL AND m.runId IS NULL AND m.reachedBy IS NULL
         """)
     Optional<AgreedMoment> lock(long workspaceId, UUID id);
 }
