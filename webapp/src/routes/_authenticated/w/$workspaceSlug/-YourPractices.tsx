@@ -120,7 +120,7 @@ export function OwnPracticeRecord({
 	search,
 }: OwnPracticeRecordProps) {
 	// From the reader's own membership: an admin read here would ask an admin for a passkey step-up.
-	const { isAdmin } = useWorkspaceAccess();
+	const { isAdmin, hidden } = useWorkspaceAccess();
 
 	const detailStack = parseDetailStack(search.detail, PRACTICE_PROFILE_LEVEL_KINDS);
 	const stackControls = useDetailStack({
@@ -265,6 +265,7 @@ export function OwnPracticeRecord({
 					readiness: overview.reviewReadiness,
 					activeReview: overview.activeReview ?? undefined,
 					finishedWithoutChecks: overview.finishedWithoutChecks ?? undefined,
+					hidden,
 					...firstReviewLinks({
 						workspaceSlug,
 						isAdmin,

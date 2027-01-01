@@ -41,7 +41,7 @@ const SETUP_SUMMARY_HREF = `/w/${WORKSPACE}/admin/settings`;
 const REVIEW_SCOPE_HREF = `/w/${WORKSPACE}/admin/practices/review?section=automated-review`;
 const ACTIVITY_HREF = `/w/${WORKSPACE}/work?view=yours`;
 const AI_CHOICE_HREF = `/w/${WORKSPACE}/onboarding?returnTo=${RETURN_TO}`;
-const ACCOUNTS_HREF = `${AI_CHOICE_HREF}&step=accounts`;
+const CONNECTED_ACCOUNTS_HREF = "/settings/account#connected-accounts";
 
 /**
  * What the Practice profile says while the reader has no feedback, chosen from the server's word:
@@ -219,7 +219,7 @@ export const FirstReviewRunningOnRequestOnly = meta.story({
 
 /**
  * A member the workspace cannot match to their work is not told that an admin left them out. The one
- * button leads to the accounts that this workspace asks for.
+ * button leads to Connected accounts in their settings, where they link a GitHub or GitLab account.
  */
 export const NotEligible = meta.story({
 	args: { readiness: blocked("NOT_ELIGIBLE") },
@@ -228,10 +228,24 @@ export const NotEligible = meta.story({
 			canvas.getByText("Hephaestus cannot match your work to you here yet"),
 		).toBeVisible();
 		await expect(canvas.queryByText(/admin chose/u)).toBeNull();
-		await expect(canvas.getByRole("link", { name: "Connect your account" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "Connect an account" })).toHaveAttribute(
 			"href",
-			ACCOUNTS_HREF,
+			CONNECTED_ACCOUNTS_HREF,
 		);
+	},
+});
+
+/**
+ * The server gives a hidden member the same reason. No account changes it, so the text names the
+ * cause and who can change it, and has no button.
+ */
+export const HiddenMember = meta.story({
+	args: { readiness: blocked("NOT_ELIGIBLE"), hidden: true },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText(/A workspace admin hid you from the activity of Intro course\./u),
+		).toBeVisible();
+		await expect(canvas.queryByRole("link")).toBeNull();
 	},
 });
 

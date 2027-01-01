@@ -30,8 +30,10 @@ export interface FirstReviewInput {
 	aiChoiceLink?: (label: string) => ReactElement;
 	/** The way to ask for a review of the reader's work; absent where they cannot ask. */
 	requestReviewLink?: ReactElement;
-	/** The way to the accounts that this workspace asks its members to connect. */
+	/** The way to Connected accounts in the reader's settings, where they link a GitHub or GitLab account. */
 	connectAccountLink?: ReactElement;
+	/** A workspace admin hid the reader from workspace activity. No review takes the work of a hidden member. */
+	hidden?: boolean;
 	/**
 	 * Links to settings that can unblock reviews. Omit these for members without admin access.
 	 */
@@ -143,6 +145,13 @@ function waitingTitle(attempt?: ProfileReviewRef): string {
 		: "Your review ended without a check about your work";
 }
 
+/** `NOT_ELIGIBLE` for a hidden member: no account that they connect changes it. */
+const HIDDEN_MEMBER: BlockerCopy = {
+	title: "Hephaestus does not review your work here",
+	description: (name) =>
+		`A workspace admin hid you from the activity of ${name}. Hephaestus reviews no work of a hidden member. Ask a workspace admin to show you again.`,
+};
+
 /** The first review and the actions available to this reader, as the Practice profile shows them. */
 export interface FirstReviewContent {
 	stage: "running" | "blocked" | "waiting";
@@ -169,6 +178,7 @@ export function firstReviewContent(
 		aiChoiceLink,
 		requestReviewLink,
 		connectAccountLink,
+		hidden,
 		adminLinks,
 	}: FirstReviewInput,
 	options: readonly WorkOption[] = [],
@@ -192,7 +202,8 @@ export function firstReviewContent(
 	}
 
 	if (blocker !== null && blocker !== "PERSON_ERASED") {
-		const copy = BLOCKERS[blocker];
+		const hiddenMember = blocker === "NOT_ELIGIBLE" && hidden === true;
+		const copy = hiddenMember ? HIDDEN_MEMBER : BLOCKERS[blocker];
 		const adminLink =
 			copy.adminFix === undefined
 				? undefined
@@ -206,7 +217,9 @@ export function firstReviewContent(
 				adminLink === undefined && copy.askAdmin !== undefined
 					? `${copy.description(workspaceName)} ${copy.askAdmin}`
 					: copy.description(workspaceName),
-			action: blockerAction(blocker, copy, { aiChoiceLink, requestReviewLink, connectAccountLink }),
+			action: hiddenMember
+				? undefined
+				: blockerAction(blocker, copy, { aiChoiceLink, requestReviewLink, connectAccountLink }),
 			notes:
 				blocker === "NO_MODEL" && adminLink !== undefined ? (
 					<p>Check the review model in the {adminLink}.</p>

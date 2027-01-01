@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { buttonVariants } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
 import type { FirstReviewInput } from "@/integrations/items/first-review";
+import { settingsLink } from "@/lib/commands/settings-pages";
 
 /**
  * Actions for the first review on the Practice profile.
@@ -44,12 +45,10 @@ export function firstReviewLinks({
 		),
 		connectAccountLink: (
 			<Link
-				to="/w/$workspaceSlug/onboarding"
-				params={{ workspaceSlug }}
-				search={{ returnTo, step: "accounts" }}
+				{...settingsLink("account", "connected-accounts")}
 				className={buttonVariants({ variant: "outline", size: "sm" })}
 			>
-				Connect your account
+				Connect an account
 			</Link>
 		),
 		adminLinks: isAdmin

@@ -199,8 +199,10 @@ const STANDINGS = "*/workspaces/:workspaceSlug/practices/standings";
 const FEEDBACK_CARDS = "*/workspaces/:workspaceSlug/practices/feedback/practice-page";
 
 /** The reader's own membership in the workspace, with the given role. */
-const membership = (role: WorkspaceMembership["role"]) =>
-	http.get("*/workspaces/:workspaceSlug/members/me", () => HttpResponse.json(ownMembership(role)));
+const membership = (role: WorkspaceMembership["role"], hidden = false) =>
+	http.get("*/workspaces/:workspaceSlug/members/me", () =>
+		HttpResponse.json(ownMembership(role, { hidden })),
+	);
 
 beforeEach(() => {
 	vi.stubGlobal("IntersectionObserver", ObserverStub);
@@ -1054,7 +1056,7 @@ describe("practice profile route", () => {
 		expect(screen.queryByRole("button", { name: `Open practice ${neverApplied.name}` })).toBeNull();
 	});
 
-	it("leads a member whose work it cannot match to the accounts of the workspace, and back to this page", async () => {
+	it("leads a member whose work it cannot match to Connected accounts in their settings", async () => {
 		server.use(
 			dayOneOverview("NOT_ELIGIBLE"),
 			http.get(REVIEWS, () => HttpResponse.json(pageOf([]))),
@@ -1062,14 +1064,57 @@ describe("practice profile route", () => {
 		await renderProfile();
 		await screen.findByText("Hephaestus cannot match your work to you here yet", {}, SETTLE_WAIT);
 
-		const connect = screen.getByRole("link", { name: "Connect your account" });
-		const address = new URL(String(connect.getAttribute("href")), "https://app.invalid");
-		expect(address.pathname).toBe("/w/acme/onboarding");
-		expect(Object.fromEntries(address.searchParams)).toStrictEqual({
-			returnTo: "/w/acme/practices?view=yours",
-			step: "accounts",
-		});
+		expect(screen.getByRole("link", { name: "Connect an account" }).getAttribute("href")).toBe(
+			"/settings/account#connected-accounts",
+		);
 	});
+
+	it("tells a hidden member that an admin hid them, and offers no account to connect", async () => {
+		server.use(
+			membership("MEMBER", true),
+			dayOneOverview("NOT_ELIGIBLE"),
+			http.get(REVIEWS, () => HttpResponse.json(pageOf([]))),
+		);
+		await renderProfile();
+		await screen.findByText(/A workspace admin hid you from the activity of/u, {}, SETTLE_WAIT);
+
+		expect(screen.queryByText("Hephaestus cannot match your work to you here yet")).toBeNull();
+		expect(screen.queryByRole("link", { name: "Connect an account" })).toBeNull();
+	});
+
+	it("leads the AI choice back to this page", async () => {
+		server.use(
+			dayOneOverview("NO_AI"),
+			http.get(REVIEWS, () => HttpResponse.json(pageOf([]))),
+		);
+		await renderProfile();
+
+		const choice = await screen.findByRole("link", { name: "Change your AI choice" }, SETTLE_WAIT);
+		const address = new URL(String(choice.getAttribute("href")), "https://app.invalid");
+		expect([address.pathname, address.searchParams.get("returnTo")]).toStrictEqual([
+			"/w/acme/onboarding",
+			PAGE,
+		]);
+	});
+
+	it.each([
+		{ role: "MEMBER", setupSummary: [] },
+		{ role: "ADMIN", setupSummary: ["/w/acme/admin/settings"] },
+	] as const)(
+		"offers the setup summary to an admin and not to a member: $role",
+		async ({ role, setupSummary }) => {
+			server.use(
+				membership(role),
+				dayOneOverview("REVIEWS_OFF"),
+				http.get(REVIEWS, () => HttpResponse.json(pageOf([]))),
+			);
+			await renderProfile();
+			await screen.findByText("Practice reviews are off here", {}, SETTLE_WAIT);
+
+			const links = screen.queryAllByRole("link", { name: "setup summary" });
+			expect(links.map((link) => link.getAttribute("href"))).toStrictEqual(setupSummary);
+		},
+	);
 });
 
 describe("a feedback card", () => {
