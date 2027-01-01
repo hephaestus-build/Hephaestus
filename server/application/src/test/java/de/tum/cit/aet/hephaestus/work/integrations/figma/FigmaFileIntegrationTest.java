@@ -222,6 +222,7 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
         opening.setCredentials(
                 new OAuthToken(app, "access", "refresh", Instant.now().plusSeconds(3600)), converter);
         opening.allowActions(Set.of(Integration.Operation.COMMENT, Integration.Operation.REPLY));
+        fixtureSql.first().bind().run(() -> lifecycle.bindApp(opening));
         var connection = fixtureSql
                 .first()
                 .bind()
@@ -419,6 +420,7 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 new Connection(workspace.getId(), IntegrationKind.FIGMA, new FigmaConfig(app, "writer", false, null));
         opening.setCredentials(
                 new OAuthToken(app, "access", "refresh", Instant.now().plusSeconds(3600)), converter);
+        fixtureSql.first().bind().run(() -> lifecycle.bindApp(opening));
         var connection = fixtureSql
                 .first()
                 .bind()
