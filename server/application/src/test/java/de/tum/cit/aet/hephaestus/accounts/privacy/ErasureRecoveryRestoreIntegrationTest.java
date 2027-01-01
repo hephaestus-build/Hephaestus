@@ -77,6 +77,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.AppInstallationCredential;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
@@ -1087,7 +1088,11 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(told).isEmpty();
         beans.getBean(SlackIngestService.class)
                 .tombstoneMessage(
-                        "T-restore", "C-restore", new SlackIngestService.Deletion(reply, root), EventSteps.untracked());
+                        new Receiver(ws, Objects.requireNonNull(slack.getId())),
+                        "T-restore",
+                        "C-restore",
+                        new SlackIngestService.Deletion(reply, root),
+                        EventSteps.untracked());
 
         String end = "uncopy 2023-11-14T22:13:31.000100Z [\"" + item + "\"]";
         assertThat(told).containsExactly(end);

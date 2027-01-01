@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.Messag
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.StoredTeam;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
@@ -179,7 +180,9 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
         MessageHistory history = mock(MessageHistory.class);
         when(teams.findActive(workspaceId)).thenReturn(Optional.of(source));
         when(teams.findWorkspaceId(team)).thenReturn(Optional.of(workspaceId));
-        when(history.findStoredWorkspaceId(team)).thenReturn(Optional.of(workspaceId));
+        when(history.findStored(workspaceId))
+                .thenReturn(
+                        List.of(new StoredTeam(workspaceId, source.connection().connectionId(), team, null, false)));
         var ingest = new SlackIngestService(
                 history,
                 workspaceLocks,

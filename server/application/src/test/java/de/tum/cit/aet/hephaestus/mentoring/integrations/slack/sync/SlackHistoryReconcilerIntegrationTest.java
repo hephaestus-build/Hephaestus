@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.StoredTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
@@ -235,7 +236,9 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
                                 TEAM,
                                 Objects.requireNonNull(channel.getConnectionId())))
                         .allowed());
-        when(storedMessages.findStoredWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
+        when(storedMessages.findStored(workspaceId))
+                .thenReturn(List.of(new StoredTeam(
+                        workspaceId, Objects.requireNonNull(channel.getConnectionId()), TEAM, null, false)));
         var ingest = new SlackIngestService(
                 storedMessages,
                 workspaceLocks,

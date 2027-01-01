@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook;
 
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.mentoring.handler.events.MentorEventHandling;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -53,11 +54,14 @@ public class SlackChannelMessageHandler extends MentorEventHandling<JsonNode> {
      */
     @Override
     protected void handlePayload(Event delivery, JsonNode root, EventSteps attempt) {
-        refresh(root, attempt);
+        Long workspace = delivery.workspaceId();
+        Long connection = delivery.connectionId();
+        if (workspace == null || connection == null) return;
+        refresh(new Receiver(workspace, connection), root, attempt);
         questions.channel(delivery, root, attempt);
     }
 
-    private void refresh(JsonNode root, EventSteps attempt) {
+    private void refresh(Receiver receiver, JsonNode root, EventSteps attempt) {
         String teamId = SlackEventHandler.teamId(root);
         JsonNode event = root.path("event");
         String subtype = event.path("subtype").asString("");
@@ -68,7 +72,7 @@ public class SlackChannelMessageHandler extends MentorEventHandling<JsonNode> {
             var deleted = new SlackIngestService.Deletion(
                     event.path("deleted_ts").asString(previous.path("ts").asString("")),
                     previous.path("thread_ts").asString(null));
-            ingestService.tombstoneMessage(teamId, channelId, deleted, attempt);
+            ingestService.tombstoneMessage(receiver, teamId, channelId, deleted, attempt);
             return;
         }
         if ("message_changed".equals(subtype)) {
@@ -77,6 +81,7 @@ public class SlackChannelMessageHandler extends MentorEventHandling<JsonNode> {
                 return;
             }
             ingestService.editMessage(
+                    receiver,
                     teamId,
                     channelId,
                     new SlackIngestService.Edit(
@@ -94,6 +99,7 @@ public class SlackChannelMessageHandler extends MentorEventHandling<JsonNode> {
                 || ("file_share".equals(subtype)
                         && event.path("text").asString("").isBlank())) {
             ingestService.refuseReply(
+                    receiver,
                     teamId,
                     channelId,
                     event.path("ts").asString(""),
@@ -101,6 +107,7 @@ public class SlackChannelMessageHandler extends MentorEventHandling<JsonNode> {
             return;
         }
         ingestService.ingestChannelMessage(
+                receiver,
                 teamId,
                 channelId,
                 new SlackIngestService.ChannelMessage(
