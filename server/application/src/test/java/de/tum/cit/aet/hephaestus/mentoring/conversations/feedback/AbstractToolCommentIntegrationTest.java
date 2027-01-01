@@ -31,7 +31,6 @@ import de.tum.cit.aet.hephaestus.mentoring.together.Place;
 import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.time.Duration;
@@ -84,22 +83,23 @@ abstract class AbstractToolCommentIntegrationTest extends AbstractWorkspaceInteg
     @Autowired
     private ObjectMapper mapper;
 
-    Workspace workspace;
     long ws;
     long author;
     long item;
-    /** What the comment tells. */
-    EntryKey entry;
 
-    /** The send {@code w1} tells the author of a new change one thing, and the tool confirms the comment. */
-    void commentOn(ItemKind kind) {
+    /**
+     * The send {@code w1} tells the author of a new change one thing, and the tool confirms the comment.
+     *
+     * @return what the comment tells
+     */
+    EntryKey commentOn(ItemKind kind) {
         var person = persistUser("comment-author");
         author = accountId(person);
-        workspace = createWorkspace("tool-comment", "Tool comment", "tool-comment-org", AccountType.ORG, person);
+        var workspace = createWorkspace("tool-comment", "Tool comment", "tool-comment-org", AccountType.ORG, person);
         ws = workspace.getId();
         long connection = WorkFixtures.active(ws, kind);
         item = WorkFixtures.supply(ws, connection, kind, "7001", null).itemId();
-        entry = found("review-1", "A");
+        var entry = found("review-1", "A");
         decide("w1", entry);
 
         String tool = Objects.requireNonNull(kind.sourceTool()).toLowerCase(Locale.ROOT);
@@ -134,6 +134,7 @@ abstract class AbstractToolCommentIntegrationTest extends AbstractWorkspaceInteg
         });
         assertThat(attempt(confirms)).isTrue();
         assertThat(sends.hold(ws, item, "w1").orElseThrow().receipt()).isEqualTo(COMMENT);
+        return entry;
     }
 
     /** A review finds one thing that the work can tell its author. */
@@ -178,9 +179,10 @@ abstract class AbstractToolCommentIntegrationTest extends AbstractWorkspaceInteg
                 ws);
         if (waiting.isEmpty()) return false;
         assertThat(waiting).hasSize(1);
-        ActionTestSupport.claim(context, executor, waiting.getFirst())
-                .orElseThrow()
-                .apply(tool);
+        assertThat(ActionTestSupport.claim(context, executor, waiting.getFirst())
+                        .orElseThrow()
+                        .apply(tool))
+                .isNotNull();
         return true;
     }
 

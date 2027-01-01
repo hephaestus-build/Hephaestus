@@ -32,7 +32,7 @@ class AuthorRemovalsIntegrationTest extends AbstractToolCommentIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {ItemKind.GITHUB_PULL_REQUEST, ItemKind.GITLAB_MERGE_REQUEST})
     void shouldRemoveTheCommentOnceWhenItsAuthorAsks(String kind) {
-        commentOn(new ItemKind(kind));
+        var entry = commentOn(new ItemKind(kind));
         assertThat(shown()).isEqualTo(Map.of(entry, new Shown("w1", Removal.AVAILABLE)));
 
         ask("w1");
@@ -52,7 +52,7 @@ class AuthorRemovalsIntegrationTest extends AbstractToolCommentIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {ItemKind.GITHUB_PULL_REQUEST, ItemKind.GITLAB_MERGE_REQUEST})
     void shouldTryAgainAfterTheToolRefused(String kind) {
-        commentOn(new ItemKind(kind));
+        var entry = commentOn(new ItemKind(kind));
         ask("w1");
         assertThat(toolRemoves(new ActionResult.Failed(ActionStopReason.REJECTED)))
                 .isTrue();
@@ -68,7 +68,7 @@ class AuthorRemovalsIntegrationTest extends AbstractToolCommentIntegrationTest {
     /** The card of the second thing knows only the edit that told it. */
     @Test
     void shouldRemoveTheWholeCommentWhenTheAuthorNamesAnEditOfIt() {
-        commentOn(new ItemKind(ItemKind.GITHUB_PULL_REQUEST));
+        var entry = commentOn(new ItemKind(ItemKind.GITHUB_PULL_REQUEST));
         var second = found("review-2", "B");
         decide("w2", second);
         sends.receipt(ws, item, "w2", COMMENT, List.of());
@@ -83,7 +83,7 @@ class AuthorRemovalsIntegrationTest extends AbstractToolCommentIntegrationTest {
 
     @Test
     void shouldSayThatTheRemovalWaitsWhileHephaestusSendsNothing() {
-        commentOn(new ItemKind(ItemKind.GITHUB_PULL_REQUEST));
+        var entry = commentOn(new ItemKind(ItemKind.GITHUB_PULL_REQUEST));
         SilentModeRows.turnOn(fixtureSql);
 
         ask("w1");
