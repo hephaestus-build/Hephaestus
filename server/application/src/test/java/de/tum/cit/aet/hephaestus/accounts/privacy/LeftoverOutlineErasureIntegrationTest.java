@@ -178,7 +178,7 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
         UUID id = preview.getId();
         var scope = json.readValue(Objects.requireNonNull(preview.getScopeJson()), PersonScope.class);
         assertThat(scope.accountId()).isNull();
-        assertThat(scope.outlineDocumentIds()).contains(document(erasedRows).getItemId());
+        assertThat(scope.outlineDocumentIds()).containsExactly(erasedRows.document());
         var counts = counts(preview.getCountsJson());
         for (String store : LEFTOVER_STORES)
             assertThat(counts)
