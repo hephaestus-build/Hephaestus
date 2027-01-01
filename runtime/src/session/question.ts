@@ -20,6 +20,7 @@ export const instructions = `${character}
 Answer the person in the current thread with your final text. Use the supplied item reference directly. Check earlier feedback before you answer. Never report success without a receipt.`;
 
 interface Question {
+	turn: string;
 	cause: Envelope["cause"];
 	item: string;
 	message: string;
@@ -43,9 +44,9 @@ const receipt = z.strictObject({
 
 const check = compile(readResults.open);
 const opened = z.custom<ReadResult<"open">>((value) => check.check(value));
-async function question(java: Java, { item, message, version, cause }: Question) {
+async function question(java: Java, { item, message, version, cause, turn }: Question) {
 	const input = { item: `item:${item}`, part: "discussion", member: message, version };
-	const result = await java.call("open", { input, cause }, opened);
+	const result = await java.call("open", { input, cause, turn }, opened);
 	if (
 		result.state !== "opened" ||
 		result.item !== input.item ||
@@ -114,7 +115,7 @@ export function questions(java: Java) {
 						content,
 						entry: {
 							kind: "session.question",
-							data: { cause: { ...cause }, message, thread, version },
+							data: { turn: task.input.turn, cause: { ...cause }, message, thread, version },
 						},
 						whenBusy: "followUp",
 						notify: { taskId: task.id, key: "end" },
@@ -201,7 +202,7 @@ export function questions(java: Java) {
 				return "invalid";
 			}
 			const { item, message, thread, version, seen } = body;
-			const input = { cause, item, message, thread, version, seen };
+			const input = { turn: crypto.randomUUID(), cause, item, message, thread, version, seen };
 			const digest = await sha(JSON.stringify(event));
 			return room.commit(async (tx) => {
 				const state = await tx.doc(admissions, room.id);

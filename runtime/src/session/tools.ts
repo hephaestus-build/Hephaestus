@@ -410,7 +410,12 @@ export function shared(desk: Desk) {
 			const { turn } = placed(desk, api);
 			journal.timeline.progress(turn, journal.next(), "TOOL", op);
 			const key = await sha(JSON.stringify([java.address, turn.id, api.taskId, api.callId]));
-			const result = await java.call(op, { input, cause: turn.cause }, z.json(), key);
+			const result = await java.call(
+				op,
+				{ input, cause: turn.cause, turn: turn.id },
+				z.json(),
+				key,
+			);
 			const opened = z.object({ state: z.literal("opened"), item: id }).safeParse(result);
 			journal.timeline.used(turn, "FILES", opened.success);
 			if (opened.success) {

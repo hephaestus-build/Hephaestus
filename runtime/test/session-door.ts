@@ -743,14 +743,17 @@ console.log("ok a tool that is disconnected");
 		if (view.asked !== "Look at pr1") {
 			return script(view, owner);
 		}
-		const [first, second] = [
+		const calls = [
+			{ name: "find", arguments: { kind: "pull_request", filter: "" } },
+			{ name: "search", arguments: { item: "pr1", part: "discussion", text: "test" } },
+			{ name: "follow", arguments: { item: "pr1", part: "discussion", relation: "links" } },
 			{ name: "open", arguments: { item: "pr1", part: "discussion" } },
 			{
 				name: "note",
 				arguments: { text: "Copied into a note", about: [], sources: [] },
 			},
 		];
-		return [first, second][view.results.length] ?? script(view, owner);
+		return calls[view.results.length] ?? script(view, owner);
 	};
 	const ask = async (id: string, text: string) =>
 		world.post(
@@ -771,6 +774,7 @@ console.log("ok a tool that is disconnected");
 			.array(z.object({ text: z.string() }))
 			.parse(await world.inspect(amir, { op: "notes", after: 0 }, "5"))
 			.map((one) => one.text);
+	const beforeReads = world.calls.length;
 	const questions = ["Before the look", "Look at pr1", "After the look"];
 	for (const [n, text] of questions.entries()) {
 		await accepted(ask(`look-${String(n)}`, text));
@@ -779,6 +783,14 @@ console.log("ok a tool that is disconnected");
 			return all.length === 2 * n + 2;
 		});
 	}
+	const reads = world.calls
+		.slice(beforeReads)
+		.filter((c) => ["find", "open", "search", "follow"].includes(c.op));
+	assert.deepEqual(
+		reads.map((c) => c.op),
+		["find", "search", "follow", "open"],
+	);
+	assert.equal(new Set(reads.map((c) => z.uuid().parse(c.turn))).size, 1);
 	assert.deepEqual(await notes(), ["Copied into a note"]);
 	const uncopy = async (key: string, from: string, to: string, person?: string, items?: string[]) =>
 		world.post(

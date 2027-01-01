@@ -100,7 +100,12 @@ for (const kind of ["question", "open", "receipt", "reply", "done"] as const) {
 const final = await wait("done", 2);
 assert.equal(final.question.length, 2);
 assert.deepEqual(final.question[0], final.question[1]);
+const { turn } = z
+	.object({ turn: z.uuid() })
+	.parse(JSON.parse(final.question[0]?.details ?? "null"));
+assert.notEqual(turn, id);
 assert.deepEqual(JSON.parse(final.question[0]?.details ?? "null"), {
+	turn,
 	input: { item: "item:42", part: "discussion", member: "review:11", version: "v1" },
 	cause,
 });
@@ -145,6 +150,10 @@ for (const version of ["withdrawn", "v2"]) {
 	);
 	const after = await wait("done", previous.done.length + 1);
 	assert.equal(after.done.at(-1)?.key, next);
+	const last = z
+		.object({ turn: z.uuid() })
+		.parse(JSON.parse(after.question.at(-1)?.details ?? "null"));
+	assert.notEqual(last.turn, turn);
 	assert.deepEqual(after.open, previous.open);
 	assert.deepEqual(after.reply, previous.reply);
 }

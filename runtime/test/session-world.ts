@@ -71,6 +71,9 @@ async function bodyOf(request: IncomingMessage) {
 
 // The calls that Java answers the same each time.
 const always = new Map<string, object>([
+	["find", { state: "candidates", items: [] }],
+	["follow", { state: "candidates", items: [] }],
+	["search", { state: "candidates", items: [] }],
 	[
 		"open",
 		{
@@ -124,7 +127,8 @@ export class World extends AsyncDisposableStack {
 	// What the model was asked to sum up, when a conversation was too long for it.
 	readonly summed: string[] = [];
 	// Every call that a session made to Java, in order.
-	readonly calls: { owner: string; op: string; key: string; cause?: unknown }[] = [];
+	readonly calls: { owner: string; op: string; key: string; turn?: unknown; cause?: unknown }[] =
+		[];
 	readonly looks = new Map<string, { item: string; question: string }>();
 	readonly appears: string[] = [];
 	// How each turn ended, as the operator learns it.
@@ -461,7 +465,13 @@ export class World extends AsyncDisposableStack {
 		const owner = String(request.headers["x-runtime-owner"]);
 		const wire = envelope.parse(JSON.parse(raw));
 		const name = op === "together" ? z.object({ op: z.string() }).parse(wire.body).op : op;
-		this.calls.push({ owner, op: name, key: wire.key, cause: wire.body.cause });
+		this.calls.push({
+			owner,
+			op: name,
+			key: wire.key,
+			cause: wire.body.cause,
+			...(wire.body.turn === undefined ? {} : { turn: wire.body.turn }),
+		});
 		if (this.die(`${name}:before`)) {
 			response.destroy();
 			return;

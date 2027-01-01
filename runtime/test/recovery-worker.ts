@@ -117,6 +117,7 @@ const call = z.object({
 		id: z.string().optional(),
 		request: z.unknown().optional(),
 		cause: z.unknown().optional(),
+		turn: z.uuid().optional(),
 		input: z.unknown().optional(),
 		op: z.literal("say").optional(),
 	}),
@@ -129,7 +130,11 @@ const worker = {
 			const { op, key, body } = call.parse(await request.json());
 
 			if (op === "open") {
-				await record(env, "question", key, { input: body.input, cause: body.cause });
+				await record(env, "question", key, {
+					input: body.input,
+					cause: body.cause,
+					turn: body.turn,
+				});
 				const input = z
 					.object({
 						item: z.literal("item:42"),

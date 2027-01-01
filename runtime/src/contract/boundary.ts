@@ -155,7 +155,10 @@ export type Executable = Ref & {
 };
 type WorkCalls = {
 	[K in ReadName]: Pair<
-		{ owner: Owner; input: ReadInput<ReadName>; cause: Cause; pin?: Pin },
+		{ input: ReadInput<ReadName>; cause: Cause } & (
+			| { owner: Durable; turn: string }
+			| { owner: Session | Run; pin?: Pin }
+		),
 		ReadResult<K> | (Read & { result: ReadResult<K> })
 	>;
 };
