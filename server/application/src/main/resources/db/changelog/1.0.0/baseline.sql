@@ -13201,7 +13201,7 @@ GRANT ALL ON SEQUENCE slack.message_id_seq TO hephaestus_app;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE slack.participant_consent TO hephaestus_app;
 
-GRANT SELECT,INSERT,DELETE ON TABLE slack.direct_message_grant TO hephaestus_app;
+GRANT SELECT,INSERT,DELETE,UPDATE(granted_at) ON TABLE slack.direct_message_grant TO hephaestus_app;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE slack.thread TO hephaestus_app;
 
