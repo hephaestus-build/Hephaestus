@@ -48,7 +48,7 @@ class GitHubInstallationProofTest extends BaseUnitTest {
     private static ProviderEvent delivery(String server, String content) {
         return new ProviderEvent(
                 SUBJECT,
-                new ProviderEvent.Details(server, null, List.of(), Map.of(), null),
+                new ProviderEvent.Details(null, server, null, List.of(), Map.of(), null),
                 content.getBytes(StandardCharsets.UTF_8),
                 Instant.EPOCH);
     }

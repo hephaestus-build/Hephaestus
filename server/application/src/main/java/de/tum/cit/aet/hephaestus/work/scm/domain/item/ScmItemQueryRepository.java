@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -196,37 +197,68 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
             """)
     Set<Long> held(long workspaceId, String kind, Long[] ids);
 
+    record NativeWork(
+            long id,
+            String kind,
+            String nativeId,
+            @Nullable String url,
+            @Nullable Instant updated,
+            @Nullable String title,
+            @Nullable String body) {}
+
+    String DESCRIPTIONS = """
+            (SELECT id,repository_id,provider_id,native_id,'github.issue' AS kind,html_url AS url,updated_at,title,body FROM github.issue WHERE deleted_at IS NULL
+                UNION ALL SELECT id,repository_id,provider_id,native_id,'github.pull_request',html_url,updated_at,title,body FROM github.pull_request WHERE deleted_at IS NULL
+                UNION ALL SELECT id,project_id,provider_id,native_id,'gitlab.work_item',web_url,updated_at,title,description FROM gitlab.issue WHERE deleted_at IS NULL AND NOT confidential
+                UNION ALL SELECT id,project_id,provider_id,native_id,'gitlab.merge_request',web_url,updated_at,title,description FROM gitlab.merge_request WHERE deleted_at IS NULL
+            """;
+
+    record ClosingLink(long itemId, long sourceId, @Nullable Long peerId) {}
+
+    @NativeQuery("SELECT DISTINCT i.id,w.id,linked.peer " + WORK_ITEMS + """
+            LEFT JOIN LATERAL (
+                SELECT peer.id AS peer FROM item_relation r
+                JOIN item peer ON peer.workspace_id=r.workspace_id AND peer.removed_at IS NULL
+                    AND peer.id=CASE WHEN r.from_item_id=i.id THEN r.to_item_id ELSE r.from_item_id END
+                    AND peer.acting_connection_id=r.connection_id
+                WHERE r.workspace_id=i.workspace_id AND r.connection_id=c.connection_id AND r.kind='closes'
+                    AND (r.from_item_id=i.id OR r.to_item_id=i.id)
+            ) linked ON true
+            WHERE i.workspace_id=:workspaceId AND i.acting_connection_id=c.connection_id
+                AND i.removed_at IS NULL AND w.id IN (:ids)
+            ORDER BY i.id, w.id, linked.peer DESC
+            """)
+    List<ClosingLink> closingLinks(long workspaceId, List<Long> ids);
+
     record Related(long id, long repositoryId) {}
 
-    @WorkspaceAgnostic("A child changed state during import. Its parent has a separate set of readers.")
-    @NativeQuery("""
-            SELECT p.id,p.repository_id FROM github.issue i JOIN github.issue p ON p.id=i.parent_issue_id
-            WHERE i.id=:issueId AND p.deleted_at IS NULL
-            UNION ALL
-            SELECT p.id,p.project_id FROM gitlab.issue i JOIN gitlab.issue p ON p.id=i.parent_issue_id
-            WHERE i.id=:issueId AND p.deleted_at IS NULL AND NOT p.confidential
+    @NativeQuery("SELECT p.id,p.repository_id " + WORK_ITEMS + """
+            JOIN item_relation r ON r.workspace_id=i.workspace_id AND r.connection_id=c.connection_id
+                AND r.from_item_id=i.id AND r.kind='parent'
+            JOIN item parent ON parent.workspace_id=r.workspace_id AND parent.id=r.to_item_id
+                AND parent.removed_at IS NULL AND parent.server_id=i.server_id AND parent.kind=i.kind
+            JOIN item_connection pc ON pc.workspace_id=parent.workspace_id AND pc.item_id=parent.id
+                AND pc.connection_id=c.connection_id
+            JOIN\s""" + WORK + """
+             p ON p.kind=parent.kind AND p.provider_id=parent.server_id AND CAST(p.native_id AS text)=parent.native_id
+            WHERE i.workspace_id=:workspaceId AND c.connection_id=:connectionId AND w.id=:issueId
             """)
-    Optional<Related> parentIssue(long issueId);
+    Optional<Related> parentIssue(long workspaceId, long connectionId, long issueId);
 
-    @NativeQuery("SELECT w.id,place.id " + ROOTS + """
-            JOIN (
-                SELECT p.id,p.repository_id FROM github.pull_request_closing_issue l
-                JOIN github.pull_request p ON p.id=l.pull_request_id
-                WHERE l.issue_id=:issueId AND p.deleted_at IS NULL
-                UNION ALL
-                SELECT p.id,p.project_id FROM gitlab.merge_request_closing_issue l
-                JOIN gitlab.merge_request p ON p.id=l.merge_request_id
-                WHERE l.issue_id=:issueId AND p.deleted_at IS NULL
-            ) w ON w.repository_id=place.id
-            WHERE root.workspace_id=:workspaceId AND c.connection_id=:connectionId
-            ORDER BY place.id,w.id
+    @NativeQuery("SELECT source.id,source.repository_id " + WORK_ITEMS + """
+            JOIN item_relation r ON r.workspace_id=i.workspace_id AND r.connection_id=c.connection_id
+                AND r.to_item_id=i.id AND r.kind='closes'
+            JOIN item change ON change.workspace_id=r.workspace_id AND change.id=r.from_item_id
+            JOIN\s""" + WORK + """
+             source ON source.kind=change.kind AND source.provider_id=change.server_id
+                AND CAST(source.native_id AS text)=change.native_id
+            WHERE i.workspace_id=:workspaceId AND c.connection_id=:connectionId AND w.id=:issueId
+            ORDER BY source.repository_id,source.id
             """)
     List<Related> closingChanges(long workspaceId, long connectionId, long issueId);
 
-    record NativeWork(long id, String kind, String nativeId) {}
-
     String SELECTED_WORK = """
-            SELECT w.id,w.kind,CAST(w.native_id AS text)
+            SELECT w.id,w.kind,CAST(w.native_id AS text),w.url,w.updated_at,w.title,w.body
             """ + ROOTS + """
             JOIN\s""";
     String UNDER_ROOT = """
@@ -235,16 +267,17 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
               AND w.native_id IS NOT NULL
             """;
 
-    @NativeQuery(SELECTED_WORK + WORK + UNDER_ROOT + " AND w.id=:id AND w.kind IN (:kinds)")
+    @NativeQuery(SELECTED_WORK + DESCRIPTIONS + """
+                UNION ALL SELECT v.id,p.repository_id,v.provider_id,v.native_id,'github.pull_request_review',NULL,NULL,NULL,NULL
+                  FROM github.review v JOIN github.pull_request p ON p.id=v.pull_request_id)
+            """ + UNDER_ROOT + " AND w.id=:id AND w.kind IN (:kinds)")
     Optional<NativeWork> nativeWork(long workspaceId, long connectionId, long rootId, long id, List<String> kinds);
 
-    @NativeQuery(SELECTED_WORK + """
-            (SELECT id,repository_id,provider_id,native_id,'github.issue' AS kind FROM github.issue WHERE deleted_at IS NULL
-                UNION ALL SELECT id,repository_id,provider_id,native_id,'github.pull_request' FROM github.pull_request WHERE deleted_at IS NULL
-                UNION ALL SELECT id,project_id,provider_id,native_id,'gitlab.work_item' FROM gitlab.issue WHERE deleted_at IS NULL AND NOT confidential
-                UNION ALL SELECT id,project_id,provider_id,native_id,'gitlab.merge_request' FROM gitlab.merge_request WHERE deleted_at IS NULL)
-            """ + UNDER_ROOT + " ORDER BY w.kind,w.native_id")
-    List<NativeWork> live(long workspaceId, long connectionId, long rootId);
+    @NativeQuery(SELECTED_WORK + DESCRIPTIONS + ")" + UNDER_ROOT + """
+            AND (w.kind,w.id) > (:afterKind,:afterId)
+            ORDER BY w.kind,w.id LIMIT :batch
+            """)
+    List<NativeWork> live(long workspaceId, long connectionId, long rootId, String afterKind, long afterId, int batch);
 
     record Child(long itemId, long rowId) {}
 

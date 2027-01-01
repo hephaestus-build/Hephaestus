@@ -288,6 +288,7 @@ public class SlackIngestService {
     private void record(StoredMessage message, MessageChange change, List<Map<String, Object>> looks) {
         long workspaceId = message.workspaceId();
         channelErasure.invalidateMessage(workspaceId, message.teamId(), message.channelId(), message.ts());
+        threadRepository.refreshMentions(workspaceId, message.teamId(), message.channelId(), message.ts());
         for (var look : looks) {
             Map<String, Object> refs = new HashMap<>(look);
             refs.putAll(Map.of(

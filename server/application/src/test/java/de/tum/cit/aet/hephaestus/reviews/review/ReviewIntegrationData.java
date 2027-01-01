@@ -1,5 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import org.mockito.Mockito;
+import tools.jackson.databind.node.ArrayNode;
+import de.tum.cit.aet.hephaestus.mentoring.runtime.PersonalSessionOperations;
+import de.tum.cit.aet.hephaestus.mentoring.together.TogetherCalls;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
@@ -60,7 +64,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
-import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
@@ -74,10 +77,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -85,7 +86,6 @@ import org.springframework.boot.test.context.TestComponent;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @TestComponent
@@ -113,7 +113,6 @@ public class ReviewIntegrationData {
 
     private final JsonMapper json;
     private final ProductItemQuery productItems;
-    private final ItemDescriptorRegistry descriptors;
     private final OwnerScope owners;
     private final ReviewItemCustody custodies;
     private final ItemPlans plans;
@@ -122,6 +121,42 @@ public class ReviewIntegrationData {
     private final FindingRepository findings;
 
     private final FixtureSql fixtureSql;
+
+    /** The personal session claims its Finding and confirms a message available on its timeline. */
+    public ArrayNode answer(long ws, long author, long item, EntryKey entry, String words,
+            TogetherCalls together, PersonalSessionOperations sessions) {
+        var personal = Sessions.personal(ws, author);
+        var take = json.createObjectNode()
+                .put("item", Long.toString(item))
+                .put("personal", personal)
+                .put("token", "answer")
+                .put("asked", true);
+        take.putArray("entries").add(entry.text());
+        var taken = together.call(ws, personal, "take", "take-1", take, null);
+        if (taken.required("evidence").size() != 1) throw new IllegalStateException("Expected one Finding.");
+        UUID receipt = UUID.randomUUID();
+        var spoken = json.createObjectNode()
+                .put("item", Long.toString(item))
+                .put("personal", personal)
+                .put("token", "answer")
+                .put("outcome", "said")
+                .put("text", words)
+                .put("receipt", receipt.toString());
+        together.call(ws, personal, "spoken", "spoken-1", spoken, null);
+        var query = json.createObjectNode().put("op", "timeline").put("section", "entries");
+        query.putArray("ids").add(receipt.toString());
+        var transcript = json.createObjectNode();
+        var entries = transcript.putArray("entries");
+        entries.addObject()
+                .put("id", receipt.toString())
+                .put("kind", "ANSWER")
+                .put("surface", "APP")
+                .put("text", words)
+                .put("createdAt", Instant.now().toString())
+                .put("deleted", false);
+        Mockito.when(sessions.inspect(ws, author, query)).thenReturn(transcript);
+        return entries;
+    }
 
     public UUID commentAt(ReviewCheck check, Instant at) {
         long ws = check.getWorkspaceId();
@@ -336,19 +371,12 @@ public class ReviewIntegrationData {
         return account;
     }
 
-    public JsonNode capturedSources(Scenario scenario) {
-        var kinds = descriptors.sourcesFor(scenario.item().getKind().value());
-        return capturedSources(scenario, kinds);
-    }
-
-    public JsonNode capturedSources(Scenario scenario, Set<SourceKind> kinds) {
-        var item = productItems.require(
+    String revision(Scenario scenario) {
+        var current = productItems.currentWorkVersion(
                 scenario.workspace().getId(), scenario.item().getId());
-        var sources = productItems.read(item, kinds, null, null).fingerprints();
-        var facts = json.createObjectNode();
-        var fingerprints = facts.putObject("sourceFingerprints");
-        sources.forEach((kind, fingerprint) -> fingerprints.put(kind.value(), fingerprint));
-        return facts;
+        return current instanceof ProductItemQuery.CurrentWorkVersion.Known known
+                ? known.value()
+                : "version-" + UUID.randomUUID();
     }
 
     /** {@code check} as its review admits it, without citations and problems. */
@@ -393,10 +421,9 @@ public class ReviewIntegrationData {
                 outcome,
                 orderedAt,
                 recordedAt,
-                "version-" + UUID.randomUUID(),
+                revision(s),
                 WorkflowFacts.empty(),
                 ReviewStatus.COMPLETE,
-                null,
                 null,
                 true,
                 ReviewAudience.OPERATIONAL,
@@ -406,7 +433,7 @@ public class ReviewIntegrationData {
 
     @Transactional
     public ReviewCheck check(Scenario s, CheckOutcome outcome, Instant orderedAt, Instant recordedAt) {
-        return check(s, outcome, orderedAt, recordedAt, "version-" + UUID.randomUUID());
+        return check(s, outcome, orderedAt, recordedAt, revision(s));
     }
 
     @Transactional
@@ -423,7 +450,7 @@ public class ReviewIntegrationData {
     @Transactional
     public ReviewCheck check(
             Scenario s, CheckOutcome outcome, Instant at, ReviewStatus status, @Nullable ReviewStopReason reason) {
-        return check(s, outcome, at, at, "version-" + UUID.randomUUID(), WorkflowFacts.empty(), status, reason);
+        return check(s, outcome, at, at, revision(s), WorkflowFacts.empty(), status, reason);
     }
 
     @Transactional
@@ -448,29 +475,6 @@ public class ReviewIntegrationData {
         return check(s, outcome, orderedAt, recordedAt, itemVersion, WorkflowFacts.empty(), status, stopReason(status));
     }
 
-    /** A review whose capture carries just the fingerprints its own practice asked for. */
-    @Transactional
-    public ReviewCheck checkWithDeclaredSources(Scenario s, CheckOutcome outcome, Instant at) {
-        var definition = json.treeToValue(s.practice().getCurrentVersion().getDefinition(), PracticeDefinition.class);
-        var kinds = definition.reads().sources().stream()
-                .map(source -> source.source())
-                .collect(Collectors.toSet());
-        return check(
-                s,
-                outcome,
-                at,
-                at,
-                "version-" + UUID.randomUUID(),
-                WorkflowFacts.empty(),
-                ReviewStatus.COMPLETE,
-                null,
-                kinds,
-                true,
-                ReviewAudience.PERSONAL,
-                null,
-                null);
-    }
-
     private ReviewCheck check(
             Scenario s,
             CheckOutcome outcome,
@@ -489,7 +493,6 @@ public class ReviewIntegrationData {
                 coverage,
                 status,
                 reason,
-                null,
                 true,
                 ReviewAudience.PERSONAL,
                 null,
@@ -513,7 +516,6 @@ public class ReviewIntegrationData {
                 itemVersion,
                 WorkflowFacts.empty(),
                 ReviewStatus.COMPLETE,
-                null,
                 null,
                 true,
                 ReviewAudience.PERSONAL,
@@ -539,7 +541,6 @@ public class ReviewIntegrationData {
                 WorkflowFacts.empty(),
                 ReviewStatus.COMPLETE,
                 null,
-                null,
                 true,
                 ReviewAudience.OPERATIONAL,
                 null,
@@ -561,10 +562,9 @@ public class ReviewIntegrationData {
                 outcome,
                 at,
                 at,
-                "version-" + UUID.randomUUID(),
+                revision(s),
                 WorkflowFacts.empty(),
                 ReviewStatus.COMPLETE,
-                null,
                 null,
                 false,
                 ReviewAudience.PERSONAL,
@@ -581,7 +581,6 @@ public class ReviewIntegrationData {
             WorkflowFacts coverage,
             ReviewStatus status,
             @Nullable ReviewStopReason reason,
-            @Nullable Set<SourceKind> declaredSources,
             boolean withPerson,
             ReviewAudience audience,
             @Nullable UUID copyId,
@@ -612,7 +611,6 @@ public class ReviewIntegrationData {
                 .practiceId(s.practice().getId())
                 .practiceVersionId(s.practice().getCurrentVersion().getId())
                 .status(ReviewPracticeStatus.DONE)
-                .captureDecision(declaredSources == null ? capturedSources(s) : capturedSources(s, declaredSources))
                 .method(method())
                 .build());
         var member = reviewItems.saveAndFlush(ReviewItem.builder()
@@ -735,7 +733,7 @@ public class ReviewIntegrationData {
                 .audience(ReviewAudience.PERSONAL)
                 .requestedById(requester)
                 .status(status)
-                .itemVersion("version-" + UUID.randomUUID())
+                .itemVersion(revision(s))
                 .orderedAt(orderedAt)
                 .createdAt(orderedAt)
                 .build());
@@ -745,7 +743,6 @@ public class ReviewIntegrationData {
                 .practiceId(s.practice().getId())
                 .practiceVersionId(s.practice().getCurrentVersion().getId())
                 .status(ReviewPracticeStatus.QUEUED)
-                .captureDecision(json.createObjectNode())
                 .method(method())
                 .build());
         reviewItems.saveAndFlush(ReviewItem.builder()
@@ -791,7 +788,6 @@ public class ReviewIntegrationData {
                     .practiceId(practice.getId())
                     .practiceVersionId(practice.getCurrentVersion().getId())
                     .status(ReviewPracticeStatus.QUEUED)
-                    .captureDecision(json.createObjectNode())
                     .method(method())
                     .build());
             reviewItems.saveAndFlush(ReviewItem.builder()
@@ -848,7 +844,6 @@ public class ReviewIntegrationData {
                 .practiceId(practice.getId())
                 .practiceVersionId(practice.getCurrentVersion().getId())
                 .status(ReviewPracticeStatus.QUEUED)
-                .captureDecision(json.createObjectNode())
                 .method(method())
                 .build());
         reviewItems.saveAndFlush(ReviewItem.builder()

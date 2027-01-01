@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -16,18 +15,11 @@ import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Server;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.docs.item.DocumentContentSource;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor;
-import de.tum.cit.aet.hephaestus.work.docs.item.DocumentProjection.ProjectedDocument;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineDocumentAccess;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineDocumentPermission;
-import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineDocumentProjector;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentSnapshot;
@@ -36,26 +28,18 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import java.nio.charset.StandardCharsets;
-import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.ValueSource;
-import tools.jackson.databind.json.JsonMapper;
 
 class DocumentItemSourceTest extends BaseUnitTest {
     private final OutlineDocumentRepository documents = mock(OutlineDocumentRepository.class);
-    private final OutlineDocumentProjector projection = mock(OutlineDocumentProjector.class);
     private final Outline activeServers = mock(Outline.class);
     private final OutlineDocumentPermission permission = mock(OutlineDocumentPermission.class);
     private final ItemRef item = new ItemRef(7L, 41L, DocumentEvents.DOCUMENT, 21L);
@@ -66,13 +50,7 @@ class DocumentItemSourceTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        source = new DocumentItemSource(
-                documents,
-                projection,
-                new DocumentContentSource(JsonMapper.builder().build(), Clock.systemUTC()),
-                JsonMapper.builder().build(),
-                activeServers,
-                permission);
+        source = new DocumentItemSource(documents, activeServers, permission);
     }
 
     private void owningDocument() {
@@ -93,7 +71,7 @@ class DocumentItemSourceTest extends BaseUnitTest {
         assertThat(source.permits(peer, SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .isFalse();
         assertCode(peer, ItemCaptureCode.ITEM_NOT_VISIBLE);
-        verifyNoInteractions(permission, projection, activeServers);
+        verifyNoInteractions(permission, activeServers);
     }
 
     private void readyDocument() {
@@ -141,35 +119,15 @@ class DocumentItemSourceTest extends BaseUnitTest {
                 .isEqualTo(ItemCaptureCode.ITEM_NOT_VISIBLE);
         assertThat(source.currentVersion(item)).contains(archived.itemVersion("hash"));
         assertCode(item, ItemCaptureCode.ITEM_NOT_VISIBLE);
-        verifyNoInteractions(projection, activeServers);
+        verifyNoInteractions(activeServers);
     }
 
     @Test
-    void shouldUseTheOwningConnectionAndWholeBodyWhenTheDocumentIsVisible() {
+    void shouldUseTheOwningConnectionWhenTheDocumentIsVisible() {
         readyDocument();
-        when(projection.documentById(7L, 19L)).thenReturn(Optional.of(projected("Full body")));
         var pinned = source.pin(item, null);
         assertThat(Objects.requireNonNull(pinned.integration()).providerAccountId())
                 .isEqualTo("team-a");
-        var capture = source.capture(pinned, request());
-        assertThat(new String(
-                        Objects.requireNonNull(capture.files().get(DocumentContentSource.BODY_KEY)),
-                        StandardCharsets.UTF_8))
-                .isEqualTo("Full body");
-        assertThat(capture.immutableIdentities())
-                .containsEntry(DocumentContentSource.SOURCE, pinned.version().value());
-        assertThat(capture.citableTexts())
-                .extracting(CitableText::path)
-                .contains("context/document.md", "context/document.json", "context/document.json#/title");
-    }
-
-    @Test
-    void shouldWithholdAnotherNativeDocumentEvenWhenTheLocalIdAndBodyMatch() {
-        readyDocument();
-        document.setDocumentId("another-native-document");
-        var pinned = source.pin(item, null);
-        when(projection.documentById(7L, 19L)).thenReturn(Optional.of(projected("Full body")));
-        assertThat(source.capture(pinned, request()).files()).isEmpty();
     }
 
     @Test
@@ -177,48 +135,7 @@ class DocumentItemSourceTest extends BaseUnitTest {
         readyDocument();
         var pinned = source.pin(item, null);
         document.setContentHash("changed-body-hash");
-        assertThatThrownBy(() -> source.capture(pinned, request())).isInstanceOf(ItemCaptureException.class);
-    }
-
-    @Test
-    void shouldWithholdEvidenceWhenAnyCreatorEditorOrCollaboratorIsDenied() {
-        readyDocument();
-        var pinned = source.pin(item, null);
-        when(documents.findByWorkspaceIdAndIdForProjection(7L, connection, 19L)).thenReturn(Optional.empty());
-        when(documents.existsByWorkspaceIdAndId(7L, 19L)).thenReturn(true);
-        var capture = source.capture(pinned, request());
-        assertThat(capture.files()).isEmpty();
-        assertThat(capture.citableTexts()).isEmpty();
-        assertThat(capture.completeness()).isEmpty();
-        assertThat(capture.stateOverrides())
-                .containsEntry(
-                        DocumentContentSource.SOURCE,
-                        new SourceCaptureState.Redacted(SourceAbsenceReason.ACCESS_NOT_PERMITTED));
-    }
-
-    @Test
-    void shouldReadNoDocumentOfAnOutlineThatIsNoLongerConnected() {
-        readyDocument();
-        var pinned = source.pin(item, null);
-        when(activeServers.active(7L)).thenReturn(List.of());
-        when(documents.existsByWorkspaceIdAndId(7L, 19L)).thenReturn(true);
-        clearInvocations(documents);
-        assertThat(source.capture(pinned, request()).files()).isEmpty();
-        verify(documents, never()).findByWorkspaceIdAndIdForProjection(anyLong(), any(), anyLong());
-    }
-
-    @Test
-    void shouldReportMissingContentAsUnavailableRatherThanAnEmptyBody() {
-        readyDocument();
-        var pinned = source.pin(item, null);
-        when(projection.documentById(7L, 19L)).thenReturn(Optional.of(projected(null)));
-        var capture = source.capture(pinned, request());
-        assertThat(capture.files()).isEmpty();
-        assertThat(capture.citableTexts()).isEmpty();
-        assertThat(capture.stateOverrides())
-                .containsEntry(
-                        DocumentContentSource.SOURCE,
-                        new SourceCaptureState.Unavailable(SourceAbsenceReason.REVIEW_VERSION_UNAVAILABLE));
+        assertThatThrownBy(() -> source.pin(item, pinned.version())).isInstanceOf(ItemCaptureException.class);
     }
 
     @Test
@@ -294,7 +211,6 @@ class DocumentItemSourceTest extends BaseUnitTest {
         assertThat(source.kinds()).containsExactly(DocumentEvents.DOCUMENT);
         assertThat(source.permits(item, purpose)).isTrue();
         verify(documents, never()).findByWorkspaceIdAndIdForProjection(anyLong(), any(), anyLong());
-        verify(projection, never()).documentById(anyLong(), anyLong());
     }
 
     @Test
@@ -320,110 +236,5 @@ class DocumentItemSourceTest extends BaseUnitTest {
         var descriptor = new DocumentItemDescriptor();
         assertThat(descriptor.copyCapabilities())
                 .containsExactlyInAnyOrder(CopyCapability.PRACTICE_PAGE, CopyCapability.CONVERSATION);
-    }
-
-    @Test
-    void shouldReturnTheGovernedDocumentRecordEvenAfterTheMirrorChanges() {
-        readyDocument();
-        when(projection.documentById(7L, 19L)).thenReturn(Optional.of(projected("Full body")));
-        var pinned = source.pin(item, null);
-        var captured = source.capture(pinned, request());
-        document.setTitle("New title after capture");
-        clearInvocations(documents, projection, activeServers, permission);
-        var record = source.record(pinned, captured.files());
-        assertThat(record.path("title").asString()).isEqualTo("Document");
-        assertThat(record.has("createdAt")).isTrue();
-        assertThat(record.path("createdAt").isNull()).isTrue();
-        assertThat(record.has("updatedAt")).isTrue();
-        assertThat(record.path("updatedAt").isNull()).isTrue();
-        assertThat(record)
-                .isEqualTo(JsonMapper.builder()
-                        .build()
-                        .readTree(Objects.requireNonNull(captured.files().get(DocumentContentSource.METADATA_KEY))));
-        verifyNoInteractions(documents, projection, activeServers, permission);
-        assertThatThrownBy(() -> source.record(pinned, Map.of()))
-                .isInstanceOfSatisfying(
-                        ItemCaptureException.class,
-                        failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.SOURCE_NOT_READY));
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"", "[]", "null", "not json", "{} {}"})
-    void shouldRefuseMissingOrMalformedCapturedDocumentRecords(String bytes) {
-        readyDocument();
-        var pinned = source.pin(item, null);
-        assertThatThrownBy(() -> source.record(
-                        pinned, Map.of(DocumentContentSource.METADATA_KEY, bytes.getBytes(StandardCharsets.UTF_8))))
-                .isInstanceOfSatisfying(
-                        ItemCaptureException.class,
-                        failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.SOURCE_NOT_READY));
-    }
-
-    @Test
-    void shouldPreserveActualCapturedDocumentDatesInTheKitRecord() {
-        readyDocument();
-        Instant created = Instant.parse("2026-01-01T09:00:00Z");
-        Instant updated = Instant.parse("2026-10-01T10:00:00Z");
-        when(projection.documentById(7L, 19L))
-                .thenReturn(Optional.of(new ProjectedDocument(
-                        "collection",
-                        "document",
-                        "Document",
-                        "Full body",
-                        false,
-                        created,
-                        updated,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        List.of(),
-                        false,
-                        null,
-                        null,
-                        "native-document",
-                        null,
-                        null,
-                        19L)));
-        var pinned = source.pin(item, null);
-        var capture = source.capture(pinned, request());
-        var record = source.record(pinned, capture.files());
-        assertThat(record.path("createdAt").asString()).isEqualTo(created.toString());
-        assertThat(record.path("updatedAt").asString()).isEqualTo(updated.toString());
-        assertThat(capture.citableTexts())
-                .extracting(CitableText::path)
-                .contains("context/document.json#/createdAt", "context/document.json#/updatedAt");
-    }
-
-    private static ProjectedDocument projected(@Nullable String body) {
-        return new ProjectedDocument(
-                "collection",
-                "document",
-                "Document",
-                body,
-                false,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                List.of(),
-                false,
-                null,
-                null,
-                "native-document",
-                null,
-                null,
-                19L);
-    }
-
-    private static CaptureRequest request() {
-        return new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(DocumentContentSource.SOURCE), "3.5.0", 3);
     }
 }

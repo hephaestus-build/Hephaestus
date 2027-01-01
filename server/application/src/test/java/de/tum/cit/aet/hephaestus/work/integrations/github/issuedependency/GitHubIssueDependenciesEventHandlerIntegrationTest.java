@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.work.integrations.github.issuedependency;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -53,6 +55,9 @@ class GitHubIssueDependenciesEventHandlerIntegrationTest extends BaseIntegration
     private WorkspaceRepository workspaceRepository;
 
     @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
     private IdentityProviderRepository identityProviderRepository;
 
     @Autowired
@@ -102,6 +107,8 @@ class GitHubIssueDependenciesEventHandlerIntegrationTest extends BaseIntegration
         workspace.setAccountType(AccountType.ORG);
         workspaceId = workspaceRepository.save(workspace).getId();
         WorkspaceTestFixtures.linkOrganization(workspace, organization.getId());
+        WorkspaceTestFixtures.connectGitHubApp(connections, workspace, organization.getNativeId());
+        StoredWorkFixtures.connectRepository(workspaceId, repository);
     }
 
     @ParameterizedTest
@@ -138,9 +145,9 @@ class GitHubIssueDependenciesEventHandlerIntegrationTest extends BaseIntegration
     private List<Integer> blockerNumbers() {
         Issue blocked = issueRepository
                 .findByRepositoryIdAndNumber(repository.getId(), BLOCKED_NUMBER)
-                .flatMap(issue -> issueRepository.findByIdWithBlockedBy(issue.getId()))
                 .orElseThrow();
-        return blocked.getBlockedBy().stream().map(Issue::getNumber).toList();
+        return issueRepository.findAllById(StoredWorkFixtures.blockers(workspaceId, blocked.getId())).stream()
+                .map(Issue::getNumber).toList();
     }
 
     private GitHubIssueDependenciesEventDTO load(String action) throws IOException {

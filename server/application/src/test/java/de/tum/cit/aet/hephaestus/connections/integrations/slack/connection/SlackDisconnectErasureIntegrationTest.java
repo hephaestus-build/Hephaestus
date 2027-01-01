@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.integrations.slack.connection;
 
+import de.tum.cit.aet.hephaestus.reviews.check.StoredChecks;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.response.FeedbackResponseRepository;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -50,10 +52,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.VerifiedEvent.Team;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.credential.SlackTokenAnswer;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.credential.SlackTokenAnswers;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackBasisRepository;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport.BoundConversation;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport.ThreadCheck;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
@@ -200,10 +200,10 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     private CheckRepository checks;
 
     @Autowired
-    private FeedbackRepository feedbacks;
+    private FeedbackResponseRepository responses;
 
     @Autowired
-    private FeedbackBasisRepository bases;
+    private StoredChecks stored;
 
     @Autowired
     private SlackMessageRepository messages;
@@ -276,7 +276,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldEraseConversationDerivedPracticeRowsWhenAnAdminDisconnectsSlack() {
-        BoundConversation conversation = seedConversation();
+        ThreadCheck conversation = seedConversation();
 
         ConnectionFixtures.disconnect(
                 connectionLifecycle,
@@ -445,7 +445,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @CsvSource({"app_uninstalled, tokens_revoked", "tokens_revoked, app_uninstalled"})
     void shouldCloseAccessNowAndEraseOnTheDateForBothNoticesInAnyOrder(String first, String second) {
-        BoundConversation conversation = seedConversation();
+        ThreadCheck conversation = seedConversation();
 
         uninstall(TEAM, first, "EvFirst");
         Instant eraseAfter = Objects.requireNonNull(stored().getEraseAfter());
@@ -480,7 +480,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @UnboundEntryPoint
     @Test
     void shouldRemoveAndEraseOnlyThisWorkspacesSlackDataDuringAPause() {
-        BoundConversation conversation = seedConversation();
+        ThreadCheck conversation = seedConversation();
         Workspace neighbour = workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace("slack-neighbour"));
         var other = ConnectionFixtures.slack(neighbour.getId(), new SlackConfig("TOTHER", null, null));
         ConnectionFixtures.reachState(other, ConnectionState.ACTIVE);
@@ -540,7 +540,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @UnboundEntryPoint
     @Test
     void shouldStoreAndHandleTheSignedRemovalNoticeDuringAPause() throws GeneralSecurityException {
-        BoundConversation conversation = seedConversation();
+        ThreadCheck conversation = seedConversation();
         long waiting = StoredEventHandling.stored(eventStore, jdbcTemplate, workspaceId, "github.acme.app.push");
         var paused = workspaceRepository.findById(workspaceId).orElseThrow();
         paused.suspend();
@@ -731,7 +731,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 .get()
                 .extracting(Connection::getState)
                 .isEqualTo(ConnectionState.ACTIVE);
-        assertThat(feedbacks.findById(conversation.feedbackId())).isPresent();
+        assertThat(responses.findById(conversation.responseId())).isPresent();
     }
 
     @Test
@@ -869,7 +869,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRollBackTheRemovalAndItsDateTogether() {
-        BoundConversation conversation = seedConversation();
+        ThreadCheck conversation = seedConversation();
         transactions.executeWithoutResult(status -> {
             uninstall(TEAM, "app_uninstalled", "EvRollback");
             assertThat(stored().getEraseAfter()).isNotNull();
@@ -975,42 +975,42 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         return new SlackOAuthClient.TokenCheck(answer, null);
     }
 
-    private void assertRemovedWithItsData(BoundConversation conversation) {
+    private void assertRemovedWithItsData(ThreadCheck conversation) {
         assertThat(stored().getState()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(stored().hasCredentials()).isFalse();
         assertThat(stored().getEraseAfter()).isNotNull();
         assertStored(conversation);
     }
 
-    private void assertKept(BoundConversation conversation) {
+    private void assertKept(ThreadCheck conversation) {
         assertThat(stored().getState()).isEqualTo(ConnectionState.ACTIVE);
         assertThat(stored().hasCredentials()).isTrue();
         assertStored(conversation);
     }
 
-    private void assertStored(BoundConversation conversation) {
+    private void assertStored(ThreadCheck conversation) {
         assertThat(checks.findById(conversation.checkId())).isPresent();
-        assertThat(feedbacks.findById(conversation.feedbackId())).isPresent();
+        assertThat(responses.findById(conversation.responseId())).isPresent();
         assertThat(messages.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, TS))
                 .isTrue();
     }
 
-    private BoundConversation seedConversation() {
+    private ThreadCheck seedConversation() {
         var seed = new SlackThreadTestSupport(fixtureRows, connection.getId());
         seed.seedChannel(workspaceId, TEAM, CHANNEL, "ACTIVE");
         seed.seedMessage(workspaceId, TEAM, CHANNEL, TS, TS, "a message in the thread");
         var item = seed.seedThread(workspaceId, CHANNEL, TS, TS, 1, "{" + memberId + "}");
-        BoundConversation conversation = SlackThreadTestSupport.seedBoundConversation(
-                reviews, assignments, reviewItems, item, checks, feedbacks, bases, workspaceId, practice, memberId);
+        ThreadCheck conversation = SlackThreadTestSupport.seedThreadCheck(
+                reviews, assignments, reviewItems, fixtureRows, item, stored, workspaceId, practice, memberId);
         assertThat(checks.findById(conversation.checkId())).isPresent();
-        assertThat(feedbacks.findById(conversation.feedbackId())).isPresent();
+        assertThat(responses.findById(conversation.responseId())).isPresent();
         return conversation;
     }
 
-    private void assertErased(BoundConversation conversation) {
+    private void assertErased(ThreadCheck conversation) {
         // Bulk erasure does not evict managed objects. Check the rows inside the transaction too.
         assertThat(checks.existsById(conversation.checkId())).isFalse();
-        assertThat(feedbacks.existsById(conversation.feedbackId())).isFalse();
+        assertThat(responses.existsById(conversation.responseId())).isFalse();
         assertThat(messages.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, TS))
                 .isFalse();
         // The thread is gone, and its item ended with it.

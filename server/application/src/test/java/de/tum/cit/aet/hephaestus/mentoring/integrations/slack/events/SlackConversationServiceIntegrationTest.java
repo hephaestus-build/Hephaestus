@@ -114,9 +114,9 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     private static final String CHANNEL = "D9";
     private static final String SLACK_USER = "U1";
     private static final String FULL_MEMBER = """
-            {"ok":true,"user":{"id":"U1","team_id":"T1","deleted":false,"is_restricted":false,
-            "is_ultra_restricted":false,"is_bot":false,"is_app_user":false}}
-            """;
+        {"ok":true,"user":{"id":"U1","team_id":"T1","deleted":false,"is_restricted":false,
+        "is_ultra_restricted":false,"is_bot":false,"is_app_user":false}}
+        """;
 
     @Autowired
     private MessageTeams teams;
@@ -204,6 +204,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     private final ConcurrentLinkedQueue<Revised> revised = new ConcurrentLinkedQueue<>();
 
     private long receivingConnection;
+    private long receivingServer;
 
     private Receiver receiver() {
         return new Receiver(workspace.getId(), receivingConnection);
@@ -259,7 +260,10 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
             Connection slackConnection = ConnectionFixtures.slack(each.getId(), new SlackConfig(team, "Slack", null));
             ConnectionFixtures.reachState(slackConnection, ConnectionState.ACTIVE);
             connectionRepository.save(slackConnection);
-            if (team.equals(TEAM)) receivingConnection = slackConnection.getId();
+            if (team.equals(TEAM)) {
+                receivingConnection = slackConnection.getId();
+                receivingServer = Objects.requireNonNull(slackConnection.getServerId());
+            }
             var grant = new MessageGrant(each.getId(), slackConnection.getId(), team, 1L, ConnectionPurpose.WORK, null);
             when(grants.find(each.getId())).thenReturn(Optional.of(grant));
             when(grants.token(grant)).thenReturn(new BearerToken("xoxb-test-" + team, null));
@@ -373,13 +377,14 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     private void endNotice(ActionState state) {
         String notice = " WHERE workspace_id = ? AND kind = 'SLACK_NOTICE'";
         assertThat(fixtureRows.update(
-                        "UPDATE agent_action SET state = 'EXECUTING', lease_epoch = lease_epoch + 1, attempts = attempts + 1,"
-                                + " leased_until = now() + interval '1 minute'" + notice,
+                        "UPDATE agent_action SET state = 'EXECUTING', lease_epoch = lease_epoch + 1, attempts ="
+                                + " attempts + 1, leased_until = now() + interval '1 minute'" + notice,
                         workspace.getId()))
                 .isOne();
         assertThat(fixtureRows.update(
-                        "UPDATE agent_action SET state = ?, seen = CASE ? WHEN 'DONE' THEN wanted WHEN 'UNCERTAIN' THEN 'UNKNOWN' ELSE seen END,"
-                                + " stop_reason = ?, payload = NULL, leased_until = NULL, ended_at = now()" + notice,
+                        "UPDATE agent_action SET state = ?, seen = CASE ? WHEN 'DONE' THEN wanted WHEN 'UNCERTAIN'"
+                                + " THEN 'UNKNOWN' ELSE seen END, stop_reason = ?, payload = NULL, leased_until = NULL,"
+                                + " ended_at = now()" + notice,
                         state.name(),
                         state.name(),
                         switch (state) {
@@ -395,7 +400,9 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     private void assertNoticeFor(String source, @Nullable String threadTs, String text, boolean linkAccount) {
         String key = "slack_notice:" + workspace.getId() + ":" + TEAM + ":" + CHANNEL + ":" + source;
         var rows = fixtureRows.queryForList(
-                "SELECT kind,state,payload->>'channelId' AS channel,native_recipient->>'subject' AS recipient,payload->>'threadTs' AS thread,payload->>'text' AS text,payload->>'linkAccount' AS link FROM agent_action WHERE workspace_id=? AND idempotency_key=?",
+                "SELECT kind,state,payload->>'channelId' AS channel,native_recipient->>'subject' AS"
+                    + " recipient,payload->>'threadTs' AS thread,payload->>'text' AS text,payload->>'linkAccount' AS"
+                    + " link FROM agent_action WHERE workspace_id=? AND idempotency_key=?",
                 workspace.getId(),
                 key);
         assertThat(rows).hasSize(1);
@@ -517,16 +524,16 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
     private ProviderEventStore.Claimed claimedDm() {
         byte[] payload = """
-                {"team_id":"T1","event":{"type":"message","channel_type":"im","channel":"D9",
-                 "user":"U1","text":"How is my review practice?","ts":"100.1"}}
-                """.getBytes(StandardCharsets.UTF_8);
+            {"team_id":"T1","event":{"type":"message","channel_type":"im","channel":"D9",
+             "user":"U1","text":"How is my review practice?","ts":"100.1"}}
+            """.getBytes(StandardCharsets.UTF_8);
         var arrival = new InboxArrivals.Arrival(
                 workspace.getId(),
                 IntegrationKind.SLACK,
                 "slack.T1.D9.message_im",
                 "slack-notice-" + UUID.randomUUID(),
                 false,
-                new ProviderEvent.Details(null, null, List.of(), Map.of(), receivingConnection),
+                new ProviderEvent.Details(receivingServer, null, null, List.of(), Map.of(), receivingConnection),
                 payload);
         assertThat(providerEvents.store(List.of(arrival))).isOne();
         return StoredEventHandling.claim(providerEvents, resolver, Duration.ofMinutes(2))
@@ -558,7 +565,13 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                         verified.subject(),
                         delivery,
                         verified.onlyRemoves(),
-                        new ProviderEvent.Details(null, null, verified.about(), Map.of(), receivingConnection),
+                        new ProviderEvent.Details(
+                                receivingServer,
+                                null,
+                                null,
+                                verified.about(),
+                                Map.of(),
+                                receivingConnection),
                         payload))))
                 .isOne();
         return Objects.requireNonNull(fixtureRows.queryForObject(
@@ -699,7 +712,8 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
     private void age(int hours) {
         fixtureRows.update(
-                "UPDATE provider_event SET received_at = received_at - make_interval(hours => ?) WHERE workspace_id = ?",
+                "UPDATE provider_event SET received_at = received_at - make_interval(hours => ?) WHERE workspace_id ="
+                        + " ?",
                 hours,
                 workspace.getId());
     }
@@ -1144,8 +1158,8 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     @ValueSource(strings = {"internal_error", "fatal_error", "service_unavailable", "request_timeout"})
     void shouldRetryWithoutSpendingAnAttemptWhenTheSlackBodyReportsAnOutage(String error) {
         membership.set(slackJson("""
-                {"ok":false,"error":"%s"}
-                """.formatted(error)));
+            {"ok":false,"error":"%s"}
+            """.formatted(error)));
         var claimed = claimedDm();
 
         failMembershipLookup(claimed);
@@ -1328,16 +1342,16 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     void shouldAskOnceWhenTheInboxReceivesTheSameDmTwice() {
         String delivery = "slack-" + UUID.randomUUID();
         byte[] payload = """
-                {"team_id":"T1","event":{"type":"message","channel_type":"im","channel":"D9",
-                 "user":"U1","text":"How is my review practice?","ts":"100.1"}}
-                """.getBytes(StandardCharsets.UTF_8);
+            {"team_id":"T1","event":{"type":"message","channel_type":"im","channel":"D9",
+             "user":"U1","text":"How is my review practice?","ts":"100.1"}}
+            """.getBytes(StandardCharsets.UTF_8);
         var arrival = new InboxArrivals.Arrival(
                 workspace.getId(),
                 IntegrationKind.SLACK,
                 "slack.T1.D9.message_im",
                 delivery,
                 false,
-                new ProviderEvent.Details(null, null, List.of(), Map.of(), receivingConnection),
+                new ProviderEvent.Details(receivingServer, null, null, List.of(), Map.of(), receivingConnection),
                 payload);
         assertThat(providerEvents.store(List.of(arrival))).isOne();
         assertThat(providerEvents.store(List.of(arrival))).isZero();
@@ -1481,8 +1495,8 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     /** The transition row that an activation writes. */
     private void recordActivation(Instant at) {
         assertThat(fixtureRows.update("""
-                        UPDATE connection SET activated_at = ? WHERE workspace_id = ? AND kind = 'SLACK'
-                        """, Timestamp.from(at), workspace.getId()))
+            UPDATE connection SET activated_at = ? WHERE workspace_id = ? AND kind = 'SLACK'
+            """, Timestamp.from(at), workspace.getId()))
                 .isOne();
     }
 

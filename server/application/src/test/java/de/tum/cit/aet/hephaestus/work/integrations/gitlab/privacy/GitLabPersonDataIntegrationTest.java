@@ -2,9 +2,12 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.work.spi.WorkPeople;
+import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -42,6 +45,9 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
     @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private OwnerScope owners;
+
     private Workspace workspace;
     private IdentityProvider provider;
     private long providerId;
@@ -60,8 +66,36 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
         providerId = Objects.requireNonNull(provider.getId());
         person = user();
         other = user();
-        authoredChange = store(person);
-        store(other);
+        fixtureSql.write(rows -> {
+            owners.ofWorkspaceJob(workspace.getId());
+            authoredChange = store(person);
+            store(other);
+        });
+    }
+
+    @Test
+    void findsThePeopleAndCommitsOnlyOnTheRequestedChange(
+            @Autowired WorkPeople people, @Autowired RecordedScmWork recorded, @Autowired TransactionTemplate transactions) {
+        long repository = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT project_id FROM gitlab.merge_request WHERE id=?", Long.class, authoredChange));
+        long commit = id();
+        jdbc.update("""
+                INSERT INTO git_commit (id,repository_id,sha,message,authored_at,committed_at,additions,deletions,
+                    changed_files,author_id) VALUES (?,?,?,'Patch',now(),now(),1,0,1,?)
+                """, commit, repository, "a".repeat(40), other);
+        jdbc.update("INSERT INTO gitlab.merge_request_commit (merge_request_id,commit_id) VALUES (?,?)", authoredChange, commit);
+        transactions.executeWithoutResult(status -> {
+            owners.ofWorkspaceJob(workspace.getId());
+            var change = List.of(authoredChange);
+            assertThat(recorded.peopleOn(change).get(authoredChange)).containsExactlyInAnyOrder(person, other);
+            assertThat(people.itemsNaming(List.of(other))).contains(authoredChange);
+            assertThat(people.changesWrittenBy(List.of(other))).containsExactly(authoredChange);
+            assertThat(people.changesWrittenBy(List.of(person))).isEmpty();
+            assertThat(recorded.withUnlinkedAuthors(change)).isEmpty();
+            assertThat(recorded.repositoriesWithUnlinkedAuthors(List.of(repository, -1L))).containsExactly(-1L);
+            assertThat(recorded.commitRepositoriesOf(new PersonScope(null, List.of(), List.of(other))))
+                    .containsExactly(repository);
+        });
     }
 
     @Test
@@ -69,6 +103,7 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
         var scope = new PersonScope(null, List.of(), List.of(person));
         var others = new PersonScope(null, List.of(), List.of(other));
         transactions.executeWithoutResult(status -> {
+            owners.ofWorkspaceJob(workspace.getId());
             assertThat(personData.named(List.of(person, other))).containsExactlyInAnyOrder(person, other);
 
             for (var store : personData.stores()) {
@@ -83,6 +118,7 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
             }
         });
         transactions.executeWithoutResult(status -> {
+            owners.ofWorkspaceJob(workspace.getId());
             assertThat(personData.named(List.of(person, other))).containsExactly(other);
             for (var store : personData.stores()) {
                 assertThat(store.left(scope).rows()).as(store.store()).isEmpty();

@@ -73,6 +73,9 @@ public class ProviderEventRow {
     @Column(name = "delivery_key", nullable = false)
     private String deliveryKey;
 
+    @Column(name = "server_id")
+    private @Nullable Long serverId;
+
     @Column(name = "source_server_url", length = 2048)
     private @Nullable String sourceServerUrl;
 

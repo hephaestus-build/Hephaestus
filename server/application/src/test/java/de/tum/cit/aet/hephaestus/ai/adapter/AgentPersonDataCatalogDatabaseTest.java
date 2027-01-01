@@ -127,7 +127,6 @@ class AgentPersonDataCatalogDatabaseTest {
                 jdbc,
                 mapper,
                 new ReviewPersonalSources(jdbc, sources(jdbc)),
-                products,
                 new ReportPersonalSources(jdbc));
         var stores = new ArrayList<PersonDataContributor>(runtime.contributors());
         stores.addAll(products.contributors());
@@ -376,7 +375,6 @@ class AgentPersonDataCatalogDatabaseTest {
                 jdbc,
                 mapper,
                 new ReviewPersonalSources(jdbc, sources),
-                products(jdbc, mapper, mock(FeedbackCheckErasure.class)),
                 new ReportPersonalSources(jdbc));
     }
 

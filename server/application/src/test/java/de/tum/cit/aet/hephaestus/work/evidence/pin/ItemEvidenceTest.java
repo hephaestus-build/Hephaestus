@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Follow;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Kind;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Located;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Matches;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Search;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads;
@@ -52,6 +53,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Read;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Reference;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Unread;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkTools;
+import de.tum.cit.aet.hephaestus.work.item.ItemRelations;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
@@ -90,14 +92,14 @@ import tools.jackson.databind.node.ObjectNode;
 class ItemEvidenceTest {
     private static final Address ADDRESS = new Address("note", "3", "body", Optional.empty(), Optional.empty());
     private final Map<String, ArtifactIndex.Stored> rows = new HashMap<>();
-    private final List<JsonNode> occurrences = new ArrayList<>();
-    private final Map<String, JsonNode> receipts = new HashMap<>();
+    private final ItemRelations relations = mock();
+    private final Map<String, List<JsonNode>> receipts = new HashMap<>();
     private final ArtifactRecords index = mock(ArtifactRecords.class);
     private final EvidenceObjects objects = spy(new InMemoryEvidenceObjects());
     private final PersonDataCopyFence fence = mock(PersonDataCopyFence.class);
     private final ItemReaders bindings = mock(ItemReaders.class);
     private final ItemEvidence evidence =
-            new ItemEvidence(bindings, index, fence, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), objects);
+            new ItemEvidence(bindings, relations, index, fence, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), objects);
     private final NotebookProvider provider = spy(new NotebookProvider(new HashMap<>(Map.of(
             "3", new Note("3", "book", "author", "The @chosen words" + " ".repeat(1100), Instant.EPOCH, "v1", true)))));
     private long blocked = -1;
@@ -168,29 +170,24 @@ class ItemEvidenceTest {
                             .createObjectNode()
                             .put("object", call.<UUID>getArgument(1).toString());
                     receipt.set("address", call.<JsonNode>getArgument(5).path("address"));
-                    var occurrence = call.<JsonNode>getArgument(5);
-                    if (!occurrence.path("targets").isEmpty())
-                        occurrences.add(receipt.deepCopy()
-                                .put(
-                                        "connectionId",
-                                        occurrence.path("connectionId").asLong()));
-                    receipts.put(call.getArgument(4), receipt);
+                    var entries = receipts.computeIfAbsent(call.getArgument(4), _ -> new ArrayList<>());
+                    if (!entries.contains(receipt)) entries.add(receipt);
                     return null;
                 })
                 .when(index)
                 .recordRead(eq(1L), any(), anyString(), any(), anyString(), any(), any());
         when(index.previous(eq(1L), anyString(), any())).thenAnswer(call -> {
             var requested = call.<JsonNode>getArgument(2);
-            return Optional.ofNullable(receipts.get(call.<String>getArgument(1)))
+            return receipts.getOrDefault(call.<String>getArgument(1), List.of()).stream()
                     .filter(row -> {
                         var saved = row.required("address");
                         return List.of("item", "kind", "part", "member").stream()
                                 .allMatch(field -> saved.path(field).equals(requested.path(field)));
-                    });
+                    })
+                    .findFirst();
         });
         when(index.reads(eq(1L), anyString()))
-                .thenAnswer(call -> Optional.ofNullable(receipts.get(call.<String>getArgument(1))).stream()
-                        .toList());
+                .thenAnswer(call -> List.copyOf(receipts.getOrDefault(call.<String>getArgument(1), List.of())));
     }
 
     @Test
@@ -391,6 +388,54 @@ class ItemEvidenceTest {
     }
 
     @Test
+    void savedCaseOnlyReadsHeldPartsAndLinksEvenWhenTheProviderChanges() {
+        var saved = new Read(read(3, "CASE").reader(), UUID.randomUUID(), Owner.CASE);
+        var page = new Page(0, 25);
+        var original = ADDRESS.at("v1");
+        var query = new Follow(original, "mentions", false, page);
+        var linked = new Read(bound(7, "9", "Design notes", "CASE", 3).reader(), saved.cause(), Owner.CASE);
+        when(bindings.linked(saved.reader())).thenReturn(List.of(linked.reader()));
+        var notes = new Address("note", "9", "body", Optional.empty(), Optional.of("v1"));
+        var links = new Matches(
+                List.of(new Located(7, notes, Optional.of("paragraph"))),
+                Optional.of(Gap.UNRESOLVED),
+                Optional.empty(),
+                Optional.empty());
+        when(relations.follow(eq(saved.reader()), any())).thenReturn(links);
+        evidence.saveCase(saved, "note", "3", "v1");
+        provider.stored().put("3", new Note("3", "book", "author", "replacement", Instant.EPOCH, "v2", true));
+        doReturn(Gap.UNAVAILABLE).when(provider).open(any(), any());
+        when(relations.follow(eq(saved.reader()), any())).thenThrow(new AssertionError("Live relation read"));
+        assertThat(evidence.follow(saved, query)).isEqualTo(links);
+        assertThat(((Opened) evidence.open(linked, notes))
+                        .content()
+                        .parts()
+                        .getFirst()
+                        .content())
+                .isEqualTo("Design notes");
+        unavailable.add(7L);
+        assertThatThrownBy(() -> evidence.follow(saved, query)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> evidence.open(linked, notes)).isInstanceOf(SecurityException.class);
+        unavailable.clear();
+        assertThat(evidence.follow(saved, new Follow(original, "unknown", false, page))
+                        .items())
+                .isEmpty();
+        var opened = (Opened) evidence.open(saved, ADDRESS);
+        assertThat(opened.content().version()).isEqualTo("v1");
+        assertThat(opened.content().parts().getFirst().content()).contains("@chosen");
+        assertThat(evidence.open(saved, new Address("note", "3", "body", Optional.of("new"), Optional.empty())))
+                .isEqualTo(new Unread(Gap.UNAVAILABLE));
+        assertThat(evidence.search(saved, new Search(original, "chosen", page)).items())
+                .containsExactly(original);
+        assertThat(evidence.search(saved, new Search(original, "replacement", page))
+                        .items())
+                .isEmpty();
+        blocked = 3;
+        assertThatThrownBy(() -> evidence.follow(saved, query)).isInstanceOf(SecurityException.class);
+        assertThat(evidence.open(saved, opened.reference())).isEqualTo(new Unread(Gap.REFUSED));
+    }
+
+    @Test
     void keepsTheOriginalAfterAForcePushWithAnEmptyMirrorAndAnOfflineProviderOnDay31() {
         var trace = read(0, "REVIEW");
         var work = new Read(trace.reader(), UUID.randomUUID(), Owner.WORK);
@@ -399,7 +444,8 @@ class ItemEvidenceTest {
         assertThat(evidence.open(trace, ref)).isEqualTo(original);
         var finding = new Read(trace.reader(), UUID.randomUUID(), Owner.FINDING);
         var saved = new Read(read(3, "CASE").reader(), UUID.randomUUID(), Owner.CASE);
-        for (var destination : List.of(finding, saved)) {
+        assertThat(evidence.open(saved, ref)).isEqualTo(new Unread(Gap.UNAVAILABLE));
+        for (var destination : List.of(finding, new Read(saved.reader(), saved.cause(), Owner.CASE, true))) {
             assertThat(evidence.open(destination, ref)).isEqualTo(original);
             assertThat(evidence.references(destination)).containsExactly(ref);
         }
@@ -414,7 +460,12 @@ class ItemEvidenceTest {
         evidence.release(1, Owner.TRACE, trace.cause());
         doReturn(Gap.UNAVAILABLE).when(provider).open(any(), any());
         var later = new ItemEvidence(
-                bindings, index, fence, Clock.fixed(Instant.EPOCH.plusSeconds(31L * 86400), ZoneOffset.UTC), objects);
+                bindings,
+                relations,
+                index,
+                fence,
+                Clock.fixed(Instant.EPOCH.plusSeconds(31L * 86400), ZoneOffset.UTC),
+                objects);
         assertThat(later.open(trace, ADDRESS)).isEqualTo(new Unread(Gap.UNAVAILABLE));
         assertThat(later.open(finding, ref.address())).isEqualTo(original);
         for (var destination : List.of(finding, saved)) {
@@ -537,6 +588,10 @@ class ItemEvidenceTest {
     private final Set<Long> unavailable = new HashSet<>();
 
     private Read bound(long connection, String item, String body) {
+        return bound(connection, item, body, "PERSONAL", 4);
+    }
+
+    private Read bound(long connection, String item, String body, String purpose, long account) {
         var notes =
                 new NotebookProvider(Map.of(item, new Note(item, "book", "author", body, Instant.EPOCH, "v1", true)));
         var grants = new ItemReads.Grants() {
@@ -545,7 +600,7 @@ class ItemEvidenceTest {
                 return new Reader(
                         1,
                         connection,
-                        4,
+                        account,
                         "https://notes" + connection + ".example",
                         new ConnectionVersion(1, 1),
                         Set.of("author"));
@@ -556,40 +611,51 @@ class ItemEvidenceTest {
                 return unavailable.contains(connection) ? Optional.of(Set.of()) : Optional.empty();
             }
         };
-        return new Read(new PartReads<>(notes.integration(), grants, "PERSONAL"), UUID.randomUUID(), Owner.TRACE);
+        return new Read(new PartReads<>(notes.integration(), grants, purpose), UUID.randomUUID(), Owner.TRACE);
     }
 
     @Test
-    void followsAStoredLinkAcrossConnectionsOnlyWhileBothEndsAreVisible() throws IOException {
+    void followsStoredMentionsInBothDirectionsWithoutOpeningTheSource() {
+        var left = bound(2, "3", "https://notes7.example/9?v1#paragraph");
+        var right = bound(7, "9", "referenced");
+        var page = new Page(0, 10);
+        var destination = new Address("note", "9", "body", Optional.empty(), Optional.of("v1"));
+        for (boolean incoming : List.of(false, true)) {
+            var source = incoming ? right : left;
+            var root = incoming ? destination : ADDRESS;
+            var target = incoming
+                    ? new Located(2, ADDRESS.at("v1"), Optional.of("paragraph"))
+                    : new Located(7, destination, Optional.of("paragraph"));
+            var result = new Matches(List.of(target), Optional.of(Gap.INCOMPLETE), Optional.empty(), Optional.empty());
+            when(relations.follow(source.reader(), new Follow(root, "mentions", incoming, page)))
+                    .thenReturn(result);
+            assertThat(evidence.follow(source, new Follow(root, "links", incoming, page)))
+                    .isEqualTo(result);
+        }
+        assertThat(rows).isEmpty();
+    }
+
+    @Test
+    void acceptsLinksAcrossConnectionsOnlyWhileBothEndsAreVisible() throws IOException {
         var left = bound(2, "3", "https://notes7.example/9?v1#paragraph");
         var right = bound(7, "9", "referenced");
         var readers = List.of(left.reader(), right.reader());
         when(bindings.linked(any())).thenReturn(readers);
-        when(index.referring(1, "7/9")).thenReturn(occurrences);
         var items = mock(WorkItems.class);
         when(items.items(1, Set.of(3L))).thenReturn(List.of(new WorkItems.Stored(3, "note", null, 2L, null, null)));
         when(bindings.shared(1, 2, "note", "3"))
                 .thenReturn(new ItemReaders.Destination(left.reader(), ADDRESS.at("v1")));
-        var tools = new WorkTools(evidence, items, bindings, mock(), mock(), mock());
+        var tools = new WorkTools(evidence, items, bindings, mock(), mock(), mock(), mock());
         var url = "https://notes7.example/9?v1#paragraph";
         var links = Set.of(url, "https://notes7.example/9?v1#missing", "https://notes7.example.invalid/9", "https://[");
         assertThat(tools.readableLinks(1, 3, 2, links)).containsExactly(url);
         assertThat(tools.readableLinks(1, 3, 7, links)).isEmpty();
-        var page = new Page(0, 10);
-        var destination = new Address("note", "9", "body", Optional.empty(), Optional.of("v1"));
-        var out = new Follow(ADDRESS, "links", false, page);
-        var back = new Follow(destination, "links", true, page);
-        assertThat(evidence.followLinks(left, out).items())
-                .containsExactly(new Located(7, destination, Optional.of("paragraph")));
-        assertThat(evidence.followLinks(right, back).items())
-                .containsExactly(new Located(2, ADDRESS.at("v1"), Optional.of("paragraph")));
         for (long connection : List.of(2L, 7L)) {
             unavailable.add(connection);
             assertThat(tools.readableLinks(1, 3, 2, links)).isEmpty();
-            assertThat(evidence.followLinks(left, out).items()).isEmpty();
-            assertThat(evidence.followLinks(right, back).items()).isEmpty();
             unavailable.remove(connection);
         }
+        assertThat(rows).isEmpty();
     }
 
     @Test
@@ -606,7 +672,8 @@ class ItemEvidenceTest {
                 "Read the description.",
                 "Search by number.",
                 Map.of("description", "Title and body"),
-                Map.of("mentions", "References"));
+                Map.of("mentions", "References"),
+                Set.of(), Set.of(), Set.of(), List.of("File contents"));
         doReturn(Map.of(name, declaration)).when(provider).kinds();
         doReturn(new Candidates(List.of(address), Optional.empty(), Optional.empty(), Optional.of("v1")))
                 .when(provider)
@@ -633,6 +700,12 @@ class ItemEvidenceTest {
                 .put("item", first.required("item").asString())
                 .put("part", "description");
         var search = tools.invoke(session, List.of(), "search", input.deepCopy().put("text", "words"));
+        when(relations.follow(eq(session.reader()), any()))
+                .thenReturn(new Matches(
+                        List.of(new Located(2, address, Optional.empty())),
+                        Optional.of(Gap.INCOMPLETE),
+                        Optional.empty(),
+                        Optional.empty()));
         var follow = tools.invoke(session, List.of(), "follow", input.deepCopy().put("relation", "mentions"));
         var opened = tools.invoke(session, List.of(), "open", input);
         for (var item : List.of(first, search.at("/items/0"), follow.at("/items/0"), opened)) {
@@ -644,6 +717,13 @@ class ItemEvidenceTest {
         blocked = 3;
         assertThat(tools.invoke(session, List.of(), "find", find).toString()).doesNotContain(label.title(), "#41");
         assertThat(tools.invoke(session, List.of(), "open", input).has("title")).isFalse();
+        blocked = 0;
+        doReturn(new Candidates(List.of(), Optional.of(Gap.INCOMPLETE), Optional.empty(), Optional.empty()))
+                .when(provider)
+                .query(any(), any());
+        var missing = tools.invoke(session, List.of(), "find", find.deepCopy().put("filter", "removed"));
+        assertThat(missing.path("reason").asString()).isEqualTo("incomplete");
+        assertThat(missing.at("/notSearched/0").asString()).isEqualTo("File contents");
     }
 
     @Test
@@ -685,14 +765,12 @@ class ItemEvidenceTest {
         assertThat(tools.invoke(read, fixed, "follow", follow).path("valid").toString())
                 .isEqualTo("[\"links\",\"mentions\"]");
         var target = ADDRESS.at("v1");
-        doReturn(new Candidates(
-                        List.of(target),
+        when(relations.follow(read.reader(), new Follow(target, "mentions", false, new Page(0, 25))))
+                .thenReturn(new Matches(
+                        List.of(new Located(2, target, Optional.empty(), List.of("first", "second"))),
+                        Optional.of(Gap.INCOMPLETE),
                         Optional.empty(),
-                        Optional.empty(),
-                        target.version(),
-                        Map.of(target, List.of("first", "second"))))
-                .when(provider)
-                .query(any(), eq(new Follow(target, "mentions", false, new Page(0, 25))));
+                        Optional.empty()));
         var found = tools.invoke(read, fixed, "follow", follow.put("relation", "mentions"));
         assertThat(found.at("/items/0/sourcePlaces/1").asString()).isEqualTo("second");
         assertThat(found.at("/items/0").has("place")).isFalse();
@@ -842,6 +920,16 @@ class ItemEvidenceTest {
                 .result();
         assertThat(first.required("version").asString()).isEqualTo("v1");
         provider.stored().put("3", new Note("3", "different", "author", "edited", Instant.EPOCH, "v2", true));
+        var count = rows.size();
+        var current = tools.current(
+                access,
+                read.cause(),
+                3,
+                new ItemVersion("document-revision", null),
+                "open",
+                input.deepCopy().put("version", "v1"));
+        assertThat(current.required("version").asString()).isEqualTo("v2");
+        assertThat(rows).hasSize(count);
         assertThat(tools.pinned(access, read.cause(), 3, new ItemVersion("document-revision", null), "open", input)
                         .result())
                 .isEqualTo(first);
@@ -954,8 +1042,23 @@ class ItemEvidenceTest {
             assertThat(evidence.search(review, new Search(revision, "CHOSEN", list.page()))
                             .items())
                     .containsExactly(file);
+            var saved = new Read(read(3, "CASE").reader(), UUID.randomUUID(), Owner.CASE);
+            var held = new Read(saved.reader(), saved.cause(), Owner.CASE, true);
+            assertThat(evidence.search(saved, list).gap()).contains(Gap.UNAVAILABLE);
+            assertThat(evidence.search(held, list).items()).containsExactly(file);
+            assertThat(evidence.references(saved))
+                    .extracting(Reference::address)
+                    .containsExactly(file);
+            when(index.version(eq(1L), anyString())).thenThrow(new AssertionError("Live inventory lookup"));
+            var replay = evidence.search(saved, list);
+            assertThat(replay.items()).containsExactly(file);
+            assertThat(replay.completeAt()).contains("v1");
+            assertThat(evidence.search(saved, new Search(revision, "CHOSEN", list.page()))
+                            .items())
+                    .containsExactly(file);
             verify(provider, times(1)).query(any(), any(Search.class));
             blocked = 3;
+            assertThat(evidence.search(saved, list).gap()).contains(Gap.REFUSED);
             assertThat(evidence.search(review, list).gap()).contains(Gap.REFUSED);
             verify(objects, times(1)).put(eq(1L), any(), any());
         }

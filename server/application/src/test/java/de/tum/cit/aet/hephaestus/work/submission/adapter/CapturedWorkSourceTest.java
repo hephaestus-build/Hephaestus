@@ -9,24 +9,16 @@ import de.tum.cit.aet.hephaestus.work.evidence.ReviewDescriptors;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.submission.capture.CapturedContents;
 import de.tum.cit.aet.hephaestus.work.submission.capture.CapturedVersionFacts;
-import java.time.Clock;
-import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import tools.jackson.databind.json.JsonMapper;
 
 class CapturedWorkSourceTest extends BaseUnitTest {
-    private final JsonMapper mapper = JsonMapper.builder().build();
-    private final Clock clock = Clock.fixed(Instant.parse("2100-01-01T00:00:00Z"), ZoneOffset.UTC);
     private final CapturedVersionFacts facts = mock(CapturedVersionFacts.class);
-    private final CapturedWorkSource source =
-            new CapturedWorkSource(facts, mock(CapturedContents.class), mapper, clock);
+    private final CapturedWorkSource source = new CapturedWorkSource(facts);
 
     @ParameterizedTest
     @EnumSource(SourceUsePurpose.class)

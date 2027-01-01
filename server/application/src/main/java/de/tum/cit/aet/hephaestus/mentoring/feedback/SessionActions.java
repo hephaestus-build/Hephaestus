@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
@@ -41,6 +42,16 @@ class SessionActions implements IntegrationActions.Authority {
                 .flatMap(saved -> sends.hold(ws, saved.itemId(), source.decision()))
                 .filter(intent -> intent.state() == Intent.State.SAVED || intent.state() == Intent.State.ATTEMPTING)
                 .isPresent();
+    }
+
+    @Override
+    public Optional<ScopedValue.Carrier> prepare(Source source) {
+        long ws = source.owner().workspace();
+        if (source.undo()) return Optional.empty();
+        return sends.find(ws, source.decision())
+                .filter(saved -> saved.kind() == Intent.Kind.TELL)
+                .filter(saved -> source.requireItem().equals(Long.toString(saved.itemId())))
+                .map(saved -> points.prepare(ws, saved.covers()));
     }
 
     @Override

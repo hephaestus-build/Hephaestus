@@ -126,7 +126,7 @@ interface GitLabChangeEvidenceRepository extends Repository<MergeRequest, Long> 
             JOIN item parent ON parent.workspace_id=i.workspace_id AND parent.id=selected.parent_item_id
                 AND parent.kind=:#{#kinds.repository()} AND parent.removed_at IS NULL
             JOIN gitlab.project p ON p.id=w.project_id AND p.provider_id=w.provider_id
-            WHERE i.id=:itemId AND i.source_tool=:tool AND parent.server_id=w.provider_id AND parent.native_id=CAST(p.native_id AS text)
+            WHERE i.id=:itemId AND i.source_tool=:tool AND parent.server_id=p.provider_id AND parent.native_id=CAST(p.native_id AS text)
                 AND length(w.title)<=512 AND length(p.path_with_namespace)<=512
                 AND
             """ + READ_NOW)

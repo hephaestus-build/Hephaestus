@@ -44,7 +44,6 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -81,18 +80,7 @@ class ReviewPlanner {
             List<PracticeVersionFacts> gatedVersions,
             List<SelectedPractice> planned,
             Map<Long, ReviewMethod> methods,
-            ObjectNode checks) {
-        List<JsonNode> gatedDefinitions() {
-            return gatedVersions.stream().map(PracticeVersionFacts::definition).toList();
-        }
-
-        List<JsonNode> queuedDefinitions() {
-            return planned.stream()
-                    .filter(plan -> plan.reason() == null)
-                    .map(plan -> plan.version().definition())
-                    .toList();
-        }
-    }
+            ObjectNode checks) {}
 
     static boolean needsModel(@Nullable WorkflowContentDTO workflow) {
         if (workflow == null) return true;

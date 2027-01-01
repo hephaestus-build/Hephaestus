@@ -34,7 +34,6 @@ final class ErasureOrder {
 
     static final List<Step> STEPS = List.of(
             // Count files before the deletion of a capture cascades to them.
-            new Step(REVIEWS, "calibration_file"),
             new Step(REVIEWS, "calibration_session"),
             // Remove captures while the reviews still identify the copies of the person.
             new Step(REVIEWS, "calibration_capture"),
@@ -46,8 +45,6 @@ final class ErasureOrder {
             new Step(WORK, "captured_version"),
             new Step(MENTORING, "feedback_response"),
             // Clear the actor before the thread messages that name the actor are removed.
-            new Step(DELIVERY, "feedback_thread_resolution_actor"),
-            new Step(MENTORING, "feedback_thread_resolution"),
             // Before feedback_copy, whose rows name the replies.
             new Step(MENTORING, "slack_reply_deletion"),
             new Step(MENTORING, "work_copy_generation"),
@@ -63,8 +60,6 @@ final class ErasureOrder {
             new Step(MENTORING, "review"),
             new Step(MENTORING, "review_batch"),
             new Step(MENTORING, "review_schedule"),
-            // After feedback, which must have deleted every command. This step fails if one is left.
-            new Step(MENTORING, "card_command"),
             // After feedback: a withdrawal hides the text of its feedback until that is gone.
             new Step(MENTORING, "feedback_decision"),
             // After feedback, whose writers lock it before this record.

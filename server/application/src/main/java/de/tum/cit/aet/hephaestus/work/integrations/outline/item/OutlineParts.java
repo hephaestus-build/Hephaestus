@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRep
 import de.tum.cit.aet.hephaestus.work.integrations.outline.item.OutlineAccess.Access;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.item.OutlineIntegration.Scope;
 import java.net.URI;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -67,10 +66,12 @@ class OutlineParts implements ItemParts<Scope> {
                     Map.of(
                             "links",
                             "Follow document links. In the other direction, find documents that link here.",
-                            "children",
-                            "Find child documents, or the parent in the other direction."),
+                            "parent",
+                            "Find the parent document, or child documents in the other direction."),
                     INDEPENDENT,
-                    Set.of("comments", "revisions")));
+                    Set.of("comments", "revisions"),
+                    Set.of(),
+                    List.of("Comments", "Previous revisions", "Attachments")));
 
     private final OutlineAccess reading;
     private final OutlineWorkRepository documents;
@@ -146,8 +147,7 @@ class OutlineParts implements ItemParts<Scope> {
                 .findFirst();
     }
 
-    private List<Entry> entries(
-            ItemAccess<Scope> access, Access grant, long item, @Nullable String slug, @Nullable String backlink) {
+    private List<Entry> entries(ItemAccess<Scope> access, Access grant, long item, @Nullable String slug) {
         if (item != 0
                 && access.permitted()
                         .filter(ids -> !ids.contains(Long.toString(item)))
@@ -156,14 +156,7 @@ class OutlineParts implements ItemParts<Scope> {
         var allowed = viewers.permittedSubjects(
                 server, documents.subjects(server.workspaceId(), server, grant.reader(), item));
         return documents
-                .entries(
-                        server.workspaceId(),
-                        server,
-                        grant.reader(),
-                        item,
-                        allowed.toArray(String[]::new),
-                        slug,
-                        backlink)
+                .entries(server.workspaceId(), server, grant.reader(), item, allowed.toArray(String[]::new), slug)
                 .stream()
                 .filter(e -> access.permitted()
                         .map(ids -> ids.contains(Long.toString(e.item())))
@@ -173,7 +166,7 @@ class OutlineParts implements ItemParts<Scope> {
 
     private Optional<Entry> one(ItemAccess<Scope> access, Access grant, Address address) {
         if (!DOCUMENT.equals(address.kind())) return Optional.empty();
-        var rows = entries(access, grant, Long.parseLong(address.item()), null, null);
+        var rows = entries(access, grant, Long.parseLong(address.item()), null);
         return rows.size() == 1 ? Optional.of(rows.getFirst()) : Optional.empty();
     }
 
@@ -183,7 +176,7 @@ class OutlineParts implements ItemParts<Scope> {
 
     public Optional<Target> parse(ItemAccess<Scope> access, OutlineLinks.Destination destination) {
         return grant(access).flatMap(grant -> {
-            var rows = entries(access, grant, 0, destination.slug(), null);
+            var rows = entries(access, grant, 0, destination.slug());
             return rows.size() == 1
                     ? Optional.of(
                             destination.target(Long.toString(rows.getFirst().item())))
@@ -269,7 +262,7 @@ class OutlineParts implements ItemParts<Scope> {
     private Stream<Located> matches(ItemAccess<Scope> access, String filter) {
         var text = filter.toLowerCase(Locale.ROOT);
         return grant(access).stream()
-                .flatMap(g -> entries(access, g, 0, null, null).stream())
+                .flatMap(g -> entries(access, g, 0, null).stream())
                 .filter(e -> contains(e.title(), text) || contains(e.collection(), text))
                 .map(e -> new Located(
                         access.parameters().connectionId(),
@@ -311,29 +304,26 @@ class OutlineParts implements ItemParts<Scope> {
                     result.next(),
                     result.completeAt());
         }
-        var root = query instanceof Search search ? search.root() : ((Follow) query).root();
+        if (!(query instanceof Search search)) return gap(Gap.UNSUPPORTED);
+        var root = search.root();
         if (!(open(access, root) instanceof Content content)) return gap(Gap.REFUSED);
         List<Address> items;
-        if (query instanceof Search search) {
-            var value = content.value();
-            var text = search.text().toLowerCase(Locale.ROOT);
-            items = value.parts().stream()
-                    .filter(p -> contains(p.content(), text))
-                    .map(p -> new Address(
-                            DOCUMENT, root.item(), root.part(), Optional.of(p.place()), Optional.of(value.version())))
-                    .toList();
-            if (content.gap().isEmpty()
-                    && (page.offset() == 0 || root.version().isPresent())
-                    && page.offset() <= items.size()
-                    && items.size() - page.offset() <= page.limit()) {
-                return new Candidates(
-                        items.subList(page.offset(), items.size()),
-                        Optional.empty(),
-                        Optional.empty(),
-                        Optional.of(value.version()));
-            }
-        } else {
-            items = follow(access, (Follow) query, content.value());
+        var value = content.value();
+        var text = search.text().toLowerCase(Locale.ROOT);
+        items = value.parts().stream()
+                .filter(p -> contains(p.content(), text))
+                .map(p -> new Address(
+                        DOCUMENT, root.item(), root.part(), Optional.of(p.place()), Optional.of(value.version())))
+                .toList();
+        if (content.gap().isEmpty()
+                && (page.offset() == 0 || root.version().isPresent())
+                && page.offset() <= items.size()
+                && items.size() - page.offset() <= page.limit()) {
+            return new Candidates(
+                    items.subList(page.offset(), items.size()),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.of(value.version()));
         }
         return new Candidates(
                 items.stream().skip(page.offset()).limit(page.limit()).toList(),
@@ -344,42 +334,5 @@ class OutlineParts implements ItemParts<Scope> {
 
     private static Candidates gap(Gap reason) {
         return new Candidates(List.of(), Optional.of(reason), Optional.empty(), Optional.empty());
-    }
-
-    private List<Address> follow(ItemAccess<Scope> access, Follow follow, ItemContent value) {
-        var root = follow.root();
-        var scope = access.parameters();
-        long item = Long.parseLong(root.item());
-        if (follow.relation().equals("children")) {
-            return documents.relatives(scope.workspaceId(), List.of(item)).stream()
-                    .filter(r -> r.connection() == scope.connectionId() && r.parent() == follow.incoming())
-                    .map(r -> body(r.targetItem()))
-                    .filter(a -> visibility(access, a).isPresent())
-                    .toList();
-        }
-        if (!follow.relation().equals("links")) return List.of();
-        if (!follow.incoming())
-            return links(access, value)
-                    .distinct()
-                    .filter(a -> visibility(access, a).isPresent())
-                    .toList();
-        var slug = slug(access, root);
-        var grant = grant(access);
-        if (slug.isEmpty() || grant.isEmpty()) return List.of();
-        var results = new ArrayList<Address>();
-        for (var entry : entries(access, grant.get(), 0, null, slug.get())) {
-            var address = body(entry.item()).at(Long.toString(entry.revision()));
-            if (open(access, address) instanceof Content document
-                    && links(access, document.value()).anyMatch(a -> a.item().equals(root.item())))
-                results.add(address);
-        }
-        return results;
-    }
-
-    private Stream<Address> links(ItemAccess<Scope> access, ItemContent value) {
-        return value.parts().stream()
-                .flatMap(p -> p.links().stream())
-                .flatMap(uri -> OutlineLinks.parse(uri).flatMap(destination -> parse(access, destination)).stream())
-                .map(Target::address);
     }
 }

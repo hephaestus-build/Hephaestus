@@ -64,7 +64,6 @@ class DeadStoreArchTest extends HephaestusArchitectureTest {
         inserted.add("feedback_decision");
         // A review of an earlier release wrote these. Removal, erasure and the person's export still read them.
         inserted.add("feedback_copy");
-        inserted.add("feedback_thread_resolution");
         LegacyBoundaryBaseline.assertMatches(
                 "dead-stores",
                 deadStores(classes, inserted, HephaestusArchitectureTest::inProduction, Entity.class),

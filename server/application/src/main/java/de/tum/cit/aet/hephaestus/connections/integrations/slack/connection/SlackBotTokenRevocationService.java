@@ -218,7 +218,7 @@ public class SlackBotTokenRevocationService {
     private @Nullable BearerToken storedToken(StoredConnection connection) {
         return credentials
                 .require(connection.workspaceId(), connection.fencingToken(), ConnectionPurpose.CREDENTIAL_CHECK)
-                .token();
+                .bearer();
     }
 
     private static @Nullable String teamOf(StoredConnection connection) {

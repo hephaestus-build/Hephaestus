@@ -17,9 +17,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestriction;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAiChoices;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
@@ -27,7 +24,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.capture.ThreadCaptureSource;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessage;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
@@ -69,12 +65,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
@@ -90,14 +81,12 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
@@ -117,7 +106,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
-@Transactional
+@Transactional("fixtureTransactionManager")
 @TestPropertySource(properties = "hephaestus.integration.slack.enabled=true")
 class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
@@ -127,12 +116,6 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ThreadItemSource source;
-
-    @Autowired
-    private PersonDataCopyRecorder recorder;
-
-    @Autowired
-    private PersonAiChoices choices;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -183,7 +166,8 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         threads.saveAndFlush(thread);
 
         var rollbackOnly = new TransactionTemplate(transactions).execute(status -> {
-            assertThatThrownBy(() -> source.capture(pinned, request())).isInstanceOf(ItemCaptureException.class);
+            assertThatThrownBy(() -> source.pin(pinned.item(), pinned.version()))
+                    .isInstanceOf(ItemCaptureException.class);
             return status.isRollbackOnly();
         });
 
@@ -276,195 +260,6 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
                 .isFalse();
         assertThat(references.references(original.workspaceId(), fixture.secondAccountId(), List.of(other)))
                 .isEmpty();
-    }
-
-    @Test
-    void shouldCaptureOnlyThePinnedTenantAndKeepEveryHumanTurn() {
-        var fixture = fixture();
-        assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
-                .isTrue();
-        var pinned = source.pin(fixture.item(), null);
-        var capture = source.capture(pinned, request());
-        assertThat(new String(
-                        Objects.requireNonNull(capture.files().get(ThreadCaptureSource.OUTPUT_KEY)),
-                        StandardCharsets.UTF_8))
-                .contains("First turn", "Second turn");
-        assertThat(pinned.roles()).hasSize(2);
-        long foreignWorkspace = workspaces
-                .save(WorkspaceTestFixtures.activeWorkspace("thread-foreign-" + UUID.randomUUID()))
-                .getId();
-        assertUnavailable(
-                new ItemRef(foreignWorkspace, fixture.item().itemId(), ThreadEvents.THREAD, null),
-                ItemCaptureCode.ITEM_NOT_VISIBLE);
-    }
-
-    @Test
-    void shouldWithholdTheWholeThreadWhenAContextParticipantOptsOutAfterPinning() {
-        var fixture = fixture();
-        assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
-                .isTrue();
-        var pinned = source.pin(fixture.item(), null);
-        consent.decide(fixture.item().workspaceId(), fixture.teamId(), "U2", true, Instant.now());
-        assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
-                .isFalse();
-        var captured = source.capture(pinned, request());
-        assertThat(captured.files()).isEmpty();
-        assertThat(captured.completeness()).isEmpty();
-        assertThat(captured.stateOverrides())
-                .containsEntry(
-                        ThreadCaptureSource.SOURCE,
-                        new SourceCaptureState.Redacted(SourceAbsenceReason.CONSENT_NOT_ACTIVE));
-    }
-
-    @Test
-    void shouldLeaveOutOnlyTheTurnOfAnAuthorWhoChoseNoAi() {
-        var fixture = fixture();
-        var before = source.pin(fixture.item(), null);
-        chooseNoAi(fixture.secondAccountId());
-
-        assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
-                .isTrue();
-        // The version that a review pinned before the choice holds the words, so no capture reads it any more.
-        assertThatThrownBy(() -> source.capture(before, request()))
-                .isInstanceOfSatisfying(
-                        ItemCaptureException.class,
-                        failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.VERSION_UNAVAILABLE));
-        var pinned = source.pin(fixture.item(), null);
-        assertThat(pinned.roles())
-                .as("the author who refuses is not reviewed")
-                .singleElement()
-                .satisfies(role -> assertThat(role.identity().subject()).isEqualTo("U1"));
-        var capture = source.capture(pinned, request());
-        for (var file : capture.files().values())
-            assertThat(new String(file, StandardCharsets.UTF_8)).doesNotContain("Second turn", "U2", "1700000001");
-        assertThat(new String(
-                        Objects.requireNonNull(capture.files().get(ThreadCaptureSource.OUTPUT_KEY)),
-                        StandardCharsets.UTF_8))
-                .contains("First turn", LeftOutWords.MARKER);
-        assertThat(capture.captureLimitations())
-                .containsEntry(ThreadCaptureSource.SOURCE, List.of(LeftOutWords.LIMITATION));
-    }
-
-    private enum WriterCase {
-        NO_ACCOUNT(2),
-        NO_CHOICE(2),
-        ANOTHER_CHOICE(2),
-        NO_AI(1),
-        NO_AI_BEHIND_A_DISABLED_LINK(1),
-        NO_AI_IN_ANOTHER_TEAM(2),
-        JOINED_AN_ACCOUNT_WITH_AN_OLDER_NO_AI(1),
-        BLOCKED(2),
-        BLOCKED_WITH_NO_AI(1),
-        ERASED(0),
-        ACCOUNT_BEING_DELETED(0);
-
-        /** Of the two writers, how many a new capture keeps. The second one is the first to go. */
-        private final int writersKept;
-
-        WriterCase(int writersKept) {
-            this.writersKept = writersKept;
-        }
-    }
-
-    /**
-     * The check before a call refuses the second writer exactly when a new capture does not hold their words.
-     */
-    @ParameterizedTest
-    @EnumSource(WriterCase.class)
-    void shouldCaptureAThreadAgainWithOnlyTheWritersThatTheCheckBeforeACallPermits(WriterCase given) {
-        var fixture = fixture();
-        var before = writersOfACapture(fixture.item());
-        assertThat(before).extracting(PersonCopyIdentity::subject).containsExactlyInAnyOrder("U1", "U2");
-        assertThat(choices.anyRefusesAi(before)).isFalse();
-
-        arrange(given, fixture);
-
-        var again = writersOfACapture(fixture.item());
-        assertThat(again)
-                .extracting(PersonCopyIdentity::subject)
-                .containsExactlyInAnyOrderElementsOf(List.of("U1", "U2").subList(0, given.writersKept));
-        assertThat(choices.anyRefusesAi(before)).isEqualTo(given.writersKept < 2);
-        assertThat(choices.anyRefusesAi(again)).isFalse();
-    }
-
-    private void arrange(WriterCase given, Fixture fixture) {
-        long writer = fixture.secondAccountId();
-        Objects.requireNonNull(entities).flush();
-        switch (given) {
-            case NO_CHOICE -> {}
-            case NO_ACCOUNT -> jdbc.update("DELETE FROM identity WHERE account_id=?", writer);
-            case ANOTHER_CHOICE -> choose(writer, AiChoice.CLOUD);
-            case NO_AI -> choose(writer, AiChoice.NO_AI);
-            case NO_AI_BEHIND_A_DISABLED_LINK -> {
-                choose(writer, AiChoice.NO_AI);
-                jdbc.update("UPDATE identity SET disabled_at=now() WHERE account_id=?", writer);
-            }
-            case NO_AI_IN_ANOTHER_TEAM -> {
-                var workspace =
-                        workspaces.findById(fixture.item().workspaceId()).orElseThrow();
-                choose(human(workspace, fixture.providerId(), "other-" + fixture.teamId(), "U2"), AiChoice.NO_AI);
-            }
-            case JOINED_AN_ACCOUNT_WITH_AN_OLDER_NO_AI -> {
-                var older = accounts.saveAndFlush(new Account("Older"));
-                choose(Objects.requireNonNull(older.getId()), AiChoice.NO_AI);
-                jdbc.update("UPDATE identity SET account_id=? WHERE account_id=?", older.getId(), writer);
-            }
-            case BLOCKED -> status(writer, Account.Status.BLOCKED);
-            case BLOCKED_WITH_NO_AI -> {
-                choose(writer, AiChoice.NO_AI);
-                status(writer, Account.Status.BLOCKED);
-            }
-            case ERASED -> restrict(fixture);
-            // A deletion restricts each identity of the account in the transaction that ends the account.
-            case ACCOUNT_BEING_DELETED -> {
-                restrict(fixture);
-                status(writer, Account.Status.DELETING);
-            }
-        }
-        Objects.requireNonNull(entities).clear();
-    }
-
-    private void choose(long accountId, AiChoice choice) {
-        jdbc.update("UPDATE account SET ai_choice=?,ai_choice_at=now() WHERE id=?", choice.name(), accountId);
-    }
-
-    private void status(long accountId, Account.Status status) {
-        jdbc.update("UPDATE account SET status=? WHERE id=?", status.name(), accountId);
-    }
-
-    private void restrict(Fixture fixture) {
-        var erased = new IdentityRestriction();
-        erased.setProviderId(fixture.providerId());
-        erased.setProviderUserKey("U2");
-        erased.setProviderTeamId(fixture.teamId());
-        erased.setKind(IdentityRestriction.Kind.ERASED);
-        var entityManager = Objects.requireNonNull(entities);
-        entityManager.persist(erased);
-        entityManager.flush();
-    }
-
-    /** An expected difference: an opt-out is about the ingest of Slack messages, and it is no choice about AI. */
-    @Test
-    void shouldCloseTheThreadForAnOptOutThatTheCheckBeforeACallDoesNotCount() {
-        var fixture = fixture();
-        var before = writersOfACapture(fixture.item());
-
-        consent.decide(fixture.item().workspaceId(), fixture.teamId(), "U2", true, Instant.now());
-
-        assertThat(writersOfACapture(fixture.item())).isEmpty();
-        assertThat(choices.anyRefusesAi(before)).isFalse();
-    }
-
-    /** Whose words a new capture copies: nobody's when the thread is withheld. */
-    private List<PersonCopyIdentity> writersOfACapture(ItemRef item) {
-        try (var copied = recorder.begin()) {
-            try {
-                source.capture(source.pin(item, null), request());
-            } catch (ItemCaptureException withheld) {
-                assertThat(withheld.code()).isEqualTo(ItemCaptureCode.CONSENT_WITHHELD);
-            }
-            return copied.writers();
-        }
     }
 
     @Test
@@ -563,7 +358,6 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(source.permits(fixture.item(), SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .isFalse();
         assertUnavailable(fixture.item(), ItemCaptureCode.ITEM_NOT_VISIBLE);
-        assertThat(source.capture(pinned, request()).files()).doesNotContainKey(ThreadCaptureSource.OUTPUT_KEY);
     }
 
     @Autowired
@@ -658,8 +452,6 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         void shouldReviewTheResumedThreadAtTheGapVersionInOneSweep(boolean retryFirst) {
             var recording = Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
                 var item = reviewableThread(fixture(true).item());
-                assertThat(source.capture(source.pin(item, null), request()).completeness())
-                        .containsEntry(ThreadCaptureSource.SOURCE, SourceCompleteness.COMPLETE);
                 return recordAndPause(item);
             }));
             var item = recording.item();
@@ -670,8 +462,6 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
             channelConsent.transition(item.workspaceId(), "C1", ConsentState.ACTIVE, null);
             var resumed = source.pin(item, null);
             assertThat(resumed.version().value()).isNotEqualTo(held.getItemVersion());
-            assertThat(source.capture(resumed, request()).completeness())
-                    .containsEntry(ThreadCaptureSource.SOURCE, SourceCompleteness.PARTIAL);
             if (retryFirst) offer(recording);
 
             scheduler.sweepNow();
@@ -1181,11 +971,6 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         message.setAuthorAccountId(authorId);
         message.setText(text);
         messages.saveAndFlush(message);
-    }
-
-    private static CaptureRequest request() {
-        return new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(ThreadCaptureSource.SOURCE), "3.5.0", 3);
     }
 
     private record Fixture(ItemRef item, long secondAccountId, long providerId, String teamId) {}

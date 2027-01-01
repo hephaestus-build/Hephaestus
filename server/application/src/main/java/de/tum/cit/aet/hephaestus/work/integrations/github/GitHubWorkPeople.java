@@ -119,18 +119,18 @@ class GitHubWorkPeople implements ToolWorkPeople {
     public List<StoredReview> reviews(Collection<Long> reviewIds) {
         return jdbc.query(
                 """
-                SELECT review.id,review.pull_request_id,review.authored_text_erased OR pull.authored_text_erased,
+                SELECT review.id,review.pull_request_id,review.authored_text_erased,pull.authored_text_erased,
                     u.provider_id,u.native_id::text
                 FROM github.review review JOIN github.pull_request pull ON pull.id=review.pull_request_id
                 LEFT JOIN "user" u ON u.id=review.author_id WHERE review.id=ANY(?)
                 """,
                 (rs, row) -> {
-                    @Nullable String author = rs.getString(5);
+                    @Nullable String author = rs.getString(6);
                     return new StoredReview(
                             rs.getLong(1),
                             rs.getLong(2),
-                            rs.getBoolean(3),
-                            author == null ? null : person(rs.getLong(4), author));
+                            rs.getBoolean(3) || rs.getBoolean(4),
+                            author == null ? null : person(rs.getLong(5), author));
                 },
                 bigints(reviewIds));
     }
@@ -144,15 +144,17 @@ class GitHubWorkPeople implements ToolWorkPeople {
 
     @Override
     public List<Long> changesWrittenBy(Collection<Long> userIds) {
-        var users = bigints(userIds);
-        return jdbc.query("""
-                SELECT DISTINCT pc.pull_request_id FROM github.pull_request_commit pc WHERE pc.commit_id IN (
-                    SELECT id FROM git_commit WHERE author_id=ANY(?)
-                    UNION ALL SELECT id FROM git_commit WHERE committer_id=ANY(?) AND author_id IS NULL
+        return ids("""
+                SELECT DISTINCT link.pull_request_id FROM "user" u
+                JOIN (
+                    SELECT id AS commit_id,author_id AS user_id FROM git_commit
+                    UNION ALL SELECT id,committer_id FROM git_commit WHERE author_id IS NULL
                         AND author_email<>'' AND lower(author_email)=lower(committer_email)
-                    UNION ALL SELECT commit_id FROM commit_contributor
-                    WHERE user_id=ANY(?) AND role IN ('AUTHOR','CO_AUTHOR'))
-                """, (rs, row) -> rs.getLong(1), users, users, users);
+                    UNION ALL SELECT commit_id,user_id FROM commit_contributor WHERE role IN ('AUTHOR','CO_AUTHOR')
+                ) written ON written.user_id=u.id
+                JOIN github.pull_request_commit link ON link.commit_id=written.commit_id
+                WHERE u.id=ANY(?)
+                """, userIds);
     }
 
     @Override

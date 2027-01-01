@@ -6,9 +6,7 @@ import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PinnedParks;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCapturePreparation;
 import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
@@ -47,15 +45,12 @@ class GitRepositoryFetchBoundTest extends BaseUnitTest {
         Path source = source();
         try (var provider = new SilentProvider()) {
             var git = manager(provider.port(), 1, Duration.ofMinutes(1));
-            var capture = new ScmCapturePreparation();
             long started = System.nanoTime();
 
-            capture.fetch(() -> git.ensureRepository(KEY, provider.url(), null));
+            assertThatThrownBy(() -> git.ensureRepository(KEY, provider.url(), null))
+                    .isInstanceOf(RepositoryFetchException.class);
 
             assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(20));
-            assertThat(capture.unavailableReason())
-                    .as("a missing repository, never a claim about the work")
-                    .isEqualTo(SourceAbsenceReason.REPOSITORY_FETCH_FAILED);
             assertThat(stopped("transport_silent")).isOne();
 
             // The lock is free: the next capture of the same repository fetches from a provider that answers.
@@ -74,7 +69,7 @@ class GitRepositoryFetchBoundTest extends BaseUnitTest {
     void shouldKeepVirtualThreadsRunningWhileManyCapturesOfOneColdRepositoryWaitForASilentProvider() throws Exception {
         int captures = 2 * Runtime.getRuntime().availableProcessors();
         List<String> pinned = new CopyOnWriteArrayList<>();
-        List<ScmCapturePreparation> preparations = new ArrayList<>();
+
         try (var provider = new SilentProvider();
                 var events = new RecordingStream()) {
             // The integration tier's bound. A thread's first run links classes and method handles through VM
@@ -88,11 +83,12 @@ class GitRepositoryFetchBoundTest extends BaseUnitTest {
             events.startAsync();
             var git = manager(provider.port(), 1, Duration.ofSeconds(5));
             List<Thread> requests = new ArrayList<>();
+            List<Throwable> failures = new CopyOnWriteArrayList<>();
             for (int i = 0; i < captures; i++) {
-                var preparation = new ScmCapturePreparation();
-                preparations.add(preparation);
                 requests.add(Thread.ofVirtual()
-                        .start(() -> preparation.fetch(() -> git.ensureRepository(KEY, provider.url(), null))));
+                        .uncaughtExceptionHandler((thread, failure) -> failures.add(failure))
+                        .start(() -> assertThatThrownBy(() -> git.ensureRepository(KEY, provider.url(), null))
+                                .isInstanceOf(RepositoryFetchException.class)));
             }
             // The captures wait once the provider holds a connection and every request is parked or done.
             await().atMost(Duration.ofSeconds(10))
@@ -110,13 +106,10 @@ class GitRepositoryFetchBoundTest extends BaseUnitTest {
             for (Thread request : requests)
                 assertThat(request.join(Duration.ofSeconds(60))).isTrue();
             events.stop();
+            assertThat(failures).isEmpty();
         }
 
         assertThat(pinned).as("pinned parks on the capture path").isEmpty();
-        assertThat(preparations)
-                .as("each capture records a missing repository, never a claim about the work")
-                .allSatisfy(preparation -> assertThat(preparation.unavailableReason())
-                        .isEqualTo(SourceAbsenceReason.REPOSITORY_FETCH_FAILED));
         assertThat(stopped("transport_silent") + stopped("mirror_busy")).isEqualTo(captures);
     }
 

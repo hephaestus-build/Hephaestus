@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedReposi
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -242,12 +243,11 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
                             0, false, false, 0, 0, 0, 0, now(), now()
                         FROM github.issue WHERE repository_id = ?
                         """, repository().getId())).isOne();
-        assertThat(jdbc.update("""
-                        INSERT INTO github.pull_request_closing_issue (pull_request_id, issue_id)
-                        SELECT closing.id, closed.id FROM github.pull_request closing
-                        JOIN github.issue closed ON closed.repository_id = closing.repository_id
-                        WHERE closing.number = 4711
-                        """)).isOne();
+        StoredWorkFixtures.closes(workspaceId,
+                Objects.requireNonNull(jdbc.queryForObject(
+                        "SELECT id FROM github.pull_request WHERE repository_id=? AND number=4711", Long.class, repository().getId())),
+                Objects.requireNonNull(jdbc.queryForObject(
+                        "SELECT id FROM github.issue WHERE repository_id=?", Long.class, repository().getId())));
 
         String deleted = receive("issues", deletion(Item.ISSUE));
         handleAll();

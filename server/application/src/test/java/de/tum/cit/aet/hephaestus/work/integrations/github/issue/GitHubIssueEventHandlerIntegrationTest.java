@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -107,6 +110,9 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
+
+    @Autowired
+    private ConnectionRepository connections;
 
     @Autowired
     private ObjectMapper objectMapper;
@@ -384,14 +390,17 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             parent.setSubIssuesTotal(3);
             parent.setSubIssuesCompleted(2);
             parent = issueRepository.save(parent);
-            child.setParentIssue(parent);
-            issueRepository.save(child);
+            var workspace = workspaceRepository.findById(workspaceId).orElseThrow();
+            WorkspaceTestFixtures.connectGitHubApp(connections, workspace, FIXTURE_ORG_ID);
+            StoredWorkFixtures.connectRepository(workspaceId, testRepository);
+            StoredWorkFixtures.parent(workspaceId, child.getId(), parent.getId());
+            long parentId = parent.getId();
 
             handleIn(workspaceId, handler, loadPayload("issues.closed"));
             Issue afterClose = issueRepository.findById(parent.getId()).orElseThrow();
             assertThat(afterClose.getSubIssuesTotal()).isEqualTo(3);
             assertThat(afterClose.getSubIssuesCompleted()).isNull();
-            var closedChildren = issueRepository.countChildrenByParentIssueId(parent.getId(), GitHubWork.State.CLOSED);
+            var closedChildren = OrganizationJobs.workspace(workspaceId).call(() -> issueRepository.countChildrenByParentIssueId(parentId, workspaceId));
             assertThat(closedChildren.getTotal()).isEqualTo(1);
             assertThat(closedChildren.getCompleted()).isEqualTo(1);
 
@@ -400,7 +409,7 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             assertThat(afterReopen.getSubIssuesTotal()).isEqualTo(3);
             assertThat(afterReopen.getSubIssuesCompleted()).isNull();
             var reopenedChildren =
-                    issueRepository.countChildrenByParentIssueId(parent.getId(), GitHubWork.State.CLOSED);
+                    OrganizationJobs.workspace(workspaceId).call(() -> issueRepository.countChildrenByParentIssueId(parentId, workspaceId));
             assertThat(reopenedChildren.getTotal()).isEqualTo(1);
             assertThat(reopenedChildren.getCompleted()).isZero();
         }

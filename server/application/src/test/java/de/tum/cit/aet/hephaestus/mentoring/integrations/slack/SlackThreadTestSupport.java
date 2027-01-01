@@ -1,5 +1,15 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack;
 
+import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
+import de.tum.cit.aet.hephaestus.reviews.handler.AdmittedResultFixtures;
+import de.tum.cit.aet.hephaestus.reviews.spi.DutyBasis;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckEvidence;
+import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
+import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckCandidate;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
+import de.tum.cit.aet.hephaestus.reviews.spi.About;
+import de.tum.cit.aet.hephaestus.reviews.check.StoredChecks;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
@@ -12,17 +22,11 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackBasisRepository;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.TextSource;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
@@ -31,7 +35,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -46,6 +49,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -163,7 +167,7 @@ public final class SlackThreadTestSupport {
 
     private static final ObjectMapper OM = new ObjectMapper();
 
-    public record BoundConversation(UUID checkId, UUID feedbackId) {}
+    public record ThreadCheck(UUID checkId, UUID responseId) {}
 
     public static Practice newPractice(PracticeVersionService versions, Workspace workspace, String slugPrefix) {
         PracticeDefinition definition = OM.treeToValue(OM.readTree("""
@@ -182,12 +186,12 @@ public final class SlackThreadTestSupport {
                 null));
     }
 
-    public static UUID seedCheck(
+    public static ReviewCheck seedCheck(
             ReviewRepository reviews,
             ReviewPracticeRepository assignments,
             ReviewItemRepository reviewItems,
             ItemRef item,
-            CheckRepository checks,
+            StoredChecks stored,
             long workspaceId,
             Practice practice,
             long developerId) {
@@ -224,34 +228,26 @@ public final class SlackThreadTestSupport {
                 .itemVersion("test-version")
                 .state(ReviewItemState.LISTED)
                 .build());
-        var check = checks.saveAndFlush(ReviewCheck.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(workspaceId)
-                .reviewId(review.getId())
-                .practiceId(practice.getId())
-                .practiceVersionId(practice.getCurrentVersion().getId())
-                .itemId(item.itemId())
-                .itemKind(item.kind().value())
-                .revision("test-version")
-                .aboutAccountId(developerId)
-                .aboutRole("AUTHOR")
-                .outcome(CheckOutcome.MET)
-                .facts(OM.valueToTree(WorkflowFacts.empty()))
-                .recordedAt(at)
-                .build());
+        String explanation = "The question does not say which build failed.";
+        var problem = new ProblemCandidate(0, null, Severity.MINOR, explanation, explanation,
+                List.of(AdmittedResultFixtures.citation("messages")), new DutyBasis("Name the build", 0, explanation), null);
+        var check = stored.store(workspaceId, review.getId(), item.kind().value(),
+                new CheckCandidate(
+                        practice.getId(), Objects.requireNonNull(practice.getCurrentVersion().getId()),
+                        item.itemId(), "test-version", About.account(developerId, AboutRole.AUTHOR.name()),
+                        CheckOutcome.NOT_MET, explanation, explanation, new CheckEvidence(List.of(), null, null, List.of()),
+                        null, WorkflowFacts.empty(), List.of(problem)), null, at);
         assignment.judge();
         reviewItems.saveAndFlush(assignment);
-        return check.getId();
+        return check;
     }
 
-    public static BoundConversation seedBoundConversation(
+    public static ThreadCheck seedThreadCheck(
             ReviewRepository reviews,
             ReviewPracticeRepository assignments,
             ReviewItemRepository reviewItems,
             JdbcTemplate jdbc,
-            CheckRepository checks,
-            FeedbackRepository feedbacks,
-            FeedbackBasisRepository bases,
+            StoredChecks stored,
             long workspaceId,
             Practice practice,
             long threadId,
@@ -261,42 +257,21 @@ public final class SlackThreadTestSupport {
                 (row, index) -> new ItemRef(workspaceId, row.getLong(1), ThreadEvents.THREAD, row.getLong(2)),
                 workspaceId,
                 threadId));
-        return seedBoundConversation(
-                reviews, assignments, reviewItems, item, checks, feedbacks, bases, workspaceId, practice, developerId);
+        return seedThreadCheck(
+                reviews, assignments, reviewItems, jdbc, item, stored, workspaceId, practice, developerId);
     }
 
-    public static BoundConversation seedBoundConversation(
+    public static ThreadCheck seedThreadCheck(
             ReviewRepository reviews,
             ReviewPracticeRepository assignments,
             ReviewItemRepository reviewItems,
+            JdbcTemplate jdbc,
             ItemRef item,
-            CheckRepository checks,
-            FeedbackRepository feedbacks,
-            FeedbackBasisRepository bases,
+            StoredChecks stored,
             long workspaceId,
             Practice practice,
             long developerId) {
-        UUID checkId = seedCheck(reviews, assignments, reviewItems, item, checks, workspaceId, practice, developerId);
-        var check = checks.findById(checkId).orElseThrow();
-        var feedback = feedbacks.save(Feedback.builder()
-                .id(UUID.randomUUID())
-                .reviewId(check.getReviewId())
-                .workspaceId(workspaceId)
-                .itemKind(item.kind().value())
-                .itemId(check.getItemId())
-                .developerId(developerId)
-                .destination(FeedbackDestination.CONVERSATION)
-                .state(FeedbackState.READY)
-                .createdAt(Instant.now())
-                .build());
-        bases.save(TextSource.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(workspaceId)
-                .feedbackId(feedback.getId())
-                .checkId(checkId)
-                .developerId(developerId)
-                .ordinal(0)
-                .build());
-        return new BoundConversation(checkId, feedback.getId());
+        var check = seedCheck(reviews, assignments, reviewItems, item, stored, workspaceId, practice, developerId);
+        return new ThreadCheck(check.getId(), PracticeModelTestFixtures.response(jdbc, check, "The build is in the link."));
     }
 }

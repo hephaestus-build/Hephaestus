@@ -55,16 +55,14 @@ public class ReviewServiceImpl implements ReviewService {
     private final ReviewRequestTransactions transactions;
     private final ReviewPlanner planner;
     private final ReviewReadinessEdge readinessEdge;
-    private final ReviewSourceReads sourceReads;
     private final ReviewRequestAdmission requestAdmission;
     private final ReviewRecorder recorder;
     private final ReviewTermination termination;
     private final ReviewOccasions events;
 
     /**
-     * Admits the request without a lock. Then it pins the item, judges the item's results, reads the sources that the
-     * plan queues and asks the source for a hold, with no transaction, since each can fetch from the provider. It records
-     * the review under the workspace lock, which admits and plans the request again. A replay returns its review without a pin.
+     * Admits the request without a lock. Then it pins the item, judges the item's results and asks the source for a hold, with no transaction, since each can fetch from the provider. It records
+     * the review under the workspace lock, which admits the request again and plans it. A replay returns its review without a pin.
      *
      * <p>That last step also shares the workspace's context fence, which every erasure of reviewed work holds. The
      * erasure thus sees the review, or the review reads what the erasure left and is refused.
@@ -78,7 +76,7 @@ public class ReviewServiceImpl implements ReviewService {
             case ReviewRequestAdmission.Admission.Replay replay -> replayed(request, replay.reviewId());
             case ReviewRequestAdmission.Admission.Admitted admitted -> {
                 var pinned = pin(request, admitted.item());
-                var unlocked = unlockedRead(request, admitted, pinned);
+                var currentness = readinessEdge.currentness(request, pinned);
                 requireNoHold(request, pinned);
                 yield new RetryTemplate(ERASURE_WAIT)
                         .invoke(() -> transactions.writeOfWorkspace(request.workspaceId(), () -> {
@@ -102,8 +100,7 @@ public class ReviewServiceImpl implements ReviewService {
                                             workspace,
                                             pinned,
                                             locked.checkBudget(planner.plan(
-                                                    request, workspace, locked.item(), pinned, unlocked.currentness())),
-                                            unlocked);
+                                                    request, workspace, locked.item(), pinned, currentness)));
                                     settleRecorded(request);
                                     yield reviewId;
                                 }
@@ -300,16 +297,6 @@ public class ReviewServiceImpl implements ReviewService {
         items.hold(pinned, occasion(request)).ifPresent(reason -> {
             throw ReviewRequestRejected.held(reason);
         });
-    }
-
-    private ReviewSourceReads.UnlockedRead unlockedRead(
-            ReviewRequest request, ReviewRequestAdmission.Admission.Admitted admitted, ItemSnapshot pinned) {
-        var currentness = readinessEdge.currentness(request, pinned);
-        var kinds = transactions.read(() -> sourceReads.readKinds(
-                pinned,
-                admitted.checkBudget(planner.plan(request, workspace(request), admitted.item(), pinned, currentness))
-                        .gatedDefinitions()));
-        return sourceReads.read(pinned, kinds, occasion(request), currentness);
     }
 
     static @Nullable UUID occasion(ReviewRequest request) {

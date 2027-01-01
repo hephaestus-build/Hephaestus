@@ -175,6 +175,15 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
+    void shouldRecognizeAQuietRequestOnlyForThePersonItNames() {
+        var touch = Touch.quiet(People.person(maya));
+        String query = "SELECT public.plan_text_names(?, ARRAY[?]::text[])";
+        assertThat(owner.queryForObject(query, Boolean.class, touch, People.person(maya))).isTrue();
+        assertThat(owner.queryForObject(query, Boolean.class, touch, People.person(jonas))).isFalse();
+        assertThat(owner.queryForObject(query, Boolean.class, touch + "0", People.person(maya))).isFalse();
+    }
+
+    @Test
     void shouldLeaveNoNameOfAnUnclaimedAccountWhoseEntriesAreGone() {
         var identity = new PersonIdentity(
                 Objects.requireNonNull(ensureGitLabProvider().getId()),

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -7,10 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Caus
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects.Erased;
 import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects.Kept;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.ChatReceipts;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
@@ -20,7 +18,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import java.time.Instant;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -59,6 +56,7 @@ public class DisconnectErasureCheck {
     private final JdbcTemplate jdbc;
     private final PlatformTransactionManager transactions;
     private final PracticeModelTestFixtures practices;
+    private final FixtureSql fixtureSql;
     private final ConnectionLifecycle connections;
     private final ConnectionErasures erasures;
 
@@ -79,16 +77,7 @@ public class DisconnectErasureCheck {
                         "review_item",
                         "review_item_copied_identity"));
         tables.put(
-                Erased.FEEDBACK,
-                Set.of(
-                        "feedback",
-                        "text_source",
-                        "feedback_copy",
-                        "feedback_decision",
-                        "feedback_response",
-                        "feedback_thread_resolution",
-                        "thread_message",
-                        "card_command"));
+                Erased.FEEDBACK, Set.of("feedback_response"));
         return tables;
     }
 
@@ -167,7 +156,7 @@ public class DisconnectErasureCheck {
     }
 
     /**
-     * A review of the item with a result and with feedback that a conversation delivered.
+     * A review of the item with a Check, a Finding and the recipient’s response.
      */
     public void seedReview(Workspace workspace, long person, String itemKind, long sourceId) {
         seedReview(workspace, person, itemKind, sourceId, null);
@@ -177,40 +166,30 @@ public class DisconnectErasureCheck {
             Workspace workspace, long person, String itemKind, long sourceId, @Nullable Long connectionId) {
         var work = practices.work(
                 workspace, "disconnected-practice", itemKind, sourceId, ReviewAudience.PERSONAL, connectionId);
-        seedReview(workspace, person, work);
+        seedReview(person, work);
     }
 
     public void seedReview(Workspace workspace, long person, ItemRef selected) {
-        seedReview(workspace, person, practices.work(workspace, "disconnected-practice", selected));
+        seedReview(person, practices.work(workspace, "disconnected-practice", selected));
     }
 
-    private void seedReview(Workspace workspace, long person, PracticeModelTestFixtures.Work work) {
+    private void seedReview(long person, PracticeModelTestFixtures.Work work) {
         var result = practices.checkWithProblem(work, person, WORDS, WORDS);
-        var piece = practices.feedback(result, FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, WORDS);
-        ChatReceipts.insert(jdbc, piece, null, Instant.now());
-        assertThat(jdbc.update("""
-                WITH decision AS (
-                  INSERT INTO feedback_thread_resolution(id,workspace_id,item_id,thread_ref,copy_id,changed_at)
-                  SELECT gen_random_uuid(),f.workspace_id,f.item_id,'thread-'||c.id,c.id,now()
-                  FROM feedback f JOIN feedback_copy c ON c.feedback_id=f.id AND c.workspace_id=f.workspace_id
-                  WHERE f.workspace_id=? AND f.id=? RETURNING workspace_id,id)
-                INSERT INTO thread_message(workspace_id,id,generation,wanted,seen,resolve_written)
-                SELECT workspace_id,id,1,true,true,false FROM decision
-                """, workspace.getId(), piece.getId())).isOne();
+        fixtureSql.write(rows -> PracticeModelTestFixtures.response(rows, result, WORDS));
     }
 
     /**
-     * A review of an item of another tool, with its feedback.
+     * A review of an item of another tool, with its response.
      *
-     * @return the count of its results and its feedback, which a disconnect of another tool keeps
+     * @return the count of its Checks and its responses, which a disconnect of another tool keeps
      */
     public String seedOtherReview(Workspace workspace, long person, String itemKind) {
         var work = practices.work(workspace, "other-practice", itemKind, 880_901L);
         var result = practices.checkWithProblem(work, person, OTHER_WORK, OTHER_WORK);
-        practices.feedback(result, FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, OTHER_WORK);
+        fixtureSql.write(rows -> PracticeModelTestFixtures.response(rows, result, OTHER_WORK));
         return """
                 SELECT (SELECT count(*) FROM review_check whole_row WHERE whole_row::text LIKE '%%%1$s%%')
-                     * (SELECT count(*) FROM feedback whole_row WHERE whole_row::text LIKE '%%%1$s%%')
+                     * (SELECT count(*) FROM feedback_response whole_row WHERE whole_row::text LIKE '%%%1$s%%')
                 """.formatted(OTHER_WORK);
     }
 

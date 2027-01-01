@@ -12,7 +12,6 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
@@ -99,6 +98,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.reviews.trace.ReviewEventHistory;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
@@ -119,8 +119,6 @@ import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventView.Stop;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.contract.WorkEvents;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.github.events.GitHubPayloads;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.GitHubIssueDTO;
@@ -160,8 +158,6 @@ import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventLedgerProperties;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventMaintenance;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewThreadContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
@@ -184,7 +180,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
@@ -199,7 +194,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiPreferences;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
@@ -225,7 +219,6 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -258,10 +251,8 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
     @Autowired
@@ -342,6 +333,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     ReviewRepository reviews;
 
     @Autowired
+    @FixtureSql.Rows
     JdbcTemplate jdbc;
 
     @Autowired
@@ -921,7 +913,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                             return canonical;
                         })
                         .when(productItems)
-                        .read(eq(item), any(), any(), isNull());
+                        .compareRevision(eq(item), any());
             }
             Future<?> sourceWrite;
             Future<List<UUID>> admitted;
@@ -1048,11 +1040,6 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 scenario.account().getId(),
                 prepared.version().value());
         running(pending);
-        recordSources(
-                item,
-                pending.review().getId(),
-                scenario.practice().getId(),
-                Set.of(new SourceKind("scm.pull-request.core")));
         transactions.executeWithoutResult(ignored -> {
             var changed = pulls.findById(pullId).orElseThrow();
             changed.setHeadRefOid("c".repeat(40));
@@ -1100,11 +1087,6 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var at = Instant.now().minusSeconds(30);
         var current = checkData.check(
                 scenario, CheckOutcome.MET, at, at, prepared.version().value());
-        recordSources(
-                item,
-                current.getReviewId(),
-                current.getPracticeId(),
-                Set.of(new SourceKind("scm.pull-request.core"), ReviewThreadContentSource.KIND));
         transactions.executeWithoutResult(ignored -> {
             long reviewed = StoredWorkFixtures.mirrorId(item);
             pulls.rewriteReview(reviewed, "A revised submitted review.");
@@ -1134,21 +1116,6 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     private @Nullable NoLongerHolds lapsed(UUID checkId) {
         var check = checkRows.findById(checkId).orElseThrow();
         return resultsNow.lapsed(check.getWorkspaceId(), List.of(check)).get(checkId);
-    }
-
-    private void recordSources(ItemRef item, UUID reviewId, long practiceId, Set<SourceKind> kinds) {
-        var captured = productItems.read(item, kinds, null, null).fingerprints();
-        assertThat(captured.keySet()).containsAll(kinds);
-        var facts = new JsonMapper().createObjectNode();
-        var fingerprints = facts.putObject("sourceFingerprints");
-        captured.forEach((kind, value) -> fingerprints.put(kind.value(), value));
-        assertThat(jdbc.update(
-                        "UPDATE review_practice SET capture_decision=?::jsonb WHERE workspace_id=? AND review_id=? AND practice_id=?",
-                        facts.toString(),
-                        item.workspaceId(),
-                        reviewId,
-                        practiceId))
-                .isEqualTo(1);
     }
 
     private ReviewIntegrationData.Scenario reviewScenario(Prepared prepared) {
@@ -1343,7 +1310,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     @EnumSource(
             value = IdentityProviderType.class,
             names = {"GITHUB", "GITLAB"})
-    void shouldCaptureTheRetainedOccasionWhenTheWorkMovesAfterAdmission(IdentityProviderType type) throws Exception {
+    void shouldPinTheRetainedOccasionWhenTheWorkMovesAfterAdmission(IdentityProviderType type) throws Exception {
         var prepared = prepare(type, false);
         publish(prepared);
         var occasion = event(prepared);
@@ -1355,67 +1322,19 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 prepared.item(),
                 new ItemVersion(Objects.requireNonNull(occasion.getItemVersion()), null),
                 occasion.getId());
+        assertThat(pinned.version().value()).isEqualTo(admitted.getItemVersion());
         assertThat(pinned.version()).isEqualTo(prepared.version());
-        var core = PullRequestContentSource.CORE;
-        var captured = source.capture(
-                pinned,
-                new CaptureRequest(
-                        admitted.getId(),
-                        UUID.randomUUID(),
-                        1,
-                        Set.of(core),
-                        "3.5.0",
-                        3,
-                        Set.of(core),
-                        occasion.getId()));
-
-        var record = new JsonMapper()
-                .readTree(Objects.requireNonNull(captured.files().get("context/metadata.json")));
-        assertThat(record.path("title").asString()).isEqualTo("A bounded change");
-        assertThat(record.path("body").asString()).isEqualTo("Describe this change");
-        assertThat(record.path("commit_sha").asString()).isEqualTo("b".repeat(40));
-        assertThat(record.path("is_draft").asBoolean()).isFalse();
-        assertThat(record.path("basis").path("other_fields").asString()).isEqualTo("OCCASION");
-        assertThat(record.path("basis").has("observed_at")).isTrue();
-        assertThat(record.path("basis").has("captured_at")).isFalse();
-        assertThat(new String(
-                        Objects.requireNonNull(captured.files().get(PullRequestContentSource.DESCRIPTION_FILE)),
-                        StandardCharsets.UTF_8))
-                .isEqualTo("Describe this change");
-        assertThat(source.record(pinned, captured.files()).path("commit_sha").asString())
-                .isEqualTo("b".repeat(40));
-        // The same request without its occasion still captures only the current work, which no longer matches.
-        assertThatThrownBy(() -> source.capture(
-                        pinned,
-                        new CaptureRequest(
-                                admitted.getId(), UUID.randomUUID(), 1, Set.of(core), "3.5.0", 3, Set.of(core), null)))
-                .isInstanceOfSatisfying(
-                        ItemCaptureException.class,
-                        failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.VERSION_UNAVAILABLE));
-        // Another occasion ID names no occasion of this item, so nothing is pinned, neither old nor current work.
-        assertOccasionUnavailable(prepared, prepared.version(), UUID.randomUUID());
     }
 
-    /**
-     * An automatic review reads its occasion. At each practice start, the server reads the same sources again under that
-     * occasion. A repository workflow that assigns the author right after the pull request opens changes its roles but
-     * not its version, so every source that the occasion retained must keep its fingerprint, or no practice can start.
-     */
     @ParameterizedTest
     @EnumSource(
             value = IdentityProviderType.class,
             names = {"GITHUB", "GITLAB"})
-    void shouldKeepTheOccasionRecordFingerprintsAfterTheAuthorIsAssigned(IdentityProviderType type) {
+    void shouldKeepTheOccasionRevisionAfterTheAuthorIsAssigned(IdentityProviderType type) {
         var prepared = prepare(type, false);
         publish(prepared);
         var occasion = event(prepared);
-        Set<SourceKind> kinds =
-                Set.of(PullRequestContentSource.CORE, PullRequestChecksRecord.KIND, ReviewThreadContentSource.KIND);
-        var captured = productItems
-                .read(prepared.item(), kinds, occasion.getId(), null)
-                .fingerprints();
-        assertThat(captured).containsOnlyKeys(kinds);
-
+        var pinned = source.pinOccasion(prepared.item(), prepared.version(), occasion.getId());
         transactions.executeWithoutResult(ignored -> {
             var pull =
                     pulls.findById(StoredWorkFixtures.mirrorId(prepared.item())).orElseThrow();
@@ -1424,15 +1343,14 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         });
         assertThat(source.pin(prepared.item(), null).version()).isEqualTo(prepared.version());
 
-        assertThat(productItems
-                        .read(prepared.item(), kinds, occasion.getId(), null)
-                        .fingerprints())
-                .isEqualTo(captured);
+        assertThat(source.pinOccasion(prepared.item(), prepared.version(), occasion.getId())
+                        .version())
+                .isEqualTo(pinned.version());
     }
 
     /** GitLab has no review whose decision changes: an approval is given or withdrawn, and a note decides nothing. */
     @Test
-    void shouldCaptureTheOriginalSubmittedDecisionWhenTheReviewIsEditedAfterItsOccasion() throws Exception {
+    void shouldPinTheOriginalSubmittedDecisionWhenTheReviewIsEditedAfterItsOccasion() throws Exception {
         var prepared = prepare(IdentityProviderType.GITHUB, true);
         publish(prepared);
         var occasion = event(prepared);
@@ -1440,9 +1358,6 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var admitted = reviews.findByWorkspaceIdAndEventId(workspaceId, occasion.getId())
                 .orElseThrow();
         long reviewId = StoredWorkFixtures.mirrorId(prepared.item());
-        var reviewer = users.findById(
-                        Objects.requireNonNull(pulls.review(reviewId).author()).getId())
-                .orElseThrow();
         // After the occasion, the reviewer edits the submitted review's words and changes its decision.
         transactions.executeWithoutResult(ignored -> {
             var edited = pulls.pullRequestReview(reviewId);
@@ -1453,40 +1368,8 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         assertThat(source.pin(prepared.item(), null).state()).containsEntry("reviewState", "APPROVED");
 
         var pinned = source.pinOccasion(prepared.item(), prepared.version(), occasion.getId());
+        assertThat(pinned.version().value()).isEqualTo(admitted.getItemVersion());
         assertThat(pinned.state()).containsEntry("reviewState", "COMMENTED");
-        var threads = ReviewThreadContentSource.KIND;
-        var request = new CaptureRequest(
-                admitted.getId(), UUID.randomUUID(), 1, Set.of(threads), "3.5.0", 3, Set.of(threads), occasion.getId());
-        var captured = source.capture(pinned, request);
-
-        var staged = new JsonMapper()
-                .readTree(Objects.requireNonNull(captured.files().get("context/review_threads.json")));
-        assertThat(staged.path("reviewRecipient").path("author").asString()).isEqualTo(reviewer.getLogin());
-        assertThat(staged.path("reviewRecipient").path("authorId").asLong()).isEqualTo(reviewer.getNativeId());
-        var decisions = staged.path("reviewDecisions");
-        assertThat(decisions.size()).isEqualTo(1);
-        var decision = decisions.get(0);
-        assertThat(decision.path("state").asString()).isEqualTo("COMMENTED");
-        assertThat(decision.path("body").asString()).isEqualTo("Review this change");
-        assertThat(decision.path("authorId").asLong()).isEqualTo(reviewer.getNativeId());
-        // Dated when Hephaestus stored the occasion; the mirror's own dates stay as they were then.
-        assertThat(decision.has("observedAt")).isTrue();
-        assertThat(staged.toString()).doesNotContain("An edited later decision.");
-        // The same request without its occasion reads the edited review, which no longer has the pinned version.
-        var current = new CaptureRequest(
-                admitted.getId(), UUID.randomUUID(), 1, Set.of(threads), "3.5.0", 3, Set.of(threads), null);
-        assertThatThrownBy(() -> source.capture(pinned, current))
-                .isInstanceOfSatisfying(
-                        ItemCaptureException.class,
-                        failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.VERSION_UNAVAILABLE));
-        // The original words still need current access to the work: once it is gone, nothing is captured.
-        jdbc.update(
-                "UPDATE github.pull_request SET deleted_at = now() WHERE id = ?",
-                pulls.review(reviewId).changeId());
-        assertThatThrownBy(() -> source.capture(pinned, request))
-                .isInstanceOfSatisfying(
-                        ItemCaptureException.class,
-                        failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.ITEM_REMOVED));
     }
 
     @ParameterizedTest
@@ -1595,121 +1478,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 .extracting(role -> role.identity().subject())
                 .containsExactly(Long.toString(merged.author().getNativeId()));
 
-        var core = PullRequestContentSource.CORE;
-        var threads = ReviewThreadContentSource.KIND;
-        assertOriginalMergedRecord(merged, retainedRecord, captured(pinned, admitted, occasion, core));
-        var approvedBeforeMerge = captured(pinned, admitted, occasion, threads);
-        var mirror = new JsonMapper();
-        var staged = mirror.readTree(Objects.requireNonNull(approvedBeforeMerge.get("context/review_threads.json")));
-        assertThat(staged.path("decisionHistoryComplete").isBoolean()).isTrue();
-        assertThat(staged.path("decisionHistoryComplete").asBoolean()).isFalse();
-        var approval = decision(staged, merged.approval().nativeId());
-        assertThat(approval.path("state").asString()).isEqualTo("APPROVED");
-        assertThat(approval.has("dismissed")).isFalse();
-        assertThat(approval.path("authorId").asLong())
-                .isEqualTo(merged.approver().getNativeId());
-        assertThat(approval.path("commitId").asString())
-                .as("GitLab names no commit of an approval")
-                .isEqualTo(type == IdentityProviderType.GITHUB ? "b".repeat(40) : "");
-        assertThat(Instant.parse(approval.path("submittedAt").asString()))
-                .isEqualTo(merged.approvedAt())
-                .isBefore(merged.mergedAt());
-        // Read at capture from the mirror; a merge occasion retains no decision of its own.
-        assertThat(approval.has("observedAt")).isFalse();
-
-        // After the merge the approval is withdrawn as each provider stores it, and the same person approves again.
-        transactions.executeWithoutResult(ignored ->
-                pulls.withdraw(merged.approval().id(), merged.mergedAt().plusSeconds(300)));
-        var withdrawn = mirror.readTree(Objects.requireNonNull(
-                captured(pinned, admitted, occasion, threads).get("context/review_threads.json")));
-        var earlier = decision(withdrawn, merged.approval().nativeId());
-        assertThat(earlier.path("dismissed").asBoolean()).isTrue();
-        assertThat(earlier.path("state").asString()).isEqualTo("APPROVED");
-        assertThat(Instant.parse(earlier.path("submittedAt").asString())).isEqualTo(merged.approvedAt());
-        Instant reapprovedAt = merged.mergedAt().plusSeconds(600);
-        var reapproval = approve(pullId, merged.approver(), reapprovedAt, "c".repeat(40));
-
-        assertOriginalMergedRecord(merged, retainedRecord, captured(pinned, admitted, occasion, core));
-        var restaged = mirror.readTree(Objects.requireNonNull(
-                captured(pinned, admitted, occasion, threads).get("context/review_threads.json")));
-        assertThat(restaged.path("decisionHistoryComplete").asBoolean())
-                .as("the decisions read now are no history of what stood at the merge")
-                .isFalse();
-        // GitHub keeps the dismissed review beside the new one. GitLab has one approval for each person.
-        if (type == IdentityProviderType.GITHUB)
-            assertThat(decision(restaged, merged.approval().nativeId())
-                            .path("dismissed")
-                            .asBoolean())
-                    .isTrue();
-        var reapproved = decision(restaged, reapproval.nativeId());
-        assertThat(reapproved.path("state").asString()).isEqualTo("APPROVED");
-        assertThat(reapproved.has("dismissed")).isFalse();
-        assertThat(reapproved.path("commitId").asString())
-                .isEqualTo(type == IdentityProviderType.GITHUB ? "c".repeat(40) : "");
-        assertThat(Instant.parse(reapproved.path("submittedAt").asString()))
-                .isEqualTo(reapprovedAt)
-                .isAfter(merged.mergedAt());
-        // No standing approval is dated before the merge: the withdrawn one is not restored, the later one not moved.
-        var decisions = restaged.path("reviewDecisions");
-        for (int i = 0; i < decisions.size(); i++) {
-            var decision = decisions.get(i);
-            if (decision.path("state").asString().equals("APPROVED")
-                    && !decision.path("dismissed").asBoolean()) {
-                assertThat(Instant.parse(decision.path("submittedAt").asString()))
-                        .isAfter(merged.mergedAt());
-            }
-        }
-        // Another occasion ID names no occasion of this item, so neither the merged nor the current work is pinned.
         assertOccasionUnavailable(prepared, prepared.version(), UUID.randomUUID());
-    }
-
-    /** The merged work as its merge occasion retained it, whatever the work says now. */
-    private static void assertOriginalMergedRecord(
-            MergedWork merged, JsonNode retainedRecord, Map<String, byte[]> files) throws Exception {
-        var record = new JsonMapper().readTree(Objects.requireNonNull(files.get("context/metadata.json")));
-        assertThat(record).isEqualTo(PullRequestChecksRecord.core((ObjectNode) retainedRecord));
-        assertThat(record.path("title").asString()).isEqualTo("A bounded change");
-        assertThat(record.path("body").asString()).isEqualTo("Describe this change");
-        assertThat(record.path("commit_sha").asString()).isEqualTo("b".repeat(40));
-        assertThat(record.path("state").asString()).isEqualTo("MERGED");
-        assertThat(record.path("is_merged").asBoolean()).isTrue();
-        assertThat(Instant.parse(record.path("merged_at").asString())).isEqualTo(merged.mergedAt());
-        assertThat(record.path("merged_by").asString())
-                .isEqualTo(merged.merger().getLogin());
-        assertThat(record.path("author").asString()).isEqualTo(merged.author().getLogin());
-        assertThat(record.path("basis").path("other_fields").asString()).isEqualTo("OCCASION");
-        assertThat(record.path("basis").has("observed_at")).isTrue();
-        assertThat(record.path("basis").has("captured_at")).isFalse();
-        assertThat(record.toString()).doesNotContain("A retitled change", "A rewritten description");
-        assertThat(new String(
-                        Objects.requireNonNull(files.get(PullRequestContentSource.DESCRIPTION_FILE)),
-                        StandardCharsets.UTF_8))
-                .isEqualTo("Describe this change");
-    }
-
-    /** The files one source of the admitted event review captures for its occasion. */
-    private Map<String, byte[]> captured(
-            ItemSnapshot pinned, Review admitted, OccasionHistory occasion, SourceKind kind) {
-        return source.capture(
-                        pinned,
-                        new CaptureRequest(
-                                admitted.getId(),
-                                UUID.randomUUID(),
-                                1,
-                                Set.of(kind),
-                                "3.5.0",
-                                3,
-                                Set.of(kind),
-                                occasion.getId()))
-                .files();
-    }
-
-    private static JsonNode decision(JsonNode staged, long nativeId) {
-        var decisions = staged.path("reviewDecisions");
-        for (int i = 0; i < decisions.size(); i++) {
-            if (decisions.get(i).path("nativeId").asLong() == nativeId) return decisions.get(i);
-        }
-        throw new AssertionError("No captured decision " + nativeId + " in " + staged);
     }
 
     private void assertOccasionUnavailable(Prepared prepared, ItemVersion version, UUID occasion) {
@@ -1840,7 +1609,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     }
 
     @Test
-    void shouldReadAnEventReviewsSourcesWithNoTransactionWhileTheWorkspaceIsUnlocked() {
+    void shouldCheckAnEventReviewHoldOutsideTheWorkspaceLock() {
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         var fetches = observeFetches(prepared.item());
 
@@ -1853,11 +1622,10 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     }
 
     @Test
-    void shouldWithholdAnOccasionWhenReviewsFromWorkActivityAreTurnedOffWhileItsReviewReadsItsSources()
-            throws Exception {
+    void shouldWithholdAnOccasionWhenReviewsFromWorkActivityAreTurnedOffWhileItsReviewChecksTheHold() throws Exception {
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         long workspaceId = prepared.item().workspaceId();
-        var read = blockFirstFingerprintRead(prepared.item());
+        var read = blockHold(prepared.item());
         var executor = Executors.newSingleThreadExecutor();
         try {
             var published = executor.submit(() -> publish(prepared));
@@ -1882,10 +1650,10 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
     @UnboundEntryPoint
     @Test
-    void shouldStartOneReviewWhenAnOccasionIsOfferedAgainWhileItsReviewReadsItsSources() throws Exception {
+    void shouldStartOneReviewWhenAnOccasionIsOfferedAgainWhileItsReviewChecksTheHold() throws Exception {
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         var item = prepared.item();
-        var read = blockFirstFingerprintRead(item);
+        var read = blockHold(item);
         var executor = Executors.newSingleThreadExecutor();
         try {
             var published = executor.submit(() -> publish(prepared));
@@ -1952,11 +1720,11 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     }
 
     @Test
-    void shouldRefuseAMembersRequestThatAnotherRequestOvertookWhileItReadItsSources() throws Exception {
+    void shouldRefuseAMembersRequestThatAnotherRequestOvertookWhileItCheckedTheHold() throws Exception {
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         var item = prepared.item();
         long account = Objects.requireNonNull(authorScenario(prepared).account().getId());
-        var read = blockFirstFingerprintRead(item);
+        var read = blockHold(item);
         var executor = Executors.newSingleThreadExecutor();
         try {
             var first = executor.submit(() -> requests.request(item.workspaceId(), item.itemId(), account, null));
@@ -1979,7 +1747,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     }
 
     @Test
-    void shouldQueueAPracticeWhoseCurrentResultIsReplacedWhileTheEventReviewReadsItsSources() throws Exception {
+    void shouldQueueAPracticeWhoseCurrentResultIsReplacedWhileTheEventReviewChecksTheHold() throws Exception {
         var prepared = prepare(
                 IdentityProviderType.GITHUB,
                 false,
@@ -1998,9 +1766,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         // The practice that also reads the checks has a current check at the pushed version.
         var at = Instant.now().minusSeconds(30);
         var current = checkData.check(authorScenario(prepared), CheckOutcome.MET, at, at, version.value());
-        recordSources(
-                item, current.getReviewId(), current.getPracticeId(), Set.of(new SourceKind("scm.pull-request.core")));
-        var read = blockFingerprintRead(item, kinds -> kinds.contains(PullRequestChecksRecord.KIND));
+        var read = blockHold(item);
         var executor = Executors.newSingleThreadExecutor();
         try {
             var published = executor.submit(() -> transactions.executeWithoutResult(ignored ->
@@ -2034,7 +1800,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     }
 
     @Test
-    void shouldStartACommentRequestedReviewWhenTheChecksSettleWhileItReadsItsSources() throws Exception {
+    void shouldStartACommentRequestedReviewWhenTheChecksSettleWhileItChecksTheHold() throws Exception {
         var prepared = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(), ReadNeed.REQUIRED);
         var item = prepared.item();
         corePractice(prepared, ScmItemEvents.PULL_REQUEST_OPENED);
@@ -2051,7 +1817,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var author =
                 users.findById(Objects.requireNonNull(pull.getAuthor()).getId()).orElseThrow();
         var commenter = new PersonIdentity(providerId(author), Long.toString(author.getNativeId()), null);
-        var read = blockFirstFingerprintRead(item);
+        var read = blockHold(item);
         var executor = Executors.newSingleThreadExecutor();
         try {
             var command = new ReviewRequest.CommentAnswer(IntegrationKind.GITHUB, nativeId(), null);
@@ -2735,7 +2501,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         static final Fetch FREE = new Fetch(false, false);
     }
 
-    /** Records each source read and the first occasion pin of the item, which can fetch from the provider. */
+    /** Records the hold and the first occasion pin of the item, which can fetch from the provider. */
     private List<Fetch> observeFetches(ItemRef item) {
         var fetches = new CopyOnWriteArrayList<Fetch>();
         var pinned = new AtomicBoolean();
@@ -2744,7 +2510,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                     return call.callRealMethod();
                 })
                 .when(productItems)
-                .read(argThat(ref -> ref != null && ref.itemId() == item.itemId()), any(), any(), isNull());
+                .hold(argThat(pin -> pin != null && pin.item().itemId() == item.itemId()), any());
         doAnswer(call -> {
                     // The write pins the item once more under the workspace row. That pin reads only stored rows.
                     if (pinned.compareAndSet(false, true)) fetches.add(fetch(item.workspaceId()));
@@ -2757,18 +2523,12 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
     private record BlockedRead(CountDownLatch reading, CountDownLatch release, AtomicReference<Fetch> seen) {}
 
-    /** The first source read of the item records its fetch and waits for {@code release}; later reads run at once. */
-    private BlockedRead blockFirstFingerprintRead(ItemRef item) {
-        return blockFingerprintRead(item, kinds -> true);
-    }
-
-    /** The first source read of the item for matching sources records its fetch and waits for {@code release}. */
-    private BlockedRead blockFingerprintRead(ItemRef item, Predicate<Set<SourceKind>> sources) {
+    /** Hold the request between the first admission and the workspace lock. */
+    private BlockedRead blockHold(ItemRef item) {
         var read = new BlockedRead(new CountDownLatch(1), new CountDownLatch(1), new AtomicReference<>());
         var calls = new AtomicInteger();
         doAnswer(call -> {
-                    Set<SourceKind> kinds = call.getArgument(1);
-                    if (sources.test(kinds) && calls.getAndIncrement() == 0) {
+                    if (calls.getAndIncrement() == 0) {
                         read.seen().set(fetch(item.workspaceId()));
                         read.reading().countDown();
                         awaitLatch(read.release());
@@ -2776,7 +2536,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                     return call.callRealMethod();
                 })
                 .when(productItems)
-                .read(argThat(ref -> ref != null && ref.itemId() == item.itemId()), any(), any(), isNull());
+                .hold(argThat(pin -> pin != null && pin.item().itemId() == item.itemId()), any());
         return read;
     }
 
@@ -4393,50 +4153,6 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 prepared, new ItemVersion(Objects.requireNonNull(occasion.getItemVersion()), null), occasion.getId());
     }
 
-    @Test
-    void shouldRefuseToCaptureAnOccasionWhoseFormerAssigneeWithdrewAfterLeavingTheWork() throws Exception {
-        var prepared = prepare(IdentityProviderType.GITHUB, false);
-        var provider = providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseThrow();
-        var assignee =
-                users.saveAndFlush(TestUserFactory.createUser(nativeId(), "former-" + UUID.randomUUID(), provider));
-        long pullId = StoredWorkFixtures.mirrorId(prepared.item());
-        transactions.executeWithoutResult(ignored -> {
-            var pull = pulls.findById(pullId).orElseThrow();
-            pull.getAssignees().add(users.findById(assignee.getId()).orElseThrow());
-            pulls.saveAndFlush(pull);
-        });
-        var withAssignee = source.pin(prepared.item(), null);
-        var occasion = recordOccasion(prepared, withAssignee.version());
-        assertThat(jdbc.queryForObject(
-                        "SELECT evidence->'participants' @> CAST(? AS jsonb) FROM item_event WHERE id=?",
-                        Boolean.class,
-                        "[{\"userId\":" + assignee.getId() + "}]",
-                        occasion))
-                .isTrue();
-        // The assignee leaves the work; only the occasion still names them.
-        transactions.executeWithoutResult(ignored -> {
-            var pull = pulls.findById(pullId).orElseThrow();
-            pull.getAssignees().removeIf(user -> Objects.equals(user.getId(), assignee.getId()));
-            pulls.saveAndFlush(pull);
-        });
-        var pinned = source.pinOccasion(prepared.item(), withAssignee.version(), occasion);
-        var core = PullRequestContentSource.CORE;
-        var request = new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(core), "3.5.0", 3, Set.of(core), occasion);
-        UUID restriction = databaseTestUtils.erase(providerId(assignee), Long.toString(assignee.getNativeId()), "");
-        try {
-            assertThatThrownBy(() -> source.capture(pinned, request))
-                    .isInstanceOfSatisfying(
-                            ItemCaptureException.class,
-                            failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.CONSENT_WITHHELD));
-        } finally {
-            jdbc.update("DELETE FROM identity_restriction WHERE id=?", restriction);
-        }
-        assertThat(source.capture(pinned, request).files()).containsKey("context/metadata.json");
-    }
-
     @ParameterizedTest
     @EnumSource(
             value = IdentityProviderType.class,
@@ -5336,7 +5052,8 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             issue.setCreatedAt(Instant.now());
             issue.setUpdatedAt(Instant.now());
             issue = context.getBean(GitLabIssueRepository.class).saveAndFlush(issue);
-            change.replaceClosingIssues(Set.of(issue), 1);
+            change.observeClosingIssues(1);
+            StoredWorkFixtures.closes(prepared.item().workspaceId(), pullId, issue.getId());
             context.getBean(MergeRequestRepository.class).saveAndFlush(change);
             return issue.getId();
         }));
@@ -6904,7 +6621,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                     })
                     .when(productItems)
                     .require(item.workspaceId(), item.itemId());
-            var read = blockFirstFingerprintRead(item);
+            var read = blockHold(item);
             var executor = Executors.newSingleThreadExecutor();
             try {
                 var offered = executor.submit(() -> offerAgain(prepared, older));

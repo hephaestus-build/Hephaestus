@@ -100,7 +100,12 @@ public class DeliveredFeedback {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public List<Card> read(long workspace, long account) {
         if (developer.currentDeveloperIdElseThrow() != account) return List.of();
-        return read(workspace, account, plans.delivered(workspace, account));
+        return readCards(workspace, account, plans.delivered(workspace, account));
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Map<UUID, Instant> openPage(long workspace, long account, List<Card> shown) {
+        return plans.openPage(workspace, account, shown.stream().map(Card::delivery).collect(Collectors.toSet()));
     }
 
     /** The extension gets the provider's comment handle and the version that was checked, without the words. */
@@ -112,7 +117,7 @@ public class DeliveredFeedback {
         var points = plans.delivered(workspace, account).stream()
                 .filter(row -> row.item() == item && row.key().place() == Place.WORK)
                 .toList();
-        return read(workspace, account, points).stream()
+        return readCards(workspace, account, points).stream()
                 .limit(50)
                 .map(card -> {
                     var copy = card.copy();
@@ -135,7 +140,7 @@ public class DeliveredFeedback {
                 .toList();
     }
 
-    private List<Card> read(long workspace, long account, List<Delivery> delivered) {
+    private List<Card> readCards(long workspace, long account, List<Delivery> delivered) {
         if (delivered.isEmpty()) return List.of();
         var work = delivered.stream().map(Delivery::item).distinct().toList();
         var open = items.items(workspace, work);
@@ -199,11 +204,7 @@ public class DeliveredFeedback {
                     || check.itemId() != point.item()
                     || (proof.check() != null
                             && (!check.id().equals(proof.check())
-                                    || check.revision() == null
-                                    || !descriptors
-                                            .require(new ItemKind(item.kind()))
-                                            .providerVersion(new ItemVersion(check.revision(), null))
-                                            .equals(proof.version())))) {
+                                    || !sameVersion(descriptors, item.kind(), check, proof.version())))) {
                 blocked.add(point.receipt());
                 continue;
             }
@@ -225,6 +226,14 @@ public class DeliveredFeedback {
         return cards.values().stream()
                 .sorted(Comparator.comparing(Card::at).reversed().thenComparing(Card::id))
                 .toList();
+    }
+
+    static boolean sameVersion(
+            ItemDescriptorRegistry descriptors, String kind, CheckFacts check, @Nullable ProviderVersion version) {
+        return version != null && check.revision() != null
+                && descriptors.require(new ItemKind(kind))
+                        .providerVersion(new ItemVersion(check.revision(), null))
+                        .equals(version);
     }
 
     /** Serialize answers and comment removal with any correction of this delivery. */

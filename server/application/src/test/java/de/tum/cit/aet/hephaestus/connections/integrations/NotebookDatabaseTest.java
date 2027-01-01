@@ -6,7 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationRows;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionPersonStores;
@@ -22,8 +25,11 @@ import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 @Tag("database")
@@ -39,6 +45,7 @@ class NotebookDatabaseTest {
                         AS $$ SELECT NULLIF(pg_catalog.current_setting('hephaestus.owner_workspace', true), '')::bigint $$;
                         CREATE FUNCTION public.current_owner_account() RETURNS bigint LANGUAGE sql STABLE
                         AS $$ SELECT NULLIF(pg_catalog.current_setting('hephaestus.owner_account', true), '')::bigint $$;
+                        CREATE FUNCTION public.current_owner_board() RETURNS bigint LANGUAGE sql STABLE AS $$ SELECT NULL::bigint $$;
                         CREATE TABLE public.integration_server(id bigint, type text);
                         INSERT INTO public.integration_server VALUES (7,'NOTEBOOK');
                         GRANT SELECT ON public.integration_server TO hephaestus_app;
@@ -71,6 +78,10 @@ class NotebookDatabaseTest {
                         CREATE POLICY note_owner ON notebook.note TO hephaestus_app
                             USING (workspace_id = public.current_owner_workspace())
                             WITH CHECK (workspace_id = public.current_owner_workspace());
+                        CREATE POLICY note_person ON notebook.note FOR SELECT TO hephaestus_app
+                            USING (workspace_id=1 AND connection_id=1 AND public.current_owner_account()=1
+                               AND author_subject=NULLIF(current_setting('hephaestus.owner_person',true),'')::jsonb
+                                   #>> '{identities,0,subject}');
                         GRANT USAGE ON SCHEMA notebook TO hephaestus_app;
                         GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA notebook TO hephaestus_app;
                         GRANT USAGE ON ALL SEQUENCES IN SCHEMA notebook TO hephaestus_app;
@@ -107,8 +118,11 @@ class NotebookDatabaseTest {
             assertEquals("42501", refused.getSQLState());
             var dataSource = new SingleConnectionDataSource(app, true);
             var named = new NamedParameterJdbcTemplate(dataSource);
-            var tables = new NotebookTables(
-                    new IntegrationRows(named, new ConnectionPersonStores(named, new ObjectMapper())));
+            var tables = new NotebookTables(new IntegrationRows(
+                    named,
+                    new ConnectionPersonStores(named, new ObjectMapper()),
+                    new OwnerScope(new JdbcTemplate(dataSource)),
+                    new TransactionTemplate(new DataSourceTransactionManager(dataSource))));
             assertEquals(
                     Set.of("notebook.note.author_subject", "notebook.note.body", "notebook.note.events"),
                     tables.tables().getFirst().erasedColumns());
@@ -174,7 +188,15 @@ class NotebookDatabaseTest {
                             .map(row -> row.path("body").asString())
                             .sorted()
                             .toList());
+            sql.execute("RESET hephaestus.owner_workspace");
+            sql.execute("RESET hephaestus.owner_account");
+            assertThrows(
+                    PersonDataSelectionIncomplete.class,
+                    () -> store.prepareErasure(new PersonDataSelection(List.of()), scope));
             store.prepareErasure(selection, scope);
+            assertEquals(0, number(app, "SELECT count(*) FROM notebook.note"));
+            sql.execute("SET hephaestus.owner_workspace = '1'");
+            sql.execute("SET hephaestus.owner_account = '1'");
             assertEquals(2, store.erase(selection, scope));
             assertEquals(0, store.erase(selection, scope));
             assertEquals(0, number(app, """

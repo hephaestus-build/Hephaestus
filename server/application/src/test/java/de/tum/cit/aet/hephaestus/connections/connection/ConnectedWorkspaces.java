@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.St
 import de.tum.cit.aet.hephaestus.connections.integrations.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.AccessToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
@@ -40,8 +41,8 @@ public final class ConnectedWorkspaces extends StoredCredentials {
     public record Row(
             ConnectionFencingToken fence,
             ConnectionConfig config,
-            @Nullable BearerToken token) {
-        public Row(ActiveConnection source, @Nullable BearerToken token) {
+            @Nullable AccessToken token) {
+        public Row(ActiveConnection source, @Nullable AccessToken token) {
             this(source.fencingToken(), configOf(source), token);
         }
     }

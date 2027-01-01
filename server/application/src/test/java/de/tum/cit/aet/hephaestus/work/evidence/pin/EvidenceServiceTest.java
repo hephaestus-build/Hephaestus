@@ -10,11 +10,13 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
+import de.tum.cit.aet.hephaestus.work.evidence.ReadVersions;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkTools;
@@ -243,6 +245,7 @@ class EvidenceServiceTest {
     void removingASavedCaseRetiresItsRequestAndReleasesItsReferences() {
         var rows = mock(ArtifactRepository.class);
         var records = new ArtifactRecords(rows, mock(), JSON, mock(), mock(), mock(), List.of());
+        when(rows.release(7, "SAVING", review)).thenReturn(true);
         when(rows.release(7, "CASE", review)).thenReturn(true);
         records.removeCase(7, review, 4);
         verify(rows).ofRequests(7, new String[] {EvidenceKeys.request(review, 4)});
@@ -336,13 +339,69 @@ class EvidenceServiceTest {
         var step = closure.putArray("coverage").addObject().put("step", "inspect");
         for (String section : List.of("read", "presented", "omitted")) step.putArray(section);
         step.putArray("receipts").add(response.required("receipt"));
-        assertThat(evidence.verified(reader, review, run, closure)).isPresent();
+        var verified = evidence.verified(reader, review, run, closure).orElseThrow();
+        var receipt = copies.values().stream()
+                .filter(row ->
+                        Objects.requireNonNull(row.metadata()).authority().equals("receipt"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(verified.receipts()).containsExactly(receipt.id());
+        var check = UUID.randomUUID();
+        when(index.receipts(7, check)).thenReturn(List.of(receipt.id()));
+        var current = ((ObjectNode) response.required("result")).deepCopy();
+        var version = new ItemVersion("a", null);
+        when(tools.current(eq(reader), eq(check), eq(4L), eq(version), eq(operation), eq(RECORD)))
+                .thenReturn(current);
+        var checks = List.of(new ReadVersions.Check(reader, check, 4, version));
+        var delivery = evidence.prepare(checks);
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        try {
+            delivery.run(() -> {
+                assertThat(evidence.compare(reader, check, 4, version)).isEqualTo(ReadVersions.State.SAME);
+                assertThatThrownBy(() -> evidence.compare(owner, check, 4, version))
+                        .isInstanceOf(EvidenceUnavailable.class);
+                when(index.receipts(7, check)).thenReturn(List.of());
+                assertThat(evidence.compare(reader, check, 4, version)).isEqualTo(ReadVersions.State.WITHDRAWN);
+                when(index.receipts(7, check)).thenReturn(List.of(receipt.id()));
+            });
+            assertThatThrownBy(() -> evidence.prepare(checks)).isInstanceOf(EvidenceUnavailable.class);
+        } finally {
+            TransactionSynchronizationManager.clear();
+        }
+        verify(tools).current(reader, check, 4, version, operation, RECORD);
+        assertThat(evidence.compare(reader, check, 4, version)).isEqualTo(ReadVersions.State.SAME);
+        if (operation.equals("open")) current.put("version", "b");
+        else
+            current.withArray("items")
+                    .addObject()
+                    .put("item", "8")
+                    .put("part", "description")
+                    .put("version", "b");
+        assertThat(evidence.compare(reader, check, 4, version)).isEqualTo(ReadVersions.State.CHANGED);
+        var changed = evidence.prepare(checks);
+        assertThat(changed.call(() -> evidence.compare(reader, check, 4, version)))
+                .isEqualTo(ReadVersions.State.CHANGED);
+        when(index.hold(7, receipt.id())).thenReturn(false);
+        assertThat(delivery.call(() -> evidence.compare(reader, check, 4, version)))
+                .isEqualTo(ReadVersions.State.WITHDRAWN);
         var query = (ObjectNode) step.at("/receipts/0/query");
         query.put("cursor", "99");
         assertThat(evidence.verified(reader, review, run, closure)).isEmpty();
         query.remove("cursor");
         copies.clear();
+        assertThat(evidence.compare(reader, check, 4, version)).isEqualTo(ReadVersions.State.UNAVAILABLE);
         assertThat(evidence.verified(reader, review, run, closure)).isEmpty();
+    }
+
+    @Test
+    void retriesAReceiptReadFailureInsteadOfRefusingTheFinding() {
+        var check = UUID.randomUUID();
+        var input = new ReadVersions.Check(reader, check, 4, new ItemVersion("a", null));
+        when(index.receipts(7, check)).thenThrow(new EvidenceUnavailable()).thenReturn(List.of());
+        assertThatThrownBy(() -> evidence.prepare(List.of(input))).isInstanceOf(EvidenceUnavailable.class);
+        var retry = evidence.prepare(List.of(input));
+        assertThat(retry.call(() -> evidence.compare(reader, check, 4, input.revision())))
+                .isEqualTo(ReadVersions.State.WITHDRAWN);
     }
 
     @Test
@@ -752,6 +811,7 @@ class EvidenceServiceTest {
         var saved = evidence.saveCase(admin, review, 4, "a");
         assertThatThrownBy(() -> evidence.readCase(admin, review, saved, input.put("op", "source")))
                 .isInstanceOf(IllegalArgumentException.class);
-        verifyNoInteractions(tools);
+        verify(tools).saveCase(admin, review, 4, new ItemVersion("a", null));
+        verifyNoMoreInteractions(tools);
     }
 }

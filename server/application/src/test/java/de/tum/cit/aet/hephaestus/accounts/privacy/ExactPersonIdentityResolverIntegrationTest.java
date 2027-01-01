@@ -22,8 +22,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
-import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
-import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.SourcePeople;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
@@ -225,10 +223,9 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         var expected = List.of(identity(canonical, "42", null), identity(alias, "42", null));
         assertThat(resolver.accountFor(identity(alias, "42", null))).contains(Objects.requireNonNull(account.getId()));
         assertThat(resolver.accountFor(identity(alias, "84", null))).isEmpty();
-        assertThatThrownBy(() -> captureConsent.require(List.of(aliasTarget)))
-                .isInstanceOfSatisfying(
-                        ItemCaptureException.class,
-                        refusal -> assertThat(refusal.code()).isEqualTo(ItemCaptureCode.CONSENT_WITHHELD));
+        assertThat(captureConsent.permitsChange(
+                        captureConsent.contributorsFor(List.of(aliasTarget)).apply(aliasTarget)))
+                .isFalse();
         var providerScope = resolver.resolve(null, List.of(identity(alias, "42", null)));
         assertThat(providerScope.accountId()).isEqualTo(account.getId());
         assertThat(providerScope.identities()).containsExactlyInAnyOrderElementsOf(expected);

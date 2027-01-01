@@ -449,14 +449,16 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             @Param("numbers") Collection<Integer> numbers,
             @Param("before") Instant before);
 
-    /** The issues that GitHub closes when it merges the pull request, also in another repository. */
-    @Query("""
-        SELECT DISTINCT i FROM PullRequest p JOIN p.closingIssues i
-        LEFT JOIN FETCH i.author JOIN FETCH i.repository LEFT JOIN FETCH i.labels LEFT JOIN FETCH i.milestone
-        LEFT JOIN FETCH i.issueType
-        WHERE p.id = :id ORDER BY i.repository.id, i.number
-        """)
-    List<Issue> findClosingIssuesById(@Param("id") long id);
+    @Query(value = """
+            SELECT i.* FROM item_relation r JOIN item s ON s.workspace_id=r.workspace_id AND s.id=r.from_item_id
+            JOIN item t ON t.workspace_id=r.workspace_id AND t.id=r.to_item_id AND t.kind='github.issue'
+            JOIN item_connection c ON c.workspace_id=t.workspace_id AND c.item_id=t.id AND c.connection_id=r.connection_id
+            JOIN github.issue i ON i.provider_id=t.server_id AND CAST(i.native_id AS text)=t.native_id
+            WHERE r.workspace_id=:workspaceId AND r.connection_id=coalesce(:connectionId,s.acting_connection_id)
+                AND r.from_item_id=:itemId AND r.kind='closes' AND i.deleted_at IS NULL
+            ORDER BY i.repository_id,i.number
+            """, nativeQuery = true)
+    List<Issue> findClosingIssuesById(long workspaceId, @Nullable Long connectionId, long itemId);
 
     /** As {@link IssueRepository#findDiscussionTarget}, for a pull request. */
     @Query("""

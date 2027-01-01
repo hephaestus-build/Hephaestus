@@ -215,7 +215,7 @@ public class GitHubActivity {
                 detail = pull(pin, pull, provider, purpose, changeAuthors != null, writers, related);
                 if (purpose == SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW
                         && descriptors.isSourceUsePermitted(LinkedWorkItemContentSource.KIND, purpose)
-                        && pull.getClosingIssues().isEmpty()) {
+                        && pulls.findClosingIssuesById(item.workspaceId(), item.connectionId(), item.itemId()).isEmpty()) {
                     var url = pull.getHtmlUrl();
                     var updated = pull.getUpdatedAt();
                     if (url != null && !url.isBlank() && updated != null) {

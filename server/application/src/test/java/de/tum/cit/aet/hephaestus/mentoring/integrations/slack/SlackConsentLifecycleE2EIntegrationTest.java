@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack;
 
+import de.tum.cit.aet.hephaestus.reviews.check.StoredChecks;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.response.FeedbackResponseRepository;
 import static de.tum.cit.aet.hephaestus.testconfig.SlackPostTestSupport.admittedPost;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -34,8 +36,6 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationContextFence;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackBasisRepository;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelJoinActions;
@@ -181,10 +181,10 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
     private CheckRepository practiceCheckRepository;
 
     @Autowired
-    private FeedbackRepository feedbackRepository;
+    private FeedbackResponseRepository responses;
 
     @Autowired
-    private FeedbackBasisRepository feedbackEvidenceRepository;
+    private StoredChecks stored;
 
     @Autowired
     private AccountRepository accounts;
@@ -444,12 +444,12 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                 .findByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackThreadTs(workspaceId, TEAM, C1, rootTs)
                 .orElseThrow()
                 .getId();
-        SlackThreadTestSupport.BoundConversation u1Conv = seedBoundConversation(settledThreadId, u1MemberId);
+        SlackThreadTestSupport.ThreadCheck u1Conv = seedThreadCheck(settledThreadId, u1MemberId);
         UUID u1Obs = u1Conv.checkId();
-        UUID u1Fb = u1Conv.feedbackId();
-        SlackThreadTestSupport.BoundConversation u2Conv = seedBoundConversation(settledThreadId, u2MemberId);
+        UUID u1Response = u1Conv.responseId();
+        SlackThreadTestSupport.ThreadCheck u2Conv = seedThreadCheck(settledThreadId, u2MemberId);
         UUID u2Obs = u2Conv.checkId();
-        UUID u2Fb = u2Conv.feedbackId();
+        UUID u2Response = u2Conv.responseId();
 
         var candidate = threadRepository
                 .findConsentedCandidateRow(workspaceId, settledThreadId)
@@ -475,9 +475,9 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                 .isFalse();
         assertThat(participantIds(settledThreadId)).containsExactly(u2MemberId);
         assertThat(practiceCheckRepository.findById(u1Obs)).isEmpty();
-        assertThat(feedbackRepository.findById(u1Fb)).isEmpty();
+        assertThat(responses.findById(u1Response)).isEmpty();
         assertThat(practiceCheckRepository.findById(u2Obs)).isPresent();
-        assertThat(feedbackRepository.findById(u2Fb)).isPresent();
+        assertThat(responses.findById(u2Response)).isPresent();
 
         consentService.transition(workspaceId, C2, ConsentState.ACTIVE, "sibling active");
         ActionTestSupport.drain(consentExecutor, jdbcTemplate);
@@ -495,7 +495,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
         assertThat(threadCount(C1)).isZero();
         assertThat(messageCount(C1)).isZero();
         assertThat(practiceCheckRepository.findById(u2Obs)).isEmpty();
-        assertThat(feedbackRepository.findById(u2Fb)).isEmpty();
+        assertThat(responses.findById(u2Response)).isEmpty();
         assertThat(auditToStates(C1))
                 .containsExactly(
                         ConsentState.PENDING, ConsentState.ACTIVATING, ConsentState.ACTIVE, ConsentState.REVOKED);
@@ -832,15 +832,13 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
         return n == null ? 0 : n;
     }
 
-    private SlackThreadTestSupport.BoundConversation seedBoundConversation(long threadId, long aboutUserId) {
-        return SlackThreadTestSupport.seedBoundConversation(
+    private SlackThreadTestSupport.ThreadCheck seedThreadCheck(long threadId, long aboutUserId) {
+        return SlackThreadTestSupport.seedThreadCheck(
                 reviews,
                 assignments,
                 reviewItems,
-                jdbcTemplate,
-                practiceCheckRepository,
-                feedbackRepository,
-                feedbackEvidenceRepository,
+                fixtureRows,
+                stored,
                 workspaceId,
                 practice,
                 threadId,

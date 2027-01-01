@@ -30,16 +30,6 @@ class PracticeHistoryDatabaseTest {
         assertThatThrownBy(() -> execute(
                         database,
                         "INSERT INTO"
-                                + " review_check(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,revision,about_account_id,about_role,outcome,summary,evidence_version,recorded_at)"
-                                + " SELECT"
-                                + " gen_random_uuid(),workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,revision,about_account_id,about_role,outcome,summary,0,recorded_at"
-                                + " FROM review_check WHERE id='"
-                                + RESULT + "'"))
-                .hasRootCauseInstanceOf(SQLException.class)
-                .hasMessageContaining("evidence version 1");
-        assertThatThrownBy(() -> execute(
-                        database,
-                        "INSERT INTO"
                                 + " evidence(id,workspace_id,check_id,ordinal,use,source,quote,digest)"
                                 + " VALUES(gen_random_uuid(),992201,'"
                                 + RESULT + "',90,'CLAIM','scm.pull-request.core','x','x')"))

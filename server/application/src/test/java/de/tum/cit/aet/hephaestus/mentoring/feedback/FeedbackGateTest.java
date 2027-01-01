@@ -1,12 +1,15 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
@@ -66,19 +69,18 @@ class FeedbackGateTest {
         var work = mock(WorkItems.class);
         when(work.items(WORKSPACE, Set.of(ITEM))).thenReturn(List.of(rows));
         var admitted = new ServingAnswer.Go(Set.of(DataHandlingTier.values()));
-        return reasonFor(admitted, FeedbackDestination.ON_WORK, Set.of(), ITEM, work);
+        return reasonFor(admitted, FeedbackDestination.ON_WORK, Set.of(), work);
     }
 
     private static @Nullable FeedbackStopReason reasonFor(
             ServingAnswer answer, FeedbackDestination destination, Set<Long> removed) {
-        return reasonFor(answer, destination, removed, null, mock(WorkItems.class));
+        return reasonFor(answer, destination, removed, mock(WorkItems.class));
     }
 
     private static @Nullable FeedbackStopReason reasonFor(
             ServingAnswer answer,
             FeedbackDestination destination,
             Set<Long> removed,
-            @Nullable Long itemId,
             WorkItems work) {
         var review = new FeedbackReviews.SendFacts(
                 UUID.randomUUID(), ReviewStatus.RUNNING, ReviewOrigin.REQUEST, 0, Instant.EPOCH);
@@ -115,15 +117,9 @@ class FeedbackGateTest {
                 Clock.systemUTC(),
                 members,
                 mock());
-        var feedback = Feedback.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(WORKSPACE)
-                .reviewId(review.reviewId())
-                .developerId(DEVELOPER)
-                .destination(destination)
-                .itemId(itemId)
-                .build();
-
-        return gate.evaluate(feedback, FeedbackCheckStage.EGRESS).reason();
+        var item = new ItemRef(WORKSPACE, ITEM, new ItemKind(ItemKind.GITHUB_PULL_REQUEST), null);
+        var snapshot = new ReviewSnapshot(review.reviewId(), WORKSPACE, item, ReviewKind.ITEM,
+                null, ReviewOrigin.REQUEST, 0, List.of());
+        return gate.evaluateComposition(snapshot, DEVELOPER, List.of(), destination).reason();
     }
 }

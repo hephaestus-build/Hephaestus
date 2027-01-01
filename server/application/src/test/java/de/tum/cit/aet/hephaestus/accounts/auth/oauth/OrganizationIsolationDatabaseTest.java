@@ -39,6 +39,14 @@ class OrganizationIsolationDatabaseTest {
         String insertItem =
                 "INSERT INTO item(workspace_id,kind,server_id,source_tool,native_id) VALUES (?, 'github.repository', ?, 'GITHUB', '456')";
         refuse(owner, insertItem, a.workspace(), b.server());
+        String insertEvent = """
+                INSERT INTO provider_event(organization_id,workspace_id,server_id,provider,subject,scope_key,delivery_key,
+                                           payload,state,attempt,failures,lease_epoch)
+                VALUES (?,?,?,'github','github.a.b.issue','test',gen_random_uuid()::text,'','QUEUED',0,0,0)
+                """;
+        refuse(owner, insertEvent, a.id(), a.workspace(), b.server());
+        refuse(owner, insertEvent.replace("VALUES (?,?,?", "VALUES (?,NULL,?"), a.id(), b.server());
+        owner.update(insertEvent, a.id(), a.workspace(), a.server());
         assertThatThrownBy(() -> owner.update("""
                 INSERT INTO integration_server(organization_id,workspace_id,type,server_url)
                 SELECT organization_id,id,'GITHUB','https://github.com' FROM workspace WHERE id=?
@@ -61,6 +69,7 @@ class OrganizationIsolationDatabaseTest {
                 .containsExactly(workspaceServer);
         owner.update(insertItem, a.workspace(), workspaceServer);
         refuse(owner, insertItem, another, workspaceServer);
+        refuse(owner, insertEvent, a.id(), another, workspaceServer);
         refuse(owner, """
                 INSERT INTO connection(workspace_id,server_id,kind,credentials_associated_data,state,config,origin,server_url)
                 VALUES (?,?,'GITHUB',gen_random_uuid()::text,'ACTIVE','{"mode":"GITHUB_PAT"}','https://github.com','https://github.com')
@@ -259,8 +268,8 @@ class OrganizationIsolationDatabaseTest {
         jdbc.queryForObject("SELECT set_config(?, ?, true)", String.class, setting, Long.toString(value));
     }
 
-    private static void refuse(JdbcTemplate owner, String sql, Object foreign, Object local) {
-        assertThatThrownBy(() -> owner.update(sql, foreign, local))
+    private static void refuse(JdbcTemplate owner, String sql, Object... args) {
+        assertThatThrownBy(() -> owner.update(sql, args))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .rootCause()
                 .isInstanceOfSatisfying(

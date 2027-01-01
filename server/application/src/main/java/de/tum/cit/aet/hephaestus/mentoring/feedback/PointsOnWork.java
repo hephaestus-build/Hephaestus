@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.mentoring.together.EntryKey;
 import de.tum.cit.aet.hephaestus.mentoring.together.People;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.reviews.check.CheckFreshness;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings;
 import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings.Said;
@@ -46,7 +45,6 @@ class PointsOnWork {
     private final AdmittedFindings findings;
     private final ReviewSnapshotQuery reviews;
     private final CheckRepository checks;
-    private final CheckFreshness freshness;
     private final Checks stored;
     private final FeedbackGate gate;
     private final Removals removals;
@@ -62,6 +60,13 @@ class PointsOnWork {
 
     /** One question to the gate: the points of one review for one person. */
     private record Group(UUID review, long account) {}
+
+    ScopedValue.Carrier prepare(long workspaceId, Collection<EntryKey> keys) {
+        var said = keys.isEmpty() ? Map.<UUID, Said>of() : findings.newest(workspaceId, problems(keys));
+        return gate.prepare(
+                workspaceId,
+                said.values().stream().map(Said::checkId).distinct().toList());
+    }
 
     /** Reads what may be written now. Nothing holds the answer. */
     @Transactional(readOnly = true)
@@ -90,15 +95,6 @@ class PointsOnWork {
                         workspaceId,
                         said.values().stream().map(Said::checkId).distinct().toList());
         return decide(workspaceId, keys, said, held);
-    }
-
-    /** Runs in no transaction, because it can ask the tool. */
-    void refresh(long workspaceId, Collection<EntryKey> keys) {
-        var ids = findings.newest(workspaceId, problems(keys)).values().stream()
-                .map(Said::checkId)
-                .distinct()
-                .toList();
-        if (!ids.isEmpty()) freshness.sync(workspaceId, checks.findByWorkspaceIdAndIdIn(workspaceId, ids));
     }
 
     private Points decide(
@@ -183,6 +179,7 @@ class PointsOnWork {
             case INSTANCE_SILENCED, WORKSPACE_DISABLED, WORKSPACE_DELIVERY_PAUSED ->
                 "the workspace sends no feedback now";
             case WORK_CHANGED, ISSUE_SNAPSHOT_CHANGED, SOURCE_BRANCH_MISSING -> "the work changed after the review";
+            case EVIDENCE_NOT_PERMITTED -> "the evidence for this comment is no longer available";
             case UNCORROBORATED -> "Hephaestus could not check whether this version is still current";
             case PRACTICE_CHANGED -> "the practice changed after the review";
             case WORK_AND_PRACTICE_CHANGED, REVIEWED_VERSION_CHANGED -> "it is not proven that the check still holds";

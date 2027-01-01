@@ -94,14 +94,14 @@ class AdmittedSourceOperations implements SourceOperations {
             var before = prior.or(() -> authorize(access, read, exact));
             if (before.isEmpty()) return Optional.empty();
 
-            var operation = read.operation();
-            if (operation.reader().prepare(access, pin)) {
-                before = resolve(access, work, asOf).flatMap(current -> authorize(access, current, exact));
-                if (before.isEmpty()) return Optional.empty();
+            List<Section> sections = List.of();
+            if (read.item().kind().isCapturedWork()) {
+                var operation = read.operation();
+                var admitted =
+                        operation.admit(access.workspaceId(), operation.reader().read(access, pin));
+                if (admitted.isEmpty()) return Optional.empty();
+                sections = admitted.get();
             }
-            var sections =
-                    operation.admit(access.workspaceId(), operation.reader().read(access, pin));
-            if (sections.isEmpty()) return Optional.empty();
 
             // The adapter can do I/O. Re-read the workspace, item and all grants after that window.
             var after = resolve(access, work, asOf).flatMap(current -> authorize(access, current, exact));
@@ -117,7 +117,7 @@ class AdmittedSourceOperations implements SourceOperations {
                     expiry,
                     sealed(grant.dependencies()),
                     grant.accounts(),
-                    sections.get(),
+                    sections,
                     UUID.randomUUID().toString()));
         } catch (ItemCaptureException | IllegalArgumentException unavailable) {
             return Optional.empty();

@@ -39,9 +39,12 @@ class RecordedWork implements RecordedScmWork {
 
     @Override
     public Set<Long> repositoriesWithUnlinkedAuthors(Collection<Long> repositoryIds) {
-        return repositoryIds.isEmpty()
-                ? Set.of()
-                : records.findUnlinkedRepositories(repositoryIds.toArray(Long[]::new));
+        if (repositoryIds.isEmpty()) return Set.of();
+        var ids = repositoryIds.toArray(Long[]::new);
+        var unlinked = new HashSet<>(repositoryIds);
+        unlinked.removeAll(records.findStoredRepositories(ids));
+        unlinked.addAll(records.findUnlinkedRepositories(ids));
+        return unlinked;
     }
 
     @Override

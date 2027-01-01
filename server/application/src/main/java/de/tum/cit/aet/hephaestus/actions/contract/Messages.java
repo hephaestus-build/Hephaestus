@@ -1,9 +1,5 @@
 package de.tum.cit.aet.hephaestus.actions.contract;
 
-import java.util.List;
-import java.util.UUID;
-import org.jspecify.annotations.Nullable;
-
 /** What a module wants to say outside Hephaestus. Delivery sends it later, and only if {@link MessageOwner} agrees. */
 public interface Messages {
     /**
@@ -11,28 +7,4 @@ public interface Messages {
      * stays as it is.
      */
     void want(Message message);
-
-    /** One key for the life of a thread. The caller holds its decision until commit. */
-    interface Threads {
-        enum Change {
-            NEW,
-            WAITING,
-            UNCHANGED
-        }
-
-        void holdAll(long workspaceId, List<UUID> ids);
-
-        /** The owner holds its rows of these threads and deletes them in the same transaction. */
-        void erase(long workspaceId, List<UUID> ids);
-
-        Change want(long workspaceId, UUID id, long accountId, boolean stopped);
-
-        boolean withdrawUnstarted(long workspaceId, UUID id);
-
-        boolean current(long workspaceId, UUID id, int generation);
-
-        record Attribution(boolean ours, @Nullable String mismatchProvider) {}
-
-        Attribution attribute(long workspaceId, UUID id, boolean resolved, @Nullable String actor);
-    }
 }

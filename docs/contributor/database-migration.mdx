@@ -114,7 +114,7 @@ The higher module then writes both rows in one transaction through the lower mod
 
 The database does not delete the lower row with the higher one.
 A change set that deletes the higher row in SQL must delete the lower row first.
-Examples are `comment_placement` for `feedback_copy`, and `thread_message` for `feedback_thread_resolution`.
+One example is `comment_placement` for `feedback_copy`.
 This also applies when a delete from `feedback` cascades to them.
 
 `ForeignKeyDirectionDatabaseTest` fails on a table without an owner, and on a new foreign key to a higher module.

@@ -79,37 +79,36 @@ const pull = {
 	deletions: 0,
 	created_at: now,
 	updated_at: now,
-	head: { ref: "limit", sha: "a".repeat(40), repo: repository },
-	base: { ref: "main", sha: "b".repeat(40), repo: repository },
+	head: {
+		ref: "limit",
+		sha: asString(process.env.COURSE_GIT_HEAD, "recorded head"),
+		repo: repository,
+	},
+	base: {
+		ref: "main",
+		sha: asString(process.env.COURSE_GIT_BASE, "recorded base"),
+		repo: repository,
+	},
 	html_url: `${repository.html_url}/pull/12`,
 	url: `${repository.url}/pulls/12`,
-};
-const file = {
-	filename: "limits.ts",
-	status: "added",
-	additions: 1,
-	deletions: 0,
-	changes: 1,
-	patch: "@@ -0,0 +1 @@\n+const limit = input || 10;",
 };
 const comments: Record<string, unknown>[] = [];
 const edits: string[] = [];
 const unknown = new Set<string>();
 
-function graphOperation(raw: string) {
-	const { query } = asRecord(parseJson(raw), "GitHub GraphQL request");
-	if (
-		typeof query === "string" &&
-		query.includes("pr12: pullRequest(number: 12)") &&
-		query.includes("...PullRequestCommits")
-	) {
+function graphOperation(query: string) {
+	if (query.includes("...CommitEnrichmentFields")) {
+		return "CommitEnrichmentFields";
+	}
+	if (query.includes("pr12: pullRequest(number: 12)") && query.includes("...PullRequestCommits")) {
 		return "PullRequestCommits";
 	}
-	return /^\s*query\s+(?<name>\w+)/mu.exec(asString(query, "query"))?.groups?.name ?? "unnamed";
+	return /^\s*query\s+(?<name>\w+)/mu.exec(query)?.groups?.name ?? "unnamed";
 }
 
 function graph(raw: string): unknown {
-	const operation = graphOperation(raw);
+	const query = asString(asRecord(parseJson(raw), "GitHub GraphQL request").query, "query");
+	const operation = graphOperation(query);
 	const empty = { nodes: [], totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null } };
 	const project = {
 		id: repository.node_id,
@@ -202,6 +201,41 @@ function graph(raw: string): unknown {
 					},
 				},
 			};
+		}
+		case "CommitEnrichmentFields": {
+			const commits: Record<string, unknown> = {};
+			const person = {
+				name: writer.name,
+				email: "42+writer@users.noreply.github.com",
+				user: { login: writer.login, databaseId: writer.databaseId },
+			};
+			for (const match of query.matchAll(
+				/(commit\d+): object\(oid: "([a-f0-9]{40})"\) \{ \.\.\.CommitEnrichmentFields \}/gu,
+			)) {
+				const alias = asString(match[1], "commit alias");
+				const oid = asString(match[2], "commit id");
+				const changed = oid === pull.head.sha;
+				assert.ok(changed || oid === pull.base.sha);
+				commits[alias] = {
+					oid,
+					url: `${repository.html_url}/commit/${oid}`,
+					authoredDate: now,
+					committedDate: now,
+					messageHeadline: changed ? "Set the default limit" : "Base",
+					messageBody: "",
+					additions: changed ? 1 : 0,
+					deletions: 0,
+					changedFilesIfAvailable: changed ? 1 : 0,
+					parents: changed ? { totalCount: 1, nodes: [{ oid: pull.base.sha }] } : empty,
+					authors: { ...empty, totalCount: 1, nodes: [person] },
+					committer: person,
+					associatedPullRequests: changed
+						? { ...empty, totalCount: 1, nodes: [{ number: pull.number }] }
+						: empty,
+				};
+			}
+			assert.ok(Object.keys(commits).length > 0);
+			return { data: { rateLimit, repository: commits } };
 		}
 		case "PullRequestCommits": {
 			const person = { email: "writer@example.org", user: { databaseId: writer.databaseId } };
@@ -334,9 +368,6 @@ function workReply(route: string, raw: string): unknown {
 		case "GET /repos/course/repo/pulls/12": {
 			return pull;
 		}
-		case "GET /repos/course/repo/pulls/12/files": {
-			return [file];
-		}
 		case "GET /repos/course/repo/pulls/12/comments": {
 			return comments;
 		}
@@ -452,7 +483,7 @@ async function review(owner: Person, place: string, connectionId: string) {
 		seconds: 45,
 	});
 	assert.match(asString(first.body, "comment"), /Explain why the default limit is ten\./u);
-	assert.equal(first.path, file.filename);
+	assert.equal(first.path, "limits.ts");
 	assert.equal(first.line, 1);
 	assert.equal(first.commit_id, pull.head.sha);
 	const objection = {

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.together;
 
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.Lock;
@@ -32,6 +33,15 @@ interface PlanEntryRepository extends Repository<PlanEntry, PlanEntry.Id> {
             ORDER BY e.id.itemId, e.id.problemId
             """)
     List<PlanEntry> holdReceipt(long workspaceId, long accountId, Place place, String receipt);
+
+    @Modifying
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Query("""
+            UPDATE PlanEntry e SET e.pageReadAt = :at
+            WHERE e.workspaceId = :workspaceId AND e.accountId = :accountId
+                AND e.id IN :ids AND e.pageReadAt IS NULL
+            """)
+    void opened(long workspaceId, long accountId, Collection<PlanEntry.Id> ids, Instant at);
 
     @Query("""
             SELECT DISTINCT e.receipt FROM PlanEntry e

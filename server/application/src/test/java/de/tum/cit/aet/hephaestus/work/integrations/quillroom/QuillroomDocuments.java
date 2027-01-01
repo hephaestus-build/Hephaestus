@@ -4,11 +4,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.work.docs.item.DocumentContentSource;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -20,7 +16,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
-import java.time.Clock;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -29,13 +24,11 @@ import java.util.Objects;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.core.JacksonException;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 public class QuillroomDocuments implements ItemSource, ItemSourceAccess, EventHandler {
-    private final QuillroomStore store;
     private final JsonMapper mapper = JsonMapper.builder().build();
-    private final DocumentContentSource content = new DocumentContentSource(mapper, Clock.systemUTC());
+    private final QuillroomStore store;
 
     public QuillroomDocuments(QuillroomStore store) {
         this.store = store;
@@ -130,49 +123,5 @@ public class QuillroomDocuments implements ItemSource, ItemSourceAccess, EventHa
         var doc = require(item, requested);
         return new ItemSnapshot(
                 item, doc.version(), connection(item), Map.of("state", "ACTIVE"), roles(item), label(item, doc));
-    }
-
-    @Override
-    public CaptureContribution capture(ItemSnapshot pinned, CaptureRequest request) {
-        var item = pinned.item();
-        var doc = require(item, pinned.version());
-        if (!connection(item).equals(pinned.integration()) || !roles(item).equals(pinned.roles()))
-            throw new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Wrong connection");
-        var metadata = mapper.createObjectNode();
-        metadata.put("id", Long.toString(item.itemId()));
-        metadata.put("connectionId", Objects.requireNonNull(item.connectionId()).toString());
-        metadata.put("title", doc.title());
-        metadata.put("archived", false);
-        for (var field : List.of(
-                "collection",
-                "collectionSlug",
-                "slug",
-                "createdBy",
-                "createdByAccountId",
-                "updatedBy",
-                "updatedByAccountId")) metadata.putNull(field);
-        return content.capture(
-                request,
-                pinned.version(),
-                doc.body(),
-                mapper.writeValueAsBytes(metadata),
-                null,
-                SourceAbsenceReason.NOT_FOUND);
-    }
-
-    @Override
-    public JsonNode record(ItemSnapshot pinned, Map<String, byte[]> capturedFiles) {
-        var item = pinned.item();
-        var bytes = capturedFiles.get(DocumentContentSource.METADATA_KEY);
-        if (!supports(item) || !connection(item).equals(pinned.integration()) || bytes == null)
-            throw new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Wrong document source");
-        var record = mapper.readTree(bytes);
-        if (record == null
-                || !Long.toString(item.itemId()).equals(record.path("id").asString())
-                || !Objects.requireNonNull(item.connectionId())
-                        .toString()
-                        .equals(record.path("connectionId").asString()))
-            throw new ItemCaptureException(ItemCaptureCode.STORED_RECORD_INVALID, "Wrong document record");
-        return record;
     }
 }

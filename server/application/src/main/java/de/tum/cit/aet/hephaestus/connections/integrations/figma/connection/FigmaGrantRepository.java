@@ -6,10 +6,10 @@ import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaApi;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.connection.FigmaMemberAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.connection.FigmaMemberAccess.Member;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.connection.FigmaMemberAccess.Revision;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -23,13 +23,16 @@ class FigmaGrantRepository {
 
     private final CredentialBundleConverter cipher;
 
-    void hold(Member member) {
-        if (jdbc.sql(
-                        "SELECT id FROM connection WHERE workspace_id=? AND id=? AND lifecycle_generation=? AND state='ACTIVE' FOR SHARE")
-                .params(member.workspace(), member.connection(), member.lifecycle())
-                .query(Long.class)
-                .optional()
-                .isEmpty()) throw new SecurityException("Figma connection changed");
+    record Binding(long server, long lifecycle, UUID app) {}
+
+    Optional<Binding> binding(long workspace, long connection) {
+        return jdbc.sql("""
+                SELECT provider_id,lifecycle_generation,app_id FROM active_connection
+                 WHERE workspace_id=? AND connection_id=? AND kind='FIGMA' AND app_id IS NOT NULL
+                """)
+                .params(workspace, connection)
+                .query((row, index) -> new Binding(row.getLong(1), row.getLong(2), row.getObject(3, UUID.class)))
+                .optional();
     }
 
     void start(Member member, String stateHash, Instant expiresAt) {
@@ -56,7 +59,7 @@ class FigmaGrantRepository {
                 .update();
     }
 
-    Revision consume(Member member, String stateHash) {
+    Optional<Revision> consume(Member member, String stateHash) {
         return jdbc.sql("""
                 UPDATE figma.member_grant SET state_hash=NULL,state_expires_at=NULL,revision=revision+1
                 WHERE workspace_id=? AND connection_id=? AND identity_id=? AND lifecycle=? AND app_id=?
@@ -70,8 +73,7 @@ class FigmaGrantRepository {
                         member.app(),
                         stateHash)
                 .query((row, index) -> new Revision(row.getObject(1, UUID.class), row.getLong(2)))
-                .optional()
-                .orElseThrow(() -> new InvalidInputException("Start the Figma access check again."));
+                .optional();
     }
 
     int save(Member member, Revision revision, OAuthToken grant) {
@@ -98,7 +100,7 @@ class FigmaGrantRepository {
                 .update();
     }
 
-    Grant grant(Member member) {
+    Optional<Grant> grant(Member member) {
         return jdbc.sql("""
                 SELECT revision,credentials_encrypted,key_version,id FROM figma.member_grant
                 WHERE workspace_id=? AND connection_id=? AND identity_id=? AND lifecycle=? AND app_id=? AND credentials_encrypted IS NOT NULL
@@ -107,8 +109,7 @@ class FigmaGrantRepository {
                 .query((row, index) ->
                         new Grant(new Revision(row.getObject(4, UUID.class), row.getLong(1)), (OAuthToken)
                                 cipher.decrypt(row.getBytes(2), member.context(), row.getInt(3))))
-                .optional()
-                .orElseThrow(() -> new InvalidInputException("Allow access to Figma first."));
+                .optional();
     }
 
     int claim(Member member, Revision revision) {

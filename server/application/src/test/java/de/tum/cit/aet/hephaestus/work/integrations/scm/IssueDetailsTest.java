@@ -138,7 +138,7 @@ class IssueDetailsTest extends BaseUnitTest {
                 NOW,
                 null,
                 NOW);
-        return new StoredIssue(work, "NOT_PLANNED", null, false, new StoredIssue.Children(3, 1, "provider"), null);
+        return new StoredIssue(work, "NOT_PLANNED", null, false, new StoredIssue.Children(3, 1, "provider"));
     }
 
     private static StoredMessage comment(long nativeId, User author, String body) {

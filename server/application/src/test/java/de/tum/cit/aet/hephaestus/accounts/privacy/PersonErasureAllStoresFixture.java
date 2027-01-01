@@ -40,15 +40,20 @@ final class PersonErasureAllStoresFixture {
             "run_event",
             "comment_placement",
             "account_export",
-            "card_command",
             "github.repository_access",
             "figma.file",
             "figma.member_grant",
             "figma.file_access",
+            "outline.collection",
+            "outline.document",
+            "outline.document_user",
+            "outline.collection_membership",
+            "outline.document_collaborator",
+            "outline.comment",
+            "outline.revision",
             "gitlab.project_access",
             "calibration_capture",
             "calibration_session",
-            "calibration_file",
             "captured_work",
             "captured_version",
             "slack.channel_member",
@@ -540,25 +545,9 @@ final class PersonErasureAllStoresFixture {
                 later,
                 "removal_reason",
                 CANARY);
-        row("feedback_response", "workspace_id", workspace, "feedback_id", person.feedback(), "comment", CANARY);
-        row(
-                "card_command",
-                "operation_id",
-                UUID.randomUUID(),
-                "workspace_id",
-                workspace,
-                "feedback_id",
-                person.feedback(),
-                "copy_feedback_id",
-                person.feedback(),
-                "command",
-                "WITHDRAW",
-                "state",
-                "ENDED",
-                "confirmed_at",
-                now,
-                "settled_at",
-                now);
+        UUID finding = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM finding WHERE check_id=? AND workspace_id=?", UUID.class, person.result(), workspace));
+        row("feedback_response", "workspace_id", workspace, "feedback_id", finding, "comment", CANARY);
         UUID problemId = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT problem_id FROM finding WHERE check_id=? AND workspace_id=?",
                 UUID.class,
@@ -654,7 +643,6 @@ final class PersonErasureAllStoresFixture {
         personalCall(person.account());
         seedMentoringPlanPerson(person);
         seedFeedbackPlan(person);
-        // A thread resolution goes with the person's copy on the work.
         UUID copyId = jdbc
                 .query(
                         "SELECT id FROM feedback_copy WHERE feedback_id=? AND workspace_id=? ORDER BY position LIMIT 1",
@@ -695,84 +683,6 @@ final class PersonErasureAllStoresFixture {
                     "state",
                     "PLANNED");
         }
-        UUID resolutionId = UUID.randomUUID();
-        row(
-                "feedback_thread_resolution",
-                "id",
-                resolutionId,
-                "workspace_id",
-                workspace,
-                "item_id",
-                Objects.requireNonNull(jdbc.queryForObject(
-                        "SELECT item_id FROM review_check WHERE id=? AND workspace_id=?",
-                        Long.class,
-                        person.result(),
-                        workspace)),
-                "thread_ref",
-                "thread-" + copyId,
-                "copy_id",
-                copyId,
-                "changed_at",
-                Timestamp.from(Instant.now()));
-        row(
-                "thread_message",
-                "id",
-                resolutionId,
-                "workspace_id",
-                workspace,
-                "wanted",
-                true,
-                "seen",
-                true,
-                "generation",
-                1,
-                "resolve_written",
-                false);
-        // A resolution written with the person's own provider account, as a personal token does: only its actor goes.
-        jdbc.query(
-                        "SELECT i.provider_user_key,p.type FROM identity i JOIN integration_server p ON p.id=i.provider_id"
-                                + " WHERE i.account_id=? AND p.type IN ('GITHUB','GITLAB') ORDER BY i.id LIMIT 1",
-                        (rows, index) -> new String[] {rows.getString(1), rows.getString(2)},
-                        account)
-                .forEach(identity -> {
-                    UUID actorThread = UUID.randomUUID();
-                    row(
-                            "feedback_thread_resolution",
-                            "id",
-                            actorThread,
-                            "workspace_id",
-                            workspace,
-                            "item_id",
-                            Objects.requireNonNull(jdbc.queryForObject(
-                                    "SELECT item_id FROM review_check WHERE id=? AND workspace_id=?",
-                                    Long.class,
-                                    person.result(),
-                                    workspace)),
-                            "thread_ref",
-                            "thread-actor-" + account,
-                            "copy_id",
-                            copyIdOf(person.feedback(), workspace),
-                            "changed_at",
-                            Timestamp.from(Instant.now()));
-                    row(
-                            "thread_message",
-                            "id",
-                            actorThread,
-                            "workspace_id",
-                            workspace,
-                            "wanted",
-                            true,
-                            "seen",
-                            true,
-                            "generation",
-                            1,
-                            "actor",
-                            identity[0],
-                            "provider",
-                            identity[1],
-                            "resolve_written",
-                            true);
-                });
         row(
                 "feedback_decision",
                 "workspace_id",
@@ -925,8 +835,6 @@ final class PersonErasureAllStoresFixture {
                 now,
                 "expires_at",
                 later,
-                "digest",
-                "a".repeat(64),
                 "dependencies",
                 new ObjectMapper()
                         .writeValueAsString(Map.of(
@@ -964,24 +872,6 @@ final class PersonErasureAllStoresFixture {
                 now,
                 "stopped",
                 false);
-        row(
-                "calibration_file",
-                "id",
-                UUID.randomUUID(),
-                "workspace_id",
-                workspace,
-                "account_id",
-                person.account(),
-                "capture_id",
-                capture,
-                "path",
-                "INDEX.json",
-                "sha256",
-                "b".repeat(64),
-                "permissions",
-                "r--------",
-                "content",
-                CANARY.getBytes(StandardCharsets.UTF_8));
         UUID review = UUID.randomUUID();
         UUID result = UUID.randomUUID();
         jdbc.update("""
@@ -1644,7 +1534,7 @@ final class PersonErasureAllStoresFixture {
     }
 
     /** A dead GitHub delivery whose sender is the person with {@code githubUserId}. */
-    void seedProviderEvent(long workspace, long githubUserId, String login) {
+    void seedProviderEvent(long workspace, long server, long githubUserId, String login) {
         row(
                 "provider_event",
                 "workspace_id",
@@ -1653,6 +1543,8 @@ final class PersonErasureAllStoresFixture {
                 "github",
                 "subject",
                 "github.acme.app.issues",
+                "server_id",
+                server,
                 "source_server_url",
                 "https://github.com",
                 "scope_key",
@@ -1713,14 +1605,8 @@ final class PersonErasureAllStoresFixture {
         seeded.add(new SeededRow("figma.file_access", Map.of("item_id", file.item(), "identity_id", identity)));
     }
 
-    void seedOutline(long workspace, long connection, String subject) {
-        seedOutline(workspace, connection, subject, 999000L);
-    }
-
-    void seedOutline(long workspace, long connection, String subject, long collectionId) {
-        var mapper = new ObjectMapper();
+    void seedOutline(long workspace, long connection, String subject, long identity, long collectionId) {
         String nativeCollection = UUID.randomUUID().toString();
-        String at = "2026-12-29T04:00:00Z";
         row(
                 "outline.collection",
                 "id",
@@ -1733,14 +1619,15 @@ final class PersonErasureAllStoresFixture {
                 nativeCollection,
                 "state",
                 "ENABLED",
-                "reader_subject",
-                subject,
                 "sync_status",
                 "COMPLETE");
         String documentId = UUID.randomUUID().toString();
         var document = WorkFixtures.supply(workspace, connection, new ItemKind(ItemKind.DOCUMENT), documentId, null);
+        long mirror = generatedIdBase + seeded.size();
         row(
                 "outline.document",
+                "id",
+                mirror,
                 "item_id",
                 document.itemId(),
                 "workspace_id",
@@ -1751,44 +1638,12 @@ final class PersonErasureAllStoresFixture {
                 documentId,
                 "collection_id",
                 nativeCollection,
-                "outline_comments",
-                mapper.writeValueAsString(Map.of(
-                        "registration",
-                        collectionId,
-                        "generation",
-                        1,
-                        "revision",
-                        3,
-                        "entries",
-                        Map.of(
-                                "comment",
-                                Map.of(
-                                        "id",
-                                        "comment",
-                                        "author",
-                                        subject,
-                                        "body",
-                                        CANARY,
-                                        "anchor",
-                                        CANARY,
-                                        "createdAt",
-                                        at,
-                                        "updatedAt",
-                                        at,
-                                        "resolvedAt",
-                                        at,
-                                        "resolver",
-                                        subject)))),
-                "outline_revisions",
-                mapper.writeValueAsString(Map.of(
-                        "registration",
-                        collectionId,
-                        "generation",
-                        1,
-                        "revision",
-                        3,
-                        "entries",
-                        Map.of("revision", Map.of("id", "revision", "author", subject, "createdAt", at)))),
+                "outline_revision",
+                3L,
+                "reader_generation",
+                1L,
+                "reader_registration",
+                collectionId,
                 "created_by_subject",
                 subject,
                 "created_by_name",
@@ -1797,8 +1652,6 @@ final class PersonErasureAllStoresFixture {
                 subject,
                 "updated_by_name",
                 CANARY,
-                "collaborator_subjects",
-                "[\"" + subject + "\"]",
                 "title",
                 TEAM_DOCUMENT,
                 "slug",
@@ -1807,6 +1660,35 @@ final class PersonErasureAllStoresFixture {
                 TEAM_DOCUMENT,
                 "content_hash",
                 TEAM_DOCUMENT);
+        outlineRow("outline.collection_membership", """
+                INSERT INTO outline.collection_membership(workspace_id, connection_id, collection_id, identity_id, permission)
+                VALUES (?, ?, ?, ?, 'read') RETURNING id
+                """, workspace, connection, collectionId, identity);
+        outlineRow("outline.document_user", """
+                INSERT INTO outline.document_user(workspace_id, connection_id, document_id, identity_id, revision, checked_at, guest)
+                VALUES (?, ?, ?, ?, 3, now(), false) RETURNING id
+                """, workspace, connection, mirror, identity);
+        outlineRow("outline.document_collaborator", """
+                INSERT INTO outline.document_collaborator(workspace_id, connection_id, document_id, collaborator_subject)
+                VALUES (?, ?, ?, ?) RETURNING id
+                """, workspace, connection, mirror, subject);
+        outlineRow(
+                "outline.comment", """
+                INSERT INTO outline.comment(workspace_id, connection_id, document_id, comment_id, author_subject, body,
+                    anchor_text, created_at, updated_at, resolved_at, resolver_subject, reader_registration,
+                    reader_generation, document_revision)
+                VALUES (?, ?, ?, 'comment', ?, ?, ?, now(), now(), now(), ?, ?, 1, 3) RETURNING id
+                """, workspace, connection, mirror, subject, CANARY, CANARY, subject, collectionId);
+        outlineRow("outline.revision", """
+                INSERT INTO outline.revision(workspace_id, connection_id, document_id, revision_id, author_subject,
+                    created_at, reader_registration, reader_generation, document_revision)
+                VALUES (?, ?, ?, 'revision', ?, now(), ?, 1, 3) RETURNING id
+                """, workspace, connection, mirror, subject, collectionId);
+    }
+
+    private void outlineRow(String table, String insert, Object... fields) {
+        long id = Objects.requireNonNull(owner.queryForObject(insert, Long.class, fields));
+        seeded.add(new SeededRow(table, Map.of("id", id)));
     }
 
     private void singletonAttribution(String table, String column, long account) {
@@ -1825,14 +1707,6 @@ final class PersonErasureAllStoresFixture {
     void removeInsertedSingletons() {
         insertedSingletons.forEach(table -> owner.update("DELETE FROM " + table + " WHERE id=1"));
         insertedSingletons.clear();
-    }
-
-    private UUID copyIdOf(UUID feedbackId, long workspace) {
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM feedback_copy WHERE feedback_id=? AND workspace_id=? ORDER BY position LIMIT 1",
-                UUID.class,
-                feedbackId,
-                workspace));
     }
 
     private void row(String table, Object... fields) {
@@ -1913,7 +1787,6 @@ final class PersonErasureAllStoresFixture {
                 """, session, workspace, account, workflow, saved);
         seeded.add(new SeededRow("workflow_decision", Map.of("workflow_key", workflow)));
         seeded.add(new SeededRow("calibration_capture", Map.of("id", saved)));
-        seeded.add(new SeededRow("calibration_file", Map.of("capture_id", saved)));
         seeded.add(new SeededRow("calibration_session", Map.of("id", session)));
     }
 
@@ -1988,21 +1861,16 @@ final class PersonErasureAllStoresFixture {
                 none);
         UUID saved = UUID.randomUUID();
         owner.update("""
-                INSERT INTO calibration_capture(id,workspace_id,account_id,item_id,item_version,captured_at,digest,dependencies,note,note_edited_at)
-                VALUES(?,?,?,?,'version',now(),repeat('a',64),CAST(? AS jsonb),'kept note',now())
+                INSERT INTO calibration_capture(id,workspace_id,account_id,item_id,item_version,captured_at,dependencies,note,note_edited_at)
+                VALUES(?,?,?,?,'version',now(),CAST(? AS jsonb),'kept note',now())
                 """, saved, workspace, account, item, mapper.writeValueAsString(dependencies));
-        owner.update("""
-                INSERT INTO calibration_file(id,workspace_id,account_id,capture_id,path,sha256,permissions,content)
-                VALUES(gen_random_uuid(),?,?,?,'INDEX.json',repeat('b',64),'r--------','kept')
-                """, workspace, account, saved);
         return saved;
     }
 
-    /** The saved cases of the account that still have their note and their file. */
+    /** The saved cases of the account that still have their note. */
     List<@Nullable UUID> completeCasesOf(long account) {
         return owner.queryForList("""
                 SELECT c.id FROM calibration_capture c
-                JOIN calibration_file f ON f.capture_id=c.id AND f.workspace_id=c.workspace_id
                 WHERE c.account_id=? AND c.note='kept note'
                 """, UUID.class, account);
     }
@@ -2010,8 +1878,17 @@ final class PersonErasureAllStoresFixture {
     void assertNoPersonalContentOrReferences(long account, ObjectMapper mapper) {
         for (var row : seeded) {
             var remaining = read(row);
-            if (row.table().equals("figma.member_grant") || row.table().equals("figma.file_access"))
+            if (Set.of(
+                            "figma.member_grant",
+                            "figma.file_access",
+                            "outline.document_user",
+                            "outline.collection_membership",
+                            "outline.document_collaborator")
+                    .contains(row.table()))
                 assertThat(remaining).as("erased %s", row.table()).isEmpty();
+            if (Set.of("outline.comment", "outline.revision", "outline.collection", "outline.document")
+                    .contains(row.table()))
+                assertThat(remaining).as("kept %s", row.table()).hasSize(1);
             if (row.table().equals("figma.file")) {
                 var file = mapper.readTree(remaining.getFirst());
                 assertThat(file.path("version_author_subject").isNull()).isTrue();
@@ -2027,8 +1904,6 @@ final class PersonErasureAllStoresFixture {
                     assertThat(artifact.path("object_version").isNull()).isTrue();
                 });
             }
-            if (row.table().equals("thread_message"))
-                assertThat(remaining).as("erased thread message").isEmpty();
             if (row.table().equals("comment_placement"))
                 assertThat(remaining).as("erased comment").isEmpty();
             if (row.table().equals("board_feedback"))
@@ -2055,19 +1930,18 @@ final class PersonErasureAllStoresFixture {
                         assertThat(data.path(link).isNull()).as(link).isTrue();
                     }
                 }
-                if (row.table().equals("outline.collection"))
-                    assertThat(data.path("reader_subject").isNull()).isTrue();
-                if (row.table().equals("outline.document")) {
-                    var comment = data.path("outline_comments").path("entries").path("comment");
-                    assertThat(comment.path("id").asString()).isEqualTo("comment");
-                    for (String field : List.of("author", "body", "anchor", "resolver"))
-                        assertThat(comment.has(field))
+                if (row.table().equals("outline.comment")) {
+                    assertThat(data.path("comment_id").asString()).isEqualTo("comment");
+                    for (String field : List.of("author_subject", "body", "anchor_text", "resolver_subject"))
+                        assertThat(data.path(field).isNull())
                                 .as("erased comment field %s", field)
-                                .isFalse();
-                    var revision =
-                            data.path("outline_revisions").path("entries").path("revision");
-                    assertThat(revision.path("id").asString()).isEqualTo("revision");
-                    assertThat(revision.has("author")).isFalse();
+                                .isTrue();
+                }
+                if (row.table().equals("outline.revision")) {
+                    assertThat(data.path("revision_id").asString()).isEqualTo("revision");
+                    assertThat(data.path("author_subject").isNull()).isTrue();
+                }
+                if (row.table().equals("outline.document")) {
                     // The document is the team's work: the erasure takes the person off it and keeps its words.
                     for (String field : List.of("title", "slug", "body_markdown", "content_hash"))
                         assertThat(data.path(field).asString())
@@ -2079,7 +1953,6 @@ final class PersonErasureAllStoresFixture {
                                 .as("erased Outline field %s", field)
                                 .isTrue();
                     }
-                    assertThat(data.path("collaborator_subjects")).isEmpty();
                 }
                 if (row.table().equals("person_data_request")) {
                     assertThat(data.path("scope_json").isNull()).isTrue();

@@ -25,7 +25,6 @@ import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
-import tools.jackson.databind.JsonNode;
 
 @Entity
 @RawCheckAccess
@@ -77,11 +76,6 @@ public class ReviewPractice {
     @RawCheckAccess
     @Column(name = "reason", length = 48)
     private @Nullable String reason;
-
-    @RawCheckAccess
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "capture_decision", columnDefinition = "jsonb")
-    private @Nullable JsonNode captureDecision;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "method", columnDefinition = "jsonb")

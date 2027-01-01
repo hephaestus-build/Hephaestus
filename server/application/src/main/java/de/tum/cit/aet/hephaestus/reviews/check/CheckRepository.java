@@ -22,6 +22,14 @@ import org.springframework.transaction.annotation.Transactional;
 @NamedInterface(name = "check", propagate = false)
 @Transactional(readOnly = true)
 public interface CheckRepository extends JpaRepository<ReviewCheck, UUID>, CheckQueries {
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.reviews.check.CheckPin(
+              c.id,c.reviewId,c.itemId,c.revision,r.baseVersion,r.requestedById,r.audience)
+            FROM ReviewCheck c JOIN Review r ON r.id=c.reviewId AND r.workspaceId=c.workspaceId
+            WHERE c.workspaceId=:workspaceId AND c.id IN :ids
+            """)
+    List<CheckPin> pins(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
+
     @Query(
             value =
                     "SELECT * FROM review_check WHERE workspace_id=:workspaceId AND review_id=:review AND practice_id=:practice AND item_id=:item ORDER BY id",
@@ -85,16 +93,33 @@ public interface CheckRepository extends JpaRepository<ReviewCheck, UUID>, Check
     @Query("SELECT r.id FROM ReviewCheck r WHERE r.workspaceId = :workspaceId AND r.id IN :ids")
     List<UUID> findStoredIds(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
 
-    /**
-     * Checks recorded before {@code cutoff} that no feedback cites and no running review reads.
-     */
-    @Query(value = """
-        SELECT r.id FROM review_check r WHERE r.workspace_id=:workspaceId AND r.recorded_at<=:cutoff
-        AND NOT EXISTS(SELECT 1 FROM text_source b WHERE b.workspace_id=r.workspace_id AND b.check_id=r.id)
-        AND NOT EXISTS(SELECT 1 FROM review_item i JOIN review v ON v.id=i.review_id AND v.workspace_id=i.workspace_id WHERE i.workspace_id=r.workspace_id AND i.review_id=r.review_id AND i.practice_id=r.practice_id AND i.item_id=r.item_id AND v.completed_at IS NULL)
-        ORDER BY r.id::text LIMIT :limit
-        """, nativeQuery = true)
-    List<UUID> expiredUnreferencedIds(long workspaceId, Instant cutoff, int limit);
+    /** Keep the history of the whole item together. Repeat the test after the item, Checks and plans are locked. */
+    String INACTIVE = """
+        r.recorded_at<=:cutoff
+        AND NOT EXISTS (SELECT 1 FROM item_event e
+            WHERE e.workspace_id=r.workspace_id AND e.item_id=r.item_id AND e.recorded_at>:cutoff)
+        AND NOT EXISTS (SELECT 1 FROM review q
+            WHERE q.workspace_id=r.workspace_id AND q.item_id=r.item_id
+            AND (q.completed_at IS NULL OR q.completed_at>:cutoff))
+        AND NOT EXISTS (SELECT 1 FROM review_item i JOIN review q ON q.workspace_id=i.workspace_id AND q.id=i.review_id
+            WHERE i.workspace_id=r.workspace_id AND i.item_id=r.item_id
+            AND (q.completed_at IS NULL OR q.completed_at>:cutoff))
+        AND NOT EXISTS (SELECT 1 FROM feedback_plan p
+            WHERE p.workspace_id=r.workspace_id AND p.item_id=r.item_id
+            AND (p.delivered_at>:cutoff OR p.state='SAYING'))
+        AND NOT EXISTS (SELECT 1 FROM review_check c
+            WHERE c.workspace_id=r.workspace_id AND c.item_id=r.item_id AND (
+              c.recorded_at>:cutoff
+              OR EXISTS (SELECT 1 FROM check_mark m WHERE m.workspace_id=c.workspace_id AND m.check_id=c.id
+                  AND COALESCE(m.removed_at,m.created_at)>:cutoff)
+              OR EXISTS (SELECT 1 FROM finding f JOIN feedback_response a
+                  ON a.workspace_id=f.workspace_id AND a.feedback_id=f.id
+                  WHERE f.workspace_id=c.workspace_id AND f.check_id=c.id AND a.created_at>:cutoff)))
+        """;
+
+    @Query(value = "SELECT r.id FROM review_check r WHERE r.workspace_id=:workspaceId AND " + INACTIVE
+            + " ORDER BY r.id LIMIT :limit", nativeQuery = true)
+    List<UUID> expiredIds(long workspaceId, Instant cutoff, int limit);
 
     /** What the facts of a check leave out and a standing needs. */
     interface StandingDetail {
@@ -229,13 +254,6 @@ public interface CheckRepository extends JpaRepository<ReviewCheck, UUID>, Check
     @Query(value = """
         SELECT r.* FROM review_check r WHERE r.workspace_id=:workspaceId AND r.id IN (:ids) AND\s""" + BoardAudience.CHECK, nativeQuery = true)
     List<ReviewCheck> findShownIn(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
-
-    /** The checks that a feedback rests on. */
-    @Query(value = """
-        SELECT r.* FROM review_check r WHERE r.workspace_id = :workspaceId AND r.id IN (
-          SELECT b.check_id FROM text_source b WHERE b.workspace_id = :workspaceId AND b.feedback_id = :feedbackId)
-        """, nativeQuery = true)
-    List<ReviewCheck> findBasisOfFeedback(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
 
     /**
      * The later checks that can close feedback on these practices: not replaced by a newer one
@@ -417,20 +435,13 @@ public interface CheckRepository extends JpaRepository<ReviewCheck, UUID>, Check
     List<UUID> shareWithProblemsInIdOrder(
             @Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids, @Param("problemIds") UUID[] problemIds);
 
-    /** The checks among {@code ids} that no feedback cites, read after the caller locked them. */
-    @Query(
-            value =
-                    "SELECT r.id FROM review_check r WHERE r.workspace_id=:workspaceId AND r.id=ANY(CAST(:ids AS uuid[]))"
-                            + " AND NOT EXISTS(SELECT 1 FROM text_source b WHERE b.workspace_id=r.workspace_id"
-                            + " AND b.check_id=r.id) ORDER BY r.id",
-            nativeQuery = true)
-    List<UUID> withoutFeedbackBasis(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
+    @Query(value = "SELECT r.id FROM review_check r WHERE r.workspace_id=:workspaceId"
+            + " AND r.id=ANY(CAST(:ids AS uuid[])) AND " + INACTIVE + " ORDER BY r.id", nativeQuery = true)
+    List<UUID> stillExpired(long workspaceId, UUID[] ids, Instant cutoff);
 
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
-    @Query(value = """
-        DELETE FROM review_check r WHERE r.workspace_id=:workspaceId AND r.id=ANY(CAST(:ids AS uuid[])) AND NOT EXISTS(
-        SELECT 1 FROM text_source b WHERE b.workspace_id=r.workspace_id AND b.check_id=r.id)
-        """, nativeQuery = true)
-    int deleteWithoutFeedbackBasis(long workspaceId, UUID[] ids);
+    @Query(value = "DELETE FROM review_check r WHERE r.workspace_id=:workspaceId AND r.id=ANY(CAST(:ids AS uuid[]))",
+            nativeQuery = true)
+    int deleteExpired(long workspaceId, UUID[] ids);
 }

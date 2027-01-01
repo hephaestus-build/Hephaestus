@@ -130,7 +130,7 @@ interface GitHubChangeEvidenceRepository extends Repository<PullRequest, Long> {
             JOIN item parent ON parent.workspace_id=owner.workspace_id AND parent.id=held.parent_item_id
                 AND parent.kind=:#{#kinds.repository()} AND parent.removed_at IS NULL
             JOIN github.repository r ON r.id=w.repository_id AND r.provider_id=w.provider_id
-            WHERE i.id=:itemId AND i.source_tool=:tool AND parent.server_id=w.provider_id AND parent.native_id=CAST(r.native_id AS text) AND length(w.title)<=512 AND length(r.name_with_owner)<=512
+            WHERE i.id=:itemId AND i.source_tool=:tool AND parent.server_id=r.provider_id AND parent.native_id=CAST(r.native_id AS text) AND length(w.title)<=512 AND length(r.name_with_owner)<=512
                 AND (i.kind<>:#{#kinds.review()} OR EXISTS (SELECT 1 FROM github.review v
                     WHERE CAST(v.native_id AS text)=i.native_id AND v.provider_id=w.provider_id AND v.pull_request_id=w.id))
                 AND

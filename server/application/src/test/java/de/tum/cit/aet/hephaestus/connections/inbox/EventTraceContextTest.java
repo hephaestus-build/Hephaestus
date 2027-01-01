@@ -169,7 +169,7 @@ class EventTraceContextTest extends BaseUnitTest {
     private static ProviderEvent message(Map<String, String> headers) {
         return new ProviderEvent(
                 "github.1.pull_request",
-                new ProviderEvent.Details(null, null, List.of(), headers, null),
+                new ProviderEvent.Details(null, null, null, List.of(), headers, null),
                 new byte[0],
                 Instant.now());
     }

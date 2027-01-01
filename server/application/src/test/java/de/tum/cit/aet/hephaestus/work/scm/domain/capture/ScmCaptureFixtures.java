@@ -8,14 +8,11 @@ import de.tum.cit.aet.hephaestus.practices.catalog.BundledPracticeCatalogLoader;
 import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionValidator;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
-import java.time.Instant;
 import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
 import java.util.stream.Collectors;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -36,17 +33,16 @@ public final class ScmCaptureFixtures {
                         .collect(Collectors.toMap(practice -> practice.slug(), practice -> practice.definition()));
     }
 
-    public static ScmCaptureContext context(JsonNode fixture, long workspaceId, boolean issue) {
+    public static Work context(JsonNode fixture, long workspaceId, boolean issue) {
         return context(fixture, workspaceId, issue, IntegrationKind.GITHUB);
     }
 
-    public static ScmCaptureContext context(
-            JsonNode fixture, long workspaceId, boolean issue, IntegrationKind providerKind) {
+    public static Work context(JsonNode fixture, long workspaceId, boolean issue, IntegrationKind providerKind) {
         return context(fixture, issue, new WorkspaceConnectionRef(providerKind, workspaceId, null, CONNECTION_ID));
     }
 
     /** Pins {@code integration}, for a workspace with a stored connection. */
-    public static ScmCaptureContext context(JsonNode fixture, boolean issue, WorkspaceConnectionRef integration) {
+    public static Work context(JsonNode fixture, boolean issue, WorkspaceConnectionRef integration) {
         long source = fixture.path(issue ? "issue_id" : "pull_request_id").asLong(1);
         long repository = fixture.path("repository_id").asLong(1);
         Long review = fixture.path("review_id").isIntegralNumber()
@@ -95,41 +91,8 @@ public final class ScmCaptureFixtures {
                         .integration(integration.kind())
                         .build())
                 .build();
-        var request = new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(), "3.5.0", 3);
-        return new ScmCaptureContext(snapshot, request, work, fetched(), Instant.now());
+        return new Work(snapshot, work);
     }
 
-    /** The same capture, leaving out the words of these mirror users. */
-    public static ScmCaptureContext leavingOut(ScmCaptureContext context, Long... userIds) {
-        return new ScmCaptureContext(
-                context.pinned(),
-                context.request(),
-                context.work(),
-                context.preparation(),
-                context.capturedAt(),
-                context.occasion(),
-                Set.of(userIds));
-    }
-
-    /** A preparation whose fetch already ran, as a capture runs it before its transaction. */
-    public static ScmCapturePreparation fetched() {
-        var preparation = new ScmCapturePreparation();
-        preparation.fetch(() -> {});
-        return preparation;
-    }
-
-    public static ScmCaptureContext withVersion(ScmCaptureContext context, ItemVersion version) {
-        var previous = context.pinned();
-        return new ScmCaptureContext(
-                ItemFixtures.snapshot(previous.item(), previous.state())
-                        .version(version)
-                        .integration(previous.integration())
-                        .roles(previous.roles())
-                        .label(previous.label())
-                        .build(),
-                context.request(),
-                context.work(),
-                context.preparation(),
-                context.capturedAt());
-    }
+    public record Work(ItemSnapshot pinned, ScmCapturedWork work) {}
 }

@@ -20,7 +20,6 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.ForeignKey;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.JoinTable;
-import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
@@ -242,28 +241,6 @@ public class PullRequest extends GitHubWork {
     private Set<RequestedTeam> requestedTeams = new HashSet<>();
 
     /**
-     * The provider's closing candidates for this pull request — GitHub's closing references, GitLab's
-     * closes-issues — as far as they are issues of this repository. A candidate closes only on an
-     * eligible merge in a project that closes issues automatically; the issue's own state says whether it
-     * did. The set is the provider's current statement and is replaced whole on every sync that reads it.
-     */
-    @ManyToMany
-    @JoinTable(
-            name = "pull_request_closing_issue",
-            schema = "github",
-            joinColumns =
-                    @JoinColumn(
-                            name = "pull_request_id",
-                            foreignKey = @ForeignKey(name = "fk_pull_request_closing_issue_pull_request")),
-            inverseJoinColumns =
-                    @JoinColumn(
-                            name = "issue_id",
-                            foreignKey = @ForeignKey(name = "fk_pull_request_closing_issue_issue")))
-    @BatchSize(size = 50)
-    @ToString.Exclude
-    private Set<Issue> closingIssues = new HashSet<>();
-
-    /**
      * What the provider's checks said about the head, and for which head. Null until a sync or a
      * check event observed one; {@link #headCheckSha} names the commit the state belongs to, so a
      * state observed for an earlier head is not read as the current one.
@@ -439,20 +416,6 @@ public class PullRequest extends GitHubWork {
             return false;
         }
         reviewersObservedAt = stored;
-        return true;
-    }
-
-    /**
-     * Replaces the closing-issue set with the provider's current statement.
-     *
-     * @return whether the set changed
-     */
-    public boolean replaceClosingIssues(Set<Issue> issues) {
-        if (this.closingIssues.equals(issues)) {
-            return false;
-        }
-        this.closingIssues.clear();
-        this.closingIssues.addAll(issues);
         return true;
     }
 

@@ -18,6 +18,20 @@ import org.springframework.transaction.annotation.Transactional;
 public class ItemImports {
     private final JdbcClient jdbc;
 
+    void words(ItemRef item, String text) {
+        jdbc.sql("""
+                WITH projection AS MATERIALIZED (SELECT public.item_words(nullif(?, '')) AS terms)
+                UPDATE item_connection SET words = projection.terms FROM projection
+                WHERE workspace_id=? AND connection_id=? AND item_id=?
+                  AND words IS DISTINCT FROM projection.terms
+                """)
+                .param(text)
+                .param(item.workspaceId())
+                .param(item.connectionId())
+                .param(item.itemId())
+                .update();
+    }
+
     /** Include the native parent's key in nativeId for IDs local to their parent. */
     public ItemRef supply(
             WorkspaceConnectionRef source,

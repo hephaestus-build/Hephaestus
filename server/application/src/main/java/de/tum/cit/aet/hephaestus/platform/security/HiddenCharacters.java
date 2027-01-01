@@ -15,8 +15,7 @@ import java.util.Locale;
  * sequences, Persian and Indic words need it (RFC 5892 CONTEXTJ). Next to ASCII it is marked, so a JSON record, whose
  * escapes and quotes are ASCII, and the string extracted from it decide the same way.
  *
- * <p>Applied where captured provider text enters a job's evidence ({@code JobFolderIndexBuilder}).
- * On output, {@code FeedbackTextPolicy} refuses the same
+ * <p>On output, {@code FeedbackTextPolicy} refuses the same
  * characters. {@code CommentText} strips only the zero-width, direction and tag characters.
  */
 public final class HiddenCharacters {
