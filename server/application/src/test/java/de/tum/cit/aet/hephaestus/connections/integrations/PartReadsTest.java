@@ -1,0 +1,80 @@
+package de.tum.cit.aet.hephaestus.connections.integrations;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+
+import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Reader;
+import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Request;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Find;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Follow;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Search;
+import de.tum.cit.aet.hephaestus.connections.integrations.notebook.Note;
+import de.tum.cit.aet.hephaestus.connections.integrations.notebook.Notebook.Visibility;
+import de.tum.cit.aet.hephaestus.connections.integrations.notebook.NotebookProvider;
+import de.tum.cit.aet.hephaestus.connections.integrations.notebook.NotebookTables;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+@Tag("unit")
+class PartReadsTest implements ItemReads.Grants {
+    private static final Address A = new Address("note", "a", "body", Optional.empty(), Optional.of("v1"));
+    private static final Address B = new Address("note", "b", "body", Optional.empty(), Optional.of("v1"));
+    private static final Page PAGE = new Page(0, 10);
+    private Set<String> allowed = Set.of("a", "b");
+    private int checks;
+    private int revokeAt = Integer.MAX_VALUE;
+    private final PartReads<Visibility> reads = new PartReads<>(new NotebookProvider(
+            Map.of("a", new Note("a", "book", "author", "see [b]", Instant.EPOCH, "v1", true),
+                    "b", new Note("b", "book", "author", "next", Instant.EPOCH, "v1", true)),
+            mock(NotebookTables.class)).integration(), this, "read");
+
+    @Override
+    public Reader check(Request request) {
+        return new Reader(1, 2, 3, "origin", new ConnectionVersion(1, ++checks >= revokeAt ? 2 : 1), Set.of("author"));
+    }
+
+    @Override
+    public Optional<Set<String>> liveRestriction(Reader reader, Request request) {
+        return Optional.of(allowed);
+    }
+
+    @Test
+    void checksBothEndsInBothDirections() {
+        var outgoing = new Follow(A, "mentions", false, PAGE);
+        var incoming = new Follow(B, "mentions", true, PAGE);
+        assertEquals(List.of(B), reads.follow(outgoing).items());
+        assertEquals(List.of(A), reads.follow(incoming).items());
+        for (String visible : List.of("a", "b")) {
+            allowed = Set.of(visible);
+            assertTrue(reads.follow(outgoing).items().isEmpty());
+            assertTrue(reads.follow(incoming).items().isEmpty());
+        }
+    }
+
+    @Test
+    void onlyOpensDeclaredAndAuthorizedParts() {
+        assertEquals(List.of(A), reads.search(new Search(A, "see", PAGE)).items());
+        assertEquals(Gap.INCOMPLETE, reads.find(new Find("note", "", new Page(0, 1))).gap().orElseThrow());
+        assertEquals(Gap.UNSUPPORTED, reads.open(new Address("note", "a", "private", Optional.empty(), A.version())));
+        assertEquals(Gap.REFUSED, reads.open(A.at("v2")));
+        allowed = Set.of("b");
+        assertEquals(Gap.REFUSED, reads.open(A));
+        assertEquals(List.of(B), reads.find(new Find("note", "", PAGE)).items());
+    }
+
+    @Test
+    void rejectsChangedGrantAfterQuery() {
+        revokeAt = 3;
+        assertThrows(SecurityException.class, () -> reads.find(new Find("note", "", PAGE)));
+    }
+}

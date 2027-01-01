@@ -59,7 +59,7 @@ public final class ItemReads<T, E, P extends AccessParameters> {
         this.source = source;
     }
 
-    private <R> R read(Request request, Function<ItemAccess<P>, R> query) {
+    <R> R read(Request request, Function<ItemAccess<P>, R> query) {
         var reader = grants.check(request);
         var live = grants.liveRestriction(reader, request).map(Set::copyOf);
         if (!reader.equals(grants.check(request))) throw new SecurityException("Access changed");
@@ -68,7 +68,9 @@ public final class ItemReads<T, E, P extends AccessParameters> {
             throw new SecurityException("Wrong workspace or connection");
         var access = new ItemAccess<>(condition, live);
         try {
-            return query.apply(access);
+            var result = query.apply(access);
+            if (!reader.equals(grants.check(request))) throw new SecurityException("Access changed");
+            return result;
         } finally {
             access.open = false;
         }
