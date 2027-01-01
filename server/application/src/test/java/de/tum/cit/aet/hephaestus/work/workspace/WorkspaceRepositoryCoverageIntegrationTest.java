@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.workspace;
 
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CURRENT_ACCESS;
 import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static java.util.concurrent.TimeUnit.SECONDS;
@@ -34,12 +35,13 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitH
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeRepositoryRepository;
+import de.tum.cit.aet.hephaestus.testconfig.AcrossWorkspaces;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryListing;
-import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.GitHubGraphQlFragments;
@@ -50,11 +52,11 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryAlreadyMonitoredException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositorySelectionChangedException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoriesConfirmedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
@@ -169,6 +171,9 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ReviewScopeRepositoryRepository reviewScopeRepositoryRepository;
+
+    @Autowired
+    private ItemIndexService items;
 
     @Autowired
     private CredentialBundleConverter credentialConverter;
@@ -1331,12 +1336,11 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     }
 
     private long repositoryItem(ConnectedRepository monitor) {
-        return WorkFixtures.supply(
-                        monitor.getWorkspaceId(),
-                        monitor.getConnectionId(),
-                        new ItemKind(ItemKind.GITHUB_REPOSITORY),
-                        Long.toString(monitor.getNativeId()),
-                        null)
+        Repository mirror = AcrossWorkspaces.all(repositoryRepository).stream()
+                .filter(repository -> repository.getNativeId().equals(monitor.getNativeId()))
+                .findFirst()
+                .orElseThrow();
+        return StoredWorkFixtures.selectPlace(monitor.getWorkspaceId(), monitor.getConnectionId(), mirror.getId())
                 .itemId();
     }
 

@@ -22,12 +22,19 @@ public final class ScmLabelFixtures {
 
     static ScmItemAccess items(ItemRef... refs) {
         var index = mock(ItemIndexService.class);
+        var selections = mock(ScmItemQueryRepository.class);
         for (var ref : refs) {
+            if (ref.kind().isRepository())
+                when(selections.repositoryRow(ref.workspaceId(), ref.connectionId(), ref.itemId())).thenReturn(Optional.of(ref.itemId()));
+            else {
+                when(selections.workRow(ref.workspaceId(), ref.connectionId(), ref.itemId(), ref.kind().value())).thenReturn(Optional.of(ref.itemId()));
+                when(index.parentId(ref)).thenReturn(Optional.of(refs[0].itemId()));
+            }
             when(index.find(ref.workspaceId(), ref.itemId()))
                     .thenReturn(Optional.of(new ItemIndexService.IndexedItem(ref, false)));
         }
         return new ScmItemAccess(
-                index, mock(ScmItemRows.class), mock(StoredWorkReader.class), manifests(), descriptors());
+                index, mock(ScmItemRows.class), selections, mock(StoredWorkReader.class), manifests(), descriptors());
     }
 
     static ItemDescriptorRegistry descriptors() {

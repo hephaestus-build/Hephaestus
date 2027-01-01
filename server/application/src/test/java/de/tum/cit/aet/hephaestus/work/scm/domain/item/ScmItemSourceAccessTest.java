@@ -107,7 +107,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         var fixture = fixture();
         var ref = pull(5, 6L);
         fixture.store(ref);
-        var pull = stored(ROOT.sourceId(), false);
+        var pull = stored(3L, false);
         when(fixture.stored().revision(6L)).thenReturn(Optional.of(pull));
         assertThat(fixture.service().permits(ref, PURPOSE)).isTrue();
 
@@ -121,7 +121,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         var fixture = fixture();
         var ref = pull(5, 6L);
         fixture.store(ref);
-        var pull = stored(ROOT.sourceId(), false);
+        var pull = stored(3L, false);
         when(fixture.stored().revision(6L)).thenReturn(Optional.of(pull));
         when(fixture.contributors().subjectsForSource(1, "scm.pull_request", 6))
                 .thenReturn(List.of(new PersonIdentity(7, "author", null), new PersonIdentity(7, "coauthor", null)));
@@ -209,7 +209,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         fixture.store(reviewRef);
         var pullRequest = new PullRequest();
         pullRequest.setId(11L);
-        var stored = stored(ROOT.sourceId(), false);
+        var stored = stored(3L, false);
         when(fixture.stored().revision(11L)).thenReturn(Optional.of(stored));
         var review = new PullRequestReview();
         review.setPullRequest(pullRequest);
@@ -312,7 +312,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
     private ItemRef pullRequestWithNoAiCoAuthor(Fixture fixture) {
         var ref = pull(5, 6L);
         fixture.store(ref);
-        var pull = stored(ROOT.sourceId(), false);
+        var pull = stored(3L, false);
         when(fixture.stored().revision(6L)).thenReturn(Optional.of(pull));
         when(fixture.contributors().subjectsForSource(1, "scm.pull_request", 6))
                 .thenReturn(List.of(new PersonIdentity(7, "author", null), new PersonIdentity(7, "coauthor", null)));
@@ -334,8 +334,8 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         var fixture = fixture();
         var ref = pull(5, 6L);
         fixture.store(ref);
-        var deleted = stored(ROOT.sourceId(), true);
-        var issue = new StoredRevision(6L, false, ROOT.sourceId(), false, null, null, null, null, null);
+        var deleted = stored(3L, true);
+        var issue = new StoredRevision(6L, false, 3L, false, null, null, null, null, null);
         var elsewhere = stored(4L, false);
         var unfiled = stored(null, false);
         when(fixture.stored().revision(6L))
@@ -358,8 +358,10 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
     private Fixture fixture() {
         var index = mock(ItemIndexService.class);
         var stored = mock(StoredWorkReader.class);
+        var selections = mock(ScmItemQueryRepository.class);
+        lenient().when(selections.repositoryRow(1L, 41L, 2L)).thenReturn(Optional.of(3L));
         var items = new ScmItemAccess(
-                index, mock(ScmItemRows.class), stored, ScmLabelFixtures.manifests(), ScmLabelFixtures.descriptors());
+                index, mock(ScmItemRows.class), selections, stored, ScmLabelFixtures.manifests(), ScmLabelFixtures.descriptors());
         var access = mock(ScmRepositoryAccess.class);
         var contributors = mock(ScmPersonSourceIdentityContributor.class);
         var removals = mock(Removals.class);
@@ -375,14 +377,15 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
                 .thenReturn(GRANT);
         lenient().when(stored.repository(3L)).thenReturn(Optional.of(repository));
         var service = new ScmItemSourceAccess(
-                items, index, stored, access, contributors, removals, sources, identities, accounts);
+                items, index, selections, stored, access, contributors, removals, sources, identities, accounts);
         return new Fixture(
-                service, index, stored, access, contributors, removals, sources, identities, accounts, repository);
+                service, index, selections, stored, access, contributors, removals, sources, identities, accounts, repository);
     }
 
     private record Fixture(
             ScmItemSourceAccess service,
             ItemIndexService index,
+            ScmItemQueryRepository selections,
             StoredWorkReader stored,
             ScmRepositoryAccess access,
             ScmPersonSourceIdentityContributor contributors,
@@ -392,6 +395,11 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
             People accounts,
             StoredRepository repository) {
         void store(ItemRef item) {
+            if (!item.kind().isRepository() && item.connectionId()!=null) {
+                lenient().when(selections.workRow(item.workspaceId(), item.connectionId(), item.itemId(), item.kind().value()))
+                        .thenReturn(Optional.of(item.itemId()+1));
+                lenient().when(index.parentId(item)).thenReturn(Optional.of(item.kind().isChange() ? ROOT.itemId() : 10L));
+            }
             when(index.find(item.workspaceId(), item.itemId()))
                     .thenReturn(Optional.of(new ItemIndexService.IndexedItem(item, false)));
         }
