@@ -3,15 +3,7 @@ export const groups = [
 	{
 		name: "Actions",
 		hint: "Run a command or change a mode.",
-		parts: [
-			"Button",
-			"Button Group",
-			"Copy Button",
-			"Toolbar",
-			"Dropdown Menu",
-			"Toggle",
-			"Toggle Group",
-		],
+		parts: ["Button", "Button Group", "Copy Button", "Dropdown Menu", "Toggle", "Toggle Group"],
 	},
 	{
 		name: "Fields",
@@ -32,7 +24,7 @@ export const groups = [
 	{
 		name: "Choices",
 		hint: "Compare options or apply a setting.",
-		parts: ["Checkbox", "Radio Group", "Switch", "Segmented Control", "Slider"],
+		parts: ["Checkbox", "Radio Group", "Switch", "Segmented Control"],
 	},
 	{
 		name: "Search and selection",
@@ -64,7 +56,6 @@ export const groups = [
 			"Inline Link",
 			"Section Index",
 			"Pagination",
-			"Tree",
 		],
 	},
 	{

@@ -20,7 +20,7 @@ const ITEM =
  * **Use it** to switch between two to five views or settings that apply at once, like a time range.
  * **Not for** a choice that a form submits, or more than five options: use `RadioGroup` or `Select`.
  *
- * Use short labels. Set orientation to vertical to stack choices. Inside a toolbar, use Space or Enter to select the focused item.
+ * Use short labels. Set orientation to vertical to stack choices.
  *
  * [APG radio group](https://www.w3.org/WAI/ARIA/apg/patterns/radio/) · [UI SDK](https://ui-sdk.dev/docs/react/components/segmented-control)
  */

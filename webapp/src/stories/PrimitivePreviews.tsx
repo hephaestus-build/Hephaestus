@@ -1,11 +1,4 @@
-import {
-	LayersIcon,
-	AlignLeftIcon,
-	AlignCenterIcon,
-	AlignRightIcon,
-	RotateCcwIcon,
-} from "lucide-react";
-import { useState } from "react";
+import { LayersIcon } from "lucide-react";
 
 import {
 	Accordion,
@@ -32,9 +25,6 @@ import {
 	PopoverTitle,
 	PopoverDescription,
 } from "@/components/ui/popover";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { Toolbar, ToolbarButton, ToolbarSeparator } from "@/components/ui/toolbar";
-import { Tree, treeFromPaths } from "@/components/ui/tree";
 import { Waterfall } from "@/components/ui/waterfall";
 
 import { controlPreviews } from "./ControlPreviews";
@@ -67,49 +57,6 @@ function TargetBranch() {
 	);
 }
 
-function FormatText() {
-	const [alignment, setAlignment] = useState(["start"]);
-	return (
-		<div className="grid w-full justify-items-center gap-3">
-			<Toolbar aria-label="Paragraph">
-				<ToggleGroup
-					aria-label="Text alignment"
-					value={alignment}
-					onValueChange={(next, details) => {
-						if (next.length === 0) {
-							details.cancel();
-							return;
-						}
-						setAlignment(next);
-					}}
-					size="icon-sm"
-					spacing={1}
-				>
-					<ToggleGroupItem value="start" aria-label="Align to start">
-						<AlignLeftIcon className="rtl:-scale-x-100" aria-hidden />
-					</ToggleGroupItem>
-					<ToggleGroupItem value="center" aria-label="Center">
-						<AlignCenterIcon aria-hidden />
-					</ToggleGroupItem>
-					<ToggleGroupItem value="end" aria-label="Align to end">
-						<AlignRightIcon className="rtl:-scale-x-100" aria-hidden />
-					</ToggleGroupItem>
-				</ToggleGroup>
-				<ToolbarSeparator />
-				<ToolbarButton aria-label="Reset alignment" onClick={() => setAlignment(["start"])}>
-					<RotateCcwIcon aria-hidden />
-				</ToolbarButton>
-			</Toolbar>
-			<p
-				className="w-full data-[align=center]:text-center data-[align=end]:text-end"
-				data-align={alignment[0]}
-			>
-				Draft summary
-			</p>
-		</div>
-	);
-}
-
 export const previews = {
 	Waterfall: (
 		<Waterfall
@@ -132,19 +79,10 @@ export const previews = {
 		/>
 	),
 	Autocomplete: <TargetBranch />,
-	Toolbar: <FormatText />,
 	...controlPreviews,
 	...navigationPreviews,
 	...precisionPreviews,
 	...dataPreviews,
-	Tree: (
-		<Tree
-			aria-label="Draft files"
-			items={treeFromPaths(["src/app.ts", "src/app.test.ts", "README.md"])}
-			defaultExpanded={["src"]}
-			className="w-full"
-		/>
-	),
 	Accordion: (
 		<Accordion aria-label="Review questions">
 			<AccordionItem value="why">

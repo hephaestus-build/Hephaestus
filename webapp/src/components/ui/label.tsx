@@ -15,7 +15,7 @@ type LabelProps = Omit<React.ComponentProps<typeof LabelPrimitive>, "className">
  * Do: connect the label with htmlFor and a unique control id, or wrap the control.
  * Don't: replace the label with placeholder text that disappears as someone types.
  *
- * The label names any control, such as a radio group or a slider, and a press on it moves focus into the control.
+ * The label names any control, such as a radio group, and a press on it moves focus into the control.
  * The control owns disabled and invalid states. A label needs text even when the field is empty.
  *
  * [WAI form labels](https://www.w3.org/WAI/tutorials/forms/labels/) · [UI SDK](https://ui-sdk.dev/docs/react/components/label)
