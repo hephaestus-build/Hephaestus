@@ -7,7 +7,7 @@
 # OWN_EXPORT_E2 (the person's own export, decision E2). A read that no tag fits gets a BoardAudience or FeedbackAudience fragment instead.
 CapturedPersonDataContributor#ownedReferences ALL_ROWS OWN_EXPORT_E2 the person's own export: which of the exported checks, problems and feedback are the person's, with those of the board reviews that the account asked for (decision E2); ids only
 CapturedPersonDataContributor#reviewItems ALL_ROWS OWN_EXPORT_E2 the person's own export: which of the exported items have only checks about the person; keys only
-BoardReviewExportRepository#findObservations ALL_ROWS OWN_EXPORT_E2 the person's own export: the checks of the board reviews that the account asked for (decision E2)
+BoardReviewExportRepository#findChecks ALL_ROWS OWN_EXPORT_E2 the person's own export: the checks of the board reviews that the account asked for (decision E2)
 BoardReviewExportRepository#findProblems ALL_ROWS OWN_EXPORT_E2 the person's own export: the problems of those checks (decision E2)
 BoardReviewOutputRepository#findByWorkspaceIdAndReviewIdAndId ONE_REVIEW BoardReviewReads checks the board key, review, item version and readable check before opening the citation
 BoardReviewOutputRepository#findNewest ONE_REVIEW BoardReviewReads reads the checks of a review of the board whose key the member showed
@@ -89,6 +89,8 @@ PracticesPersonDataCatalog#<clinit> ALL_ROWS NEVER_SERVED erasure selects the mi
 PracticesPersonDataCatalog#reviewIds ALL_ROWS NEVER_SERVED erasure and export find the reviews of the person's feedback; ids only
 PracticesPersonDataCatalog$4#erase ALL_ROWS NEVER_SERVED erasure finds the feedback whose copy record names the person, every audience; ids only
 PracticesPersonDataCatalog$4#forgetPlanWords ALL_ROWS NEVER_SERVED erasure finds the problems whose names and places a feedback plan copied, every audience; ids only
+PracticesPrivacyRepository#authoredWords ALL_ROWS NEVER_SERVED ReviewText reads the person's own words to erase copies across audiences
+PracticesPrivacyRepository#checkText ALL_ROWS NEVER_SERVED ReviewText finds checks that quote those words for erasure
 PracticesPrivacyRepository#hasAccountChecks ALL_ROWS NEVER_SERVED account absorption checks that no check still names the absorbed account
 PracticesPrivacyRepository#historicalChecks ALL_ROWS NEVER_SERVED a deletion at the tool finds the migrated checks that rest on the removed copy, every audience; ids only
 PracticesPrivacyRepository#itemsOf ALL_ROWS NEVER_SERVED erasure tells the sessions of each item which checks it erases, every audience; item ids, account ids and a time only
@@ -104,7 +106,7 @@ ProblemRepository#findByWorkspaceIdAndIdIn CHECKED_IN_JAVA ids that the caller's
 ProblemRepository#findOfSubject ONE_REVIEW the review being written reads the problems of its own item, practice and subject. A board has its own item, so no board problem reaches another review
 ProblemRepository#findSightedIds ALL_ROWS NEVER_SERVED retention finds the problems of the checks that it deletes; ids only
 ProfileOverviewRepository#activeReview CHECKED_IN_JAVA its own SQL applies BoardAudience.REVIEW_Q, which the guard cannot match once literals are blanked
-ProfileOverviewRepository#finishedWithoutObservations CHECKED_IN_JAVA its own SQL applies BoardAudience.REVIEW_Q, which the guard cannot match once literals are blanked
+ProfileOverviewRepository#finishedWithoutChecks CHECKED_IN_JAVA its own SQL applies BoardAudience.REVIEW_Q, which the guard cannot match once literals are blanked
 ResearchFeedbackRepository#basis ALL_ROWS NEVER_BOARD the research export of the participants' own feedback; a board review has no feedback row
 ResearchFeedbackRepository#feedback ALL_ROWS NEVER_BOARD the research export of the participants' own feedback; a board review has no feedback row
 ResearchFeedbackRepository#idsInWindow ALL_ROWS NEVER_BOARD the research export of the participants' own feedback; a board review has no feedback row
@@ -124,7 +126,6 @@ CheckRepository#findByWorkspaceIdAndIdIn CHECKED_IN_JAVA loads by ids that the c
 CheckRepository#findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc ONE_REVIEW the checks of one review whose audience the caller checked with BoardAudience.shown (practice profile, own trace, repair)
 CheckRepository#findHolding ALL_ROWS NEVER_SERVED no reader yet: ChecksNow.holdsNow says which checks of one item, practice and subject hold
 CheckRepository#findIdsOfItems ALL_ROWS NEVER_SERVED erasure finds the checks about work that a person changed; it returns ids only
-CheckRepository#findIdsWithWords ALL_ROWS NEVER_SERVED erasure asks which checks that an answer read are still stored; it returns ids only
 CheckRepository#findLaterOpportunities CHECKED_IN_JAVA its own SQL applies BoardAudience.REVIEW_V, which the guard cannot match once literals are blanked; practice-page reads and preparation use the rows
 CheckRepository#findMarkedIncorrectIds CHECKED_IN_JAVA ChecksNow asks which checks that its caller already admitted are marked incorrect; ids only
 CheckRepository#findNewestOfItem ALL_ROWS NEVER_SERVED the readiness edge reads which practices of the item have a current check; it serves no row
@@ -185,7 +186,8 @@ ReviewTargetRepository#receipts ALL_ROWS NEVER_SERVED source authorization reads
 RunHistoryRepository#outcomes CHECKED_IN_JAVA RunSummaries.summary answers only an admin for a review with SHOWN content, and ownSummary only the person of a personal review
 FindingRepository#findByWorkspaceIdAndProblemIdIn CHECKED_IN_JAVA the check route and review lineage show only the findings of checks that findIdsForStaff returned
 FindingRepository#findByWorkspaceIdAndCheckIdIn ALL_ROWS NEVER_SERVED no production caller; CheckAdmissionIntegrationTest reads the findings that the admission wrote
-ProblemAbsenceRepository#findByWorkspaceIdAndCheckId ALL_ROWS NEVER_SERVED no production caller; CheckAdmissionIntegrationTest reads the absences that the admission wrote
+FindingRepository#findByWorkspaceIdAndIdIn CHECKED_IN_JAVA DeliveredFeedback admits only the checks that CheckVisibilityPolicy.permitsShown permits and verifies the delivery and finding
+FindingRepository#findFollowUps CHECKED_IN_JAVA CheckFollowUps requires an admitted item review and checks permitsShown on the later checks that BoardAudience.CHECK selects
 FindingRepository#findPlaced ONE_REVIEW the review being written computes where each problem of its own item stands. A board has its own item, so no board finding reaches another review
 FindingRepository#findSeen CHECKED_IN_JAVA problems of checks that the caller already admitted or writes: presentation, proofs, history, review lineage after findForStaff, the feedback that rests on them, the run that continues them
 UsageRepository#count ALL_ROWS AGGREGATE_NO_TEXT the instance usage totals count reviews and checks; no review content
