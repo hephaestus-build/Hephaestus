@@ -179,6 +179,7 @@ class PointsOnWork {
             case INSTANCE_SILENCED, WORKSPACE_DISABLED, WORKSPACE_DELIVERY_PAUSED ->
                 "the workspace sends no feedback now";
             case WORK_CHANGED, ISSUE_SNAPSHOT_CHANGED, SOURCE_BRANCH_MISSING -> "the work changed after the review";
+            case EVIDENCE_NOT_PERMITTED -> "the evidence for this comment is no longer available";
             case UNCORROBORATED -> "Hephaestus could not check whether this version is still current";
             case PRACTICE_CHANGED -> "the practice changed after the review";
             case WORK_AND_PRACTICE_CHANGED, REVIEWED_VERSION_CHANGED -> "it is not proven that the check still holds";

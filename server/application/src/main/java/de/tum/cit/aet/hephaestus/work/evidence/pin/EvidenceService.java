@@ -323,6 +323,7 @@ class EvidenceService implements ReadVersions, PinnedEvidence, CaseEvidence, Unr
 
     private record Comparison(State state, Set<SourceKind> sources, List<UUID> receipts) {}
 
+    private static final Comparison WITHDRAWN = new Comparison(State.WITHDRAWN, Set.of(), List.of());
     private static final ScopedValue<Map<Check, Comparison>> PREPARED = ScopedValue.newInstance();
 
     @Override
@@ -335,16 +336,19 @@ class EvidenceService implements ReadVersions, PinnedEvidence, CaseEvidence, Unr
 
     private Comparison compareNow(Check check, boolean delivery) {
         var access = check.access();
+        if (access.savedCase() != null || access.audience().equals("BOARD"))
+            return new Comparison(State.SAME, Set.of(), List.of());
         var ids = index.receipts(access.workspaceId(), check.id()).stream()
                 .sorted()
                 .toList();
+        if (delivery && ids.isEmpty()) return WITHDRAWN;
         var sources = new HashSet<SourceKind>();
         try {
             var state = StoredReceipts.current(
                     access, check.id(), check.item(), check.revision(), tools, index, ids, clock, sources, delivery);
             return new Comparison(state, Set.copyOf(sources), ids);
         } catch (SecurityException denied) {
-            return new Comparison(State.UNAVAILABLE, Set.of(), ids);
+            return delivery ? WITHDRAWN : new Comparison(State.UNAVAILABLE, Set.of(), ids);
         }
     }
 
@@ -358,11 +362,10 @@ class EvidenceService implements ReadVersions, PinnedEvidence, CaseEvidence, Unr
         if (prepared == null) throw new EvidenceUnavailable();
         long workspace = access.workspaceId();
         for (var id : prepared.receipts()) {
-            if (!index.hold(workspace, id)) throw new EvidenceUnavailable();
+            if (!index.hold(workspace, id)) return WITHDRAWN;
         }
         if (!prepared.receipts()
-                .equals(index.receipts(workspace, check.id()).stream().sorted().toList()))
-            throw new EvidenceUnavailable();
+                .equals(index.receipts(workspace, check.id()).stream().sorted().toList())) return WITHDRAWN;
         return prepared;
     }
 

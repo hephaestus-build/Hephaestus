@@ -361,8 +361,7 @@ class EvidenceServiceTest {
                 assertThatThrownBy(() -> evidence.compare(owner, check, 4, version))
                         .isInstanceOf(EvidenceUnavailable.class);
                 when(index.receipts(7, check)).thenReturn(List.of());
-                assertThatThrownBy(() -> evidence.compare(reader, check, 4, version))
-                        .isInstanceOf(EvidenceUnavailable.class);
+                assertThat(evidence.compare(reader, check, 4, version)).isEqualTo(ReadVersions.State.WITHDRAWN);
                 when(index.receipts(7, check)).thenReturn(List.of(receipt.id()));
             });
             assertThatThrownBy(() -> evidence.prepare(checks)).isInstanceOf(EvidenceUnavailable.class);
@@ -379,6 +378,12 @@ class EvidenceServiceTest {
                     .put("part", "description")
                     .put("version", "b");
         assertThat(evidence.compare(reader, check, 4, version)).isEqualTo(ReadVersions.State.CHANGED);
+        var changed = evidence.prepare(checks);
+        assertThat(changed.call(() -> evidence.compare(reader, check, 4, version)))
+                .isEqualTo(ReadVersions.State.CHANGED);
+        when(index.hold(7, receipt.id())).thenReturn(false);
+        assertThat(delivery.call(() -> evidence.compare(reader, check, 4, version)))
+                .isEqualTo(ReadVersions.State.WITHDRAWN);
         var query = (ObjectNode) step.at("/receipts/0/query");
         query.put("cursor", "99");
         assertThat(evidence.verified(reader, review, run, closure)).isEmpty();
@@ -396,7 +401,7 @@ class EvidenceServiceTest {
         assertThatThrownBy(() -> evidence.prepare(List.of(input))).isInstanceOf(EvidenceUnavailable.class);
         var retry = evidence.prepare(List.of(input));
         assertThat(retry.call(() -> evidence.compare(reader, check, 4, input.revision())))
-                .isEqualTo(ReadVersions.State.SAME);
+                .isEqualTo(ReadVersions.State.WITHDRAWN);
     }
 
     @Test

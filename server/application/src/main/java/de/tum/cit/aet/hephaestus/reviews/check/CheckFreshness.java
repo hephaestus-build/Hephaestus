@@ -59,6 +59,7 @@ public class CheckFreshness implements FreshnessRead {
 
     public ScopedValue.Carrier prepare(long workspaceId, Collection<UUID> ids) {
         var pins = ids.isEmpty() ? List.<CheckPin>of() : checks.pins(workspaceId, ids);
+        var roots = new HashMap<Root, Currentness>();
         return versions.prepare(pins.stream()
                 .filter(pin -> pin.revision() != null)
                 .map(pin -> new ReadVersions.Check(
@@ -66,6 +67,12 @@ public class CheckFreshness implements FreshnessRead {
                         pin.checkId(),
                         pin.itemId(),
                         new ItemVersion(Objects.requireNonNull(pin.revision()), pin.baseVersion())))
+                .filter(check -> roots.computeIfAbsent(
+                                new Root(check.item(), check.revision()),
+                                root -> items.find(workspaceId, root.item())
+                                        .map(item -> items.compareRevision(item, root.revision()))
+                                        .orElse(Currentness.STALE))
+                        == Currentness.CURRENT)
                 .toList());
     }
 
@@ -156,7 +163,9 @@ public class CheckFreshness implements FreshnessRead {
                 var revision = new ItemVersion(pin.revision(), pin.baseVersion());
                 var now = revisions.computeIfAbsent(
                         new Root(item.itemId(), revision), _ -> items.compareRevision(item, revision));
-                result = Freshness.compared(now == Currentness.CURRENT ? parts(workspaceId, pin, revision) : now, at);
+                result = now == Currentness.CURRENT
+                        ? parts(workspaceId, pin, revision, at)
+                        : Freshness.compared(now, at);
             }
             results.put(claim.id(), result);
         }
@@ -168,11 +177,12 @@ public class CheckFreshness implements FreshnessRead {
             throw new IllegalArgumentException("Checks do not belong to the workspace");
     }
 
-    private Currentness parts(long workspaceId, CheckPin pin, ItemVersion revision) {
+    private Freshness parts(long workspaceId, CheckPin pin, ItemVersion revision, @Nullable Instant at) {
         return switch (versions.compare(pin.access(workspaceId), pin.checkId(), pin.itemId(), revision)) {
-            case CHANGED -> Currentness.STALE;
-            case UNAVAILABLE -> Currentness.UNVERIFIABLE;
-            case SAME -> Currentness.CURRENT;
+            case CHANGED -> Freshness.compared(Currentness.STALE, at);
+            case UNAVAILABLE -> Freshness.compared(Currentness.UNVERIFIABLE, at);
+            case WITHDRAWN -> Freshness.recordMissing();
+            case SAME -> Freshness.current(at);
         };
     }
 
@@ -189,7 +199,7 @@ public class CheckFreshness implements FreshnessRead {
         var pins = checks.pins(workspaceId, ids);
         if (pins.size() != ids.size()) return Currentness.UNVERIFIABLE;
         for (var pin : pins) {
-            var result = parts(workspaceId, pin, revision);
+            var result = parts(workspaceId, pin, revision, null).currentness();
             if (result == Currentness.STALE) return result;
             if (result == Currentness.UNVERIFIABLE) state = result;
         }

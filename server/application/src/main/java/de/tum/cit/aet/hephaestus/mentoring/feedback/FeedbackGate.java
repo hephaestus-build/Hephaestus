@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
+import de.tum.cit.aet.hephaestus.reviews.spi.UnverifiableReason;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkDeclarations;
@@ -279,6 +280,12 @@ public class FeedbackGate {
                         authorized,
                         policy.isPresent() && policy.get().getDeliveryStatus() == PracticeDeliveryStatus.PAUSED),
                 fact -> isTrue(fact, feedback, support, work, reads));
+        if (refusal == FeedbackStopReason.UNCORROBORATED
+                && support.stream()
+                        .map(row -> sourceStates.get(row.getId()))
+                        .anyMatch(state -> state instanceof CheckValidity.Unverifiable missing
+                                && missing.reason() == UnverifiableReason.RECORD_MISSING))
+            refusal = FeedbackStopReason.EVIDENCE_NOT_PERMITTED;
         return new FeedbackCheck(stage, refusal == null, refusal, clock.instant(), facts);
     }
 

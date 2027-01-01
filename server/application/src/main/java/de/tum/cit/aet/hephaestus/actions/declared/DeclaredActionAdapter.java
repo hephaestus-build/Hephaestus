@@ -29,6 +29,7 @@ import java.util.function.BooleanSupplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -141,6 +142,9 @@ final class DeclaredActionAdapter implements ActionAdapter {
         try {
             if (!prepared(workspaceId, payload, () -> attempt.fence().beginWrite()))
                 return new ActionResult.Abandoned();
+        } catch (DataAccessException failed) {
+            undecided(failed);
+            return new ActionResult.Retry(REREAD);
         } catch (RuntimeException e) {
             // Nobody decided, for example because the workspace changes now. The performer was not called.
             undecided(e);
