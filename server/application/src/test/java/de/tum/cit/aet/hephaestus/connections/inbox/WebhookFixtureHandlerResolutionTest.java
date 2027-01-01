@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.webhook.GitHubSubjectKeyDeriver;
@@ -61,7 +63,7 @@ import tools.jackson.databind.ObjectMapper;
  *
  * <p><b>Ground truth without a Spring context.</b> The set of registered keys is read straight from the
  * production handler classes: every concrete {@link EventHandler} under the kind's package
- * is reflectively constructed with null collaborators. The test reads its tool and event name.
+ * is reflectively constructed without a Spring context. The test reads its tool and event name.
  *
  * <p><b>"Claims to handle".</b> A fixture is only required to resolve when its event token is the suffix
  * of some registered key — i.e. the system genuinely handles that event type on <em>some</em> tier.
@@ -526,13 +528,12 @@ class WebhookFixtureHandlerResolutionTest extends BaseUnitTest {
                 .toList();
     }
 
-    /** The method only hands its collaborators on, so null does here as it does in {@link #instantiateForKey}. */
     private static EventHandler handlerOf(Class<?> configuration, Method method) {
         try {
             var constructor = configuration.getDeclaredConstructor();
             constructor.setAccessible(true);
             method.setAccessible(true);
-            return (EventHandler) method.invoke(constructor.newInstance(), new Object[method.getParameterCount()]);
+            return (EventHandler) method.invoke(constructor.newInstance(), collaborators(method.getParameterTypes()));
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("No handler from " + method, failure);
         }
@@ -546,7 +547,20 @@ class WebhookFixtureHandlerResolutionTest extends BaseUnitTest {
                 .max(Comparator.comparingInt(Constructor::getParameterCount))
                 .orElseThrow(() -> new NoSuchMethodException("no constructor on " + clazz.getName()));
         ctor.setAccessible(true);
-        return (EventHandler) ctor.newInstance(new Object[ctor.getParameterCount()]);
+        return (EventHandler) ctor.newInstance(collaborators(ctor.getParameterTypes()));
+    }
+
+    /** A bound method reference to clients::open needs an instance even before the first event arrives. */
+    private static Object[] collaborators(Class<?>[] parameters) {
+        var arguments = new Object[parameters.length];
+        for (int i = 0; i < parameters.length; i++) {
+            if (parameters[i] == ConnectionClients.class) {
+                arguments[i] = mock(ConnectionClients.class, invocation -> {
+                    throw new AssertionError("Reading a routing key must not open a connection");
+                });
+            }
+        }
+        return arguments;
     }
 
     private static String lastSegment(String eventType) {
