@@ -38,6 +38,16 @@ public class CheckFactsQuery implements StoredChecks {
                 .toList();
     }
 
+    public record Support(UUID check, UUID problem) {}
+
+    /** A delivery names a Finding, never the latest appearance of its problem. */
+    public Map<UUID, Support> support(long workspaceId, Collection<UUID> ids) {
+        if (ids.isEmpty()) return Map.of();
+        return findings.findByWorkspaceIdAndIdIn(workspaceId, ids).stream()
+                .filter(row -> row.getProblemId() != null)
+                .collect(Collectors.toMap(Finding::getId, row -> new Support(row.getCheckId(), row.requireProblemId())));
+    }
+
     @Override
     public Set<UUID> keepingWords(long workspaceId, Collection<UUID> ids) {
         return Set.copyOf(checks.findStoredIds(workspaceId, ids));

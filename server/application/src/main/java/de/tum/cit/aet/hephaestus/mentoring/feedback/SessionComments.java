@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.work.api.ObservedItems;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -91,6 +92,29 @@ class SessionComments {
         return actions.own(client, Long.toString(current.item()), editName, current.seen()).stream()
                 .map(o -> new OnWork.Own(o.key(), o.name(), o.at(), o.thread(), Optional.of(o.text())))
                 .toList();
+    }
+
+    record Comment(String receipt, String text, Instant at, Set<Finding> findings) {}
+
+    /** A live read of the shared session's own comments. A saved action does not prove that its text still stands. */
+    List<Comment> delivered(long workspace, long item) {
+        var current = current(workspace, item, Optional.empty()).orElse(null);
+        if (current == null) return List.of();
+        var client = clients.open(new Receiver(workspace, current.owner().connection()));
+        if (!client.principal().equals(current.owner())) return List.of();
+        var confirmed = sends.confirmed(workspace, item);
+        var result = new ArrayList<Comment>();
+        for (var edit : current.offers()) {
+            if (edit.operation() != Operation.EDIT) continue;
+            for (var intent : confirmed) {
+                var original = actions.confirmedMessage(current.owner(), Long.toString(item), edit.name(), intent.key())
+                        .orElse(null);
+                if (original == null || original.findings().isEmpty()) continue;
+                actions.preview(client, original, current.seen()).ifPresent(text -> result.add(new Comment(
+                        Objects.requireNonNull(intent.receipt()), text, original.source().cause().at(), original.findings())));
+            }
+        }
+        return result;
     }
 
     private static List<Input> inputs(Offered offer) {

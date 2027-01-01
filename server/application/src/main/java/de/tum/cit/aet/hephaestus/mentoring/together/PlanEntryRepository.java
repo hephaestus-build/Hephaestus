@@ -10,6 +10,14 @@ import org.springframework.data.repository.query.Param;
 interface PlanEntryRepository extends Repository<PlanEntry, PlanEntry.Id> {
     PlanEntry save(PlanEntry entry);
 
+    @Query("""
+            SELECT e FROM PlanEntry e
+            WHERE e.workspaceId = :workspaceId AND e.accountId = :accountId AND e.state = :state
+                AND e.receipt IS NOT NULL AND e.tookBack = false
+            ORDER BY e.id.itemId, e.id.problemId
+            """)
+    List<PlanEntry> delivered(long workspaceId, long accountId, Entry.State state);
+
     @Modifying
     @Query("""
             UPDATE PlanEntry e SET e.findingId = null

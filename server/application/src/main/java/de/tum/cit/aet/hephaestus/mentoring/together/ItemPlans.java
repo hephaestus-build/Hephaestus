@@ -85,6 +85,17 @@ public class ItemPlans {
 
     public record Held(EntryKey key, @Nullable String hold) {}
 
+    public record Delivery(long item, EntryKey key, @Nullable UUID finding, String receipt) {}
+
+    @Transactional(readOnly = true)
+    public List<Delivery> delivered(long workspaceId, long accountId) {
+        locks.bind(workspaceId);
+        return entryRows.delivered(workspaceId, accountId, Entry.State.SAID).stream()
+                .map(row -> new Delivery(row.getId().itemId(), row.key(), row.getFindingId(),
+                        Objects.requireNonNull(row.getReceipt())))
+                .toList();
+    }
+
     /** A new revision. It stops every send that was decided before it. */
     @Transactional
     public long push(long workspaceId, long itemId, String id, String revision) {
