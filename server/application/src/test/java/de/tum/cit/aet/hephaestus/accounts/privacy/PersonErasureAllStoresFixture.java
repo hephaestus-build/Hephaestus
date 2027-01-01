@@ -1642,8 +1642,8 @@ final class PersonErasureAllStoresFixture {
                 .itemId();
         UUID selection = UUID.randomUUID();
         owner.update("""
-                INSERT INTO figma.selection(id,workspace_id,connection_id,scope,workspace_visible)
-                VALUES (?,?,?,'file:checkout',false)
+                INSERT INTO figma.selection(id,workspace_id,connection_id,scope,workspace_visible,name,synced_at)
+                VALUES (?,?,?,'file:checkout',false,'Checkout',now())
                 """, selection, workspace, connection);
         owner.update("""
                 INSERT INTO figma.file(workspace_id,connection_id,item_id,selection_id,name,editor_type,version,

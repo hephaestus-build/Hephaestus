@@ -706,7 +706,7 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static SyncResourceState place(long id, @Nullable Instant syncedAt, @Nullable String error) {
         return new SyncResourceState(
-                id,
+                Long.toString(id),
                 "acme/" + id,
                 "acme/" + id,
                 SyncResourceState.Type.REPOSITORY,

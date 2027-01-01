@@ -161,7 +161,7 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
                 monitor.isBackfillInitialized(), monitor.getBackfillRemaining(), backfillTotal);
 
         return new SyncResourceState(
-                monitor.getId(),
+                Long.toString(monitor.getId()),
                 monitor.getNameWithOwner(),
                 monitor.getNameWithOwner(),
                 SyncResourceState.Type.REPOSITORY,

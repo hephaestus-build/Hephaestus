@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Read;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.WritePermit;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncRun;
 import java.net.URI;
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import tools.jackson.databind.JsonNode;
@@ -22,7 +21,7 @@ public final class FigmaApi {
     public static final Read<Versions, JsonNode> VERSIONS = new Read<>("figma.versions");
     public static final Read<String, JsonNode> FILES = new Read<>("figma.folder.files");
     public static final Read<String, JsonNode> META = new Read<>("figma.metadata");
-    public static final Read<SyncRun.FullPageRequest, SyncRun.Page<List<FigmaCatalog.File>>> LIST =
+    public static final Read<SyncRun.FullPageRequest, SyncRun.Page<FigmaCatalog.Listing>> LIST =
             new Read<>("figma.selection");
     public static final Read<String, SyncRun.Answer<FigmaCatalog.File>> RECHECK = new Read<>("figma.recheck");
     public static final Set<Read<?, ?>> READS =

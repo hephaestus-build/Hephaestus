@@ -13937,6 +13937,8 @@ CREATE TABLE figma.selection (
     connection_id bigint NOT NULL,
     scope varchar(255) NOT NULL,
     workspace_visible boolean NOT NULL,
+    name text NOT NULL,
+    synced_at timestamptz NOT NULL,
     CONSTRAINT uk_figma_selection UNIQUE (workspace_id,connection_id,scope),
     CONSTRAINT uk_figma_selection_id UNIQUE (workspace_id,connection_id,id),
     FOREIGN KEY (workspace_id,connection_id) REFERENCES public.connection(workspace_id,id) ON DELETE CASCADE

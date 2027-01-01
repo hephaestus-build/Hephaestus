@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkRead;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi.Failure;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaCatalog.File;
+import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaCatalog.Listing;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaMembers;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items.FigmaFileRepository.Access;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items.FigmaFileRepository.Selected;
@@ -44,7 +45,7 @@ record FigmaRead(
         FigmaSync refresh,
         FigmaMembers members,
         FigmaFileSource pins)
-        implements WorkRead<File, List<File>, Access>, ItemParts<Access> {
+        implements WorkRead<File, Listing, Access>, ItemParts<Access> {
     @Override
     public FigmaFileSource permissions() {
         return pins;
@@ -57,16 +58,16 @@ record FigmaRead(
 
     @Override
     public String schedule() {
-        return "0 0 */6 * * *";
+        return refresh.schedule();
     }
 
     @Override
-    public SyncRun.Coverage<File, List<File>> coverage(Receiver receiver, String family) {
+    public SyncRun.Coverage<File, Listing> coverage(Receiver receiver, String family) {
         return refresh.coverage(receiver, family);
     }
 
     @Override
-    public void sync(SyncRun<File, List<File>> run) {
+    public void sync(SyncRun<File, Listing> run) {
         refresh.sync(run);
     }
 

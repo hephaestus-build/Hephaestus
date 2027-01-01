@@ -22,6 +22,7 @@ public record SyncResourceCountDTO(
                     "commits",
                     "messages",
                     "documents",
+                    "files",
                 })
         String key,
 

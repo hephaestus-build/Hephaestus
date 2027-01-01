@@ -6,12 +6,12 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Unified read-model row for one synced resource (repository / channel / collection), returned by
+ * Unified read-model row for one synced resource (repository / channel / collection / file / folder), returned by
  * {@link ConnectionSyncStateProvider#resources}. The underlying state (watermarks, consent, sync
  * status) keeps living in each integration's own tables — this is a projection, not a new table.
  *
  * @param id                        the integration's own row id for this resource (repository id,
- *                                  monitored-channel id, collection id, …) — opaque to callers
+ *                                  monitored-channel id, collection id, selection id, …) — opaque to callers
  * @param externalId                vendor-side identifier (repo full name, Slack channel id, Outline
  *                                  collection id)
  * @param name                      human-readable display name
@@ -33,7 +33,7 @@ import org.jspecify.annotations.Nullable;
  * @param backfillPercent           per-resource backfill percent, if applicable
  */
 public record SyncResourceState(
-        @NonNull Long id,
+        @NonNull String id,
         @NonNull String externalId,
         @NonNull String name,
         @NonNull Type type,
@@ -65,5 +65,7 @@ public record SyncResourceState(
         REPOSITORY,
         CHANNEL,
         COLLECTION,
+        FILE,
+        FOLDER,
     }
 }

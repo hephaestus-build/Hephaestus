@@ -81,6 +81,14 @@ class FigmaCourseTest implements ListingContract {
     private final List<ClientRequest> calls = new ArrayList<>();
     private final ArrayDeque<ClientResponse> replies = new ArrayDeque<>();
     private final JsonMapper json = JsonMapper.builder().build();
+    private final FigmaTransport api = new FigmaTransport(
+            WebClient.builder().exchangeFunction(request -> {
+                calls.add(request);
+                return Mono.just(replies.removeFirst());
+            }),
+            new ProviderLimits(Clock.systemUTC()),
+            Clock.systemUTC(),
+            json);
 
     private void answer(String body) {
         replies.add(ClientResponse.create(HttpStatus.OK).body(body).build());
@@ -92,13 +100,7 @@ class FigmaCourseTest implements ListingContract {
     }
 
     private ConnectionClient connected(Instant expires) {
-        var clock = Clock.systemUTC();
-        var builder = WebClient.builder().exchangeFunction(request -> {
-            calls.add(request);
-            return Mono.just(replies.removeFirst());
-        });
         var receiver = new Receiver(1, 2);
-        var api = new FigmaTransport(builder, new ProviderLimits(clock), clock, json);
         var transport = api.bind(
                 receiver,
                 3,
@@ -552,7 +554,7 @@ class FigmaCourseTest implements ListingContract {
                 return change.get();
             }
         };
-        var run = new SyncRun<FigmaCatalog.File, List<FigmaCatalog.File>>(
+        var run = new SyncRun<FigmaCatalog.File, FigmaCatalog.Listing>(
                 client,
                 new ConnectionVersion(1, 1),
                 transactions,
@@ -579,8 +581,13 @@ class FigmaCourseTest implements ListingContract {
         }
         switch (response) {
             case COMPLETE -> sync.sync(run);
-            case LIMITED ->
+            case LIMITED -> {
                 assertThatThrownBy(() -> sync.sync(run)).isInstanceOf(ProviderReply.ThrottleException.class);
+                assertThat(api.limitOf(client.principal().team()))
+                        .hasValueSatisfying(limit -> assertThat(limit.throttledUntil())
+                                .isAfter(Instant.now().plusSeconds(60)));
+                assertThat(api.limitOf("another account")).isEmpty();
+            }
             case INCOMPLETE, SLOW -> assertThatThrownBy(() -> sync.sync(run)).isInstanceOf(FigmaApi.Failure.class);
         }
         assertThat(replies).isEmpty();
@@ -604,7 +611,10 @@ class FigmaCourseTest implements ListingContract {
                         new SyncRun.ListKey(UUID.randomUUID().toString(), "folder:987"),
                         Optional.empty()));
         assertThat(page.ids()).containsExactly("folder:987/abc123");
-        assertThat(page.content()).extracting(FigmaCatalog.File::version).containsExactly("41");
+        assertThat(page.content().name()).contains("Checkout");
+        assertThat(page.content().files())
+                .extracting(FigmaCatalog.File::version)
+                .containsExactly("41");
         answer("""
                 {"name":"Checkout","files":[]}
                 """);

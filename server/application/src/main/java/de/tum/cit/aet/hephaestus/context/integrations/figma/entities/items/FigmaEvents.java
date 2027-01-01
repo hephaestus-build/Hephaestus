@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncRun;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaCatalog.File;
+import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaCatalog.Listing;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaNotice;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items.FigmaSelectionRepository.Before;
 import de.tum.cit.aet.hephaestus.context.queries.ItemImports;
@@ -43,7 +44,7 @@ final class FigmaEvents implements EventHandler {
     private final TransactionTemplate transactions;
 
     FigmaEvents(
-            Integration<File, List<File>, FigmaEvent, FigmaFileRepository.Access> integration,
+            Integration<File, Listing, FigmaEvent, FigmaFileRepository.Access> integration,
             TransactionTemplate transactions,
             EventRouter.Routing routing,
             FigmaSync sync,

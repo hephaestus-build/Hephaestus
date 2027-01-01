@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaCatalog.File;
+import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaCatalog.Listing;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Optional;
@@ -16,7 +17,7 @@ import org.springframework.context.annotation.Configuration;
 @ConditionalOnServerRole
 class FigmaIntegration implements Integration.Connect, Integration.Listen<FigmaEvent> {
     @Bean
-    Integration<File, List<File>, FigmaEvent, FigmaFileRepository.Access> figma(
+    Integration<File, Listing, FigmaEvent, FigmaFileRepository.Access> figma(
             FigmaRead read, FigmaFileRepository files) {
         return new Integration<>(
                 this,

@@ -15,8 +15,10 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConne
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaCatalog.File;
+import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaCatalog.Listing;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaRecovery;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaScopes;
+import de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items.FigmaSelectionRepository.Included;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items.FigmaSelectionRepository.Selection;
 import de.tum.cit.aet.hephaestus.context.queries.ItemImports;
 import de.tum.cit.aet.hephaestus.context.queries.ItemText;
@@ -38,7 +40,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class FigmaSync implements FigmaScopes, IntegrationSync<File, List<File>> {
+class FigmaSync implements FigmaScopes, IntegrationSync<File, Listing> {
     private final FigmaSelectionRepository rows;
     private final ConnectionLocks locks;
     private final ItemImports imports;
@@ -48,11 +50,15 @@ class FigmaSync implements FigmaScopes, IntegrationSync<File, List<File>> {
     static final String KIND = "figma.file";
 
     @Override
+    public String schedule() {
+        return "0 0 */6 * * *";
+    }
+
+    @Override
     @Transactional(readOnly = true)
-    public SyncRun.Coverage<File, List<File>> coverage(Receiver receiver, String kind) {
+    public SyncRun.Coverage<File, Listing> coverage(Receiver receiver, String kind) {
         if (!KIND.equals(kind)) throw new IllegalArgumentException();
-        var lists =
-                new LinkedHashMap<SyncRun.ListKey, Requests.Read<SyncRun.FullPageRequest, SyncRun.Page<List<File>>>>();
+        var lists = new LinkedHashMap<SyncRun.ListKey, Requests.Read<SyncRun.FullPageRequest, SyncRun.Page<Listing>>>();
         rows.selected(receiver)
                 .forEach((id, scope) -> lists.put(new SyncRun.ListKey(id.toString(), scope), FigmaApi.LIST));
         var before = new LinkedHashMap<String, SyncRun.Stored>();
@@ -69,7 +75,7 @@ class FigmaSync implements FigmaScopes, IntegrationSync<File, List<File>> {
     }
 
     @Override
-    public void sync(SyncRun<File, List<File>> run) {
+    public void sync(SyncRun<File, Listing> run) {
         var principal = run.client().principal();
         if (!principal.integration().equals("figma")) throw new SecurityException("Wrong connection");
         if (run.handle().stopsHere()) return;
@@ -78,7 +84,7 @@ class FigmaSync implements FigmaScopes, IntegrationSync<File, List<File>> {
                 IntegrationKind.FIGMA, principal.workspace(), principal.team(), principal.connection());
         var type = run.itemType(KIND);
         var selections = run.selections(KIND);
-        var pages = new LinkedHashMap<SyncRun.ListKey, List<File>>();
+        var pages = new LinkedHashMap<SyncRun.ListKey, Listing>();
         for (var selection : selections) {
             if (run.handle().stopsHere()) return;
             pages.put(
@@ -103,11 +109,13 @@ class FigmaSync implements FigmaScopes, IntegrationSync<File, List<File>> {
         }
         for (var entry : pages.entrySet()) {
             var id = UUID.fromString(entry.getKey().container());
-            for (var file : entry.getValue()) {
+            for (var file : entry.getValue().files()) {
                 if (run.handle().stopsHere()) return;
                 if (run.write(file, value -> save(run.version(), source, id, value)) != Saved.STALE)
                     recover(run.client(), id, file);
             }
+            transactions.executeWithoutResult(
+                    status -> rows.synced(run.receiver(), id, entry.getValue().name()));
         }
     }
 
@@ -152,7 +160,7 @@ class FigmaSync implements FigmaScopes, IntegrationSync<File, List<File>> {
     }
 
     @Transactional(readOnly = true)
-    public List<Selection> list(long workspace, long connection) {
+    public List<Included> list(long workspace, long connection) {
         return rows.list(workspace, connection);
     }
 

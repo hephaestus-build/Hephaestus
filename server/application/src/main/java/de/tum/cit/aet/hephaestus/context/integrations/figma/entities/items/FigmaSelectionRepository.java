@@ -207,13 +207,24 @@ class FigmaSelectionRepository {
                 .update();
     }
 
-    record Selection(UUID id, String scope, boolean workspaceVisible) {}
+    record Selection(UUID id, String scope, boolean workspaceVisible, String name) {}
 
-    List<Selection> list(long workspace, long connectionId) {
-        return jdbc.sql(
-                        "SELECT id,scope,workspace_visible FROM figma.selection WHERE workspace_id=? AND connection_id=? ORDER BY scope")
+    record Included(Selection selection, int files, Instant syncedAt) {}
+
+    List<Included> list(long workspace, long connectionId) {
+        return jdbc.sql("""
+                SELECT s.id,s.scope,s.workspace_visible,s.name,s.synced_at,count(f.item_id)
+                FROM figma.selection s
+                LEFT JOIN figma.file f ON f.workspace_id=s.workspace_id AND f.connection_id=s.connection_id AND f.selection_id=s.id
+                WHERE s.workspace_id=? AND s.connection_id=?
+                GROUP BY s.id ORDER BY s.name,s.scope
+                """)
                 .params(workspace, connectionId)
-                .query((row, index) -> new Selection(row.getObject(1, UUID.class), row.getString(2), row.getBoolean(3)))
+                .query((row, index) -> new Included(
+                        new Selection(
+                                row.getObject(1, UUID.class), row.getString(2), row.getBoolean(3), row.getString(4)),
+                        row.getInt(6),
+                        row.getTimestamp(5).toInstant()))
                 .list();
     }
 
@@ -228,15 +239,29 @@ class FigmaSelectionRepository {
 
     int insert(WorkspaceConnectionRef source, Selection selection) {
         return jdbc.sql("""
-                    INSERT INTO figma.selection(workspace_id,connection_id,id,scope,workspace_visible)
-                    VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING
+                    INSERT INTO figma.selection(workspace_id,connection_id,id,scope,workspace_visible,name,synced_at)
+                    VALUES (?,?,?,?,?,?,statement_timestamp()) ON CONFLICT DO NOTHING
                     """)
                 .params(
                         source.workspaceId(),
                         source.connectionId(),
                         selection.id(),
                         selection.scope(),
-                        selection.workspaceVisible())
+                        selection.workspaceVisible(),
+                        selection.name())
+                .update();
+    }
+
+    /** A selection that Figma no longer has keeps its last name, so that a person can recognize and remove it. */
+    void synced(Receiver receiver, UUID selection, Optional<String> name) {
+        jdbc.sql("""
+                UPDATE figma.selection SET synced_at=statement_timestamp(),name=COALESCE(CAST(? AS text),name)
+                WHERE workspace_id=? AND connection_id=? AND id=?
+                """)
+                .param(name.orElse(null))
+                .param(receiver.workspaceId())
+                .param(receiver.connectionId())
+                .param(selection)
                 .update();
     }
 
