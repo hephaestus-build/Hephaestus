@@ -238,7 +238,10 @@ function hasHeader(check: CheckList | CheckDetail) {
 	const work = check.item.reference;
 	return (
 		isAvailableReference(work) &&
-		(work.kind === ITEM_KIND.pullRequest || work.kind === ITEM_KIND.issue)
+		(work.kind === ITEM_KIND.pullRequest ||
+			work.kind === ITEM_KIND.mergeRequest ||
+			work.kind === ITEM_KIND.issue ||
+			work.kind === ITEM_KIND.workItem)
 	);
 }
 

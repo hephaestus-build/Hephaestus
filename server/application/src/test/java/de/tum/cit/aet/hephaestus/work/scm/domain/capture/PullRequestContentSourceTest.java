@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.ai.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.ai.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.reviews.context.ItemEvidenceCapture;
 import de.tum.cit.aet.hephaestus.reviews.context.JobFolderIndexBuilder;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -822,7 +823,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
                 var practice = entry.getValue();
                 assertThat(practice.kind())
                         .as(entry.getKey())
-                        .isEqualTo(reviewItem.pinned().item().kind());
+                        .isEqualTo(PracticeKind.of(reviewItem.pinned().item().kind()));
                 var reads = practice.definition().reads().sources();
                 assertThat(reads).as(entry.getKey()).anySatisfy(read -> {
                     assertThat(read.source()).isEqualTo(COMMENTS);

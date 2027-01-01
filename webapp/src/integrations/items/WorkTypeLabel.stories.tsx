@@ -10,7 +10,7 @@ import { WorkTypeLabel } from "./WorkTypeLabel";
 const meta = preview.meta({
 	component: WorkTypeLabel,
 	parameters: { layout: "padded" },
-	args: { itemKind: "scm.pull_request" },
+	args: { itemKind: "github.pull_request" },
 });
 
 export const Default = meta.story();
@@ -19,10 +19,10 @@ export const NativeAndSharedLabels = meta.story({
 	render: () => (
 		<div className="flex flex-col gap-2">
 			<WorkOptionsContext value={kinds.filter((option) => option.provider === "GITLAB")}>
-				<WorkTypeLabel itemKind="scm.pull_request" />
+				<WorkTypeLabel itemKind="gitlab.merge_request" />
 			</WorkOptionsContext>
 			<WorkOptionsContext value={kinds.filter((option) => option.provider !== "QUILLROOM")}>
-				<WorkTypeLabel itemKind="scm.pull_request" />
+				<WorkTypeLabel itemKind="change" />
 				<WorkTypeLabel itemKind="slack.thread" label="Threads" />
 			</WorkOptionsContext>
 		</div>

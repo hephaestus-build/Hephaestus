@@ -357,7 +357,6 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 issueVersions,
                 mapper,
                 capture,
-                mock(ScmGitTree.class),
                 occasionEvidence,
                 itemTransactions,
                 Clock.systemUTC());
@@ -1348,7 +1347,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 providers.findById(fixture.project().getProviderId()).orElseThrow());
         other.setEmail(address);
         other = users.saveAndFlush(other);
-        TestUserFactory.ensureAccountForUser(accounts, identities, other);
+        TestUserFactory.ensureAccountForUser(fixtureSql, accounts, identities, other);
         var pinned = sources.pin(pullRef, null);
         assertThat(hold.hold(pinned, null)).isEmpty();
         jdbc.update(

@@ -99,7 +99,7 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
                     issueSync(itemB, "The new issue", CREATED.plusSeconds(secondsNewer)), syncContext());
 
             assertThat(result).isInstanceOf(GitLabItemWrite.HeldByAnother.class);
-            assertUnchanged(ScmItemEvents.ISSUE, before);
+            assertUnchanged(ScmItemEvents.WORK_ITEM, before);
             assertThat(events.inRepository(ScmDomainEvent.IssueEvent.class, project.getId()))
                     .isEmpty();
         }
@@ -114,36 +114,36 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
             var result = issueProcessor.processFromSync(replacement, syncContext());
 
             assertThat(result).isInstanceOf(GitLabItemWrite.Stored.class);
-            Row current = assertReplacement(ScmItemEvents.ISSUE, original, "The new issue");
+            Row current = assertReplacement(ScmItemEvents.WORK_ITEM, original, "The new issue");
             assertItemSource(itemId, original);
             issueProcessor.processFromSync(replacement, syncContext());
             assertThat(issueProcessor.processUpdated(
                             issueHook("update", itemA, CREATED.plusSeconds(90000)), webhookContext("update")))
                     .isNull();
-            assertThat(row(ScmItemEvents.ISSUE, itemB)).isEqualTo(current);
+            assertThat(row(ScmItemEvents.WORK_ITEM, itemB)).isEqualTo(current);
 
             hideIssue(Instant.now());
             assertThat(issueProcessor.processFromSync(
                             issueSync(itemA, TITLE_A, CREATED.plusSeconds(90000)), syncContext()))
                     .as("the number is free again, so the issue that GitLab names takes it back")
                     .isInstanceOf(GitLabItemWrite.Stored.class);
-            assertThat(row(ScmItemEvents.ISSUE, itemA).id()).isEqualTo(original.id());
-            assertThat(row(ScmItemEvents.ISSUE, itemA).deletedAt()).isNull();
-            assertThat(row(ScmItemEvents.ISSUE, itemB).deletedAt()).isNotNull();
+            assertThat(row(ScmItemEvents.WORK_ITEM, itemA).id()).isEqualTo(original.id());
+            assertThat(row(ScmItemEvents.WORK_ITEM, itemA).deletedAt()).isNull();
+            assertThat(row(ScmItemEvents.WORK_ITEM, itemB).deletedAt()).isNotNull();
         }
 
         @Test
         void shouldRejectTwoLiveIssuesAtOneNumberInTheDatabase() {
             Row original = storeIssueA(true);
             issueProcessor.processFromSync(issueSync(itemB, "The new issue", CREATED), syncContext());
-            Row current = assertReplacement(ScmItemEvents.ISSUE, original, "The new issue");
+            Row current = assertReplacement(ScmItemEvents.WORK_ITEM, original, "The new issue");
 
             assertThatThrownBy(
                             () -> jdbc.update("UPDATE gitlab.issue SET deleted_at = NULL WHERE id = ?", original.id()))
                     .isInstanceOf(DataIntegrityViolationException.class)
                     .hasMessageContaining("uq_issue_iid");
-            assertThat(row(ScmItemEvents.ISSUE, itemA)).isEqualTo(original);
-            assertThat(row(ScmItemEvents.ISSUE, itemB)).isEqualTo(current);
+            assertThat(row(ScmItemEvents.WORK_ITEM, itemA)).isEqualTo(original);
+            assertThat(row(ScmItemEvents.WORK_ITEM, itemB)).isEqualTo(current);
         }
 
         @Test
@@ -152,21 +152,21 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
             transactionTemplate.executeWithoutResult(status -> {
                 var result = issueProcessor.processFromSync(issueSync(itemB, "The new issue", CREATED), syncContext());
                 assertThat(result).isInstanceOf(GitLabItemWrite.Stored.class);
-                assertReplacement(ScmItemEvents.ISSUE, original, "The new issue");
+                assertReplacement(ScmItemEvents.WORK_ITEM, original, "The new issue");
                 status.setRollbackOnly();
             });
-            assertUnchanged(ScmItemEvents.ISSUE, original);
+            assertUnchanged(ScmItemEvents.WORK_ITEM, original);
         }
 
         @Test
         void shouldKeepAConfidentialIssueHiddenWhenAnotherTakesItsNumber() {
             storeIssueA(false);
             issueProcessor.processFromSync(confidentialSync(itemA, CREATED.plusSeconds(60)), syncContext());
-            Row hidden = row(ScmItemEvents.ISSUE);
+            Row hidden = row(ScmItemEvents.WORK_ITEM);
 
             issueProcessor.processFromSync(issueSync(itemB, "Another", CREATED.plusSeconds(120)), syncContext());
 
-            assertReplacement(ScmItemEvents.ISSUE, hidden, "Another");
+            assertReplacement(ScmItemEvents.WORK_ITEM, hidden, "Another");
         }
 
         @ParameterizedTest
@@ -178,7 +178,7 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
             var result = processHook(action, issueHook(action, itemB, CREATED.plusSeconds(secondsNewer)));
 
             assertThat(result).isNull();
-            assertUnchanged(ScmItemEvents.ISSUE, before);
+            assertUnchanged(ScmItemEvents.WORK_ITEM, before);
             assertThat(jdbc.queryForObject(
                             "SELECT count(*) FROM gitlab.issue_label WHERE issue_id = ?", Long.class, before.id()))
                     .as("the webhook's labels stay off the stored issue")
@@ -195,8 +195,8 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
             var result = processHook(action, issueHook(action, itemB, CREATED.plusSeconds(86400)));
 
             assertThat(result).isNotNull();
-            assertThat(row(ScmItemEvents.ISSUE, itemA)).isEqualTo(deleted);
-            assertThat(row(ScmItemEvents.ISSUE, itemB).deletedAt()).isNull();
+            assertThat(row(ScmItemEvents.WORK_ITEM, itemA)).isEqualTo(deleted);
+            assertThat(row(ScmItemEvents.WORK_ITEM, itemB).deletedAt()).isNull();
         }
 
         private @Nullable GitLabIssue processHook(String action, GitLabIssueEventDTO hook) {
@@ -216,7 +216,7 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
             boolean purged = issueProcessor.purgeConfidential(confidentialHook(itemB), webhookContext("update"));
 
             assertThat(purged).isFalse();
-            assertUnchanged(ScmItemEvents.ISSUE, before);
+            assertUnchanged(ScmItemEvents.WORK_ITEM, before);
         }
 
         @Test
@@ -226,8 +226,8 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
             boolean purged = issueProcessor.purgeConfidential(confidentialHook(itemA), webhookContext("update"));
 
             assertThat(purged).isTrue();
-            assertThat(row(ScmItemEvents.ISSUE).deletedAt()).isNotNull();
-            assertThat(row(ScmItemEvents.ISSUE).id()).isEqualTo(before.id());
+            assertThat(row(ScmItemEvents.WORK_ITEM).deletedAt()).isNotNull();
+            assertThat(row(ScmItemEvents.WORK_ITEM).id()).isEqualTo(before.id());
         }
 
         @Test
@@ -238,8 +238,8 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
                     issueProcessor.processFromSync(confidentialSync(itemA, CREATED.plusSeconds(60)), syncContext());
 
             assertThat(result).isInstanceOf(GitLabItemWrite.Skipped.class);
-            assertThat(row(ScmItemEvents.ISSUE).deletedAt()).isNotNull();
-            assertThat(row(ScmItemEvents.ISSUE).id()).isEqualTo(before.id());
+            assertThat(row(ScmItemEvents.WORK_ITEM).deletedAt()).isNotNull();
+            assertThat(row(ScmItemEvents.WORK_ITEM).id()).isEqualTo(before.id());
         }
 
         @Test
@@ -248,7 +248,7 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
 
             issueProcessor.processFromSync(confidentialSync(itemB, CREATED.plusSeconds(60)), syncContext());
 
-            assertUnchanged(ScmItemEvents.ISSUE, before);
+            assertUnchanged(ScmItemEvents.WORK_ITEM, before);
         }
 
         @Test
@@ -267,7 +267,7 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
 
             issueProcessor.processFromSync(issueSync(itemA, TITLE_A, CREATED), syncContext());
 
-            assertThat(row(ScmItemEvents.ISSUE).deletedAt()).isNotNull();
+            assertThat(row(ScmItemEvents.WORK_ITEM).deletedAt()).isNotNull();
         }
 
         @Test
@@ -275,10 +275,10 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
             storeIssueA(false);
             issueProcessor.processFromSync(confidentialSync(itemA, null), syncContext());
 
-            assertThat(row(ScmItemEvents.ISSUE).deletedAt()).isNotNull();
+            assertThat(row(ScmItemEvents.WORK_ITEM).deletedAt()).isNotNull();
             assertThat(issueProcessor.process(issueHook("update", itemA, CREATED), webhookContext("update")))
                     .isNull();
-            assertThat(row(ScmItemEvents.ISSUE).deletedAt()).isNotNull();
+            assertThat(row(ScmItemEvents.WORK_ITEM).deletedAt()).isNotNull();
         }
 
         @Test
@@ -291,7 +291,7 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
                 var result = issueProcessor.processFromSync(
                         issueSync(itemA, TITLE_A, CREATED.plusSeconds(offset)), syncContext());
                 assertThat(result).isInstanceOf(GitLabItemWrite.Skipped.class);
-                assertThat(row(ScmItemEvents.ISSUE).deletedAt()).isNotNull();
+                assertThat(row(ScmItemEvents.WORK_ITEM).deletedAt()).isNotNull();
             }
         }
 
@@ -302,7 +302,7 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
 
             issueProcessor.processFromSync(issueSync(itemA, TITLE_A, CREATED.plusSeconds(120)), syncContext());
 
-            assertThat(row(ScmItemEvents.ISSUE).deletedAt()).isNull();
+            assertThat(row(ScmItemEvents.WORK_ITEM).deletedAt()).isNull();
         }
 
         @Test
@@ -312,7 +312,7 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
 
             issueProcessor.processFromSync(confidentialSync(itemA, CREATED.plusSeconds(60)), syncContext());
 
-            assertThat(row(ScmItemEvents.ISSUE).deletedAt()).isNull();
+            assertThat(row(ScmItemEvents.WORK_ITEM).deletedAt()).isNull();
         }
 
         @Test
@@ -323,7 +323,7 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
                     issueProcessor.processFromSync(issueSync(itemA, TITLE_A, CREATED.plusSeconds(60)), syncContext());
 
             assertThat(result).isInstanceOf(GitLabItemWrite.Stored.class);
-            Row after = row(ScmItemEvents.ISSUE);
+            Row after = row(ScmItemEvents.WORK_ITEM);
             assertThat(after).isEqualTo(new Row(before.id(), itemA, before.title(), null));
         }
 
@@ -333,18 +333,18 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
                 String action, long secondsAfterTheList, boolean hidden) throws IOException {
             storeIssueA(false);
             hideIssue(LISTED);
-            Row deleted = row(ScmItemEvents.ISSUE);
+            Row deleted = row(ScmItemEvents.WORK_ITEM);
 
             var result = processHook(action, issueHook(action, itemA, LISTED.plusSeconds(secondsAfterTheList)));
 
             if (hidden) {
                 assertThat(result).isNull();
-                assertUnchanged(ScmItemEvents.ISSUE, deleted);
+                assertUnchanged(ScmItemEvents.WORK_ITEM, deleted);
                 assertThat(events.inRepository(ScmDomainEvent.IssueEvent.class, project.getId()))
                         .isEmpty();
             } else {
                 assertThat(result).isNotNull();
-                assertThat(row(ScmItemEvents.ISSUE).deletedAt()).isNull();
+                assertThat(row(ScmItemEvents.WORK_ITEM).deletedAt()).isNull();
             }
         }
 
@@ -355,18 +355,18 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
             var delayed = issueHook("update", itemA, CREATED.minusSeconds(60));
 
             issueProcessor.processUpdated(delayed, webhookContext("update"));
-            assertUnchanged(ScmItemEvents.ISSUE, original);
+            assertUnchanged(ScmItemEvents.WORK_ITEM, original);
 
             assertThat(issueProcessor.processFromSync(
                             issueSync(itemA, TITLE_A, CREATED.plusSeconds(60)), syncContext()))
                     .isInstanceOf(GitLabItemWrite.Stored.class);
-            Row restored = row(ScmItemEvents.ISSUE);
+            Row restored = row(ScmItemEvents.WORK_ITEM);
             assertThat(restored).isEqualTo(new Row(original.id(), itemA, original.title(), null));
 
             assertThat(issueProcessor.process(replacement, webhookContext("open")))
                     .isNull();
             issueProcessor.processUpdated(delayed, webhookContext("update"));
-            assertUnchanged(ScmItemEvents.ISSUE, restored);
+            assertUnchanged(ScmItemEvents.WORK_ITEM, restored);
         }
 
         @Test
@@ -378,7 +378,7 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
                     issueSync(itemB, "The new issue", CREATED.plusSeconds(60)), syncContext());
 
             assertThat(result).isInstanceOf(GitLabItemWrite.HeldByAnother.class);
-            assertThat(row(ScmItemEvents.ISSUE).title()).isNull();
+            assertThat(row(ScmItemEvents.WORK_ITEM).title()).isNull();
         }
 
         private Row storeIssueA(boolean tombstoned) {
@@ -388,7 +388,7 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
                 hideIssue(Instant.now());
             }
             events.clear();
-            return row(ScmItemEvents.ISSUE);
+            return row(ScmItemEvents.WORK_ITEM);
         }
     }
 
@@ -404,7 +404,7 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
                     mergeRequestSync(itemB, "The new merge request", CREATED.plusSeconds(secondsNewer)), syncContext());
 
             assertThat(result).isInstanceOf(GitLabItemWrite.HeldByAnother.class);
-            assertUnchanged(ScmItemEvents.PULL_REQUEST, before);
+            assertUnchanged(ScmItemEvents.MERGE_REQUEST, before);
             assertThat(events.inRepository(ScmDomainEvent.PullRequestEvent.class, project.getId()))
                     .isEmpty();
         }
@@ -437,7 +437,7 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
             };
 
             assertThat(result).isNull();
-            assertUnchanged(ScmItemEvents.PULL_REQUEST, before);
+            assertUnchanged(ScmItemEvents.MERGE_REQUEST, before);
             assertThat(jdbc.queryForObject(
                             "SELECT head_sha FROM gitlab.merge_request WHERE id = ?", String.class, before.id()))
                     .as("the webhook's head stays off the stored merge request")
@@ -460,8 +460,8 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
                     : mergeRequestProcessor.process(hook, webhookContext(action));
 
             assertThat(result).isNotNull();
-            assertThat(row(ScmItemEvents.PULL_REQUEST, itemA)).isEqualTo(deleted);
-            assertThat(row(ScmItemEvents.PULL_REQUEST, itemB).deletedAt()).isNull();
+            assertThat(row(ScmItemEvents.MERGE_REQUEST, itemA)).isEqualTo(deleted);
+            assertThat(row(ScmItemEvents.MERGE_REQUEST, itemB).deletedAt()).isNull();
         }
 
         @ParameterizedTest
@@ -472,13 +472,13 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
             var replacement = mergeRequestSync(itemB, "Another merge request", CREATED.plusSeconds(secondsNewer));
             assertThat(mergeRequestProcessor.processFromSync(replacement, syncContext()))
                     .isInstanceOf(GitLabItemWrite.Stored.class);
-            Row current = assertReplacement(ScmItemEvents.PULL_REQUEST, original, "Another merge request");
+            Row current = assertReplacement(ScmItemEvents.MERGE_REQUEST, original, "Another merge request");
             assertItemSource(itemId, original);
             mergeRequestProcessor.processFromSync(replacement, syncContext());
             assertThat(mergeRequestProcessor.processClosed(
                             mergeRequestHook("close", itemA, CREATED.plusSeconds(90000)), webhookContext("close")))
                     .isNull();
-            assertThat(row(ScmItemEvents.PULL_REQUEST, itemB)).isEqualTo(current);
+            assertThat(row(ScmItemEvents.MERGE_REQUEST, itemB)).isEqualTo(current);
             assertThat(mergeRequestProcessor.storedVersion(project, IID, itemA)).isEmpty();
             assertThat(mergeRequestProcessor.storedVersion(project, IID, itemB)).isPresent();
 
@@ -487,9 +487,9 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
                             mergeRequestSync(itemA, TITLE_A, CREATED.plusSeconds(90000)), syncContext()))
                     .as("the number is free again, so the merge request that GitLab names takes it back")
                     .isInstanceOf(GitLabItemWrite.Stored.class);
-            assertThat(row(ScmItemEvents.PULL_REQUEST, itemA).id()).isEqualTo(original.id());
-            assertThat(row(ScmItemEvents.PULL_REQUEST, itemA).deletedAt()).isNull();
-            assertThat(row(ScmItemEvents.PULL_REQUEST, itemB).deletedAt()).isNotNull();
+            assertThat(row(ScmItemEvents.MERGE_REQUEST, itemA).id()).isEqualTo(original.id());
+            assertThat(row(ScmItemEvents.MERGE_REQUEST, itemA).deletedAt()).isNull();
+            assertThat(row(ScmItemEvents.MERGE_REQUEST, itemB).deletedAt()).isNotNull();
         }
 
         @Test
@@ -501,12 +501,12 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
                     mergeRequestSync(itemA, TITLE_A, CREATED.plusSeconds(60)), syncContext());
 
             assertThat(result).isInstanceOf(GitLabItemWrite.Stored.class);
-            Row after = row(ScmItemEvents.PULL_REQUEST);
+            Row after = row(ScmItemEvents.MERGE_REQUEST);
             assertThat(after).isEqualTo(new Row(before.id(), itemA, before.title(), null));
 
             assertThat(mergeRequestProcessor.processFromSync(replacement, syncContext()))
                     .isInstanceOf(GitLabItemWrite.HeldByAnother.class);
-            assertUnchanged(ScmItemEvents.PULL_REQUEST, after);
+            assertUnchanged(ScmItemEvents.MERGE_REQUEST, after);
         }
 
         @ParameterizedTest
@@ -515,7 +515,7 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
                 String action, long secondsAfterTheList, boolean hidden) throws IOException {
             storeMergeRequestA(false);
             hideMergeRequest(LISTED);
-            Row deleted = row(ScmItemEvents.PULL_REQUEST);
+            Row deleted = row(ScmItemEvents.MERGE_REQUEST);
             var hook = mergeRequestHook(action, itemA, LISTED.plusSeconds(secondsAfterTheList));
             var context = webhookContext(action);
 
@@ -527,12 +527,12 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
 
             if (hidden) {
                 assertThat(result).isNull();
-                assertUnchanged(ScmItemEvents.PULL_REQUEST, deleted);
+                assertUnchanged(ScmItemEvents.MERGE_REQUEST, deleted);
                 assertThat(events.inRepository(ScmDomainEvent.PullRequestEvent.class, project.getId()))
                         .isEmpty();
             } else {
                 assertThat(result).isNotNull();
-                assertThat(row(ScmItemEvents.PULL_REQUEST).deletedAt()).isNull();
+                assertThat(row(ScmItemEvents.MERGE_REQUEST).deletedAt()).isNull();
             }
         }
 
@@ -557,7 +557,7 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
                 hideMergeRequest(Instant.now());
             }
             events.clear();
-            return row(ScmItemEvents.PULL_REQUEST);
+            return row(ScmItemEvents.MERGE_REQUEST);
         }
     }
 
@@ -572,12 +572,12 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
 
         assertThat(issueProcessor.processFromSync(issueSync(itemA, TITLE_A, CREATED), syncContext()))
                 .isInstanceOf(GitLabItemWrite.Stored.class);
-        Row original = row(ScmItemEvents.ISSUE);
+        Row original = row(ScmItemEvents.WORK_ITEM);
         var other = issueProcessor.processFromSync(
                 issueSync(itemA, "Other issue", CREATED, otherProject, false), otherContext);
         assertThat(other).isInstanceOf(GitLabItemWrite.Stored.class);
         assertThat(Objects.requireNonNull(other.item()).getId()).isNotEqualTo(original.id());
-        assertThat(row(ScmItemEvents.ISSUE)).isEqualTo(original);
+        assertThat(row(ScmItemEvents.WORK_ITEM)).isEqualTo(original);
     }
 
     @Test
@@ -589,8 +589,8 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
                         mergeRequestSync(itemB, "The merge request", CREATED), syncContext()))
                 .isInstanceOf(GitLabItemWrite.Stored.class);
 
-        assertThat(row(ScmItemEvents.ISSUE).nativeId()).isEqualTo(itemA);
-        assertThat(row(ScmItemEvents.PULL_REQUEST, itemB).deletedAt()).isNull();
+        assertThat(row(ScmItemEvents.WORK_ITEM).nativeId()).isEqualTo(itemA);
+        assertThat(row(ScmItemEvents.MERGE_REQUEST, itemB).deletedAt()).isNull();
     }
 
     private static Project projectOn(IdentityProvider host) {
@@ -640,7 +640,7 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
     }
 
     private List<Row> rows(ItemKind kind, long nativeId) {
-        String table = kind.equals(ScmItemEvents.ISSUE) ? "gitlab.issue" : "gitlab.merge_request";
+        String table = kind.equals(ScmItemEvents.WORK_ITEM) ? "gitlab.issue" : "gitlab.merge_request";
         return jdbc.query(
                 "SELECT id, native_id, title, deleted_at FROM " + table
                         + " WHERE project_id = ? AND native_id = ? AND iid = ?",

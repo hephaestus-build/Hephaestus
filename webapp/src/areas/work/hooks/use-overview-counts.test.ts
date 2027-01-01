@@ -23,10 +23,12 @@ const tool = (key: Tool["key"], name: string, types: WorkType[]) =>
 const REVIEW = { code: "review", label: "Review requested", open: true };
 const TOOLS = [
 	tool("GITHUB", "GitHub", [
-		type("github.pull_request", "scm.pull_request", "pull requests", [REVIEW]),
-		type("github.issue", "scm.issue", "issues"),
+		type("github.pull_request", "github.pull_request", "pull requests", [REVIEW]),
+		type("github.issue", "github.issue", "issues"),
 	]),
-	tool("GITLAB", "GitLab", [type("gitlab.merge_request", "scm.pull_request", "merge requests")]),
+	tool("GITLAB", "GitLab", [
+		type("gitlab.merge_request", "gitlab.merge_request", "merge requests"),
+	]),
 	tool("SLACK", "Slack", [type("slack.thread", "slack.thread", "threads")]),
 ];
 
@@ -40,7 +42,7 @@ describe("countedTypes", () => {
 				label: "Pull requests",
 				noun: { one: "pull request", many: "pull requests" },
 				provider: "GITHUB",
-				kind: "scm.pull_request",
+				kind: "github.pull_request",
 				statuses: [REVIEW],
 			},
 			{
@@ -48,7 +50,7 @@ describe("countedTypes", () => {
 				label: "Merge requests",
 				noun: { one: "merge request", many: "merge requests" },
 				provider: "GITLAB",
-				kind: "scm.pull_request",
+				kind: "gitlab.merge_request",
 				statuses: [],
 			},
 		]);

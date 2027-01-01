@@ -157,7 +157,7 @@ export function GitLabPreview({ to, facts, register }: NativeProps & { register:
 						/>
 					)}
 					{traits.map((trait) =>
-						trait.code === "DRAFT" && to.kind === "scm.pull_request" ? (
+						trait.code === "DRAFT" && to.kind === "gitlab.merge_request" ? (
 							<Badge key={trait.code} value={mergeRequest.DRAFT} register={register} textOnly />
 						) : (
 							<span className={css.tag} key={trait.code}>

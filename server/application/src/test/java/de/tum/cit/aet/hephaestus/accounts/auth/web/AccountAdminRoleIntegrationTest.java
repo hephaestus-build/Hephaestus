@@ -74,6 +74,53 @@ class AccountAdminRoleIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
+    void shouldAppointAndRemoveAnOrganizationAdminOverHttp() {
+        var admin = persistAdmin("Instance admin");
+        var user = persistUser("Organization admin");
+        var id = persistedId(user.getId());
+        var adminId = persistedId(admin.getId());
+        var token = tokenFor(admin);
+        changeOrganizationRole(token, adminId, false).expectStatus().isEqualTo(409);
+        changeOrganizationRole(token, id, true).expectStatus().isNoContent();
+        var appointed = accountRepository.findById(id).orElseThrow();
+        assertThat(appointed.isOrganizationAdmin()).isTrue();
+        assertThat(appointed.getAppRole()).isEqualTo(Account.AppRole.USER);
+
+        var userToken = tokenFor(appointed);
+        webTestClient
+                .get()
+                .uri("/admin/users")
+                .headers(h -> h.setBearerAuth(userToken))
+                .exchange()
+                .expectStatus()
+                .isOk();
+        changeOrganizationRole(userToken, adminId, false).expectStatus().isForbidden();
+        changeOrganizationRole(token, id, false).expectStatus().isNoContent();
+        assertThat(accountRepository.findById(id).orElseThrow().isOrganizationAdmin())
+                .isFalse();
+        webTestClient
+                .get()
+                .uri("/admin/users")
+                .headers(h -> h.setBearerAuth(userToken))
+                .exchange()
+                .expectStatus()
+                .isUnauthorized();
+        changeOrganizationRole(token, id, true).expectStatus().isNoContent();
+        assertThat(accountRepository.findById(id).orElseThrow().isOrganizationAdmin())
+                .isTrue();
+        assertThat(issuedJwtRepository.findActiveByAccountId(id, Instant.now())).isEmpty();
+    }
+
+    private WebTestClient.ResponseSpec changeOrganizationRole(String token, long id, boolean granted) {
+        return webTestClient
+                .patch()
+                .uri("/admin/users/{id}/organization-admin", id)
+                .headers(h -> h.setBearerAuth(token))
+                .bodyValue(Map.of("granted", granted))
+                .exchange();
+    }
+
+    @Test
     void shouldKeepAnOrganizationAdminWhenTwoAreRemovedTogether() {
         long a = persistedId(persistAdmin("Admin A").getId());
         long b = persistedId(persistAdmin("Admin B").getId());

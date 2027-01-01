@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -125,7 +126,7 @@ class ConnectionProblemGaugeIntegrationTest extends AbstractWorkspaceIntegration
 
     private MeterRegistry gauge() {
         MeterRegistry meters = new SimpleMeterRegistry();
-        var gauges = new StoredGauges(meters, Clock.systemUTC());
+        var gauges = new StoredGauges(meters, Clock.systemUTC(), GaugeFixtures.organizations());
         new ConnectionProblemGauge(connections, workspaces, tools, gauges);
         gauges.sample();
         return meters;

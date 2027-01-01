@@ -190,7 +190,7 @@ describe("what became of a piece of feedback", () => {
 		["GITLAB", "On GitLab"],
 		["UNKNOWN", "On the work"],
 	])("names the delivery on %s from the work reference", (provider, label) => {
-		const item = { id: "42", kind: "scm.pull_request" };
+		const item = { id: "42", kind: "github.pull_request" };
 		const reference = exampleReference({ ...item, provider });
 		expect(feedbackLocationDef(piece({}), { ...item, reference }).label).toBe(label);
 	});

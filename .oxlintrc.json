@@ -621,6 +621,7 @@
 			"files": [
 				"scripts/figma-course.ts",
 				"scripts/github-course.ts",
+				"scripts/gitlab-course.ts",
 				"scripts/lib/application-course.ts",
 				"scripts/outline-course.ts",
 				"scripts/slack-course.ts",

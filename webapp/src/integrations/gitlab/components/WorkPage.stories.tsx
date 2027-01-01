@@ -55,13 +55,13 @@ function parts(reference: ItemParts["reference"], level: 2 | 3 = 2) {
 			{ reference, level },
 			"Check the route after a reload",
 			"The route can be out of date after a reload.",
-			reference.kind === "scm.pull_request" ? { ...finding, source: reference } : undefined,
+			reference.kind === "gitlab.merge_request" ? { ...finding, source: reference } : undefined,
 		),
 		links: (
 			<section aria-label="Linked work" className="grid gap-2 text-sm">
 				<Title className="font-semibold">Linked work</Title>
 				<ItemReference
-					to={reference.kind === "scm.issue" ? merge : issueDetail.work.reference}
+					to={reference.kind === "gitlab.work_item" ? merge : issueDetail.work.reference}
 					level="named"
 				/>
 			</section>

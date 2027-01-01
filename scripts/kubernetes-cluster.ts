@@ -1740,6 +1740,11 @@ export function signInPod(
 	};
 }
 
+/** The forwarded port reaches the sign-in Pod. The Host header selects the Gateway's organization. */
+export function signInApi(port: number): string {
+	return `http://${DEV_HOST}:${port}/api`;
+}
+
 /** The local port that `kubectl port-forward` reports: `Forwarding from 127.0.0.1:<port> -> <port>`. */
 export function forwardedPort(text: string): number | undefined {
 	const port = /^Forwarding from 127\.0\.0\.1:(?<port>\d+) -> \d+$/mu.exec(text)?.groups?.port;
@@ -2375,7 +2380,7 @@ async function withTurnDrill(
 			await startSignIn(signIn);
 		}
 		forward = await portForward(signIn, 8080);
-		const base = `http://127.0.0.1:${forward.port}/api`;
+		const base = signInApi(forward.port);
 		const token = await syntheticSession(base, ROLL_ADMIN, true);
 		await psql(
 			await readFile(path.join(ROOT, "scripts", "capacity-bench", "seed-identities.sql"), "utf8"),

@@ -84,15 +84,7 @@ public class LoginProviderAdminController {
     @RequiresRecentSignIn
     @Audited(ledger = AuditLedger.AUTH_EVENT, type = "LOGIN_PROVIDER_CREATED")
     public ResponseEntity<LoginProviderViewDTO> create(@Valid @RequestBody CreateLoginProviderRequestDTO body) {
-        LoginProvider created = loginProviderService.create(new LoginProviderService.Draft(
-                body.registrationId(),
-                body.type(),
-                body.displayName(),
-                body.baseUrl(),
-                body.clientId(),
-                body.clientSecret(),
-                body.scopes(),
-                body.identifierClaim()));
+        LoginProvider created = loginProviderService.create(body.draft());
         LoginProviderViewDTO view = toView(created, authProperties.apiBaseUrl());
         URI location = publicApiUrls.uri("/admin/login-providers/{registrationId}", created.getRegistrationId());
         return ResponseEntity.created(location).body(view);
@@ -216,6 +208,11 @@ public class LoginProviderAdminController {
 
             @Nullable @Schema(description = "Optional name of an OpenID Connect ID token claim", example = "uid")
             String identifierClaim) {
+        public LoginProviderService.Draft draft() {
+            return new LoginProviderService.Draft(
+                    registrationId, type, displayName, baseUrl, clientId, clientSecret, scopes, identifierClaim);
+        }
+
         @Override
         public String toString() {
             return "CreateLoginProviderRequestDTO[registrationId=" + registrationId + ", type=" + type

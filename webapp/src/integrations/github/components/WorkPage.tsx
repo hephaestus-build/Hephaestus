@@ -291,7 +291,7 @@ function Header({
 	const repository = isAvailableReference(place)
 		? firstNonBlank(place.nativeLabel, place.title)
 		: undefined;
-	const kind = work.type === "PULL_REQUEST" ? "scm.pull_request" : "scm.issue";
+	const kind = work.type === "PULL_REQUEST" ? "github.pull_request" : "github.issue";
 	const code = stateCode(detail, reference);
 	const draft = work.type === "PULL_REQUEST" && work.isDraft && code === "OPEN";
 	const state = draft

@@ -1078,7 +1078,7 @@ describe("instance catalog routes", () => {
 it("clears every catalog filter and restores the practice", async () => {
 	mockCatalog();
 	const { router } = renderRouteAtWithRouter(
-		"/admin/catalog?q=absent&status=NOT_OFFERED&kind=scm.issue&review=true",
+		"/admin/catalog?q=absent&status=NOT_OFFERED&kind=issue&review=true",
 	);
 	fireEvent.click(
 		await screen.findByRole("button", { name: "Clear search and filters" }, ROUTE_RENDER_WAIT),

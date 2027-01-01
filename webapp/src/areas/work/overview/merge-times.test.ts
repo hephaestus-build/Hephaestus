@@ -6,7 +6,7 @@ const TYPE = {
 	key: "github.pull_request",
 	label: "Pull requests",
 	provider: "GITHUB",
-	kind: "scm.pull_request",
+	kind: "github.pull_request",
 };
 const answer = (count: number, median?: number, quartiles?: { lower: number; upper: number }) => ({
 	groups: [{ by: {}, n: { count, query: `n=${count}` }, median, quartiles }],
@@ -37,7 +37,7 @@ describe("mergeTimesOf", () => {
 			key: "github.pull_request",
 			title: "Pull requests",
 			provider: "GITHUB",
-			kind: "scm.pull_request",
+			kind: "github.pull_request",
 			steps: [
 				{
 					key: "first-review",

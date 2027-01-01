@@ -32,7 +32,7 @@ const hephaestusRepo = {
 	id: 10,
 	reference: exampleReference({
 		provider: "GITHUB",
-		kind: "scm.repository",
+		kind: "github.repository",
 		id: "10",
 		nativeLabel: "hephaestus-build/Hephaestus",
 		path: "hephaestus-build/Hephaestus",
@@ -54,7 +54,7 @@ function githubWorkReference(
 	const code = overrides.state ?? "OPEN";
 	return exampleReference({
 		provider: "GITHUB",
-		kind: "scm.pull_request",
+		kind: "github.pull_request",
 		id: String(id),
 		nativeLabel: `#${number}`,
 		title,

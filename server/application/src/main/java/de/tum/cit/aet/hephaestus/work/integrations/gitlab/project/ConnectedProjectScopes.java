@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 /** The connections whose token reads a GitLab project. */
 @Component
@@ -20,6 +21,7 @@ class ConnectedProjectScopes implements RepositoryScopeProvider {
     private final ActiveConnections connections;
 
     @Override
+    @Transactional(readOnly = true)
     public Map<Long, List<Scope>> getActiveScopesForRepositories(
             long providerId, Collection<Long> repositoryNativeIds) {
         if (repositoryNativeIds.isEmpty()) return Map.of();

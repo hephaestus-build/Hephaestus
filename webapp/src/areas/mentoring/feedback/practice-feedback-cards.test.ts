@@ -26,9 +26,9 @@ const group: GroupRef = {
 
 const pullRequest = (n: number): ItemRef => ({
 	id: String(n),
-	kind: "scm.pull_request",
+	kind: "github.pull_request",
 	reference: exampleReference({
-		kind: "scm.pull_request",
+		kind: "github.pull_request",
 		provider: "GITHUB",
 		id: String(n),
 		nativeLabel: `#${n}`,
@@ -144,10 +144,10 @@ describe("toFeedbackCard", () => {
 			...evidence(index + 1, "2026-08-19"),
 			item: {
 				id: String(31 + index),
-				kind: "scm.pull_request",
+				kind: "gitlab.merge_request",
 				reference: exampleReference({
 					provider: "GITLAB",
-					kind: "scm.pull_request",
+					kind: "gitlab.merge_request",
 					host,
 					id: "7",
 					nativeLabel: "!7",

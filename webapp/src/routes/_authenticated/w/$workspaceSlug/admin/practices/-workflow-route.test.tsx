@@ -30,7 +30,7 @@ const current = {
 		testState: "TESTED",
 		needsExpectation: false,
 		removed: false,
-		workflow: { kind: "STANDARD", itemKind: "scm.pull_request" },
+		workflow: { kind: "STANDARD", itemKind: "change" },
 	},
 };
 const previous = {
@@ -479,7 +479,7 @@ it("sends a folder to the open practice with the version in use and retains it o
 	);
 	renderRouteAt(at);
 	const input = await screen.findByLabelText("Practice folder", {}, ROUTE_RENDER_WAIT);
-	const text = "---\nkind: scm.pull_request\n---";
+	const text = "---\nkind: change\n---";
 	fireEvent.change(input, { target: { files: [folderFile("practice.md", text)] } });
 	fireEvent.click(await screen.findByRole("button", { name: "Save draft from files" }));
 	await waitFor(() => expect(writes).toHaveLength(1));
@@ -583,7 +583,7 @@ const saved = {
 	reference: exampleWireReference({
 		id: "52",
 		provider: "GITHUB",
-		kind: "scm.pull_request",
+		kind: "change",
 		path: "example/project",
 		title: "Keep the cart",
 		nativeLabel: "#12",

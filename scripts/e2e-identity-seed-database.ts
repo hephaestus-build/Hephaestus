@@ -15,20 +15,43 @@ void test("identity seeding uses the migrated PostgreSQL ownership and erasure c
 	try {
 		await database.connect();
 		await database.query(`
-			INSERT INTO account(id,display_name,status,app_role)
+			INSERT INTO organization(id,name,host) VALUES(986600,'Seed organization','localhost');
+            SET hephaestus.organization_id='986600';
+            INSERT INTO integration_server(type,server_url) VALUES('GITHUB','https://github.com');
+            INSERT INTO account(id,display_name,status,app_role)
 			VALUES(986601,'Seed owner','ACTIVE','USER'),(986602,'Other owner','ACTIVE','USER')
 		`);
 		const provider = await database.query<{ id: string }>(
-			"SELECT id::text FROM identity_provider WHERE type='GITHUB' AND server_url='https://github.com'",
+			"SELECT id::text FROM integration_server WHERE type='GITHUB' AND server_url='https://github.com'",
 		);
 		const providerId = provider.rows[0]?.id;
 		assert.ok(providerId !== undefined);
+		await context.test("refuses an account from another host", async () => {
+			await database.query(
+				"INSERT INTO organization(id,name,host) VALUES(986603,'Other organization','other.test')",
+			);
+			await assert.rejects(
+				seedIdentity(database, { provider: "github", appUrl: "http://other.test" }, 986_601, {
+					scmOrigin: "https://github.com",
+					scmId: 986_619,
+					scmLogin: "available-actor",
+				}),
+				/different databases/u,
+			);
+			const identities = await database.query("SELECT id FROM identity WHERE account_id=986601");
+			assert.deepEqual(identities.rows, []);
+		});
 		await context.test("links an available identity to the selected account", async () => {
-			const userId = await seedIdentity(database, { provider: "github" }, 986_601, {
-				scmOrigin: "https://github.com",
-				scmId: 986_619,
-				scmLogin: "available-actor",
-			});
+			const userId = await seedIdentity(
+				database,
+				{ provider: "github", appUrl: "http://localhost" },
+				986_601,
+				{
+					scmOrigin: "https://github.com",
+					scmId: 986_619,
+					scmLogin: "available-actor",
+				},
+			);
 			const linked = await database.query<{ account_id: string }>(
 				"SELECT account_id::text FROM identity WHERE provider_id=$1 AND provider_user_key='986619' AND disabled_at IS NULL",
 				[providerId],
@@ -75,7 +98,7 @@ void test("identity seeding uses the migrated PostgreSQL ownership and erasure c
 				`);
 					const before = await facts();
 					await assert.rejects(
-						seedIdentity(database, { provider: "github" }, 986_601, {
+						seedIdentity(database, { provider: "github", appUrl: "http://localhost" }, 986_601, {
 							scmOrigin: "https://github.com",
 							scmId,
 							scmLogin: "changed-actor",

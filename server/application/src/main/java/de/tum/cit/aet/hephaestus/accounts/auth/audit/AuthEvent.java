@@ -116,6 +116,7 @@ public class AuthEvent {
         APP_ROLE_CHANGED,
         ORGANIZATION_ROLE_CHANGED,
         ORGANIZATION_CREATED,
+        FIRST_ADMIN_ASSIGNED,
         // An instance admin blocked or unblocked an account; details carry the status before and after.
         ACCOUNT_STATUS_CHANGED,
         RESEARCH_CONSENT_REVOKED,

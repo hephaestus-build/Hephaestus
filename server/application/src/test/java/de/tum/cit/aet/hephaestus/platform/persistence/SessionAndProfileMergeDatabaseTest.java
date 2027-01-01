@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RowSweepRule;
+import de.tum.cit.aet.hephaestus.testconfig.NativeOrganization;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
@@ -45,6 +46,7 @@ class SessionAndProfileMergeDatabaseTest {
         var database = PostgreSQLTestContainer.createDatabase("hephaestus_session_merge");
         PostgreSQLTestContainer.applyDatabaseRoles("hephaestus_session_merge");
         PostgreSQLTestContainer.migrateDatabase(PostgreSQLTestContainer.asOwner(database), "dev,prod");
+        NativeOrganization.seed(database);
         try (var connection = connect(PostgreSQLTestContainer.asOwner(database))) {
             RowSweepAdmissionDatabaseFixture.installKey(connection);
             var owner = jdbc(connection);
@@ -295,7 +297,8 @@ class SessionAndProfileMergeDatabaseTest {
     }
 
     private static Connection connect(TestDatabase database) throws SQLException {
-        return DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
+        return DriverManager.getConnection(
+                NativeOrganization.jdbcUrl(database), database.username(), database.password());
     }
 
     private static JdbcTemplate jdbc(Connection connection) {

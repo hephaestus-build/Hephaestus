@@ -27,6 +27,7 @@ import org.springframework.web.reactive.function.client.ExchangeFunctions;
 final class ApplicationCourse {
     private static final String LOCAL = "http://127.0.0.1:";
 
+    private static final String BUCKET = "evidence";
     private static final String TOKEN = "course-runtime-credential-for-an-isolated-test";
     private final String name;
     private final Set<String> hosts;
@@ -61,6 +62,12 @@ final class ApplicationCourse {
         registry.add("hephaestus.runtime.token", () -> TOKEN);
         registry.add("hephaestus.runtime.url", () -> LOCAL + runtime);
         registry.add("hephaestus.runtime.port", () -> callback);
+        // Test properties do not get the environment variable aliases that Spring gives system variables.
+        registry.add("hephaestus.evidence.bucket", () -> BUCKET);
+        registry.add("HEPHAESTUS_EVIDENCE_BUCKET", () -> BUCKET);
+        registry.add("HEPHAESTUS_EVIDENCE_REGION", () -> "us-east-1");
+        registry.add("HEPHAESTUS_EVIDENCE_ACCESS_KEY", () -> "stand-in");
+        registry.add("HEPHAESTUS_EVIDENCE_SECRET_KEY", () -> "stand-in");
         registry.add("HEPHAESTUS_EVIDENCE_ENDPOINT", () -> LOCAL + bucket);
     }
 
@@ -124,7 +131,7 @@ final class ApplicationCourse {
         env.put("HEPHAESTUS_RUNTIME_TOKEN", TOKEN);
         env.put("HEPHAESTUS_E2E_RUNTIME_STATE", directory.toString());
         env.put("HEPHAESTUS_EVIDENCE_ENDPOINT", LOCAL + bucket);
-        env.put("HEPHAESTUS_EVIDENCE_BUCKET", "evidence");
+        env.put("HEPHAESTUS_EVIDENCE_BUCKET", BUCKET);
         var test = command.start();
         try {
             assertThat(test.waitFor(5, TimeUnit.MINUTES))

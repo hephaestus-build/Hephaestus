@@ -93,9 +93,10 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
         long person = Objects.requireNonNull(persistAccount("Source admin").getId());
         long contributor = persistUser("contributor").getId();
         long own = github ? seedGitHub(workspace, provider, contributor) : seedGitLab(workspace, provider, contributor);
-        check.seedReview(workspace, person, "scm.pull_request", own, connection.getId());
+        String change = github ? "github.pull_request" : "gitlab.merge_request";
+        check.seedReview(workspace, person, change, own, connection.getId());
         long item = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM item WHERE workspace_id = ? AND kind = 'scm.pull_request'", Long.class, workspaceId));
+                "SELECT id FROM item WHERE workspace_id = ? AND kind = ?", Long.class, workspaceId, change));
         long repository = Objects.requireNonNull(jdbc.queryForObject(
                 github
                         ? "SELECT repository_id FROM github.pull_request WHERE id = ?"
@@ -112,7 +113,7 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                         "item_id",
                         item,
                         "name",
-                        "scm.pull_request.opened",
+                        change + ".opened",
                         "found_by",
                         "SYNC",
                         "item_version",

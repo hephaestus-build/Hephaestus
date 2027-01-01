@@ -31,7 +31,7 @@ interface LastChangeReviewRepository extends Repository<ReviewOccasion, UUID> {
         LEFT JOIN review r ON r.workspace_id=e.workspace_id AND r.item_id=e.item_id
           AND r.event_id=e.id AND r.item_version=e.item_version
         WHERE c.workspace_id=:workspaceId AND c.connection_id=:connectionId
-          AND i.removed_at IS NULL AND i.kind IN ('github.pull_request','gitlab.merge_request')
+          AND i.removed_at IS NULL AND i.kind IN ('github.pull_request','gitlab.merge_request','outline.document')
           AND e.found_by IN ('WEBHOOK','SYNC')
         ORDER BY e.recorded_at DESC, e.occurred_at DESC, e.id DESC
         LIMIT 1

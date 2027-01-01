@@ -23,8 +23,8 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class ConnectionReviews {
-    private static final Set<Operation> COMMENTS =
-            Set.of(Operation.COMMENT, Operation.REPLY, Operation.REACT, Operation.EDIT);
+    private static final Set<Operation> COMMENTS = Set.of(
+            Operation.COMMENT, Operation.REPLY, Operation.REACT, Operation.EDIT, Operation.RESOLVE, Operation.REOPEN);
     private final WorkspaceLocks workspaces;
     private final MemberLocks members;
     private final ConnectionRepository rows;

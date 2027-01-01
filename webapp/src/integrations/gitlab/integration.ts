@@ -10,7 +10,8 @@ export const adapter = {
 	activityMeasures: [
 		{
 			key: "gitlab.merge_request",
-			kind: "scm.pull_request",
+			kind: "gitlab.merge_request",
+			common: "change",
 			states: ["OPEN", "DRAFT", "MERGED", "CLOSED"],
 			label: "Merge requests",
 			columns: [
@@ -23,13 +24,15 @@ export const adapter = {
 		},
 		{
 			key: "gitlab.approval",
-			kind: "scm.pull_request_review",
+			kind: "gitlab.approval",
+			common: "review",
 			states: ["APPROVED"],
 			label: "Approvals",
 		},
 		{
 			key: "gitlab.issue",
-			kind: "scm.issue",
+			kind: "gitlab.work_item",
+			common: "issue",
 			states: ["OPEN", "CLOSED"],
 			label: "Issues",
 			columns: [
@@ -40,7 +43,7 @@ export const adapter = {
 			],
 		},
 	],
-	scopeKind: "scm.project",
+	scopeKind: "gitlab.project",
 	places: "Projects",
 	workFilters: ["project", "group"],
 } satisfies LibraryAdapter;

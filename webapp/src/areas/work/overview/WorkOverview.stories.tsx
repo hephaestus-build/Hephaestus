@@ -242,7 +242,7 @@ export const ToolCardsNotCounted = meta.story({
 			overview: {
 				...EVERY_BLOCK,
 				openWork: undefined,
-				measures: countedOnly("GITLAB")?.filter(({ kind }) => kind === ITEM_KIND.pullRequest),
+				measures: countedOnly("GITLAB")?.filter(({ kind }) => kind === ITEM_KIND.mergeRequest),
 				gaps: [
 					{ provider: "GITHUB", reason: "INCOMPLETE", types: ["pull requests", "issues"] },
 					{ provider: "GITLAB", reason: "NO_ACCESS", types: ["issues"] },

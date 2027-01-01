@@ -58,9 +58,14 @@ public abstract class RealAuthIntegrationTest {
     @Autowired
     protected FixtureSql fixtureSql;
 
-    /** Opt in only for service callers. HTTP, jobs and event handlers must choose their own organization. */
+    /** A direct service call stands in for its caller. An entry point must select its own organization. */
     public static final class FirstOrganization implements InvocationInterceptor {
         private static void run(Invocation<@Nullable Void> invocation, ExtensionContext context) throws Throwable {
+            if (context.getRequiredTestClass().isAnnotationPresent(UnboundEntryPoint.class)
+                    || context.getRequiredTestMethod().isAnnotationPresent(UnboundEntryPoint.class)) {
+                invocation.proceed();
+                return;
+            }
             var jdbc = SpringExtension.getApplicationContext(context).getBean(JdbcTemplate.class);
             TestUserConfig.firstOrganization(jdbc).bind().call(invocation::proceed);
         }

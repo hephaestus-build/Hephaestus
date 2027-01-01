@@ -20,3 +20,13 @@ export function accountName(user: AdminAccountView | null) {
 		(user?.id == null ? "this account" : `account ${user.id}`)
 	);
 }
+
+export type AdminScope = "organization" | "instance";
+
+export function hasAdminRole(user: AdminAccountView, scope: AdminScope) {
+	return scope === "organization" ? user.organizationAdmin : user.appRole === "APP_ADMIN";
+}
+
+export function roleAction(scope: AdminScope, granting: boolean) {
+	return `${granting ? "Grant" : "Revoke"} ${scope} admin`;
+}

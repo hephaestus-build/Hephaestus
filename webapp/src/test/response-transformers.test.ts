@@ -72,7 +72,7 @@ function batchesResponse(status = "COMPLETED") {
 		content: [
 			{
 				id: "11111111-1111-1111-1111-111111111111",
-				itemKind: "scm.pull_request",
+				itemKind: "github.pull_request",
 				origin: "BACKFILL",
 				status,
 				submittedCount: 0,
