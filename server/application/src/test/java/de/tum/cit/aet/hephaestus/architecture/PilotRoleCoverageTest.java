@@ -40,6 +40,8 @@ class PilotRoleCoverageTest extends HephaestusArchitectureTest {
             "accounts.AccountPreferencesService",
             "accounts.auth.AccountDirectoryService",
             "accounts.auth.AccountIdentityQueryService",
+            // The operator statement supplies workspace support resources in every role.
+            "accounts.auth.AccountRoleHoldService",
             "accounts.auth.AccountSummaryQueryService",
             "accounts.auth.adapter.RowSweepAdmission",
             // Shared consumers still load with the server flag off. AccountProviderRegistry reads provider
