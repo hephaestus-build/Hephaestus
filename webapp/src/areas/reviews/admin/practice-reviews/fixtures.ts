@@ -2096,7 +2096,6 @@ function developerOfFeedback(review: ReviewSpec): ReviewPerson {
 
 function toFeedback(review: ReviewSpec, spec: FeedbackSpec): ReviewFeedback {
 	return {
-		unverifiedHistory: false,
 		id: spec.id,
 		reviewId: review.id,
 		item: review.item,
@@ -2239,7 +2238,7 @@ export function checkDetail(input: string | Partial<ReviewCheckDetail> = {}): Re
 					search: null,
 				},
 		evidenceHidden: hidden,
-		evidenceVersion: 1,
+
 		problems: toProblems(spec),
 		example: hidden ? null : (spec.example ?? null),
 		facts: hidden ? null : (spec.facts ?? null),

@@ -68,7 +68,7 @@ interface LoginProvidersTableProps {
 const SKELETON_COLUMNS = ["w-40", "w-20", "w-60", "w-9", null];
 
 function deploymentSignIn(provider: LoginProviderView) {
-	return provider.seededFromEnv && provider.use === "SIGN_IN";
+	return provider.seededFromEnv === true && provider.use === "SIGN_IN";
 }
 
 /** Copy the redirect URI when you register a provider. Before disabling or deleting it, check how many accounts would lose their only sign-in method. */
@@ -147,6 +147,7 @@ export function LoginProvidersTable({
 					<TableBody>
 						{providers.map((provider) => {
 							const toggling = pending.toggles.has(provider.registrationId);
+							const enabled = provider.enabled === true ? "Yes" : "No";
 							const busy = toggling || pending.changes.has(provider.registrationId);
 							return (
 								<TableRow key={provider.registrationId}>
@@ -183,11 +184,7 @@ export function LoginProvidersTable({
 									</TableCell>
 									<TableCell label="Enabled">
 										{deploymentSignIn(provider) ? (
-											provider.enabled ? (
-												"Yes"
-											) : (
-												"No"
-											)
+											enabled
 										) : (
 											<div className="flex items-center gap-2">
 												<Switch
@@ -282,7 +279,7 @@ export function LoginProvidersTable({
 								? "People who sign in with this provider will need another way to sign in."
 								: "People can no longer connect accounts with this provider."}{" "}
 							No accounts are deleted.
-							{deleting?.seededFromEnv &&
+							{deleting?.seededFromEnv === true &&
 								" If the server configuration still lists the provider, restarting the server can add and enable it again. To keep it off, disable it instead."}
 						</AlertDialogDescription>
 					</AlertDialogHeader>

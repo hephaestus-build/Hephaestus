@@ -289,7 +289,7 @@ function feedback(
 		preparedAt: new Date(Date.parse(daysAgo(evidence[1].daysAgo)) + 12 * 60_000).toISOString(),
 		readAt: null,
 		response: null,
-		unverifiedHistory: false,
+
 		copy: { state: "POSTED", deadline: null, removable: true },
 		whatGoodLooksLike: null,
 		whyItMatters: null,
