@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.LinkedIntegrationRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
@@ -557,6 +558,36 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         assertThat(links.findByAccount_Id(kept))
                 .extracting(Identity::getProviderUserKey)
                 .containsExactly(subject);
+    }
+
+    @Test
+    void shouldUnlinkOnlyTheDisabledFigmaIdentityAcrossWorkspaces(@Autowired LinkedIntegrationRows linkedRows) {
+        var provider = figmaProvider();
+        var member = accounts.saveAndFlush(new Account("Member"));
+        var other = accounts.saveAndFlush(new Account("Other member"));
+        long identity = link(member, provider, "figma-42", null);
+        long kept = link(other, provider, "figma-43", null);
+        var removed = new PersonErasureAllStoresFixture(fixtureRows);
+        var preserved = new PersonErasureAllStoresFixture(fixtureRows);
+        for (String slug : List.of("first-design", "second-design")) {
+            var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(slug));
+            var file = preserved.seedFigma(workspace.getId(), Objects.requireNonNull(provider.getId()), "figma-43");
+            removed.seedFigmaReader(file, identity, "figma-42");
+            preserved.seedFigmaReader(file, kept, "figma-43");
+        }
+        assertThat(removed.snapshot()).hasSize(4).allSatisfy(rows -> assertThat(rows).hasSize(1));
+        var before = preserved.snapshot();
+        assertThat(before).hasSize(6).allSatisfy(rows -> assertThat(rows).hasSize(1));
+        transactions.executeWithoutResult(status -> {
+            ownerScope.ofJob(Objects.requireNonNull(member.getId()));
+            var link = links.findById(identity).orElseThrow();
+            link.setDisabledAt(Instant.now());
+            links.saveAndFlush(link);
+            linkedRows.delete(identity);
+            linkedRows.delete(identity);
+        });
+        assertThat(removed.snapshot()).allSatisfy(rows -> assertThat(rows).isEmpty());
+        assertThat(preserved.snapshot()).isEqualTo(before);
     }
 
     @Test

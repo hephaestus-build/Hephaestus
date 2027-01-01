@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.List;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -26,6 +27,7 @@ public class LinkedIntegrationRows {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
+    @WorkspaceAgnostic("Unlink removes only the account's disabled identity across all its workspaces in this organization")
     public void delete(long identityId) {
         if (deletes.isEmpty()) return;
         String link = jdbc.queryForObject("""
