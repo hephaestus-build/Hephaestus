@@ -7,6 +7,8 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventAdmission;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals.Arrival;
 import de.tum.cit.aet.hephaestus.connections.integrations.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationWork;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PreDestroy;
 import java.time.Duration;
@@ -117,7 +119,12 @@ public class ProviderEventReceiver {
         }
         Map<String, String> stored = new LinkedHashMap<>();
         traceContext.inject(stored);
-        Future<Integer> pending = stores.submit(() -> store(kind, event, deliveryKey, stored, body));
+        var organization = OrganizationContext.current();
+        Future<Integer> pending = stores.submit(() -> {
+            if (event.sender() instanceof VerifiedEvent.Installation installation && installation.work() == null)
+                return InstallationWork.bind().call(() -> store(kind, event, deliveryKey, stored, body));
+            return organization.orElseThrow().bind().call(() -> store(kind, event, deliveryKey, stored, body));
+        });
         try {
             return new Reception.Stored(pending.get(DEADLINE.toMillis(), TimeUnit.MILLISECONDS));
         } catch (TimeoutException late) {

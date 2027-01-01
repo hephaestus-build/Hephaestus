@@ -167,7 +167,12 @@ export class Workers extends AsyncDisposableStack {
 		return first;
 	}
 
-	async serve(name: string, given: string[] = [], shared: NodeJS.ProcessEnv = {}) {
+	async serve(
+		name: string,
+		given: string[] = [],
+		shared: NodeJS.ProcessEnv = {},
+		address = "127.0.0.1:0",
+	) {
 		const { config, options, env } = this.cluster(name, given, shared);
 		const worker = spawn(
 			binary,
@@ -177,7 +182,7 @@ export class Workers extends AsyncDisposableStack {
 				"-I",
 				"dist",
 				"--control-fd=1",
-				"--socket-addr=h=127.0.0.1:0",
+				`--socket-addr=h=${address}`,
 				...options,
 				config,
 			],

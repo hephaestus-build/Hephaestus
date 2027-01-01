@@ -73,7 +73,7 @@ final class InboxServer implements AutoCloseable {
                 properties,
                 publisher,
                 clock);
-        claimers = new ProviderEventClaimers(consumer, notifications, properties);
+        claimers = new ProviderEventClaimers(consumer, notifications, properties, StoredEventHandling.organizations());
     }
 
     /** Claims and handles on threads of its own until {@link #close()}. */

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.platform.persistence;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationWork;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
@@ -76,6 +77,13 @@ public class EndedSessionTransactionManager extends JpaTransactionManager {
         @Override
         public Object beginTransaction(EntityManager manager, TransactionDefinition definition) throws SQLException {
             var transaction = super.beginTransaction(manager, definition);
+            if (InstallationWork.active()) {
+                manager.unwrap(Session.class).doWork(connection -> {
+                    try (var statement = connection.createStatement()) {
+                        statement.execute("SET LOCAL hephaestus.installation_worker = 'on'");
+                    }
+                });
+            }
             OrganizationContext.current()
                     .ifPresent(organization -> manager.unwrap(Session.class).doWork(connection -> {
                         try (var statement = connection.prepareStatement(
