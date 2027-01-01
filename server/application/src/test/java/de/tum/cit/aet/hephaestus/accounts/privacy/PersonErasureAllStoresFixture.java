@@ -1878,7 +1878,6 @@ final class PersonErasureAllStoresFixture {
         seeded.add(new SeededRow(table, Map.copyOf(keys)));
     }
 
-    /** What the person decided about a workflow as an administrator. */
     /** A Check about the person, the words they wrote, their answer and both sides of a dispute. */
     UUID seedDisputedCheck(Subject person) {
         long workspace = person.workspace();
@@ -1954,6 +1953,7 @@ final class PersonErasureAllStoresFixture {
                 """, Boolean.class, workspace, check)).isTrue();
     }
 
+    /** What the person decided about a workflow as an administrator. */
     private void seedWorkflowDecision(Subject person) {
         seedWorkflowDecision(person.workspace(), person.account(), "all-stores");
     }
