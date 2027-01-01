@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceApps;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle;
@@ -34,6 +35,7 @@ class BoundClients implements ConnectionClients {
     private final ConnectionRepository connections;
     private final CredentialReader credentials;
     private final WorkspaceLocks workspaces;
+    private final ObjectProvider<WorkspaceApps> apps;
     private final TransactionTemplate transactions;
     private final ObjectProvider<ProviderTransport> transports;
     private final ObjectProvider<Integration<?, ?, ?, ?>> providers;
@@ -58,6 +60,11 @@ class BoundClients implements ConnectionClients {
         }
     }
 
+    private boolean appAvailable(Receiver receiver, ConnectionConfig config) {
+        var id = config.oauthAppId();
+        return id == null || apps.getObject().available(receiver.workspaceId(), id);
+    }
+
     private Grant snapshot(Receiver receiver) {
         return Objects.requireNonNull(transactions.execute(status -> {
             if (!workspaces.holdActive(receiver.workspaceId())) throw new SecurityException("Inactive workspace");
@@ -65,6 +72,7 @@ class BoundClients implements ConnectionClients {
                     .findByIdAndWorkspaceId(receiver.connectionId(), receiver.workspaceId())
                     .filter(row -> row.getState() == ConnectionState.ACTIVE)
                     .orElseThrow(() -> new SecurityException("Inactive connection"));
+            if (!appAvailable(receiver, connection.getConfig())) throw new SecurityException("The app is unavailable");
             var kind = connection.getKind();
             var provider = kind.path();
             long server = Objects.requireNonNull(connection.getServerId());
@@ -104,7 +112,7 @@ class BoundClients implements ConnectionClients {
                 grant.kind(),
                 grant.version().lifecycle(),
                 grant.version().credential());
-        if (revision.isEmpty()) return false;
+        if (revision.isEmpty() || !appAvailable(receiver, grant.config())) return false;
         if (revision.orElseThrow() == grant.revision()) return true;
         // A sync checks each selection at the point where it saves that read. A name or permission change
         // does not change the provider grant. A write must use exactly the permission that it checked.

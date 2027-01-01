@@ -9,6 +9,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceApps;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
@@ -24,6 +25,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -34,6 +36,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Tag("unit")
 class BoundClientsTest {
+    private final WorkspaceApps apps = mock();
     private final Connection row = mock();
     private final ConnectionRepository rows = mock();
     private final Transport transport = mock();
@@ -82,7 +85,28 @@ class BoundClientsTest {
                     assertThat(inside).isFalse();
                     return transport;
                 });
-        clients = new BoundClients(rows, credentials, locks, new TransactionTemplate(manager), transports, providers);
+        ObjectProvider<WorkspaceApps> available = mock();
+        when(available.getObject()).thenReturn(apps);
+        clients = new BoundClients(
+                rows, credentials, locks, available, new TransactionTemplate(manager), transports, providers);
+    }
+
+    @Test
+    void withdrawalOfThePinnedAppStopsExistingAndNewClientsUntilItReturns() {
+        var app = UUID.randomUUID();
+        when(row.getConfig().oauthAppId()).thenReturn(app);
+        when(apps.available(1, app)).thenReturn(true);
+        var client = clients.open(receiver);
+        var sync = clients.sync(receiver, SyncRun.Pass.FULL, mock(), ignored -> mock());
+        when(apps.available(1, app)).thenReturn(false);
+        assertThatThrownBy(() -> clients.open(receiver)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> client.send(NotebookProvider.FIND, "second")).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> sync.client().send(NotebookProvider.FIND, "second"))
+                .isInstanceOf(SecurityException.class);
+        verify(transport, never()).read(NotebookProvider.FIND, "second");
+        when(apps.available(1, app)).thenReturn(true);
+        when(transport.read(NotebookProvider.FIND, "third")).thenReturn(Optional.empty());
+        assertThat(client.send(NotebookProvider.FIND, "third")).isEmpty();
     }
 
     @Test
