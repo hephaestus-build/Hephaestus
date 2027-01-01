@@ -26,11 +26,7 @@ import org.springframework.test.context.DynamicPropertySource;
             "hephaestus.integration.outline.allowed-origins=https://outline.example.test",
             "hephaestus.auth.login-providers.outline.base-url=https://outline.example.test",
             "hephaestus.auth.login-providers.outline.client-id=course",
-            "hephaestus.auth.login-providers.outline.client-secret=course-client-secret",
-            "HEPHAESTUS_EVIDENCE_BUCKET=evidence",
-            "HEPHAESTUS_EVIDENCE_REGION=us-east-1",
-            "HEPHAESTUS_EVIDENCE_ACCESS_KEY=stand-in",
-            "HEPHAESTUS_EVIDENCE_SECRET_KEY=stand-in"
+            "hephaestus.auth.login-providers.outline.client-secret=course-client-secret"
         })
 @ActiveProfiles("e2e")
 class OutlineCourseIntegrationTest {
