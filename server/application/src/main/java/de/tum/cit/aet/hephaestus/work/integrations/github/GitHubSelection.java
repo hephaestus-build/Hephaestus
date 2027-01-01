@@ -142,7 +142,7 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
     }
 
     // Only for a verified message on the selected installation. A reader still needs its own grant.
-    Optional<Work> delivered(Receiver receiver, GitHubSubjects.Subject item) {
+    public Optional<Work> delivered(Receiver receiver, GitHubSubjects.Subject item) {
         var query = jdbc.sql(GitHubSubjects.SUBJECTS
                         + " AND i.id=? AND w.node_id=? AND i.acting_connection_id=c.connection_id")
                 .params(receiver.workspaceId(), receiver.connectionId(), item.itemId(), item.nodeId());
@@ -179,7 +179,7 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
                 .list();
     }
 
-    Optional<Work> one(ItemAccess<Scope> access, String id, boolean files) {
+    public Optional<Work> one(ItemAccess<Scope> access, String id, boolean files) {
         if (!id.matches("[1-9][0-9]{0,18}")) return Optional.empty();
         return rows(
                         access.parameters(),
@@ -188,19 +188,19 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
                 .findFirst();
     }
 
-    List<Work> list(ItemAccess<Scope> access, int offset, int limit) {
+    public List<Work> list(ItemAccess<Scope> access, int offset, int limit) {
         return rows(
                 access.parameters(),
                 visible(access, false, " ORDER BY i.id LIMIT ? OFFSET ?").params(limit, offset));
     }
 
-    long count(ItemAccess<Scope> access) {
+    public long count(ItemAccess<Scope> access) {
         return bind(jdbc.sql("SELECT count(*) FROM (" + VISIBLE + ") permitted"), access, false)
                 .query(Long.class)
                 .single();
     }
 
-    List<Located> find(List<ItemAccess<Scope>> access, Find find) {
+    public List<Located> find(List<ItemAccess<Scope>> access, Find find) {
         if (access.isEmpty()) return List.of();
         String copies = String.join(" UNION ALL ", Collections.nCopies(access.size(), VISIBLE));
         var query = jdbc.sql("""
@@ -235,7 +235,7 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
                 .list();
     }
 
-    List<Work> mentions(ItemAccess<Scope> access, Work source, Set<String> keys, int offset, int limit) {
+    public List<Work> mentions(ItemAccess<Scope> access, Work source, Set<String> keys, int offset, int limit) {
         if (keys.isEmpty()) return List.of();
         return rows(
                 access.parameters(),
@@ -246,7 +246,7 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
                         .params(Long.parseLong(source.id()), new SqlArrayValue("text", keys.toArray()), limit, offset));
     }
 
-    List<Work> follow(ItemAccess<Scope> access, Work source, int offset, int limit) {
+    public List<Work> follow(ItemAccess<Scope> access, Work source, int offset, int limit) {
         boolean incoming = ItemKind.GITHUB_ISSUE.equals(source.kind());
         String linked = incoming
                 ? " AND i.id IN (SELECT from_item_id FROM item_relation WHERE workspace_id=? AND connection_id=? AND kind='closes' AND to_item_id=?)"
@@ -257,7 +257,7 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
                         .params(access.parameters().workspaceId(), access.parameters().connectionId(), Long.parseLong(source.id()), limit, offset));
     }
 
-    ItemMembers reviews(Work work) {
+    public ItemMembers reviews(Work work) {
         var reviews = jdbc.sql("""
                  SELECT v.native_id AS member, v.state, v.is_dismissed AS dismissed, v.submitted_at,
                         v.body,v.commit_id AS sha,p.reviewers_observed_at AS observed_at,
@@ -292,7 +292,7 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
 
     record Times(@Nullable Instant createdAt, @Nullable Instant resolvedAt) {}
 
-    Map<String, Times> times(Work work) {
+    public Map<String, Times> times(Work work) {
         var query = ItemKind.GITHUB_PULL_REQUEST.equals(work.kind())
                 ? jdbc.sql("""
                 SELECT 'issue:' || c.native_id AS member,c.created_at,NULL AS resolved_at

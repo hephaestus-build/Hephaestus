@@ -217,7 +217,7 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                 .list();
     }
 
-    Optional<Work> one(ItemAccess<Scope> access, String id, boolean files) {
+    public Optional<Work> one(ItemAccess<Scope> access, String id, boolean files) {
         if (!id.matches("[1-9][0-9]{0,18}")) return Optional.empty();
         return rows(
                         receiver(access),
@@ -226,7 +226,7 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                 .findFirst();
     }
 
-    Optional<Work> byNumber(ItemAccess<Scope> grant, String path, int iid, String kind) {
+    public Optional<Work> byNumber(ItemAccess<Scope> grant, String path, int iid, String kind) {
         return rows(
                         receiver(grant),
                         visible(grant, false, " AND r.path_with_namespace=? AND w.iid=? AND i.kind=?")
@@ -237,7 +237,7 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
 
     record Merge(long id, Actor actor) {}
 
-    Optional<Merge> merge(Receiver receiver, long project, long nativeId, long author) {
+    public Optional<Merge> merge(Receiver receiver, long project, long nativeId, long author) {
         return jdbc.sql(SUBJECTS + """
                 AND i.kind='gitlab.merge_request' AND r.native_id=? AND w.native_id=? AND a.native_id=?
                 """)
@@ -252,7 +252,7 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                 .optional();
     }
 
-    Optional<Work> parent(Receiver receiver, long project, long nativeId, String kind, long note, long author) {
+    public Optional<Work> parent(Receiver receiver, long project, long nativeId, String kind, long note, long author) {
         return rows(
                         receiver,
                         jdbc.sql(SUBJECTS + """
@@ -277,7 +277,7 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                 .findFirst();
     }
 
-    Optional<Work> current(Receiver receiver, long item) {
+    public Optional<Work> current(Receiver receiver, long item) {
         return rows(
                         receiver,
                         jdbc.sql(SUBJECTS + " AND i.id=?")
@@ -286,19 +286,19 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                 .findFirst();
     }
 
-    List<Work> list(ItemAccess<Scope> access, int offset, int limit) {
+    public List<Work> list(ItemAccess<Scope> access, int offset, int limit) {
         return rows(
                 receiver(access),
                 visible(access, false, " ORDER BY i.id LIMIT ? OFFSET ?").params(limit, offset));
     }
 
-    long count(ItemAccess<Scope> access) {
+    public long count(ItemAccess<Scope> access) {
         return bind(jdbc.sql("SELECT count(*) FROM (" + VISIBLE + ") permitted"), access, false)
                 .query(Long.class)
                 .single();
     }
 
-    List<Located> find(List<ItemAccess<Scope>> access, Find find) {
+    public List<Located> find(List<ItemAccess<Scope>> access, Find find) {
         if (access.isEmpty()) return List.of();
         String copies = String.join(" UNION ALL ", Collections.nCopies(access.size(), VISIBLE));
         var query = jdbc.sql("""
@@ -333,7 +333,7 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                 .list();
     }
 
-    List<Work> mentions(ItemAccess<Scope> access, Work source, Set<String> keys, int offset, int limit) {
+    public List<Work> mentions(ItemAccess<Scope> access, Work source, Set<String> keys, int offset, int limit) {
         if (keys.isEmpty()) return List.of();
         return rows(
                 receiver(access),
@@ -344,7 +344,7 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                         .params(Long.parseLong(source.id()), new SqlArrayValue("text", keys.toArray()), limit, offset));
     }
 
-    List<Work> follow(ItemAccess<Scope> access, Work source, int offset, int limit) {
+    public List<Work> follow(ItemAccess<Scope> access, Work source, int offset, int limit) {
         boolean incoming = ItemKind.GITLAB_WORK_ITEM.equals(source.kind());
         String linked = incoming
                 ? " AND i.id IN (SELECT from_item_id FROM item_relation WHERE workspace_id=? AND connection_id=? AND kind='closes' AND to_item_id=?)"
@@ -355,7 +355,7 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                         .params(access.parameters().workspaceId(), access.parameters().connectionId(), Long.parseLong(source.id()), limit, offset));
     }
 
-    ItemMembers reviews(Work work) {
+    public ItemMembers reviews(Work work) {
         var reviews = jdbc.sql("""
                  SELECT a.native_id AS member,
                         CASE WHEN v.id IS NOT NULL AND v.withdrawn_at IS NULL THEN 'APPROVED'
@@ -396,7 +396,7 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
 
     record Times(@Nullable Instant createdAt, @Nullable Instant resolvedAt) {}
 
-    Map<String, Times> times(Work work) {
+    public Map<String, Times> times(Work work) {
         var query = ItemKind.GITLAB_MERGE_REQUEST.equals(work.kind())
                 ? jdbc.sql("""
                 SELECT 'note:' || c.native_id AS member,c.created_at,t.resolved_at
