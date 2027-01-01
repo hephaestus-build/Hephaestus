@@ -8,6 +8,7 @@ import {
 	competencies,
 	competenciesOfEveryone,
 	storyLink,
+	storyReader,
 } from "./competency-examples";
 import { CompetencyList } from "./CompetencyList";
 
@@ -15,6 +16,7 @@ const meta = preview.meta({
 	component: CompetencyList,
 	parameters: { layout: "padded" },
 	args: {
+		reader: storyReader,
 		scope: "me",
 		competencies,
 		competencyLink: storyLink,

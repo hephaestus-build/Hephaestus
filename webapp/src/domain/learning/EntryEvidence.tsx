@@ -1,12 +1,12 @@
 import { ArrowRightIcon } from "lucide-react";
-import type { ReactNode, Ref } from "react";
+import { Fragment, type ReactNode, type Ref } from "react";
 
 import { Section } from "@/components/patterns/page/Section";
 import { InlineLink } from "@/components/ui/inline-link";
 import { formatNumber } from "@/lib/numbers";
 import { countOf } from "@/lib/text";
 
-import type { ScopedEvidence } from "./question-status";
+import { readerKey, type ScopedEvidence } from "./question-status";
 import { QuestionList } from "./QuestionList";
 
 export type EntryEvidenceProps = ScopedEvidence & {
@@ -32,11 +32,11 @@ export function EntryEvidence(
 		questionsRef?: Ref<HTMLHeadingElement>;
 	},
 ) {
-	const { renderChecks, findings, questionsRef } = props;
+	const { reader, renderChecks, findings, questionsRef } = props;
 	// The scope decides, and not the presence of a field: a page of everyone never leads to cards.
 	const feedback = props.scope === "me" ? props.feedback : undefined;
 	return (
-		<>
+		<Fragment key={readerKey(props.scope, reader)}>
 			{feedback !== undefined && feedback.open > 0 && (
 				<p className="text-sm">
 					<InlineLink render={feedback.link} tone="action">
@@ -50,10 +50,20 @@ export function EntryEvidence(
 					<p className="text-sm text-muted-foreground">{NO_QUESTIONS[props.scope]}</p>
 				)}
 				{props.questions.length > 0 && props.scope === "me" && (
-					<QuestionList scope="me" questions={props.questions} renderChecks={renderChecks} />
+					<QuestionList
+						scope="me"
+						reader={reader}
+						questions={props.questions}
+						renderChecks={renderChecks}
+					/>
 				)}
 				{props.questions.length > 0 && props.scope === "everyone" && (
-					<QuestionList scope="everyone" questions={props.questions} renderChecks={renderChecks} />
+					<QuestionList
+						scope="everyone"
+						reader={reader}
+						questions={props.questions}
+						renderChecks={renderChecks}
+					/>
 				)}
 			</Section>
 			<Section
@@ -65,6 +75,6 @@ export function EntryEvidence(
 					findings.list
 				)}
 			</Section>
-		</>
+		</Fragment>
 	);
 }

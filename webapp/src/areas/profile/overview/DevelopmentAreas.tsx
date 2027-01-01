@@ -14,10 +14,12 @@ import {
 	countQuestionStatuses,
 	distinctQuestions,
 	type OwnQuestion,
+	type Reader,
 } from "@/domain/learning/question-status";
 import { QuestionStatusSummary } from "@/domain/learning/QuestionStatusSummary";
 
 export interface DevelopmentAreasProps {
+	reader: Reader;
 	/** Every competency of the workspace, with the reader's own questions. */
 	competencies: readonly CompetencyEvidence<OwnQuestion>[];
 	/** The questions that name no competency, and the link that opens them, without its text. */
@@ -35,6 +37,7 @@ export interface DevelopmentAreasProps {
  * questions and the Checks behind them.
  */
 export function DevelopmentAreas({
+	reader,
 	competencies,
 	other,
 	competencyLink,
@@ -73,6 +76,7 @@ export function DevelopmentAreas({
 				)}
 				<CompetencyList
 					scope="me"
+					reader={reader}
 					competencies={competencies}
 					other={other}
 					competencyLink={competencyLink}

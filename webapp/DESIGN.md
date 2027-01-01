@@ -910,6 +910,11 @@ The scope decides what a part shows. Do not decide from the presence of a field.
 A part for everyone reads only the fields of its shape, because an object can carry a field that its type hides.
 Do not add an optional personal field to the shape of everyone.
 
+A part that takes `scope` also takes `reader`: the workspace and the account that reads.
+It mounts again all that it holds when the scope, the workspace or the account changes. `readerKey` gives the key.
+So an open question, a Check or a list of Findings of one reader never stays on the screen for another.
+Do not reset one state for this. Give the key to the part.
+
 Show the reader's counts only beside a read that succeeded. Do not show them above a failure, a refusal, or an address that names nothing.
 
 Draw a ring of shares with `ShareRing`. It is a picture only, so the same numbers stand beside it as text.

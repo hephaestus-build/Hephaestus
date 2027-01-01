@@ -1,7 +1,12 @@
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { clearComments, competencies, storyLink } from "@/domain/learning/competency-examples";
+import {
+	clearComments,
+	competencies,
+	storyLink,
+	storyReader,
+} from "@/domain/learning/competency-examples";
 import { Stateful } from "@/stories/stateful";
 
 import { DevelopmentAreas } from "./DevelopmentAreas";
@@ -10,6 +15,7 @@ const meta = preview.meta({
 	component: DevelopmentAreas,
 	parameters: { layout: "padded" },
 	args: {
+		reader: storyReader,
 		competencies,
 		competencyLink: storyLink,
 		state: { status: "ready" },

@@ -17,6 +17,7 @@ import {
 	packagingQuestions,
 	scopeTheChange,
 	storyLink,
+	storyReader,
 } from "./competency-examples";
 import { LearningEntryLevel, type LearningEntryView } from "./LearningEntryLevel";
 
@@ -37,6 +38,7 @@ const meta = preview.meta({
 	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
 	args: {
+		reader: storyReader,
 		state: { status: "ready" },
 		path: { behind: [{ label: "Profile", depth: 0 }], onClose: fn() },
 		scope: "me",

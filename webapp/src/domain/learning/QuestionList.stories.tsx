@@ -3,7 +3,13 @@ import preview from "#.storybook/preview";
 
 import { expectNoPageOverflow } from "@/stories/reflow";
 
-import { ExampleChecks, forEveryone, oneConcern, packagingQuestions } from "./competency-examples";
+import {
+	ExampleChecks,
+	forEveryone,
+	oneConcern,
+	packagingQuestions,
+	storyReader,
+} from "./competency-examples";
 import { countedQuestion, type OwnQuestion } from "./question-status";
 import { QuestionList } from "./QuestionList";
 
@@ -11,6 +17,7 @@ const meta = preview.meta({
 	component: QuestionList,
 	parameters: { layout: "padded" },
 	args: {
+		reader: storyReader,
 		scope: "me",
 		questions: packagingQuestions,
 		renderChecks: (key) => <ExampleChecks questionKey={key} />,

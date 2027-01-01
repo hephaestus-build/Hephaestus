@@ -118,16 +118,31 @@ export function countedQuestion({
  * has statuses and can have open feedback cards. The work of everyone has counts and none of that,
  * so a screen for everyone has nothing personal that it could show.
  */
-export type ScopedEvidence =
+export type ScopedEvidence = (
 	| {
 			scope: "me";
 			questions: readonly OwnQuestion[];
 			/** The reader's open feedback cards about this place, and the link to them, without its text. */
 			feedback?: { open: number; link: ReactElement };
 	  }
-	| { scope: "everyone"; questions: readonly CountedQuestion[]; feedback?: never };
+	| { scope: "everyone"; questions: readonly CountedQuestion[]; feedback?: never }
+) & { reader: Reader };
 
 export type EvidenceScope = ScopedEvidence["scope"];
+
+/**
+ * Whose data a part shows. With the scope, it names one view of one account in one workspace. A
+ * part that has both scopes mounts again all that it holds when one of the three changes. So
+ * nothing that was open for one reader stays on the screen for another.
+ */
+export interface Reader {
+	workspace: string;
+	account: string;
+}
+
+export function readerKey(scope: EvidenceScope, { workspace, account }: Reader): string {
+	return JSON.stringify([scope, workspace, account]);
+}
 
 /** Each question once. A question that two competencies share comes twice in a list over them. */
 export function distinctQuestions<Q extends { key: string }>(questions: readonly Q[]): Q[] {

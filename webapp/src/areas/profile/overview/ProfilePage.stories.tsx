@@ -1,8 +1,9 @@
 import { expect, fn, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { Button } from "@/components/ui/button";
 import { useExampleCards } from "@/domain/feedback/feedback-card-examples";
-import { competencies, storyLink } from "@/domain/learning/competency-examples";
+import { competencies, storyLink, storyReader } from "@/domain/learning/competency-examples";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
@@ -51,7 +52,7 @@ const meta = preview.meta({
 	component: ProfilePage,
 	parameters: { layout: "fullscreen" },
 	tags: ["page"],
-	args: { feedback, focus, areas },
+	args: { feedback, focus, areas, reader: storyReader },
 	render: (args) => <WithCards {...args} />,
 	argTypes: {
 		feedback: { control: false },
@@ -86,6 +87,30 @@ export const TheOtherTab = meta.story({
 		await expect(
 			await canvas.findByRole("list", { name: "Resolved and closed feedback" }),
 		).toBeVisible();
+	},
+});
+
+/** The page belongs to one account in one workspace. For another, it starts again. */
+export const AnotherReaderStartsAgain = meta.story({
+	render: (args) => (
+		<Stateful initial="ada">
+			{(account, setAccount) => (
+				<>
+					<Button variant="outline" onClick={() => setAccount("grace")}>
+						Switch account
+					</Button>
+					<WithCards {...args} reader={{ ...args.reader, account }} />
+				</>
+			)}
+		</Stateful>
+	),
+	play: async ({ canvas }) => {
+		const cards = () =>
+			within(canvas.getByRole("list", { name: "Open feedback" })).getAllByRole("article");
+		await userEvent.click(canvas.getByRole("button", { name: "Show 4 more cards" }));
+		await expect(cards()).toHaveLength(6);
+		await userEvent.click(canvas.getByRole("button", { name: "Switch account" }));
+		await expect(cards()).toHaveLength(2);
 	},
 });
 
