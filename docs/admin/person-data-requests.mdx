@@ -494,7 +494,7 @@ These are the workspaces:
 - Each workspace that was connected to the person's Slack workspace and ever read a channel.
 - Each workspace with an answer whose record names the person.
 
-Other people in these workspaces lose those answers. With the default conversation retention, they can be up to 400 days old.
+Other people in these workspaces lose those answers. Conversations have no age limit, so these answers can have any age.
 Their own questions stay.
 
 An erasure that completed before 1.0.0 did not reach each older answer, and it does not run again.
@@ -599,7 +599,7 @@ Copies already posted on a provider stay there.
    ```sql
    SELECT r.provider_id, r.provider_user_key AS subject
    FROM identity_restriction r
-   JOIN identity_provider p ON p.id = r.provider_id
+   JOIN integration_server p ON p.id = r.provider_id
    WHERE r.kind = 'ERASED' AND p.type = 'OUTLINE' AND r.provider_team_id = '' AND r.active_request_id IS NULL;
    ```
 
@@ -689,7 +689,7 @@ The purge can miss a workspace that Hephaestus did not mark. Examples:
    ```sql
    SELECT p.server_url AS provider_host, r.provider_user_key AS github_user_id
    FROM identity_restriction r
-   JOIN identity_provider p ON p.id = r.provider_id
+   JOIN integration_server p ON p.id = r.provider_id
    WHERE r.kind = 'ERASED' AND p.type = 'GITHUB' AND r.active_request_id IS NULL;
    ```
 

@@ -10,7 +10,7 @@ You can ask the operator for a copy or erasure without an account.
 - **[What it reads](./privacy#what-hephaestus-reads).** Workspace admins can connect GitHub, GitLab, Slack and Outline. Reviews can use code, comments, messages and documents.
 - **[What it writes](./privacy#what-it-records).** Hephaestus records Checks and gives you feedback. It can also post comments on your work.
 - **[Who sees it](./privacy#who-can-see-what).** Except in conversation, workspace admins can read your practice feedback and your answers to it. Anyone who can read the work can read posted feedback. The operator can access stored data.
-- **[What stays](./privacy#how-long-data-stays).** The default period for feedback, Checks and conversations is 400 days. A monitored repository has no age limit.
+- **[What stays](./privacy#how-long-data-stays).** Your conversations and Profile stay until you delete them. The default period for feedback and Checks is 24 months. A monitored repository has no age limit.
 - **[What you choose](./privacy#your-choices-and-right-to-object).** You can limit AI use, comments, Slack channel use and research participation.
 - **[What you can delete](./privacy#delete-your-account-or-request-wider-erasure).** You can [download your data](./privacy#get-a-copy-of-your-data), delete messages or delete your account. Posted copies can remain.
 
@@ -450,15 +450,15 @@ The operator can then finish the erasure, and that comment can still be on the w
 
 ## How long does Hephaestus keep my data? [#how-long-data-stays]
 
-Your operator sets the period for feedback, Checks and conversations.
-The default is 400 days.
+Your conversations and your Profile stay until you delete them or your account.
+Your operator sets the period for feedback and Checks.
+The default is 24 months.
 
 - **Feedback.** The period starts at delivery. If Hephaestus never delivered it, the period starts when Hephaestus wrote it.
   For past comment edits, Hephaestus keeps all versions until the newest version expires.
   Deletion can take longer while Hephaestus finishes a change or checks what happened to a copy on GitHub or GitLab.
   After it deletes feedback, Hephaestus keeps the location of each posted comment or Slack reply for one more period. The record has no text of the feedback. A later erasure can then find that copy.
-- **Checks.** The period starts when Hephaestus records them. A Check stays while kept feedback cites it or a running review reads it.
-- **Your conversation.** The period starts when you or Hephaestus write each message. Deletion can occur up to two weeks early.
+- **Checks.** The period starts at the last activity on the work. A change, a review and your response to feedback count as activity. All Checks of the same work stay until then.
 
 ### When can records disappear earlier?
 
@@ -479,7 +479,7 @@ You can [ask for wider erasure](./privacy#delete-your-account-or-request-wider-e
 The event that brought the comment has [its own retention period](../admin/data-retention#provider-events).
 Checks and feedback can still quote the comment.
 
-- **Slack channel threads.** The period starts at the latest message and defaults to 30 days. An active thread can hold older messages.
+- **Slack channel threads.** The period starts at the latest message and defaults to 24 months. An active thread can hold older messages.
 - **Outline documents.** Hephaestus keeps them while the collection stays connected.
   When it detects a deletion, it erases the title, text and authors.
   A [record of the deletion](../admin/data-retention#documents-deleted-in-outline) keeps an earlier sync from restoring the document.

@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentoring.adapter.privacy;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
+import de.tum.cit.aet.hephaestus.mentoring.together.Intent;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
@@ -12,6 +15,7 @@ import de.tum.cit.aet.hephaestus.mentoring.together.SessionSubject;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -32,7 +36,7 @@ import tools.jackson.databind.node.ObjectNode;
  * them through {@code person_plan_rows} and {@code erase_person_plan_rows}, which compare the bound account. These
  * functions also say which rows name a person.
  *
- * <p>All stores are live: the sessions of an item write until the erasure stops them.
+ * <p>A send that changes after the preview needs a new confirmation. Other stores erase their current rows.
  */
 @Component
 @ConditionalOnServerRole
@@ -126,6 +130,13 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.Conversa
         public long erase(PersonDataSelection selection, PersonScope frozenScope) {
             var gone = rows("erase_person_plan_rows", frozenScope);
             if (table.equals(SESSION_PERSON)) gone.forEach(row -> tell(row, frozenScope));
+            if (selectionMustStayUnchanged()) {
+                var known = new HashSet<>(selection.rows());
+                // The function holds the item locks until commit. Roll back if a send settled after the last selection.
+                if (gone.stream().map(this::key).anyMatch(row -> !known.contains(row))) {
+                    throw new PersonDataSelectionIncomplete("A send changed after the erasure was confirmed.");
+                }
+            }
             return gone.size();
         }
 
@@ -138,7 +149,7 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.Conversa
                     (row, _) -> mapper.readTree(Objects.requireNonNull(row.getString(1))));
         }
 
-        private PersonDataSelection.RowKey key(JsonNode row) {
+        PersonDataSelection.RowKey key(JsonNode row) {
             var values = new LinkedHashMap<String, String>();
             keys.forEach(key -> values.put(key, row.required(key).asString()));
             return new PersonDataSelection.RowKey(values);
@@ -168,27 +179,52 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.Conversa
                     "item_id,workspace_id,intent_key,kind,state,reason,receipt,settled_at");
         }
 
+        @Override
+        public boolean selectionMustStayUnchanged() {
+            return true;
+        }
+
+        /** Keep the delivery facts the administrator saw, including an attempt without a receipt. */
+        @Override
+        PersonDataSelection.RowKey key(JsonNode row) {
+            var values = new LinkedHashMap<>(super.key(row).columns());
+            if (!row.required("only_settled").asBoolean()) {
+                values.put("state", row.required("state").asString());
+                values.put("kind", row.required("kind").asString());
+                if (row.hasNonNull("receipt")) values.put("receipt", row.required("receipt").asString());
+            }
+            return new PersonDataSelection.RowKey(values);
+        }
+
         /** A claim after the selection can add the person to a send that they only settled. */
         @Override
         Map<String, String> identity(PersonDataSelection.RowKey row) {
             var identity = new LinkedHashMap<>(row.columns());
-            identity.remove("only_settled");
+            identity.keySet().removeAll(List.of("only_settled", "state", "kind", "receipt"));
             return identity;
         }
 
         @Override
         public List<ExternalDelivery> externalDeliveries(PersonDataSelection selection) {
-            return selection.rows().stream()
-                    .map(PersonDataSelection.RowKey::columns)
-                    .filter(row -> !Boolean.parseBoolean(row.get("only_settled")))
-                    .flatMap(row -> places
-                            .of(
-                                    Long.parseLong(Objects.requireNonNull(row.get("workspace_id"))),
-                                    Long.parseLong(Objects.requireNonNull(row.get("item_id"))),
-                                    Objects.requireNonNull(row.get("intent_key")))
-                            .stream())
-                    .distinct()
-                    .toList();
+            // Resume appends the new selection to the frozen one. Read the last state of each send.
+            var latest = new LinkedHashMap<Map<String, String>, Map<String, String>>();
+            selection.rows().forEach(row -> latest.put(identity(row), row.columns()));
+            var deliveries = new LinkedHashSet<ExternalDelivery>();
+            boolean pending = false;
+            for (var row : latest.values()) {
+                if (Boolean.parseBoolean(row.get("only_settled"))) continue;
+                var kind = Intent.Kind.valueOf(Objects.requireNonNull(row.get("kind")));
+                var state = Intent.State.valueOf(Objects.requireNonNull(row.get("state")));
+                if (kind == Intent.Kind.TELL && state == Intent.State.ATTEMPTING) pending = true;
+                places.of(Long.parseLong(Objects.requireNonNull(row.get("workspace_id"))),
+                                Long.parseLong(Objects.requireNonNull(row.get("item_id"))),
+                                Objects.requireNonNull(row.get("intent_key")), kind, state, row.get("receipt"))
+                        .ifPresent(deliveries::add);
+            }
+            if (pending)
+                throw new PersonDataCopyUnresolved("A comment is still being sent. Wait for the result, then resume erasure.",
+                        List.copyOf(deliveries));
+            return List.copyOf(deliveries);
         }
     }
 

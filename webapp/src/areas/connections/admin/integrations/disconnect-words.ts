@@ -38,7 +38,7 @@ const ERASED: Words<ErasedCategory> = {
 	// No record says which channel an answer used, so a Slack disconnect erases every answer that could have.
 	ANSWERS: ({ answerSource, erasesAllPotentialAnswers }) =>
 		erasesAllPotentialAnswers === true
-			? `Everyone’s answers from Hephaestus that could have used ${answerSource}. With the default retention, those go back up to 400 days.`
+			? `Everyone’s answers from Hephaestus that could have used ${answerSource}, whatever their age.`
 			: `Answers from Hephaestus that used ${answerSource}`,
 };
 
