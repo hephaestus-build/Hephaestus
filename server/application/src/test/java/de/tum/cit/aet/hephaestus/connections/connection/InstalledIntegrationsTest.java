@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import tools.jackson.databind.ObjectMapper;
 
 @Tag("unit")
 class InstalledIntegrationsTest {
@@ -21,7 +20,7 @@ class InstalledIntegrationsTest {
         var provider = new NotebookProvider(Map.of()).integration();
         var transport = mock(ProviderTransport.class);
         when(transport.provider()).thenReturn("notebook");
-        var tables = new NotebookTables(new IntegrationRows(mock(), new ObjectMapper()));
+        var tables = new NotebookTables(new IntegrationRows(mock(), mock()));
         new InstalledIntegrations(List.of(provider), List.of(transport), List.of(tables)).afterSingletonsInstantiated();
         assertThatThrownBy(() -> new InstalledIntegrations(List.of(provider), List.of(), List.of(tables))
                         .afterSingletonsInstantiated())

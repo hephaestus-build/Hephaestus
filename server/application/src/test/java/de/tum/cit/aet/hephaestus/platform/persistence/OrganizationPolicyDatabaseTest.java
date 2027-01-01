@@ -103,6 +103,9 @@ class OrganizationPolicyDatabaseTest {
                     .containsExactly(1L);
             assertThat(jdbc.update("UPDATE public_usage_policy SET public_usage_allowed = true"))
                     .isOne();
+            assertThatThrownBy(() -> jdbc.execute("SELECT public.audit_silent_stop(2, now(), NULL, 'Spoofed')"))
+                    .hasRootCauseInstanceOf(SQLException.class)
+                    .hasStackTraceContaining("permission denied");
             var stop = "SELECT public.silence_organizations('Stopped', now(), 41, true)";
             assertThatThrownBy(() -> jdbc.queryForObject(stop, Integer.class))
                     .hasRootCauseInstanceOf(SQLException.class)

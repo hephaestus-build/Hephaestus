@@ -3,12 +3,12 @@ package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** AccountService holds the active links and has flushed the disabled link. A retry removes no additional rows. */
-@Component
+@Repository
 @ConditionalOnServerRole
 public class LinkedIntegrationRows {
     private final JdbcTemplate jdbc;
@@ -30,7 +30,7 @@ public class LinkedIntegrationRows {
         if (deletes.isEmpty()) return;
         String link = jdbc.queryForObject("""
             SELECT set_config('hephaestus.unlink_identity', id::text, true) FROM public.identity
-            WHERE id=? AND disabled_at IS NOT NULL AND public.current_owner_workspace() IS NULL
+            WHERE id=? AND disabled_at IS NOT NULL AND NULLIF(pg_catalog.current_setting('hephaestus.owner_workspace',true),'') IS NULL
                 AND coalesce(public.current_owner_account(),account_id)=account_id
             """, String.class, identityId);
         if (link == null) throw new IllegalStateException("Unlink needs a disabled identity");
