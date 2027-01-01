@@ -29,6 +29,18 @@ class PublishedViewsDatabaseTest {
         assertThat(column(first, items)).containsExactly("978006");
         assertThat(column(second, items)).isEmpty();
         assertReadOnly(first, "current_item");
+
+        execute(first, """
+                INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by)
+                VALUES (gen_random_uuid(),978001,978006,'github.pull_request.opened','v1',now(),'SYNC')
+                """);
+        String events = "SELECT item_id FROM current_item_event";
+        assertThat(column(first, events)).containsExactly("978006");
+        assertThat(column(second, events)).isEmpty();
+        assertReadOnly(first, "current_item_event");
+        execute(first, "UPDATE item SET removed_at=now(), acting_connection_id=NULL WHERE id=978006");
+        assertThat(column(first, items)).isEmpty();
+        assertThat(column(first, events)).isEmpty();
     }
 
     private static void assertReadOnly(TestDatabase app, String view) {
