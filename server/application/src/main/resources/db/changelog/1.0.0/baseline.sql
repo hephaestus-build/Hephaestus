@@ -3258,7 +3258,8 @@ CREATE FUNCTION public.person_calibration_captures(person_account bigint, people
             AS i("providerType" text,"providerOrigin" text,subject text,"teamId" text)
         ON k."providerType"=i."providerType" AND k."providerOrigin"=i."providerOrigin" AND k.subject=i.subject
         WHERE COALESCE(k."teamId",'')=COALESCE(i."teamId",'') OR (i."providerType"='OUTLINE' AND i."teamId" IS NULL))
-    OR EXISTS (SELECT 1 FROM jsonb_array_elements(c.dependencies->'roles') r
+    OR EXISTS (SELECT 1 FROM jsonb_array_elements((c.dependencies->'roles') ||
+                  COALESCE(c.dependencies->'partWriters','[]'::jsonb)) r
                JOIN jsonb_array_elements(roles) i ON r.value=i.value)
     OR EXISTS (SELECT 1 FROM unnest(repositories) AS r(id)
                WHERE c.dependencies->'repositories' @> jsonb_build_array(r.id))
