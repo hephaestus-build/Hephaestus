@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.work.item;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -15,7 +17,14 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Follow;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Located;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
+import de.tum.cit.aet.hephaestus.connections.integrations.PartReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
@@ -32,6 +41,7 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -42,6 +52,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.IllegalTransactionStateException;
@@ -184,6 +195,68 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         assertThat(open(source, issue.kind(), "123", reopened)).isEqualTo(issue);
         assertThat(actions.leaseEpoch(issue.workspaceId(), pending)).isEmpty();
         assertThat(ActionTestSupport.claim(context, executor, pending)).isEmpty();
+    }
+
+    @Test
+    void followsOnlyVisibleRelationsAndReplacesOneCompleteSourceAtATime(
+            @Autowired RelationRows rows, @Autowired ItemRelations writer) {
+        long ws = workspace();
+        var github = connected(ws, IdentityProviderType.GITHUB, 51);
+        var gitlab = connected(ws, IdentityProviderType.GITLAB, 52);
+        var repository = open(github, new ItemKind(ItemKind.GITHUB_REPOSITORY), "repo", null);
+        var project = open(gitlab, new ItemKind(ItemKind.GITLAB_PROJECT), "project", null);
+        var change = open(github, new ItemKind(ItemKind.GITHUB_PULL_REQUEST), "1", repository);
+        var issue = open(gitlab, new ItemKind(ItemKind.GITLAB_WORK_ITEM), "2", project);
+        var source = new Address(change.kind().value(), Long.toString(change.itemId()), "description",
+                Optional.empty(), Optional.of("v1"));
+        var target = new Address(issue.kind().value(), Long.toString(issue.itemId()), "description",
+                Optional.empty(), Optional.empty());
+        var mention = new ItemRelations.Target(target, Optional.of("body"), "title");
+        var second = new ItemRelations.Target(target, Optional.of("body"), "body");
+        long from = github.getId();
+        long to = gitlab.getId();
+        writer.replace(ws, from, source, "mentions", List.of(mention, second, mention));
+        var readers = mock(ItemReaders.class);
+        var beans = new StaticListableBeanFactory();
+        beans.addBean("readers", readers);
+        var relations = new ItemRelations(rows, beans.getBeanProvider(ItemReaders.class));
+        PartReads<?> left = mock(PartReads.class);
+        PartReads<?> right = mock(PartReads.class);
+        when(left.workspaceId()).thenReturn(ws);
+        when(right.workspaceId()).thenReturn(ws);
+        when(left.connectionId()).thenReturn(from);
+        when(right.connectionId()).thenReturn(to);
+        when(left.visibility(source)).thenReturn(Optional.of("source"));
+        when(right.visibility(target)).thenReturn(Optional.of("destination"));
+        when(readers.linked(left)).thenReturn(List.of(right));
+        when(readers.linked(right)).thenReturn(List.of(left));
+        var page = new Page(0, 10);
+        var outgoing = new Follow(source, "mentions", false, page);
+        var incoming = new Follow(target, "mentions", true, page);
+        assertThat(relations.follow(left, outgoing).items()).isEmpty();
+        when(right.covers(target)).thenReturn(true);
+        assertThat(relations.follow(left, outgoing).items())
+                .containsExactly(new Located(to, target, Optional.of("body"), List.of("title", "body")));
+        assertThat(relations.follow(right, incoming).items()).isEmpty();
+        when(left.covers(source)).thenReturn(true);
+        assertThat(relations.follow(right, incoming).items()).extracting(Located::address)
+                .containsExactly(source, source);
+
+        var foreign = connected(workspace(), IdentityProviderType.GITLAB, 54);
+        var elsewhere = open(foreign, new ItemKind(ItemKind.GITLAB_PROJECT), "project", null);
+        var outside = new Address(elsewhere.kind().value(), Long.toString(elsewhere.itemId()), "description",
+                Optional.empty(), Optional.empty());
+        assertThatThrownBy(() -> writer.replace(ws, from, source, "mentions",
+                List.of(new ItemRelations.Target(outside, Optional.empty(), "body"))))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(relations.follow(left, outgoing).items()).hasSize(1);
+        writer.replace(ws, from, source.at("v2"), "mentions", List.of());
+        assertThat(relations.follow(right, incoming).items()).isEmpty();
+        writer.replace(ws, from, source, "mentions", List.of(mention));
+        transactions.executeWithoutResult(status -> assertThat(imports.withdraw(github.toRef(), change.itemId())).isTrue());
+        assertThat(relations.follow(right, incoming).items()).isEmpty();
+        when(right.visibility(target)).thenReturn(Optional.empty());
+        assertThat(relations.follow(right, incoming).gap()).contains(Gap.REFUSED);
     }
 
     private Connection connected(long workspace, IdentityProviderType tool, long account) {
