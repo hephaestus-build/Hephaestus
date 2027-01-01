@@ -12,8 +12,8 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResour
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSet;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSetup;
-import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi.Failure;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi;
+import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi.Failure;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaScopes;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.client.FigmaWebhookClient;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.connection.FigmaConfig;

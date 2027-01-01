@@ -17,8 +17,8 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ProviderResource
 import de.tum.cit.aet.hephaestus.context.connections.connection.PublicAddressAdminController.ConfirmPublicAddressRequestDTO;
 import de.tum.cit.aet.hephaestus.context.connections.connection.PublicAddressAdminController.PublicAddressDTO;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.InstanceWebhooks;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResource.ResourceType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResource;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResource.ResourceType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSet;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;

@@ -11,6 +11,8 @@ import type {
 
 /**
  * Delete an entry that nothing names
+ *
+ * Nothing brings it back. A goal of a member that only names this competency goes with it.
  */
 export const deleteLearningEntry = <ThrowOnError extends boolean = false>(
 	options: Options<DeleteLearningEntryData, ThrowOnError>,

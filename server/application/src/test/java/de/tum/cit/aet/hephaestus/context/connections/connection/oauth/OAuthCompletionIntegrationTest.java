@@ -23,8 +23,8 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConf
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResource.ResourceType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResource;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResource.ResourceType;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.installation.GitHubAccountType;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.installation.InstallationData;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.installation.VerifiedInstallation;

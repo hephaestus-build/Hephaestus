@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.context.evidence.submission.document;
 import static de.tum.cit.aet.hephaestus.context.entities.items.spi.CaptureRefusedException.Reason.INVALID_INPUT;
 import static de.tum.cit.aet.hephaestus.context.entities.items.spi.CaptureRefusedException.Reason.UNSUPPORTED_KIND;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.BoardCaptures.Draft;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.BoardCaptures;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.BoardCaptures.Draft;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.CaptureRefusedException;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SnapshotBoard;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SnapshotIndex;

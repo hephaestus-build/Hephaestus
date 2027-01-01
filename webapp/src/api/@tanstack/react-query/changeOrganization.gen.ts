@@ -11,7 +11,7 @@ import type {
 } from "../../types.gen";
 
 /**
- * Rename, suspend, resume or schedule the erasure of an organization
+ * Rename, move, suspend, resume or schedule the erasure of an organization
  */
 export const changeOrganizationMutation = (
 	options?: Partial<Options<ChangeOrganizationData>>,

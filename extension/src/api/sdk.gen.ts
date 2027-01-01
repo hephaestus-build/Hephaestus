@@ -238,9 +238,6 @@ import type {
 	AdminUpdateUserStatusData,
 	AdminUpdateUserStatusErrors,
 	AdminUpdateUserStatusResponses,
-	AdminUpdateWorkspaceLlmBudgetData,
-	AdminUpdateWorkspaceLlmBudgetErrors,
-	AdminUpdateWorkspaceLlmBudgetResponses,
 	AdoptGroupData,
 	AdoptGroupErrors,
 	AdoptGroupResponses,
@@ -320,6 +317,9 @@ import type {
 	ChangeOrganizationData,
 	ChangeOrganizationErrors,
 	ChangeOrganizationResponses,
+	CheckConnectionData,
+	CheckConnectionErrors,
+	CheckConnectionResponses,
 	CheckFigmaSelectionData,
 	CheckFigmaSelectionErrors,
 	CheckFigmaSelectionResponses,
@@ -329,9 +329,15 @@ import type {
 	CheckResearchRemovalsData,
 	CheckResearchRemovalsErrors,
 	CheckResearchRemovalsResponses,
+	CheckUnconfirmedActionData,
+	CheckUnconfirmedActionErrors,
+	CheckUnconfirmedActionResponses,
 	ChooseActionSettingData,
 	ChooseActionSettingErrors,
 	ChooseActionSettingResponses,
+	ChooseConnectionActionsData,
+	ChooseConnectionActionsErrors,
+	ChooseConnectionActionsResponses,
 	ClaimGitHubInstallationData,
 	ClaimGitHubInstallationErrors,
 	ClaimGitHubInstallationResponses,
@@ -341,6 +347,9 @@ import type {
 	ClearOwnFeedbackResponseData,
 	ClearOwnFeedbackResponseErrors,
 	ClearOwnFeedbackResponseResponses,
+	CloseFailedEventData,
+	CloseFailedEventErrors,
+	CloseFailedEventResponses,
 	CloseResearchDisclosureData,
 	CloseResearchDisclosureErrors,
 	CloseResearchDisclosureResponses,
@@ -560,9 +569,6 @@ import type {
 	GetConnectionSyncStatusData,
 	GetConnectionSyncStatusErrors,
 	GetConnectionSyncStatusResponses,
-	GetConnectionTokenStateData,
-	GetConnectionTokenStateErrors,
-	GetConnectionTokenStateResponses,
 	GetConsentStatusData,
 	GetConsentStatusErrors,
 	GetConsentStatusResponses,
@@ -665,6 +671,9 @@ import type {
 	GetLearningEntryData,
 	GetLearningEntryErrors,
 	GetLearningEntryResponses,
+	GetLearningVersionData,
+	GetLearningVersionErrors,
+	GetLearningVersionResponses,
 	GetLlmUsageReportData,
 	GetLlmUsageReportErrors,
 	GetLlmUsageReportResponses,
@@ -713,6 +722,15 @@ import type {
 	GetOperatorStatementData,
 	GetOperatorStatementErrors,
 	GetOperatorStatementResponses,
+	GetOrganizationLlmBudgetData,
+	GetOrganizationLlmBudgetErrors,
+	GetOrganizationLlmBudgetResponses,
+	GetOrganizationLlmUsageReportData,
+	GetOrganizationLlmUsageReportErrors,
+	GetOrganizationLlmUsageReportResponses,
+	GetOrganizationWorkspaceLlmUsageReportData,
+	GetOrganizationWorkspaceLlmUsageReportErrors,
+	GetOrganizationWorkspaceLlmUsageReportResponses,
 	GetOutlineComparisonData,
 	GetOutlineComparisonErrors,
 	GetOutlineComparisonResponses,
@@ -977,6 +995,9 @@ import type {
 	ListCompetenciesData,
 	ListCompetenciesErrors,
 	ListCompetenciesResponses,
+	ListConnectionActionsData,
+	ListConnectionActionsErrors,
+	ListConnectionActionsResponses,
 	ListConnectionChannelConsentEventsData,
 	ListConnectionChannelConsentEventsErrors,
 	ListConnectionChannelConsentEventsResponses,
@@ -1280,6 +1301,9 @@ import type {
 	ListToolsData,
 	ListToolsErrors,
 	ListToolsResponses,
+	ListUnconfirmedActionsData,
+	ListUnconfirmedActionsErrors,
+	ListUnconfirmedActionsResponses,
 	ListWorkflowsData,
 	ListWorkflowsErrors,
 	ListWorkflowsResponses,
@@ -1442,6 +1466,9 @@ import type {
 	RemoveFigmaSelectionData,
 	RemoveFigmaSelectionErrors,
 	RemoveFigmaSelectionResponses,
+	RemoveInstanceAppData,
+	RemoveInstanceAppErrors,
+	RemoveInstanceAppResponses,
 	RemoveLearningGoalData,
 	RemoveLearningGoalErrors,
 	RemoveLearningGoalResponses,
@@ -1454,6 +1481,9 @@ import type {
 	RemoveNoteData,
 	RemoveNoteErrors,
 	RemoveNoteResponses,
+	RemoveOrganizationAppData,
+	RemoveOrganizationAppErrors,
+	RemoveOrganizationAppResponses,
 	RemoveOwnNoteData,
 	RemoveOwnNoteErrors,
 	RemoveOwnNoteResponses,
@@ -1463,6 +1493,12 @@ import type {
 	RemovePersonMembershipData,
 	RemovePersonMembershipErrors,
 	RemovePersonMembershipResponses,
+	RemoveWorkspaceAppData,
+	RemoveWorkspaceAppErrors,
+	RemoveWorkspaceAppResponses,
+	ReopenFailedEventData,
+	ReopenFailedEventErrors,
+	ReopenFailedEventResponses,
 	ReorderCatalogGroupsData,
 	ReorderCatalogGroupsErrors,
 	ReorderCatalogGroupsResponses,
@@ -1520,12 +1556,18 @@ import type {
 	ResetLearningCatalogEntryData,
 	ResetLearningCatalogEntryErrors,
 	ResetLearningCatalogEntryResponses,
+	ResetOrganizationLlmBudgetData,
+	ResetOrganizationLlmBudgetErrors,
+	ResetOrganizationLlmBudgetResponses,
 	ResetPersonRoleData,
 	ResetPersonRoleErrors,
 	ResetPersonRoleResponses,
 	ResetPracticeToCatalogData,
 	ResetPracticeToCatalogErrors,
 	ResetPracticeToCatalogResponses,
+	ResetPublicUsagePolicyData,
+	ResetPublicUsagePolicyErrors,
+	ResetPublicUsagePolicyResponses,
 	ResolveReviewContextData,
 	ResolveReviewContextErrors,
 	ResolveReviewContextResponses,
@@ -1775,6 +1817,9 @@ import type {
 	UpdateOrganizationAppData,
 	UpdateOrganizationAppErrors,
 	UpdateOrganizationAppResponses,
+	UpdateOrganizationLlmBudgetData,
+	UpdateOrganizationLlmBudgetErrors,
+	UpdateOrganizationLlmBudgetResponses,
 	UpdatePasskeyProtectionData,
 	UpdatePasskeyProtectionErrors,
 	UpdatePasskeyProtectionResponses,
@@ -1832,6 +1877,9 @@ import type {
 	UpdateWorkspacePasskeyPolicyData,
 	UpdateWorkspacePasskeyPolicyErrors,
 	UpdateWorkspacePasskeyPolicyResponses,
+	UpdateWorkspaceSharedLlmBudgetData,
+	UpdateWorkspaceSharedLlmBudgetErrors,
+	UpdateWorkspaceSharedLlmBudgetResponses,
 	UpdateWorkspaceSupportResourcesData,
 	UpdateWorkspaceSupportResourcesErrors,
 	UpdateWorkspaceSupportResourcesResponses,
@@ -2301,6 +2349,30 @@ export const registerInstanceApp = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * Remove an app from this instance
+ *
+ * Refused while a connection or a sign-in method uses the app.
+ */
+export const removeInstanceApp = <ThrowOnError extends boolean = false>(
+	options: Options<RemoveInstanceAppData, ThrowOnError>,
+): RequestResult<RemoveInstanceAppResponses, RemoveInstanceAppErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		RemoveInstanceAppResponses,
+		RemoveInstanceAppErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/instance/integration-apps/{id}",
+		...options,
+	});
+
+/**
  * Change credentials, disable or enable an app for this instance
  */
 export const updateInstanceApp = <ThrowOnError extends boolean = false>(
@@ -2372,6 +2444,30 @@ export const registerOrganizationApp = <ThrowOnError extends boolean = false>(
 			"Content-Type": "application/json",
 			...options.headers,
 		},
+	});
+
+/**
+ * Remove an app from this organization
+ *
+ * Refused while a connection or a sign-in method uses the app.
+ */
+export const removeOrganizationApp = <ThrowOnError extends boolean = false>(
+	options: Options<RemoveOrganizationAppData, ThrowOnError>,
+): RequestResult<RemoveOrganizationAppResponses, RemoveOrganizationAppErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		RemoveOrganizationAppResponses,
+		RemoveOrganizationAppErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/integration-apps/{id}",
+		...options,
 	});
 
 /**
@@ -3071,7 +3167,7 @@ export const adminUpdateLlmModelSharing = <ThrowOnError extends boolean = false>
 /**
  * Clear the shared-model budget that a new workspace starts with
  *
- * A workspace created afterwards has no choice for that budget until an instance admin makes one. Existing workspaces keep their own budget.
+ * A workspace created afterwards has no choice for that budget until an organization admin makes one. Existing workspaces keep their own budget.
  */
 export const adminClearNewWorkspaceLlmBudget = <ThrowOnError extends boolean = false>(
 	options?: Options<AdminClearNewWorkspaceLlmBudgetData, ThrowOnError>,
@@ -3152,6 +3248,112 @@ export const adminUpdateNewWorkspaceLlmBudget = <ThrowOnError extends boolean = 
 			"Content-Type": "application/json",
 			...options.headers,
 		},
+	});
+
+/**
+ * Remove the organization's own AI limit
+ *
+ * The limit of the installation and the budgets of the workspaces stay.
+ */
+export const resetOrganizationLlmBudget = <ThrowOnError extends boolean = false>(
+	options?: Options<ResetOrganizationLlmBudgetData, ThrowOnError>,
+): RequestResult<
+	ResetOrganizationLlmBudgetResponses,
+	ResetOrganizationLlmBudgetErrors,
+	ThrowOnError
+> =>
+	(options?.client ?? client).delete<
+		ResetOrganizationLlmBudgetResponses,
+		ResetOrganizationLlmBudgetErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/llm/organization-budget",
+		...options,
+	});
+
+/**
+ * Get the monthly AI limit of this organization
+ */
+export const getOrganizationLlmBudget = <ThrowOnError extends boolean = false>(
+	options?: Options<GetOrganizationLlmBudgetData, ThrowOnError>,
+): RequestResult<GetOrganizationLlmBudgetResponses, GetOrganizationLlmBudgetErrors, ThrowOnError> =>
+	(options?.client ?? client).get<
+		GetOrganizationLlmBudgetResponses,
+		GetOrganizationLlmBudgetErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/llm/organization-budget",
+		...options,
+	});
+
+/**
+ * Set the monthly AI limit of this organization
+ */
+export const updateOrganizationLlmBudget = <ThrowOnError extends boolean = false>(
+	options: Options<UpdateOrganizationLlmBudgetData, ThrowOnError>,
+): RequestResult<
+	UpdateOrganizationLlmBudgetResponses,
+	UpdateOrganizationLlmBudgetErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).put<
+		UpdateOrganizationLlmBudgetResponses,
+		UpdateOrganizationLlmBudgetErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/llm/organization-budget",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Monthly AI costs and budgets of the workspaces of this organization
+ */
+export const getOrganizationLlmUsageReport = <ThrowOnError extends boolean = false>(
+	options?: Options<GetOrganizationLlmUsageReportData, ThrowOnError>,
+): RequestResult<
+	GetOrganizationLlmUsageReportResponses,
+	GetOrganizationLlmUsageReportErrors,
+	ThrowOnError
+> =>
+	(options?.client ?? client).get<
+		GetOrganizationLlmUsageReportResponses,
+		GetOrganizationLlmUsageReportErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/llm/organization-usage",
+		...options,
 	});
 
 /**
@@ -3261,7 +3463,7 @@ export const adminUpdateLlmSettings = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Monthly costs of shared models by organization and local workspace costs
+ * Monthly costs of shared models by organization
  */
 export const adminGetLlmUsageReport = <ThrowOnError extends boolean = false>(
 	options?: Options<AdminGetLlmUsageReportData, ThrowOnError>,
@@ -3471,7 +3673,7 @@ export const lookupFirstAdmin = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Rename, suspend, resume or schedule the erasure of an organization
+ * Rename, move, suspend, resume or schedule the erasure of an organization
  */
 export const changeOrganization = <ThrowOnError extends boolean = false>(
 	options: Options<ChangeOrganizationData, ThrowOnError>,
@@ -5031,6 +5233,28 @@ export const adminHoldProviderChanges = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * Return the public usage page to the setting of the installation
+ */
+export const resetPublicUsagePolicy = <ThrowOnError extends boolean = false>(
+	options?: Options<ResetPublicUsagePolicyData, ThrowOnError>,
+): RequestResult<ResetPublicUsagePolicyResponses, ResetPublicUsagePolicyErrors, ThrowOnError> =>
+	(options?.client ?? client).delete<
+		ResetPublicUsagePolicyResponses,
+		ResetPublicUsagePolicyErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/settings/public-usage",
+		...options,
+	});
+
+/**
  * Get the public usage policy of this organization
  */
 export const getPublicUsagePolicy = <ThrowOnError extends boolean = false>(
@@ -5285,18 +5509,18 @@ export const listEmergencyAccess = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Choose a workspace's monthly budget on host-funded LLM spend: an amount, or no limit
+ * Choose a workspace's monthly budget for shared models: an amount, or no limit
  */
-export const adminUpdateWorkspaceLlmBudget = <ThrowOnError extends boolean = false>(
-	options: Options<AdminUpdateWorkspaceLlmBudgetData, ThrowOnError>,
+export const updateWorkspaceSharedLlmBudget = <ThrowOnError extends boolean = false>(
+	options: Options<UpdateWorkspaceSharedLlmBudgetData, ThrowOnError>,
 ): RequestResult<
-	AdminUpdateWorkspaceLlmBudgetResponses,
-	AdminUpdateWorkspaceLlmBudgetErrors,
+	UpdateWorkspaceSharedLlmBudgetResponses,
+	UpdateWorkspaceSharedLlmBudgetErrors,
 	ThrowOnError
 > =>
 	(options.client ?? client).put<
-		AdminUpdateWorkspaceLlmBudgetResponses,
-		AdminUpdateWorkspaceLlmBudgetErrors,
+		UpdateWorkspaceSharedLlmBudgetResponses,
+		UpdateWorkspaceSharedLlmBudgetErrors,
 		ThrowOnError
 	>({
 		security: [
@@ -5312,6 +5536,34 @@ export const adminUpdateWorkspaceLlmBudget = <ThrowOnError extends boolean = fal
 			"Content-Type": "application/json",
 			...options.headers,
 		},
+	});
+
+/**
+ * Monthly AI costs of one workspace of this organization by use and by day
+ *
+ * The report of the workspace itself, for an organization admin who is not a member of it.
+ */
+export const getOrganizationWorkspaceLlmUsageReport = <ThrowOnError extends boolean = false>(
+	options: Options<GetOrganizationWorkspaceLlmUsageReportData, ThrowOnError>,
+): RequestResult<
+	GetOrganizationWorkspaceLlmUsageReportResponses,
+	GetOrganizationWorkspaceLlmUsageReportErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		GetOrganizationWorkspaceLlmUsageReportResponses,
+		GetOrganizationWorkspaceLlmUsageReportErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/workspaces/{workspaceSlug}/llm/usage",
+		...options,
 	});
 
 /**
@@ -7324,7 +7576,7 @@ export const previewWorkspaceJoin = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * List all workspaces
+ * List the team workspaces that you can open
  */
 export const listWorkspaces = <ThrowOnError extends boolean = false>(
 	options?: Options<ListWorkspacesData, ThrowOnError>,
@@ -8557,6 +8809,56 @@ export const continueStartedSetup = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * List what Hephaestus can do through a connection
+ */
+export const listConnectionActions = <ThrowOnError extends boolean = false>(
+	options: Options<ListConnectionActionsData, ThrowOnError>,
+): RequestResult<ListConnectionActionsResponses, ListConnectionActionsErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListConnectionActionsResponses,
+		ListConnectionActionsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/actions",
+		...options,
+	});
+
+/**
+ * Choose what Hephaestus may do through a connection
+ *
+ * Messages that wait are checked again before they are sent. Hephaestus may still take back its own reactions and comments after the action is no longer allowed.
+ */
+export const chooseConnectionActions = <ThrowOnError extends boolean = false>(
+	options: Options<ChooseConnectionActionsData, ThrowOnError>,
+): RequestResult<ChooseConnectionActionsResponses, ChooseConnectionActionsErrors, ThrowOnError> =>
+	(options.client ?? client).put<
+		ChooseConnectionActionsResponses,
+		ChooseConnectionActionsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/actions",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
  * List the channels of a Slack connection
  */
 export const listConnectionChannels = <ThrowOnError extends boolean = false>(
@@ -8785,6 +9087,26 @@ export const listConnectionChannelConsentEvents = <ThrowOnError extends boolean 
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/channels/{nativeId}/consent-events",
+		...options,
+	});
+
+/**
+ * Ask the provider whether a connection still works
+ *
+ * Hephaestus asks the provider now. It only reads, and it sends no message. The answer says whether the provider still accepts the stored access, which needed permissions are missing and whether the connection can write, as far as the provider says so.
+ */
+export const checkConnection = <ThrowOnError extends boolean = false>(
+	options: Options<CheckConnectionData, ThrowOnError>,
+): RequestResult<CheckConnectionResponses, CheckConnectionErrors, ThrowOnError> =>
+	(options.client ?? client).get<CheckConnectionResponses, CheckConnectionErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/check",
 		...options,
 	});
 
@@ -9700,30 +10022,6 @@ export const listConnectionSyncResources = <ThrowOnError extends boolean = false
 	});
 
 /**
- * Read the live state of the token of a connection
- *
- * Hephaestus asks the provider now. The answer says whether the provider still accepts the stored token and which requested permissions it lacks, if the provider names them. If the token can read its own description, the answer also has its name, expiry and last use.
- */
-export const getConnectionTokenState = <ThrowOnError extends boolean = false>(
-	options: Options<GetConnectionTokenStateData, ThrowOnError>,
-): RequestResult<GetConnectionTokenStateResponses, GetConnectionTokenStateErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		GetConnectionTokenStateResponses,
-		GetConnectionTokenStateErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/token",
-		...options,
-	});
-
-/**
  * Replace the token of a connection
  *
  * Hephaestus asks the provider about the new token first. If the provider does not confirm it, the stored token stays. The connection and the work that Hephaestus copied stay in each case.
@@ -9749,6 +10047,54 @@ export const replaceConnectionToken = <ThrowOnError extends boolean = false>(
 			"Content-Type": "application/json",
 			...options.headers,
 		},
+	});
+
+/**
+ * List the actions of a connection whose outcome is unknown
+ *
+ * The provider did not answer, so the action may or may not have happened. Hephaestus never sends it again. The list leaves out a message to one person.
+ */
+export const listUnconfirmedActions = <ThrowOnError extends boolean = false>(
+	options: Options<ListUnconfirmedActionsData, ThrowOnError>,
+): RequestResult<ListUnconfirmedActionsResponses, ListUnconfirmedActionsErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListUnconfirmedActionsResponses,
+		ListUnconfirmedActionsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/unconfirmed-actions",
+		...options,
+	});
+
+/**
+ * Ask the provider whether an action happened
+ *
+ * Hephaestus only reads. It records what the provider proves, and it sends nothing.
+ */
+export const checkUnconfirmedAction = <ThrowOnError extends boolean = false>(
+	options: Options<CheckUnconfirmedActionData, ThrowOnError>,
+): RequestResult<CheckUnconfirmedActionResponses, CheckUnconfirmedActionErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		CheckUnconfirmedActionResponses,
+		CheckUnconfirmedActionErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/unconfirmed-actions/{actionId}/checks",
+		...options,
 	});
 
 /**
@@ -10139,6 +10485,52 @@ export const listFailedEvents = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * Put a closed event back in the list
+ */
+export const reopenFailedEvent = <ThrowOnError extends boolean = false>(
+	options: Options<ReopenFailedEventData, ThrowOnError>,
+): RequestResult<ReopenFailedEventResponses, ReopenFailedEventErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		ReopenFailedEventResponses,
+		ReopenFailedEventErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/failed-events/{id}/closure",
+		...options,
+	});
+
+/**
+ * Close a failed event in this workspace
+ *
+ * Use it when nobody will replay the event. It leaves the list of open events and no longer counts as a problem. Hephaestus deletes it after the usual time.
+ */
+export const closeFailedEvent = <ThrowOnError extends boolean = false>(
+	options: Options<CloseFailedEventData, ThrowOnError>,
+): RequestResult<CloseFailedEventResponses, CloseFailedEventErrors, ThrowOnError> =>
+	(options.client ?? client).put<CloseFailedEventResponses, CloseFailedEventErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/failed-events/{id}/closure",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
  * Replay a failed event in this workspace
  */
 export const replayFailedEvent = <ThrowOnError extends boolean = false>(
@@ -10449,6 +10841,30 @@ export const registerWorkspaceApp = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * Remove an app from this workspace
+ *
+ * Refused while a connection or a sign-in method uses the app.
+ */
+export const removeWorkspaceApp = <ThrowOnError extends boolean = false>(
+	options: Options<RemoveWorkspaceAppData, ThrowOnError>,
+): RequestResult<RemoveWorkspaceAppResponses, RemoveWorkspaceAppErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		RemoveWorkspaceAppResponses,
+		RemoveWorkspaceAppErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/integration-apps/{id}",
+		...options,
+	});
+
+/**
  * Change credentials, disable or enable an app for this workspace
  */
 export const updateWorkspaceApp = <ThrowOnError extends boolean = false>(
@@ -10542,6 +10958,10 @@ export const takeFromLearningCatalog = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}/learning/catalog/{key}",
 		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**
@@ -10638,6 +11058,8 @@ export const createLearningEntry = <ThrowOnError extends boolean = false>(
 
 /**
  * Delete an entry that nothing names
+ *
+ * Nothing brings it back. A goal of a member that only names this competency goes with it.
  */
 export const deleteLearningEntry = <ThrowOnError extends boolean = false>(
 	options: Options<DeleteLearningEntryData, ThrowOnError>,
@@ -10897,6 +11319,28 @@ export const listLearningVersions = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * Read the words of a published version
+ */
+export const getLearningVersion = <ThrowOnError extends boolean = false>(
+	options: Options<GetLearningVersionData, ThrowOnError>,
+): RequestResult<GetLearningVersionResponses, GetLearningVersionErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetLearningVersionResponses,
+		GetLearningVersionErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/learning/entries/{key}/versions/{number}",
+		...options,
+	});
+
+/**
  * Put an older or a newer version in use
  */
 export const useLearningVersion = <ThrowOnError extends boolean = false>(
@@ -10916,6 +11360,10 @@ export const useLearningVersion = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}/learning/entries/{key}/versions/{number}/use",
 		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**

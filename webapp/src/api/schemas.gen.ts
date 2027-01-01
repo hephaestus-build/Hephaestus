@@ -360,7 +360,7 @@ export const AdminAccountViewSchema = {
 
 export const AdminLlmUsageReportSchema = {
 	type: "object",
-	description: "Monthly installation and workspace spending for instance administrators",
+	description: "Monthly spending on shared models for instance administrators",
 	properties: {
 		fx: {
 			$ref: "#/components/schemas/FxRateInfo",
@@ -383,16 +383,8 @@ export const AdminLlmUsageReportSchema = {
 				$ref: "#/components/schemas/OrganizationUsage",
 			},
 		},
-		workspaces: {
-			type: "array",
-			description:
-				"Workspaces in the acting organization, including those with no charges this month",
-			items: {
-				$ref: "#/components/schemas/AdminWorkspaceLlmUsage",
-			},
-		},
 	},
-	required: ["installation", "month", "organizations", "workspaces"],
+	required: ["installation", "month", "organizations"],
 } as const;
 
 export const AdminLlmUsageReportInstallationBudgetChoiceSchema = {
@@ -402,7 +394,7 @@ export const AdminLlmUsageReportInstallationBudgetChoiceSchema = {
 
 export const AdminWorkspaceLlmUsageSchema = {
 	type: "object",
-	description: "One workspace's month of spend, as an instance admin sees it",
+	description: "One workspace's month of spend, as an organization admin sees it",
 	properties: {
 		displayName: {
 			type: "string",
@@ -2399,6 +2391,13 @@ export const ChangeOrganizationRequestSchema = {
 		action: {
 			$ref: "#/components/schemas/OrganizationAdminOrganizationAction",
 		},
+		host: {
+			type: "string",
+			description:
+				"The new address. Everyone signs in again there, and the passkeys of the old address are removed.",
+			maxLength: 253,
+			minLength: 0,
+		},
 		name: {
 			type: "string",
 			maxLength: 255,
@@ -2975,6 +2974,22 @@ export const ChooseActionSchema = {
 	required: ["enabled"],
 } as const;
 
+export const ChooseConnectionActionsSchema = {
+	type: "object",
+	properties: {
+		allowed: {
+			type: "array",
+			description:
+				"Every action that Hephaestus may take. An empty list makes the connection read-only.",
+			items: {
+				$ref: "#/components/schemas/ConnectionActionType",
+			},
+			uniqueItems: true,
+		},
+	},
+	required: ["allowed"],
+} as const;
+
 export const CitationCapabilitiesSchema = {
 	type: "object",
 	properties: {
@@ -3094,6 +3109,17 @@ export const ClientTokenRequestSchema = {
 		},
 	},
 	required: ["clientId", "code", "codeVerifier", "redirectUri"],
+} as const;
+
+export const CloseFailedEventSchema = {
+	type: "object",
+	description: "Closes a failed event that nobody will replay.",
+	properties: {
+		reason: {
+			$ref: "#/components/schemas/FailedEventCloseReason",
+		},
+	},
+	required: ["reason"],
 } as const;
 
 export const CloseResearchDisclosureSchema = {
@@ -3643,6 +3669,26 @@ export const ConnectSlackRequestSchema = {
 	required: ["kind"],
 } as const;
 
+export const ConnectionActionSchema = {
+	type: "object",
+	properties: {
+		action: {
+			$ref: "#/components/schemas/ConnectionActionType",
+		},
+		allowed: {
+			type: "boolean",
+			description: "Whether Hephaestus may take this action. Each new connection starts with none.",
+		},
+	},
+	required: ["action", "allowed"],
+} as const;
+
+export const ConnectionActionTypeSchema = {
+	type: "string",
+	description: "Something that Hephaestus can do in a connected tool",
+	enum: ["COMMENT", "REPLY", "REACT", "EDIT", "RESOLVE", "REOPEN", "DIRECT_MESSAGE", "ANNOUNCE"],
+} as const;
+
 export const ConnectionChannelSchema = {
 	type: "object",
 	description:
@@ -3762,6 +3808,51 @@ export const ConnectionChannelListSchema = {
 		},
 	},
 	required: ["channels"],
+} as const;
+
+export const ConnectionCheckSchema = {
+	type: "object",
+	description: "What the provider says now about the access of a connection",
+	properties: {
+		accepted: {
+			type: "boolean",
+			description:
+				"Whether the provider still accepts the stored access. False means revoked, expired, suspended or rejected.",
+		},
+		canWrite: {
+			type: "boolean",
+			description:
+				"Whether the provider lets this connection write. The check does not write to find out. Absent if the provider does not say.",
+		},
+		expiresAt: {
+			type: "string",
+			format: "date-time",
+			description:
+				"When the token expires. Absent if it has no expiry or the provider does not tell it.",
+		},
+		last4: {
+			type: "string",
+			description: "Last four characters of the token, as the provider reports them",
+		},
+		lastActiveAt: {
+			type: "string",
+			format: "date-time",
+			description: "When the provider last saw the token used",
+		},
+		missingPermissions: {
+			type: "array",
+			description:
+				"Permissions that Hephaestus needs and the connection does not have, sorted. Empty when it has each one. Absent if the provider does not name them or refuses the access.",
+			items: {
+				type: "string",
+			},
+		},
+		name: {
+			type: "string",
+			description: "The token's name at the provider. Absent if the provider does not tell it.",
+		},
+	},
+	required: ["accepted"],
 } as const;
 
 export const ConnectionCollectionSchema = {
@@ -4436,46 +4527,6 @@ export const ConnectionSyncStatusSchema = {
 		"reference",
 		"resourceCounts",
 	],
-} as const;
-
-export const ConnectionTokenStateSchema = {
-	type: "object",
-	description: "Live state of the stored token of a connection",
-	properties: {
-		accepted: {
-			type: "boolean",
-			description:
-				"Whether the provider still accepts the stored token. False means revoked, expired or rejected.",
-		},
-		expiresAt: {
-			type: "string",
-			format: "date-time",
-			description: "When the token expires. Absent for a token without an expiry.",
-		},
-		last4: {
-			type: "string",
-			description: "Last four characters of the token, as the provider reports them",
-		},
-		lastActiveAt: {
-			type: "string",
-			format: "date-time",
-			description: "When the provider last saw the token used",
-		},
-		missingPermissions: {
-			type: "array",
-			description:
-				"Permissions that Hephaestus requests and the token does not have, sorted. Empty when it has each one. Absent if the provider does not name them or refuses the token.",
-			items: {
-				type: "string",
-			},
-		},
-		name: {
-			type: "string",
-			description:
-				"The token's name at the provider. Absent if the token cannot read its own description.",
-		},
-	},
-	required: ["accepted"],
 } as const;
 
 export const ConsentStatusSchema = {
@@ -6534,6 +6585,24 @@ export const CursorPageDTOTestCaseSchema = {
 	required: ["content"],
 } as const;
 
+export const CursorPageDTOUnconfirmedActionSchema = {
+	type: "object",
+	description: "One page of a list that a client reads forward with a cursor",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/UnconfirmedAction",
+			},
+		},
+		nextCursor: {
+			type: "string",
+			description: "Pass as cursor to read the next page; absent on the last page",
+		},
+	},
+	required: ["content"],
+} as const;
+
 export const CursorPageDTOWorkItemRowSchema = {
 	type: "object",
 	description: "One page of a list that a client reads forward with a cursor",
@@ -7089,6 +7158,10 @@ export const EmergencyGrantSchema = {
 		actorId: {
 			type: "integer",
 			format: "int64",
+		},
+		actorName: {
+			type: "string",
+			description: "Name of the instance admin. Absent if the account is deleted.",
 		},
 		endedAt: {
 			type: "string",
@@ -7954,6 +8027,18 @@ export const FailedEventSchema = {
 	description:
 		"A provider event that failed for good: its provider, why, and whether someone replayed it.",
 	properties: {
+		closeReason: {
+			$ref: "#/components/schemas/FailedEventCloseReason",
+			description: "Why nobody replays the event. Absent while the event is open.",
+		},
+		closedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		closedBy: {
+			type: "integer",
+			format: "int64",
+		},
 		earliestRetryAt: {
 			type: "string",
 			format: "date-time",
@@ -7988,6 +8073,12 @@ export const FailedEventSchema = {
 		},
 	},
 	required: ["errorClass", "failedAt", "id", "provider", "receivedAt"],
+} as const;
+
+export const FailedEventCloseReasonSchema = {
+	type: "string",
+	description: "Extensible enum: a client accepts a value that the examples do not name.",
+	examples: ["HANDLED", "OUTDATED", "NOT_NEEDED"],
 } as const;
 
 export const FailureSchema = {
@@ -12159,6 +12250,7 @@ export const IntegrationAppSchema = {
 		connectionCount: {
 			type: "integer",
 			format: "int64",
+			description: "Active connections that use the app. The app cannot be removed while one does.",
 		},
 		connections: {
 			type: "array",
@@ -12176,6 +12268,11 @@ export const IntegrationAppSchema = {
 		kind: {
 			type: "string",
 		},
+		linkedAccountCount: {
+			type: "integer",
+			format: "int64",
+			description: "People whose linked account depends on the app.",
+		},
 		nativeAppId: {
 			type: "string",
 		},
@@ -12187,6 +12284,11 @@ export const IntegrationAppSchema = {
 		},
 		serverUrl: {
 			type: "string",
+		},
+		signInCount: {
+			type: "integer",
+			format: "int64",
+			description: "Sign-in methods that use the app. The app cannot be removed while one does.",
 		},
 		signingSecretSetAt: {
 			type: "string",
@@ -12205,8 +12307,10 @@ export const IntegrationAppSchema = {
 		"enabled",
 		"id",
 		"kind",
+		"linkedAccountCount",
 		"scopes",
 		"serverUrl",
+		"signInCount",
 		"version",
 	],
 } as const;
@@ -13139,7 +13243,8 @@ export const LearningStateSchema = {
 
 export const LearningVersionSchema = {
 	type: "object",
-	description: "A published version. It stays as it is, also after a newer one.",
+	description:
+		"A published version. It stays as it is, also after a newer one. {@link LearningVersionTextDTO LearningVersionTextDTO} has its page.",
 	properties: {
 		createdBy: {
 			anyOf: [
@@ -13164,15 +13269,6 @@ export const LearningVersionSchema = {
 			type: "integer",
 			format: "int32",
 		},
-		page: {
-			type: ["string", "null"],
-		},
-		pictures: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/LearningPicture",
-			},
-		},
 		publishedAt: {
 			type: "string",
 			format: "date-time",
@@ -13190,12 +13286,37 @@ export const LearningVersionSchema = {
 		"fromCatalog",
 		"name",
 		"number",
-		"page",
-		"pictures",
 		"publishedAt",
 		"sourceCommit",
 		"summary",
 	],
+} as const;
+
+export const LearningVersionTextSchema = {
+	type: "object",
+	description: "The words of one published version.",
+	properties: {
+		name: {
+			type: "string",
+		},
+		number: {
+			type: "integer",
+			format: "int32",
+		},
+		page: {
+			type: ["string", "null"],
+		},
+		pictures: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/LearningPicture",
+			},
+		},
+		summary: {
+			type: "string",
+		},
+	},
+	required: ["name", "number", "page", "pictures", "summary"],
 } as const;
 
 export const LineNoteSchema = {
@@ -14032,6 +14153,11 @@ export const ManagedLearningEntrySchema = {
 				$ref: "#/components/schemas/LearningRef",
 			},
 		},
+		currentVersion: {
+			type: ["null", "integer"],
+			format: "int32",
+			description: "The number of the version in use. Null if nobody published the entry",
+		},
 		draft: {
 			anyOf: [
 				{
@@ -14080,6 +14206,7 @@ export const ManagedLearningEntrySchema = {
 	required: [
 		"color",
 		"competencies",
+		"currentVersion",
 		"draft",
 		"icon",
 		"key",
@@ -14346,7 +14473,8 @@ export const MembershipRoleSourceSchema = {
 
 export const MembershipWorkspaceRoleSchema = {
 	type: "string",
-	enum: ["OWNER", "ADMIN", "MEMBER"],
+	description: "Extensible enum: a client accepts a value that the examples do not name.",
+	examples: ["OWNER", "ADMIN", "MEMBER"],
 } as const;
 
 export const MentoringPlanSchema = {
@@ -15054,6 +15182,11 @@ export const OfferedLearningSchema = {
 				$ref: "#/components/schemas/CatalogRef",
 			},
 		},
+		offeredTag: {
+			type: "string",
+			description:
+				"Stands for this text and the texts of its material. Send it when you take the entry",
+		},
 		taken: {
 			type: "boolean",
 		},
@@ -15061,7 +15194,7 @@ export const OfferedLearningSchema = {
 			$ref: "#/components/schemas/ShownText",
 		},
 	},
-	required: ["color", "icon", "key", "keyInUse", "kind", "material", "taken", "text"],
+	required: ["color", "icon", "key", "keyInUse", "kind", "material", "offeredTag", "taken", "text"],
 } as const;
 
 export const OffsetPageDTOAdminAccountViewSchema = {
@@ -15701,7 +15834,7 @@ export const OperatorStatementSettingsSchema = {
 
 export const OrganizationAdminOrganizationActionSchema = {
 	type: "string",
-	enum: ["RENAME", "SUSPEND", "RESUME", "REQUEST_ERASURE", "CANCEL_ERASURE"],
+	enum: ["RENAME", "CHANGE_HOST", "SUSPEND", "RESUME", "REQUEST_ERASURE", "CANCEL_ERASURE"],
 } as const;
 
 export const OrganizationAdminRequestSchema = {
@@ -15712,6 +15845,81 @@ export const OrganizationAdminRequestSchema = {
 		},
 	},
 	required: ["granted"],
+} as const;
+
+export const OrganizationLlmBudgetSchema = {
+	type: "object",
+	description:
+		"The monthly AI limit of the organization and what counts toward it in the current month",
+	properties: {
+		confirmedCostUsd: {
+			type: "number",
+			format: "decimal",
+			description: "Confirmed cost in USD, for shared models and for providers of a workspace.",
+		},
+		monthlyBudgetUsd: {
+			type: "number",
+			format: "decimal",
+			description:
+				"Limit in USD for all workspaces and personal conversations of the organization. Absent = the organization sets no limit of its own.",
+		},
+		paused: {
+			type: "boolean",
+			description: "Whether the limit pauses paid work now.",
+		},
+		resetsAt: {
+			type: "string",
+			format: "date-time",
+			description: "When the next month starts, in UTC.",
+		},
+		unknown: {
+			type: "boolean",
+			description: "True if a call has neither a price nor an upper bound.",
+		},
+		unmeasured: {
+			$ref: "#/components/schemas/LlmUnmeasuredUsage",
+			description: "Calls that count at their upper bound.",
+		},
+	},
+	required: ["confirmedCostUsd", "paused", "resetsAt", "unknown", "unmeasured"],
+} as const;
+
+export const OrganizationLlmBudgetRequestSchema = {
+	type: "object",
+	properties: {
+		monthlyBudgetUsd: {
+			type: "number",
+			format: "decimal",
+			description: "Limit in USD. 0 pauses paid work immediately.",
+			minimum: 0,
+		},
+	},
+	required: ["monthlyBudgetUsd"],
+} as const;
+
+export const OrganizationLlmUsageReportSchema = {
+	type: "object",
+	description: "Monthly AI costs and budgets of the workspaces of one organization",
+	properties: {
+		fx: {
+			$ref: "#/components/schemas/FxRateInfo",
+			description:
+				"Display-only conversion when the instance has a display currency. Absent = show USD only. Applies to every USD amount in this response.",
+		},
+		month: {
+			type: "string",
+			description: "Calendar month (UTC), ISO yyyy-MM",
+			example: "2026-07",
+		},
+		workspaces: {
+			type: "array",
+			description: "All team workspaces, including those with no charges this month",
+			items: {
+				$ref: "#/components/schemas/AdminWorkspaceLlmUsage",
+			},
+		},
+	},
+	required: ["month", "workspaces"],
 } as const;
 
 export const OrganizationStateSchema = {
@@ -20611,13 +20819,19 @@ export const PublicUsageFiguresSchema = {
 
 export const PublicUsagePolicySchema = {
 	type: "object",
-	description: "The instance admin's view of the public usage page: whether it is on.",
+	description: "The organization admin's view of the public usage page.",
 	properties: {
 		allowed: {
 			type: "boolean",
+			description: "Whether the page is on.",
+		},
+		chosen: {
+			type: "boolean",
+			description:
+				"Whether an organization admin chose this. False = the setting of the installation applies.",
 		},
 	},
-	required: ["allowed"],
+	required: ["allowed", "chosen"],
 } as const;
 
 export const PublishLearningDraftRequestSchema = {
@@ -26280,6 +26494,13 @@ export const SaveLearningDraftRequestSchema = {
 		content: {
 			$ref: "#/components/schemas/LearningContent",
 		},
+		currentVersion: {
+			type: ["null", "integer"],
+			format: "int32",
+			description:
+				"The version in use that a new draft starts from. Null to save a draft that exists",
+			exclusiveMinimum: 0,
+		},
 		expectedRevision: {
 			type: ["null", "integer"],
 			format: "int32",
@@ -26287,7 +26508,7 @@ export const SaveLearningDraftRequestSchema = {
 			exclusiveMinimum: 0,
 		},
 	},
-	required: ["content", "expectedRevision"],
+	required: ["content", "currentVersion", "expectedRevision"],
 } as const;
 
 export const SaveLearningGoalSchema = {
@@ -27870,6 +28091,19 @@ export const SyncResourceStateTypeSchema = {
 	enum: ["REPOSITORY", "CHANNEL", "COLLECTION", "FILE", "FOLDER"],
 } as const;
 
+export const TakeOfferedLearningRequestSchema = {
+	type: "object",
+	properties: {
+		offeredTag: {
+			type: "string",
+			description: "the text that the admin read, with the texts of its material",
+			maxLength: 64,
+			minLength: 0,
+		},
+	},
+	required: ["offeredTag"],
+} as const;
+
 export const TargetSchema = {
 	type: "object",
 	properties: {
@@ -28622,6 +28856,50 @@ export const UnavailableReferenceSchema = {
 		},
 	},
 	required: ["availability"],
+} as const;
+
+export const UnconfirmedActionSchema = {
+	type: "object",
+	properties: {
+		action: {
+			$ref: "#/components/schemas/ConnectionActionType",
+			description: "What Hephaestus tried to do. Absent when this server runs without the tool",
+		},
+		endedAt: {
+			type: "string",
+			format: "date-time",
+			description: "When Hephaestus stopped looking",
+		},
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		itemId: {
+			type: "integer",
+			format: "int64",
+			description: "The work item of the action",
+		},
+		undo: {
+			type: "boolean",
+			description: "Whether Hephaestus tried to take the action back",
+		},
+	},
+	required: ["endedAt", "id", "itemId", "undo"],
+} as const;
+
+export const UnconfirmedActionCheckSchema = {
+	type: "object",
+	properties: {
+		result: {
+			$ref: "#/components/schemas/UnconfirmedActionResult",
+		},
+	},
+	required: ["result"],
+} as const;
+
+export const UnconfirmedActionResultSchema = {
+	type: "string",
+	enum: ["DONE", "NOT_DONE", "UNKNOWN"],
 } as const;
 
 export const UnverifiableReasonSchema = {
@@ -29544,6 +29822,19 @@ export const UsageFundingSourceSchema = {
 export const UsagePricingStateSchema = {
 	type: "string",
 	enum: ["PRICED", "NO_CHARGE", "UNPRICED"],
+} as const;
+
+export const UseLearningVersionRequestSchema = {
+	type: "object",
+	properties: {
+		currentVersion: {
+			type: "integer",
+			format: "int32",
+			description: "the version that was in use when the admin chose another one",
+			exclusiveMinimum: 0,
+		},
+	},
+	required: ["currentVersion"],
 } as const;
 
 export const UsePracticeVersionsRequestSchema = {
@@ -32281,6 +32572,10 @@ export const WorkspaceListItemSchema = {
 			type: "boolean",
 			description: "Whether practice reviews are on",
 		},
+		role: {
+			$ref: "#/components/schemas/MembershipWorkspaceRole",
+			description: "Your role as a member of this workspace",
+		},
 		sites: {
 			type: "array",
 			items: {
@@ -32315,6 +32610,7 @@ export const WorkspaceListItemSchema = {
 		"linkHosts",
 		"onlyOwner",
 		"practicesEnabled",
+		"role",
 		"sites",
 		"status",
 		"workSources",
@@ -32619,7 +32915,7 @@ export const WorkspaceLlmUsageReportSchema = {
 			type: "number",
 			format: "decimal",
 			description:
-				"Monthly cap in USD on spend the host pays for (shared models); null when the budget has no amount, as instanceBudgetChoice says. Set by instance admins only — a workspace admin can see it but not change it.",
+				"Monthly cap in USD on spend the host pays for (shared models); null when the budget has no amount, as instanceBudgetChoice says. Set by organization admins only — a workspace admin can see it but not change it.",
 		},
 		instancePaused: {
 			type: "boolean",
@@ -32641,6 +32937,11 @@ export const WorkspaceLlmUsageReportSchema = {
 			type: "string",
 			description: "Calendar month (UTC), ISO yyyy-MM",
 			example: "2026-07",
+		},
+		organizationLimitReached: {
+			type: "boolean",
+			description:
+				"Whether both are paused because of the monthly limit of the organization, which covers all its workspaces. An organization admin can raise it.",
 		},
 		ownProviderBudgetChoice: {
 			$ref: "#/components/schemas/LlmBudgetChoice",
@@ -32694,6 +32995,7 @@ export const WorkspaceLlmUsageReportSchema = {
 		"instanceTotalCostUsd",
 		"instanceUnmeasured",
 		"month",
+		"organizationLimitReached",
 		"ownProviderBudgetChoice",
 		"ownProviderBudgetVerdict",
 		"ownProviderInUse",

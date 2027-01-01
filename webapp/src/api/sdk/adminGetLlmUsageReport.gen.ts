@@ -11,7 +11,7 @@ import type {
 } from "../types.gen";
 
 /**
- * Monthly costs of shared models by organization and local workspace costs
+ * Monthly costs of shared models by organization
  */
 export const adminGetLlmUsageReport = <ThrowOnError extends boolean = false>(
 	options?: Options<AdminGetLlmUsageReportData, ThrowOnError>,

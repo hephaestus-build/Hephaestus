@@ -90,7 +90,8 @@ class CalibrationCallbacks implements SessionCallbacks {
                     var run = UUID.fromString(data.required("run").asString());
                     if (saved == null) throw WorkflowConversations.denied();
                     history.requireScope(ws, account, run, workflow, saved);
-                    var report = operations.inspect(ws, account, run, data.path("path").asString(null));
+                    var report = operations.inspect(
+                            ws, account, run, data.path("path").asString(null));
                     ObjectNode trial = json.valueToTree(report);
                     criteria.addTo(trial, ws, report.version());
                     // The conversation has the input and the output of the step. The requests repeat them at full

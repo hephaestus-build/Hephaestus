@@ -11,7 +11,7 @@ import type {
 } from "../types.gen";
 
 /**
- * Rename, suspend, resume or schedule the erasure of an organization
+ * Rename, move, suspend, resume or schedule the erasure of an organization
  */
 export const changeOrganization = <ThrowOnError extends boolean = false>(
 	options: Options<ChangeOrganizationData, ThrowOnError>,

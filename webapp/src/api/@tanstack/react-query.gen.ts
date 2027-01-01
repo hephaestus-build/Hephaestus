@@ -245,7 +245,6 @@ export { adminUpdatePersonalAiSettingsMutation } from "./react-query/adminUpdate
 export { adminUpdateSilentModeMutation } from "./react-query/adminUpdateSilentMode.gen";
 export { adminUpdateUserMutation } from "./react-query/adminUpdateUser.gen";
 export { adminUpdateUserStatusMutation } from "./react-query/adminUpdateUserStatus.gen";
-export { adminUpdateWorkspaceLlmBudgetMutation } from "./react-query/adminUpdateWorkspaceLlmBudget.gen";
 export { adoptGroupMutation } from "./react-query/adoptGroup.gen";
 export { adoptPracticeMutation } from "./react-query/adoptPractice.gen";
 export { allowInstallationAppMutation } from "./react-query/allowInstallationApp.gen";
@@ -276,16 +275,20 @@ export { callbackGetOptions, callbackGetQueryKey } from "./react-query/callbackG
 export { cancelErasureMutation } from "./react-query/cancelErasure.gen";
 export { cancelReviewMutation } from "./react-query/cancelReview.gen";
 export { changeOrganizationMutation } from "./react-query/changeOrganization.gen";
+export { checkConnectionOptions, checkConnectionQueryKey } from "./react-query/checkConnection.gen";
 export {
 	checkFigmaSelectionOptions,
 	checkFigmaSelectionQueryKey,
 } from "./react-query/checkFigmaSelection.gen";
 export { checkPracticeFilesMutation } from "./react-query/checkPracticeFiles.gen";
 export { checkResearchRemovalsMutation } from "./react-query/checkResearchRemovals.gen";
+export { checkUnconfirmedActionMutation } from "./react-query/checkUnconfirmedAction.gen";
 export { chooseActionSettingMutation } from "./react-query/chooseActionSetting.gen";
+export { chooseConnectionActionsMutation } from "./react-query/chooseConnectionActions.gen";
 export { claimGitHubInstallationMutation } from "./react-query/claimGitHubInstallation.gen";
 export { clearConversationVoteMutation } from "./react-query/clearConversationVote.gen";
 export { clearOwnFeedbackResponseMutation } from "./react-query/clearOwnFeedbackResponse.gen";
+export { closeFailedEventMutation } from "./react-query/closeFailedEvent.gen";
 export { closeResearchDisclosureMutation } from "./react-query/closeResearchDisclosure.gen";
 export { completeFirstLoginConsentMutation } from "./react-query/completeFirstLoginConsent.gen";
 export { confirmFigmaFileMutation } from "./react-query/confirmFigmaFile.gen";
@@ -417,10 +420,6 @@ export {
 	getConnectionSyncStatusQueryKey,
 } from "./react-query/getConnectionSyncStatus.gen";
 export {
-	getConnectionTokenStateOptions,
-	getConnectionTokenStateQueryKey,
-} from "./react-query/getConnectionTokenState.gen";
-export {
 	getConsentStatusOptions,
 	getConsentStatusQueryKey,
 } from "./react-query/getConsentStatus.gen";
@@ -519,6 +518,10 @@ export {
 	getLearningEntryQueryKey,
 } from "./react-query/getLearningEntry.gen";
 export {
+	getLearningVersionOptions,
+	getLearningVersionQueryKey,
+} from "./react-query/getLearningVersion.gen";
+export {
 	getLlmUsageReportOptions,
 	getLlmUsageReportQueryKey,
 } from "./react-query/getLlmUsageReport.gen";
@@ -570,6 +573,18 @@ export {
 	getOperatorStatementOptions,
 	getOperatorStatementQueryKey,
 } from "./react-query/getOperatorStatement.gen";
+export {
+	getOrganizationLlmBudgetOptions,
+	getOrganizationLlmBudgetQueryKey,
+} from "./react-query/getOrganizationLlmBudget.gen";
+export {
+	getOrganizationLlmUsageReportOptions,
+	getOrganizationLlmUsageReportQueryKey,
+} from "./react-query/getOrganizationLlmUsageReport.gen";
+export {
+	getOrganizationWorkspaceLlmUsageReportOptions,
+	getOrganizationWorkspaceLlmUsageReportQueryKey,
+} from "./react-query/getOrganizationWorkspaceLlmUsageReport.gen";
 export {
 	getOutlineComparisonOptions,
 	getOutlineComparisonQueryKey,
@@ -818,6 +833,10 @@ export {
 	listCompetenciesOptions,
 	listCompetenciesQueryKey,
 } from "./react-query/listCompetencies.gen";
+export {
+	listConnectionActionsOptions,
+	listConnectionActionsQueryKey,
+} from "./react-query/listConnectionActions.gen";
 export {
 	listConnectionChannelConsentEventsOptions,
 	listConnectionChannelConsentEventsQueryKey,
@@ -1272,6 +1291,12 @@ export {
 	listTestCasesQueryKey,
 } from "./react-query/listTestCases.gen";
 export { listToolsOptions, listToolsQueryKey } from "./react-query/listTools.gen";
+export {
+	listUnconfirmedActionsInfiniteOptions,
+	listUnconfirmedActionsInfiniteQueryKey,
+	listUnconfirmedActionsOptions,
+	listUnconfirmedActionsQueryKey,
+} from "./react-query/listUnconfirmedActions.gen";
 export { listWorkflowsOptions, listWorkflowsQueryKey } from "./react-query/listWorkflows.gen";
 export {
 	listWorkItemsInfiniteOptions,
@@ -1366,13 +1391,17 @@ export { removeCheckMarkMutation } from "./react-query/removeCheckMark.gen";
 export { removeFeedbackCommentMutation } from "./react-query/removeFeedbackComment.gen";
 export { removeFeedbackPreferenceMutation } from "./react-query/removeFeedbackPreference.gen";
 export { removeFigmaSelectionMutation } from "./react-query/removeFigmaSelection.gen";
+export { removeInstanceAppMutation } from "./react-query/removeInstanceApp.gen";
 export { removeLearningGoalMutation } from "./react-query/removeLearningGoal.gen";
 export { removeMentoringPlanContactMutation } from "./react-query/removeMentoringPlanContact.gen";
 export { removeModelAssignmentMutation } from "./react-query/removeModelAssignment.gen";
 export { removeNoteMutation } from "./react-query/removeNote.gen";
+export { removeOrganizationAppMutation } from "./react-query/removeOrganizationApp.gen";
 export { removeOwnNoteMutation } from "./react-query/removeOwnNote.gen";
 export { removePasskeyMutation } from "./react-query/removePasskey.gen";
 export { removePersonMembershipMutation } from "./react-query/removePersonMembership.gen";
+export { removeWorkspaceAppMutation } from "./react-query/removeWorkspaceApp.gen";
+export { reopenFailedEventMutation } from "./react-query/reopenFailedEvent.gen";
 export { reorderCatalogGroupsMutation } from "./react-query/reorderCatalogGroups.gen";
 export { reorderPracticeGroupsMutation } from "./react-query/reorderPracticeGroups.gen";
 export { repeatMyCheckMutation } from "./react-query/repeatMyCheck.gen";
@@ -1392,8 +1421,10 @@ export { resetCatalogOrderMutation } from "./react-query/resetCatalogOrder.gen";
 export { resetCatalogPracticeMutation } from "./react-query/resetCatalogPractice.gen";
 export { resetGroupToCatalogMutation } from "./react-query/resetGroupToCatalog.gen";
 export { resetLearningCatalogEntryMutation } from "./react-query/resetLearningCatalogEntry.gen";
+export { resetOrganizationLlmBudgetMutation } from "./react-query/resetOrganizationLlmBudget.gen";
 export { resetPersonRoleMutation } from "./react-query/resetPersonRole.gen";
 export { resetPracticeToCatalogMutation } from "./react-query/resetPracticeToCatalog.gen";
+export { resetPublicUsagePolicyMutation } from "./react-query/resetPublicUsagePolicy.gen";
 export {
 	resolveReviewContextOptions,
 	resolveReviewContextQueryKey,
@@ -1488,6 +1519,7 @@ export { updateInstanceAppMutation } from "./react-query/updateInstanceApp.gen";
 export { updateMemberOnboardingSettingsMutation } from "./react-query/updateMemberOnboardingSettings.gen";
 export { updateNotificationPreferencesMutation } from "./react-query/updateNotificationPreferences.gen";
 export { updateOrganizationAppMutation } from "./react-query/updateOrganizationApp.gen";
+export { updateOrganizationLlmBudgetMutation } from "./react-query/updateOrganizationLlmBudget.gen";
 export { updatePasskeyProtectionMutation } from "./react-query/updatePasskeyProtection.gen";
 export { updatePersonMutation } from "./react-query/updatePerson.gen";
 export { updatePersonAccountMutation } from "./react-query/updatePersonAccount.gen";
@@ -1507,6 +1539,7 @@ export { updateUserSettingsMutation } from "./react-query/updateUserSettings.gen
 export { updateWorkspaceAppMutation } from "./react-query/updateWorkspaceApp.gen";
 export { updateWorkspaceLlmBudgetMutation } from "./react-query/updateWorkspaceLlmBudget.gen";
 export { updateWorkspacePasskeyPolicyMutation } from "./react-query/updateWorkspacePasskeyPolicy.gen";
+export { updateWorkspaceSharedLlmBudgetMutation } from "./react-query/updateWorkspaceSharedLlmBudget.gen";
 export { updateWorkspaceSupportResourcesMutation } from "./react-query/updateWorkspaceSupportResources.gen";
 export { useLearningVersionMutation } from "./react-query/useLearningVersion.gen";
 export { validateGitLabTokenMutation } from "./react-query/validateGitLabToken.gen";

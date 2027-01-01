@@ -790,7 +790,43 @@ export const zConnectSlackRequest = z.object({
 	kind: z.enum(["SLACK"]),
 });
 
+/**
+ * Something that Hephaestus can do in a connected tool
+ */
+export const zConnectionActionType = z.enum([
+	"COMMENT",
+	"REPLY",
+	"REACT",
+	"EDIT",
+	"RESOLVE",
+	"REOPEN",
+	"DIRECT_MESSAGE",
+	"ANNOUNCE",
+]);
+
+export const zChooseConnectionActions = z.object({
+	allowed: z.array(zConnectionActionType),
+});
+
+export const zConnectionAction = z.object({
+	action: zConnectionActionType,
+	allowed: z.boolean(),
+});
+
 export const zConnectionChannelConsentTarget = z.enum(["active", "paused"]);
+
+/**
+ * What the provider says now about the access of a connection
+ */
+export const zConnectionCheck = z.object({
+	accepted: z.boolean(),
+	canWrite: z.boolean().optional(),
+	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	last4: z.string().optional(),
+	lastActiveAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	missingPermissions: z.array(z.string()).optional(),
+	name: z.string().optional(),
+});
 
 export const zConnectionHealth = z.enum(["HEALTHY", "DEGRADED", "FAILED", "DISCONNECTED"]);
 
@@ -874,18 +910,6 @@ export const zConnectionReviews = z.object({
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export const zConnectionState = z.string();
-
-/**
- * Live state of the stored token of a connection
- */
-export const zConnectionTokenState = z.object({
-	accepted: z.boolean(),
-	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	last4: z.string().optional(),
-	lastActiveAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	missingPermissions: z.array(z.string()).optional(),
-	name: z.string().optional(),
-});
 
 export const zConsentStatus = z.object({
 	completed: z.boolean(),
@@ -1322,6 +1346,7 @@ export const zEmailTestResponse = z.object({
 
 export const zEmergencyGrant = z.object({
 	actorId: z.int(),
+	actorName: z.string().optional(),
 	endedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	id: z.int(),
@@ -1455,6 +1480,18 @@ export const zExportStatus = z.object({
 	id: z.int().optional(),
 	requestedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	status: z.string().optional(),
+});
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export const zFailedEventCloseReason = z.string();
+
+/**
+ * Closes a failed event that nobody will replay.
+ */
+export const zCloseFailedEvent = z.object({
+	reason: zFailedEventCloseReason,
 });
 
 /**
@@ -2669,9 +2706,11 @@ export const zIntegrationApp = z.object({
 	enabled: z.boolean(),
 	id: z.uuid(),
 	kind: z.string(),
+	linkedAccountCount: z.int(),
 	nativeAppId: z.string().optional(),
 	scopes: z.array(z.string()),
 	serverUrl: z.string(),
+	signInCount: z.int(),
 	signingSecretSetAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	version: z.int(),
 });
@@ -2695,6 +2734,9 @@ export const zIntegrationKind = z.string();
  * A provider event that failed for good: its provider, why, and whether someone replayed it.
  */
 export const zFailedEvent = z.object({
+	closeReason: zFailedEventCloseReason.optional(),
+	closedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	closedBy: z.int().optional(),
 	earliestRetryAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	errorClass: z.string(),
 	failedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
@@ -3147,6 +3189,20 @@ export const zLearningMaterial = z.object({
 });
 
 /**
+ * The words of one published version.
+ */
+export const zLearningVersionText = z.object({
+	name: z.string(),
+	number: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	page: z.string().nullable(),
+	pictures: z.array(zLearningPicture),
+	summary: z.string(),
+});
+
+/**
  * <code>side</code> names the side of a diff; a note on the file as it stands has none.
  */
 export const zLineNote = z.object({
@@ -3403,7 +3459,7 @@ export const zLlmUnmeasuredUsage = z.object({
 });
 
 /**
- * One workspace's month of spend, as an instance admin sees it
+ * One workspace's month of spend, as an organization admin sees it
  */
 export const zAdminWorkspaceLlmUsage = z.object({
 	displayName: z.string(),
@@ -3580,7 +3636,10 @@ export const zMcpTokenResponse = z.object({
 
 export const zMembershipRoleSource = z.enum(["PROVIDER", "PERSON"]);
 
-export const zMembershipWorkspaceRole = z.enum(["OWNER", "ADMIN", "MEMBER"]);
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export const zMembershipWorkspaceRole = z.string();
 
 export const zMemberRole = z.object({
 	role: zMembershipWorkspaceRole,
@@ -3783,6 +3842,7 @@ export const zOperatorStatementSettings = z.object({
 
 export const zOrganizationAdminOrganizationAction = z.enum([
 	"RENAME",
+	"CHANGE_HOST",
 	"SUSPEND",
 	"RESUME",
 	"REQUEST_ERASURE",
@@ -3791,12 +3851,38 @@ export const zOrganizationAdminOrganizationAction = z.enum([
 
 export const zChangeOrganizationRequest = z.object({
 	action: zOrganizationAdminOrganizationAction,
+	host: z.string().min(0).max(253).optional(),
 	name: z.string().min(0).max(255).optional(),
 	version: z.int(),
 });
 
 export const zOrganizationAdminRequest = z.object({
 	granted: z.boolean(),
+});
+
+/**
+ * The monthly AI limit of the organization and what counts toward it in the current month
+ */
+export const zOrganizationLlmBudget = z.object({
+	confirmedCostUsd: z.number(),
+	monthlyBudgetUsd: z.number().optional(),
+	paused: z.boolean(),
+	resetsAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	unknown: z.boolean(),
+	unmeasured: zLlmUnmeasuredUsage,
+});
+
+export const zOrganizationLlmBudgetRequest = z.object({
+	monthlyBudgetUsd: z.number().gte(0),
+});
+
+/**
+ * Monthly AI costs and budgets of the workspaces of one organization
+ */
+export const zOrganizationLlmUsageReport = z.object({
+	fx: zFxRateInfo.optional(),
+	month: z.string(),
+	workspaces: z.array(zAdminWorkspaceLlmUsage),
 });
 
 export const zOrganizationState = z.enum(["ACTIVE", "SUSPENDED", "ERASING"]);
@@ -3809,14 +3895,13 @@ export const zOrganizationUsage = z.object({
 });
 
 /**
- * Monthly installation and workspace spending for instance administrators
+ * Monthly spending on shared models for instance administrators
  */
 export const zAdminLlmUsageReport = z.object({
 	fx: zFxRateInfo.optional(),
 	installation: zInstallationUsage,
 	month: z.string(),
 	organizations: z.array(zOrganizationUsage),
-	workspaces: z.array(zAdminWorkspaceLlmUsage),
 });
 
 export const zOrganizationView = z.object({
@@ -5061,10 +5146,11 @@ export const zPublicUsage = z.object({
 });
 
 /**
- * The instance admin's view of the public usage page: whether it is on.
+ * The organization admin's view of the public usage page.
  */
 export const zPublicUsagePolicy = z.object({
 	allowed: z.boolean(),
+	chosen: z.boolean(),
 });
 
 export const zPublishLearningDraftRequest = z.object({
@@ -6650,6 +6736,11 @@ export const zSaveLearningCatalogEntryRequest = z.object({
 
 export const zSaveLearningDraftRequest = z.object({
 	content: zLearningContent,
+	currentVersion: z
+		.int()
+		.gt(0)
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
 	expectedRevision: z
 		.int()
 		.gt(0)
@@ -6867,6 +6958,7 @@ export const zOfferedLearning = z.object({
 	keyInUse: z.boolean(),
 	kind: zLearningKind,
 	material: z.array(zCatalogRef),
+	offeredTag: z.string(),
 	taken: z.boolean(),
 	text: zShownText,
 });
@@ -7289,6 +7381,10 @@ export const zSyncResourceStateType = z.enum([
 	"FILE",
 	"FOLDER",
 ]);
+
+export const zTakeOfferedLearningRequest = z.object({
+	offeredTag: z.string().min(0).max(64),
+});
 
 export const zTarget = z.object({
 	id: z.int(),
@@ -7752,6 +7848,28 @@ export const zUnavailableReference = z.object({
 	availability: z.string(),
 });
 
+export const zUnconfirmedAction = z.object({
+	action: zConnectionActionType.optional(),
+	endedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	id: z.uuid(),
+	itemId: z.int(),
+	undo: z.boolean(),
+});
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoUnconfirmedAction = z.object({
+	content: z.array(zUnconfirmedAction),
+	nextCursor: z.string().optional(),
+});
+
+export const zUnconfirmedActionResult = z.enum(["DONE", "NOT_DONE", "UNKNOWN"]);
+
+export const zUnconfirmedActionCheck = z.object({
+	result: zUnconfirmedActionResult,
+});
+
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
@@ -8133,6 +8251,13 @@ export const zReviewUsage = z.object({
 	calls: z.int(),
 	inputTokens: z.int(),
 	outputTokens: z.int(),
+});
+
+export const zUseLearningVersionRequest = z.object({
+	currentVersion: z
+		.int()
+		.gt(0)
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
 /**
@@ -9153,7 +9278,7 @@ export const zLearningDraftInfo = z.object({
 });
 
 /**
- * A published version. It stays as it is, also after a newer one.
+ * A published version. It stays as it is, also after a newer one. {@link LearningVersionTextDTO LearningVersionTextDTO} has its page.
  */
 export const zLearningVersion = z.object({
 	createdBy: zAccountRef.nullable(),
@@ -9164,8 +9289,6 @@ export const zLearningVersion = z.object({
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	page: z.string().nullable(),
-	pictures: z.array(zLearningPicture),
 	publishedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	sourceCommit: z.string().nullable(),
 	summary: z.string(),
@@ -9177,6 +9300,11 @@ export const zLearningVersion = z.object({
 export const zManagedLearningEntry = z.object({
 	color: z.string().nullable(),
 	competencies: z.array(zLearningRef),
+	currentVersion: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
 	draft: zLearningDraftInfo.nullable(),
 	icon: z.string().nullable(),
 	key: z.string(),
@@ -11904,6 +12032,7 @@ export const zWorkspaceLlmUsageReport = z.object({
 	instanceTotalCostUsd: z.number(),
 	instanceUnmeasured: zLlmUnmeasuredUsage,
 	month: z.string(),
+	organizationLimitReached: z.boolean(),
 	ownProviderBudgetChoice: zLlmBudgetChoice,
 	ownProviderBudgetVerdict: zLlmBudgetVerdict,
 	ownProviderInUse: z.boolean(),
@@ -12218,6 +12347,7 @@ export const zWorkspaceListItem = z.object({
 	linkHosts: z.array(z.string()),
 	onlyOwner: z.boolean(),
 	practicesEnabled: z.boolean(),
+	role: zMembershipWorkspaceRole,
 	sites: z.array(zProviderReference),
 	status: zWorkspaceStatus,
 	workSources: z.array(zProviderReference),

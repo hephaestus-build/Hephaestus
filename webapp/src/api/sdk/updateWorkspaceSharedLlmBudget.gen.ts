@@ -4,24 +4,24 @@ import type { RequestResult } from "../client";
 import { client } from "../client.gen";
 import type { Options } from "../sdk.gen";
 import type {
-	AdminUpdateWorkspaceLlmBudgetData,
-	AdminUpdateWorkspaceLlmBudgetErrors,
-	AdminUpdateWorkspaceLlmBudgetResponses,
+	UpdateWorkspaceSharedLlmBudgetData,
+	UpdateWorkspaceSharedLlmBudgetErrors,
+	UpdateWorkspaceSharedLlmBudgetResponses,
 } from "../types.gen";
 
 /**
- * Choose a workspace's monthly budget on host-funded LLM spend: an amount, or no limit
+ * Choose a workspace's monthly budget for shared models: an amount, or no limit
  */
-export const adminUpdateWorkspaceLlmBudget = <ThrowOnError extends boolean = false>(
-	options: Options<AdminUpdateWorkspaceLlmBudgetData, ThrowOnError>,
+export const updateWorkspaceSharedLlmBudget = <ThrowOnError extends boolean = false>(
+	options: Options<UpdateWorkspaceSharedLlmBudgetData, ThrowOnError>,
 ): RequestResult<
-	AdminUpdateWorkspaceLlmBudgetResponses,
-	AdminUpdateWorkspaceLlmBudgetErrors,
+	UpdateWorkspaceSharedLlmBudgetResponses,
+	UpdateWorkspaceSharedLlmBudgetErrors,
 	ThrowOnError
 > =>
 	(options.client ?? client).put<
-		AdminUpdateWorkspaceLlmBudgetResponses,
-		AdminUpdateWorkspaceLlmBudgetErrors,
+		UpdateWorkspaceSharedLlmBudgetResponses,
+		UpdateWorkspaceSharedLlmBudgetErrors,
 		ThrowOnError
 	>({
 		security: [

@@ -59,7 +59,8 @@ class CalibrationCallbacksTest {
         var basis = json.createArrayNode();
         basis.addObject().put("text", "Include a test.");
         var asked = new Criteria.Criterion(5, 37, words, basis, Set.of());
-        when(criteria.of(3, 12)).thenReturn(Optional.of(new Criteria.Questions(json.createArrayNode(), List.of(asked))));
+        when(criteria.of(3, 12))
+                .thenReturn(Optional.of(new Criteria.Questions(json.createArrayNode(), List.of(asked))));
         var body = json.createObjectNode();
         body.putObject("owner").put("kind", "case").put("id", conversation.toString());
         body.putObject("input").put("version", "12");

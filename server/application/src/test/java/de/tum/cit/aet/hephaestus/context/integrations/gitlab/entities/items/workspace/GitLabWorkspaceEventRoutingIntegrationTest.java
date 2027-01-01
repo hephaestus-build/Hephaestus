@@ -48,11 +48,11 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.RepositorySelectio
 import de.tum.cit.aet.hephaestus.context.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.TokenCheck;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.TokenCheck.Answer;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.TokenCheck.Question;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.TokenCheck;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSet.Hook;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSet;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSet.Hook;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;

@@ -208,7 +208,7 @@ export type AdminAccountView = {
 };
 
 /**
- * Monthly installation and workspace spending for instance administrators
+ * Monthly spending on shared models for instance administrators
  */
 export type AdminLlmUsageReport = {
 	/**
@@ -227,16 +227,12 @@ export type AdminLlmUsageReport = {
 	 * Shared model costs by organization, excluding installation-only calls
 	 */
 	organizations: Array<OrganizationUsage>;
-	/**
-	 * Workspaces in the acting organization, including those with no charges this month
-	 */
-	workspaces: Array<AdminWorkspaceLlmUsage>;
 };
 
 export type AdminLlmUsageReportInstallationBudgetChoice = "NOT_CHOSEN" | "UPGRADE" | "ADMIN";
 
 /**
- * One workspace's month of spend, as an instance admin sees it
+ * One workspace's month of spend, as an organization admin sees it
  */
 export type AdminWorkspaceLlmUsage = {
 	displayName: string;
@@ -1152,6 +1148,10 @@ export type ChangeKeysRequest = {
 
 export type ChangeOrganizationRequest = {
 	action: OrganizationAdminOrganizationAction;
+	/**
+	 * The new address. Everyone signs in again there, and the passkeys of the old address are removed.
+	 */
+	host?: string;
 	name?: string;
 	version: number;
 };
@@ -1345,6 +1345,13 @@ export type ChooseAction = {
 	enabled: boolean;
 };
 
+export type ChooseConnectionActions = {
+	/**
+	 * Every action that Hephaestus may take. An empty list makes the connection read-only.
+	 */
+	allowed: Array<ConnectionActionType>;
+};
+
 export type CitationCapabilities = {
 	commit?: CitationRequirement;
 	side?: CitationRequirement;
@@ -1386,6 +1393,13 @@ export type ClientTokenRequest = {
 	code: string;
 	codeVerifier: string;
 	redirectUri: string;
+};
+
+/**
+ * Closes a failed event that nobody will replay.
+ */
+export type CloseFailedEvent = {
+	reason: FailedEventCloseReason;
 };
 
 export type CloseResearchDisclosure = {
@@ -1657,6 +1671,27 @@ export type ConnectSlackRequest = {
 	kind: "SLACK";
 };
 
+export type ConnectionAction = {
+	action: ConnectionActionType;
+	/**
+	 * Whether Hephaestus may take this action. Each new connection starts with none.
+	 */
+	allowed: boolean;
+};
+
+/**
+ * Something that Hephaestus can do in a connected tool
+ */
+export type ConnectionActionType =
+	| "COMMENT"
+	| "REPLY"
+	| "REACT"
+	| "EDIT"
+	| "RESOLVE"
+	| "REOPEN"
+	| "DIRECT_MESSAGE"
+	| "ANNOUNCE";
+
 /**
  * A channel that a Slack connection includes, also one that is paused or waits for consent
  */
@@ -1732,6 +1767,40 @@ export type ConnectionChannelDetail = {
  */
 export type ConnectionChannelList = {
 	channels: Array<ConnectionChannel>;
+};
+
+/**
+ * What the provider says now about the access of a connection
+ */
+export type ConnectionCheck = {
+	/**
+	 * Whether the provider still accepts the stored access. False means revoked, expired, suspended or rejected.
+	 */
+	accepted: boolean;
+	/**
+	 * Whether the provider lets this connection write. The check does not write to find out. Absent if the provider does not say.
+	 */
+	canWrite?: boolean;
+	/**
+	 * When the token expires. Absent if it has no expiry or the provider does not tell it.
+	 */
+	expiresAt?: Date;
+	/**
+	 * Last four characters of the token, as the provider reports them
+	 */
+	last4?: string;
+	/**
+	 * When the provider last saw the token used
+	 */
+	lastActiveAt?: Date;
+	/**
+	 * Permissions that Hephaestus needs and the connection does not have, sorted. Empty when it has each one. Absent if the provider does not name them or refuses the access.
+	 */
+	missingPermissions?: Array<string>;
+	/**
+	 * The token's name at the provider. Absent if the provider does not tell it.
+	 */
+	name?: string;
 };
 
 /**
@@ -2170,36 +2239,6 @@ export type ConnectionSyncStatus = {
 	 * Whether the vendor webhook registration is present; null if not applicable/unknown
 	 */
 	webhookRegistered?: boolean;
-};
-
-/**
- * Live state of the stored token of a connection
- */
-export type ConnectionTokenState = {
-	/**
-	 * Whether the provider still accepts the stored token. False means revoked, expired or rejected.
-	 */
-	accepted: boolean;
-	/**
-	 * When the token expires. Absent for a token without an expiry.
-	 */
-	expiresAt?: Date;
-	/**
-	 * Last four characters of the token, as the provider reports them
-	 */
-	last4?: string;
-	/**
-	 * When the provider last saw the token used
-	 */
-	lastActiveAt?: Date;
-	/**
-	 * Permissions that Hephaestus requests and the token does not have, sorted. Empty when it has each one. Absent if the provider does not name them or refuses the token.
-	 */
-	missingPermissions?: Array<string>;
-	/**
-	 * The token's name at the provider. Absent if the token cannot read its own description.
-	 */
-	name?: string;
 };
 
 export type ConsentStatus = {
@@ -3472,6 +3511,17 @@ export type CursorPageDtoTestCase = {
 /**
  * One page of a list that a client reads forward with a cursor
  */
+export type CursorPageDtoUnconfirmedAction = {
+	content: Array<UnconfirmedAction>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
 export type CursorPageDtoWorkItemRow = {
 	content: Array<WorkItemRow>;
 	/**
@@ -3721,6 +3771,10 @@ export type EmailTestResponse = {
 
 export type EmergencyGrant = {
 	actorId: number;
+	/**
+	 * Name of the instance admin. Absent if the account is deleted.
+	 */
+	actorName?: string;
 	endedAt?: Date;
 	expiresAt: Date;
 	id: number;
@@ -4021,6 +4075,12 @@ export type Facts = {
  */
 export type FailedEvent = {
 	/**
+	 * Why nobody replays the event. Absent while the event is open.
+	 */
+	closeReason?: FailedEventCloseReason;
+	closedAt?: Date;
+	closedBy?: number;
+	/**
 	 * The earliest time a replay can run after a rate limit. The wait is at most 24 hours. Absent when no provider wait remains.
 	 */
 	earliestRetryAt?: Date;
@@ -4032,6 +4092,11 @@ export type FailedEvent = {
 	replayedAt?: Date;
 	replayedBy?: number;
 };
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type FailedEventCloseReason = string;
 
 export type Failure = {
 	at: string | null;
@@ -6165,14 +6230,25 @@ export type InstanceTools = {
 export type IntegrationApp = {
 	clientId: string;
 	clientSecretSetAt: Date;
+	/**
+	 * Active connections that use the app. The app cannot be removed while one does.
+	 */
 	connectionCount: number;
 	connections: Array<AppConnection>;
 	enabled: boolean;
 	id: string;
 	kind: string;
+	/**
+	 * People whose linked account depends on the app.
+	 */
+	linkedAccountCount: number;
 	nativeAppId?: string;
 	scopes: Array<string>;
 	serverUrl: string;
+	/**
+	 * Sign-in methods that use the app. The app cannot be removed while one does.
+	 */
+	signInCount: number;
 	signingSecretSetAt?: Date;
 	version: number;
 };
@@ -6613,7 +6689,7 @@ export type LearningReleaseDecision = {
 export type LearningState = "DRAFT" | "ACTIVE" | "ARCHIVED";
 
 /**
- * A published version. It stays as it is, also after a newer one.
+ * A published version. It stays as it is, also after a newer one. {@link LearningVersionTextDTO LearningVersionTextDTO} has its page.
  */
 export type LearningVersion = {
 	createdBy: AccountRef | null;
@@ -6621,10 +6697,19 @@ export type LearningVersion = {
 	fromCatalog: boolean;
 	name: string;
 	number: number;
-	page: string | null;
-	pictures: Array<LearningPicture>;
 	publishedAt: Date;
 	sourceCommit: string | null;
+	summary: string;
+};
+
+/**
+ * The words of one published version.
+ */
+export type LearningVersionText = {
+	name: string;
+	number: number;
+	page: string | null;
+	pictures: Array<LearningPicture>;
 	summary: string;
 };
 
@@ -7179,6 +7264,10 @@ export type LoginProviderView = {
 export type ManagedLearningEntry = {
 	color: string | null;
 	competencies: Array<LearningRef>;
+	/**
+	 * The number of the version in use. Null if nobody published the entry
+	 */
+	currentVersion: null | number;
 	draft: LearningDraftInfo | null;
 	icon: string | null;
 	key: string;
@@ -7326,7 +7415,10 @@ export type MemberRole = {
 
 export type MembershipRoleSource = "PROVIDER" | "PERSON";
 
-export type MembershipWorkspaceRole = "OWNER" | "ADMIN" | "MEMBER";
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type MembershipWorkspaceRole = string;
 
 /**
  * A Mentoring Plan as the admins of its workspace see it.
@@ -7676,6 +7768,10 @@ export type OfferedLearning = {
 	 * What explains a competency, in order. Each one has its own text to read
 	 */
 	material: Array<CatalogRef>;
+	/**
+	 * Stands for this text and the texts of its material. Send it when you take the entry
+	 */
+	offeredTag: string;
 	taken: boolean;
 	text: ShownText;
 };
@@ -8094,6 +8190,7 @@ export type OperatorStatementSettings = {
 
 export type OrganizationAdminOrganizationAction =
 	| "RENAME"
+	| "CHANGE_HOST"
 	| "SUSPEND"
 	| "RESUME"
 	| "REQUEST_ERASURE"
@@ -8101,6 +8198,61 @@ export type OrganizationAdminOrganizationAction =
 
 export type OrganizationAdminRequest = {
 	granted: boolean;
+};
+
+/**
+ * The monthly AI limit of the organization and what counts toward it in the current month
+ */
+export type OrganizationLlmBudget = {
+	/**
+	 * Confirmed cost in USD, for shared models and for providers of a workspace.
+	 */
+	confirmedCostUsd: number;
+	/**
+	 * Limit in USD for all workspaces and personal conversations of the organization. Absent = the organization sets no limit of its own.
+	 */
+	monthlyBudgetUsd?: number;
+	/**
+	 * Whether the limit pauses paid work now.
+	 */
+	paused: boolean;
+	/**
+	 * When the next month starts, in UTC.
+	 */
+	resetsAt: Date;
+	/**
+	 * True if a call has neither a price nor an upper bound.
+	 */
+	unknown: boolean;
+	/**
+	 * Calls that count at their upper bound.
+	 */
+	unmeasured: LlmUnmeasuredUsage;
+};
+
+export type OrganizationLlmBudgetRequest = {
+	/**
+	 * Limit in USD. 0 pauses paid work immediately.
+	 */
+	monthlyBudgetUsd: number;
+};
+
+/**
+ * Monthly AI costs and budgets of the workspaces of one organization
+ */
+export type OrganizationLlmUsageReport = {
+	/**
+	 * Display-only conversion when the instance has a display currency. Absent = show USD only. Applies to every USD amount in this response.
+	 */
+	fx?: FxRateInfo;
+	/**
+	 * Calendar month (UTC), ISO yyyy-MM
+	 */
+	month: string;
+	/**
+	 * All team workspaces, including those with no charges this month
+	 */
+	workspaces: Array<AdminWorkspaceLlmUsage>;
 };
 
 export type OrganizationState = "ACTIVE" | "SUSPENDED" | "ERASING";
@@ -10125,10 +10277,17 @@ export type PublicUsageFigures = {
 };
 
 /**
- * The instance admin's view of the public usage page: whether it is on.
+ * The organization admin's view of the public usage page.
  */
 export type PublicUsagePolicy = {
+	/**
+	 * Whether the page is on.
+	 */
 	allowed: boolean;
+	/**
+	 * Whether an organization admin chose this. False = the setting of the installation applies.
+	 */
+	chosen: boolean;
 };
 
 export type PublishLearningDraftRequest = {
@@ -12082,6 +12241,10 @@ export type SaveLearningCatalogEntryRequest = {
 export type SaveLearningDraftRequest = {
 	content: LearningContent;
 	/**
+	 * The version in use that a new draft starts from. Null to save a draft that exists
+	 */
+	currentVersion: null | number;
+	/**
 	 * The revision of the draft that the admin edited, or null to start a draft
 	 */
 	expectedRevision: null | number;
@@ -12967,6 +13130,13 @@ export type SyncResourceState = {
 
 export type SyncResourceStateType = "REPOSITORY" | "CHANNEL" | "COLLECTION" | "FILE" | "FOLDER";
 
+export type TakeOfferedLearningRequest = {
+	/**
+	 * the text that the admin read, with the texts of its material
+	 */
+	offeredTag: string;
+};
+
 export type Target = {
 	id: number;
 	name: string;
@@ -13258,6 +13428,32 @@ export type UnavailableReference = {
 	 */
 	availability: string;
 };
+
+export type UnconfirmedAction = {
+	/**
+	 * What Hephaestus tried to do. Absent when this server runs without the tool
+	 */
+	action?: ConnectionActionType;
+	/**
+	 * When Hephaestus stopped looking
+	 */
+	endedAt: Date;
+	id: string;
+	/**
+	 * The work item of the action
+	 */
+	itemId: number;
+	/**
+	 * Whether Hephaestus tried to take the action back
+	 */
+	undo: boolean;
+};
+
+export type UnconfirmedActionCheck = {
+	result: UnconfirmedActionResult;
+};
+
+export type UnconfirmedActionResult = "DONE" | "NOT_DONE" | "UNKNOWN";
 
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
@@ -13844,6 +14040,13 @@ export type UpdatedLaterCard = {
 export type UsageFundingSource = string;
 
 export type UsagePricingState = "PRICED" | "NO_CHARGE" | "UNPRICED";
+
+export type UseLearningVersionRequest = {
+	/**
+	 * the version that was in use when the admin chose another one
+	 */
+	currentVersion: number;
+};
 
 /**
  * The versions to use. Either all of them come into use, or none
@@ -15226,6 +15429,10 @@ export type WorkspaceListItem = {
 	 * Whether practice reviews are on
 	 */
 	practicesEnabled: boolean;
+	/**
+	 * Your role as a member of this workspace
+	 */
+	role: MembershipWorkspaceRole;
 	sites: Array<ProviderReference>;
 	/**
 	 * Current lifecycle status of the workspace
@@ -15469,7 +15676,7 @@ export type WorkspaceLlmUsageReport = {
 	 */
 	instanceBudgetVerdict: LlmBudgetVerdict;
 	/**
-	 * Monthly cap in USD on spend the host pays for (shared models); null when the budget has no amount, as instanceBudgetChoice says. Set by instance admins only — a workspace admin can see it but not change it.
+	 * Monthly cap in USD on spend the host pays for (shared models); null when the budget has no amount, as instanceBudgetChoice says. Set by organization admins only — a workspace admin can see it but not change it.
 	 */
 	instanceMonthlyBudgetUsd?: number;
 	/**
@@ -15488,6 +15695,10 @@ export type WorkspaceLlmUsageReport = {
 	 * Calendar month (UTC), ISO yyyy-MM
 	 */
 	month: string;
+	/**
+	 * Whether both are paused because of the monthly limit of the organization, which covers all its workspaces. An organization admin can raise it.
+	 */
+	organizationLimitReached: boolean;
 	/**
 	 * What the budget of the workspace's own provider is: a limit, no limit, or no choice yet.
 	 */
@@ -16470,6 +16681,10 @@ export type ListInstanceAppsData = {
 
 export type ListInstanceAppsErrors = {
 	/**
+	 * The account is not an instance admin in the first organization, or needs a recent sign-in
+	 */
+	403: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -16483,7 +16698,7 @@ export type ListInstanceAppsError = ListInstanceAppsErrors[keyof ListInstanceApp
 
 export type ListInstanceAppsResponses = {
 	/**
-	 * OK
+	 * The providers and the registered apps
 	 */
 	200: AppRegistrations;
 };
@@ -16499,6 +16714,18 @@ export type RegisterInstanceAppData = {
 
 export type RegisterInstanceAppErrors = {
 	/**
+	 * The app cannot have these values. The answer says what to change.
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an instance admin in the first organization, or needs a recent sign-in
+	 */
+	403: ProblemDetail;
+	/**
+	 * An enabled app for this server exists
+	 */
+	409: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -16512,13 +16739,57 @@ export type RegisterInstanceAppError = RegisterInstanceAppErrors[keyof RegisterI
 
 export type RegisterInstanceAppResponses = {
 	/**
-	 * OK
+	 * The app is registered
 	 */
-	200: IntegrationApp;
+	201: IntegrationApp;
 };
 
 export type RegisterInstanceAppResponse =
 	RegisterInstanceAppResponses[keyof RegisterInstanceAppResponses];
+
+export type RemoveInstanceAppData = {
+	body?: never;
+	path: {
+		id: string;
+	};
+	query?: never;
+	url: "/admin/instance/integration-apps/{id}";
+};
+
+export type RemoveInstanceAppErrors = {
+	/**
+	 * The account is not an instance admin in the first organization, or needs a recent sign-in
+	 */
+	403: ProblemDetail;
+	/**
+	 * No such app
+	 */
+	404: ProblemDetail;
+	/**
+	 * A connection or a sign-in method uses the app
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type RemoveInstanceAppError = RemoveInstanceAppErrors[keyof RemoveInstanceAppErrors];
+
+export type RemoveInstanceAppResponses = {
+	/**
+	 * The app is removed
+	 */
+	204: void;
+};
+
+export type RemoveInstanceAppResponse =
+	RemoveInstanceAppResponses[keyof RemoveInstanceAppResponses];
 
 export type UpdateInstanceAppData = {
 	body: UpdateAppWritable;
@@ -16530,6 +16801,22 @@ export type UpdateInstanceAppData = {
 };
 
 export type UpdateInstanceAppErrors = {
+	/**
+	 * The app cannot have these values. The answer says what to change.
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an instance admin in the first organization, or needs a recent sign-in
+	 */
+	403: ProblemDetail;
+	/**
+	 * No such app
+	 */
+	404: ProblemDetail;
+	/**
+	 * The app changed, or another app for this server is enabled
+	 */
+	409: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */
@@ -16544,7 +16831,7 @@ export type UpdateInstanceAppError = UpdateInstanceAppErrors[keyof UpdateInstanc
 
 export type UpdateInstanceAppResponses = {
 	/**
-	 * OK
+	 * The app is changed
 	 */
 	200: IntegrationApp;
 };
@@ -16561,6 +16848,10 @@ export type ListOrganizationAppsData = {
 
 export type ListOrganizationAppsErrors = {
 	/**
+	 * The account is not an admin of this organization, or needs a recent sign-in
+	 */
+	403: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -16575,7 +16866,7 @@ export type ListOrganizationAppsError =
 
 export type ListOrganizationAppsResponses = {
 	/**
-	 * OK
+	 * The providers and the registered apps
 	 */
 	200: AppRegistrations;
 };
@@ -16592,6 +16883,18 @@ export type RegisterOrganizationAppData = {
 
 export type RegisterOrganizationAppErrors = {
 	/**
+	 * The app cannot have these values. The answer says what to change.
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this organization, or needs a recent sign-in
+	 */
+	403: ProblemDetail;
+	/**
+	 * An enabled app for this server exists
+	 */
+	409: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -16606,13 +16909,58 @@ export type RegisterOrganizationAppError =
 
 export type RegisterOrganizationAppResponses = {
 	/**
-	 * OK
+	 * The app is registered
 	 */
-	200: IntegrationApp;
+	201: IntegrationApp;
 };
 
 export type RegisterOrganizationAppResponse =
 	RegisterOrganizationAppResponses[keyof RegisterOrganizationAppResponses];
+
+export type RemoveOrganizationAppData = {
+	body?: never;
+	path: {
+		id: string;
+	};
+	query?: never;
+	url: "/admin/integration-apps/{id}";
+};
+
+export type RemoveOrganizationAppErrors = {
+	/**
+	 * The account is not an admin of this organization, or needs a recent sign-in
+	 */
+	403: ProblemDetail;
+	/**
+	 * No such app
+	 */
+	404: ProblemDetail;
+	/**
+	 * A connection or a sign-in method uses the app
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type RemoveOrganizationAppError =
+	RemoveOrganizationAppErrors[keyof RemoveOrganizationAppErrors];
+
+export type RemoveOrganizationAppResponses = {
+	/**
+	 * The app is removed
+	 */
+	204: void;
+};
+
+export type RemoveOrganizationAppResponse =
+	RemoveOrganizationAppResponses[keyof RemoveOrganizationAppResponses];
 
 export type UpdateOrganizationAppData = {
 	body: UpdateAppWritable;
@@ -16624,6 +16972,22 @@ export type UpdateOrganizationAppData = {
 };
 
 export type UpdateOrganizationAppErrors = {
+	/**
+	 * The app cannot have these values. The answer says what to change.
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this organization, or needs a recent sign-in
+	 */
+	403: ProblemDetail;
+	/**
+	 * No such app
+	 */
+	404: ProblemDetail;
+	/**
+	 * The app changed, or another app for this server is enabled
+	 */
+	409: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */
@@ -16639,7 +17003,7 @@ export type UpdateOrganizationAppError =
 
 export type UpdateOrganizationAppResponses = {
 	/**
-	 * OK
+	 * The app is changed
 	 */
 	200: IntegrationApp;
 };
@@ -17656,6 +18020,132 @@ export type AdminUpdateNewWorkspaceLlmBudgetResponses = {
 
 export type AdminUpdateNewWorkspaceLlmBudgetResponse =
 	AdminUpdateNewWorkspaceLlmBudgetResponses[keyof AdminUpdateNewWorkspaceLlmBudgetResponses];
+
+export type ResetOrganizationLlmBudgetData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/admin/llm/organization-budget";
+};
+
+export type ResetOrganizationLlmBudgetErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ResetOrganizationLlmBudgetError =
+	ResetOrganizationLlmBudgetErrors[keyof ResetOrganizationLlmBudgetErrors];
+
+export type ResetOrganizationLlmBudgetResponses = {
+	/**
+	 * OK
+	 */
+	200: OrganizationLlmBudget;
+};
+
+export type ResetOrganizationLlmBudgetResponse =
+	ResetOrganizationLlmBudgetResponses[keyof ResetOrganizationLlmBudgetResponses];
+
+export type GetOrganizationLlmBudgetData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/admin/llm/organization-budget";
+};
+
+export type GetOrganizationLlmBudgetErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetOrganizationLlmBudgetError =
+	GetOrganizationLlmBudgetErrors[keyof GetOrganizationLlmBudgetErrors];
+
+export type GetOrganizationLlmBudgetResponses = {
+	/**
+	 * OK
+	 */
+	200: OrganizationLlmBudget;
+};
+
+export type GetOrganizationLlmBudgetResponse =
+	GetOrganizationLlmBudgetResponses[keyof GetOrganizationLlmBudgetResponses];
+
+export type UpdateOrganizationLlmBudgetData = {
+	body: OrganizationLlmBudgetRequest;
+	path?: never;
+	query?: never;
+	url: "/admin/llm/organization-budget";
+};
+
+export type UpdateOrganizationLlmBudgetErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type UpdateOrganizationLlmBudgetError =
+	UpdateOrganizationLlmBudgetErrors[keyof UpdateOrganizationLlmBudgetErrors];
+
+export type UpdateOrganizationLlmBudgetResponses = {
+	/**
+	 * OK
+	 */
+	200: OrganizationLlmBudget;
+};
+
+export type UpdateOrganizationLlmBudgetResponse =
+	UpdateOrganizationLlmBudgetResponses[keyof UpdateOrganizationLlmBudgetResponses];
+
+export type GetOrganizationLlmUsageReportData = {
+	body?: never;
+	path?: never;
+	query?: {
+		month?: string;
+	};
+	url: "/admin/llm/organization-usage";
+};
+
+export type GetOrganizationLlmUsageReportErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetOrganizationLlmUsageReportError =
+	GetOrganizationLlmUsageReportErrors[keyof GetOrganizationLlmUsageReportErrors];
+
+export type GetOrganizationLlmUsageReportResponses = {
+	/**
+	 * OK
+	 */
+	200: OrganizationLlmUsageReport;
+};
+
+export type GetOrganizationLlmUsageReportResponse =
+	GetOrganizationLlmUsageReportResponses[keyof GetOrganizationLlmUsageReportResponses];
 
 export type AdminGetPersonalAiSettingsData = {
 	body?: never;
@@ -20333,6 +20823,37 @@ export type AdminHoldProviderChangesResponses = {
 export type AdminHoldProviderChangesResponse =
 	AdminHoldProviderChangesResponses[keyof AdminHoldProviderChangesResponses];
 
+export type ResetPublicUsagePolicyData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/admin/settings/public-usage";
+};
+
+export type ResetPublicUsagePolicyErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ResetPublicUsagePolicyError =
+	ResetPublicUsagePolicyErrors[keyof ResetPublicUsagePolicyErrors];
+
+export type ResetPublicUsagePolicyResponses = {
+	/**
+	 * OK
+	 */
+	200: PublicUsagePolicy;
+};
+
+export type ResetPublicUsagePolicyResponse =
+	ResetPublicUsagePolicyResponses[keyof ResetPublicUsagePolicyResponses];
+
 export type GetPublicUsagePolicyData = {
 	body?: never;
 	path?: never;
@@ -20695,7 +21216,7 @@ export type ListEmergencyAccessResponses = {
 export type ListEmergencyAccessResponse =
 	ListEmergencyAccessResponses[keyof ListEmergencyAccessResponses];
 
-export type AdminUpdateWorkspaceLlmBudgetData = {
+export type UpdateWorkspaceSharedLlmBudgetData = {
 	body: UpdateLlmBudgetRequest;
 	path: {
 		workspaceSlug: string;
@@ -20704,7 +21225,7 @@ export type AdminUpdateWorkspaceLlmBudgetData = {
 	url: "/admin/workspaces/{workspaceSlug}/llm/budget";
 };
 
-export type AdminUpdateWorkspaceLlmBudgetErrors = {
+export type UpdateWorkspaceSharedLlmBudgetErrors = {
 	/**
 	 * The body has neither an amount nor unlimited: true, or both (budget-choice-required)
 	 */
@@ -20719,18 +21240,53 @@ export type AdminUpdateWorkspaceLlmBudgetErrors = {
 	"5XX": ProblemDetail;
 };
 
-export type AdminUpdateWorkspaceLlmBudgetError =
-	AdminUpdateWorkspaceLlmBudgetErrors[keyof AdminUpdateWorkspaceLlmBudgetErrors];
+export type UpdateWorkspaceSharedLlmBudgetError =
+	UpdateWorkspaceSharedLlmBudgetErrors[keyof UpdateWorkspaceSharedLlmBudgetErrors];
 
-export type AdminUpdateWorkspaceLlmBudgetResponses = {
+export type UpdateWorkspaceSharedLlmBudgetResponses = {
 	/**
 	 * Budget chosen
 	 */
 	204: void;
 };
 
-export type AdminUpdateWorkspaceLlmBudgetResponse =
-	AdminUpdateWorkspaceLlmBudgetResponses[keyof AdminUpdateWorkspaceLlmBudgetResponses];
+export type UpdateWorkspaceSharedLlmBudgetResponse =
+	UpdateWorkspaceSharedLlmBudgetResponses[keyof UpdateWorkspaceSharedLlmBudgetResponses];
+
+export type GetOrganizationWorkspaceLlmUsageReportData = {
+	body?: never;
+	path: {
+		workspaceSlug: string;
+	};
+	query?: {
+		month?: string;
+	};
+	url: "/admin/workspaces/{workspaceSlug}/llm/usage";
+};
+
+export type GetOrganizationWorkspaceLlmUsageReportErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetOrganizationWorkspaceLlmUsageReportError =
+	GetOrganizationWorkspaceLlmUsageReportErrors[keyof GetOrganizationWorkspaceLlmUsageReportErrors];
+
+export type GetOrganizationWorkspaceLlmUsageReportResponses = {
+	/**
+	 * OK
+	 */
+	200: WorkspaceLlmUsageReport;
+};
+
+export type GetOrganizationWorkspaceLlmUsageReportResponse =
+	GetOrganizationWorkspaceLlmUsageReportResponses[keyof GetOrganizationWorkspaceLlmUsageReportResponses];
 
 export type GetClientSignInConfigurationData = {
 	body?: never;
@@ -25893,6 +26449,100 @@ export type ContinueStartedSetupResponses = {
 export type ContinueStartedSetupResponse =
 	ContinueStartedSetupResponses[keyof ContinueStartedSetupResponses];
 
+export type ListConnectionActionsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/actions";
+};
+
+export type ListConnectionActionsErrors = {
+	/**
+	 * The account is not an admin of this workspace, or the change needs a recent sign-in
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no connection with this ID, or it is not active and cannot change
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListConnectionActionsError =
+	ListConnectionActionsErrors[keyof ListConnectionActionsErrors];
+
+export type ListConnectionActionsResponses = {
+	/**
+	 * Each action that the tool of this connection supports
+	 */
+	200: Array<ConnectionAction>;
+};
+
+export type ListConnectionActionsResponse =
+	ListConnectionActionsResponses[keyof ListConnectionActionsResponses];
+
+export type ChooseConnectionActionsData = {
+	body: ChooseConnectionActions;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/actions";
+};
+
+export type ChooseConnectionActionsErrors = {
+	/**
+	 * The tool of this connection does not support one of the actions
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this workspace, or the change needs a recent sign-in
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no connection with this ID, or it is not active and cannot change
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ChooseConnectionActionsError =
+	ChooseConnectionActionsErrors[keyof ChooseConnectionActionsErrors];
+
+export type ChooseConnectionActionsResponses = {
+	/**
+	 * Each action after the change
+	 */
+	200: Array<ConnectionAction>;
+};
+
+export type ChooseConnectionActionsResponse =
+	ChooseConnectionActionsResponses[keyof ChooseConnectionActionsResponses];
+
 export type ListConnectionChannelsData = {
 	body?: never;
 	path: {
@@ -26357,6 +27007,61 @@ export type ListConnectionChannelConsentEventsResponses = {
 
 export type ListConnectionChannelConsentEventsResponse =
 	ListConnectionChannelConsentEventsResponses[keyof ListConnectionChannelConsentEventsResponses];
+
+export type CheckConnectionData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/check";
+};
+
+export type CheckConnectionErrors = {
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no active connection with this ID, or the connection has no credential
+	 */
+	404: ProblemDetail;
+	/**
+	 * The integration is off on this server
+	 */
+	409: ProblemDetail;
+	/**
+	 * The provider gave no answer about the connection
+	 */
+	502: ProblemDetail;
+	/**
+	 * The provider limits requests; Retry-After says when to try again
+	 */
+	503: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type CheckConnectionError = CheckConnectionErrors[keyof CheckConnectionErrors];
+
+export type CheckConnectionResponses = {
+	/**
+	 * What the provider says about the connection
+	 */
+	200: ConnectionCheck;
+};
+
+export type CheckConnectionResponse = CheckConnectionResponses[keyof CheckConnectionResponses];
 
 export type ListConnectionCollectionsData = {
 	body?: never;
@@ -28252,63 +28957,6 @@ export type ListConnectionSyncResourcesResponses = {
 export type ListConnectionSyncResourcesResponse =
 	ListConnectionSyncResourcesResponses[keyof ListConnectionSyncResourcesResponses];
 
-export type GetConnectionTokenStateData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		connectionId: number;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/token";
-};
-
-export type GetConnectionTokenStateErrors = {
-	/**
-	 * The account is not an admin of this workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * The workspace has no active connection with this ID, or the connection has no token
-	 */
-	404: ProblemDetail;
-	/**
-	 * Hephaestus cannot read the state of a token of this integration
-	 */
-	409: ProblemDetail;
-	/**
-	 * The provider gave no answer about the token
-	 */
-	502: ProblemDetail;
-	/**
-	 * The provider limits requests; Retry-After says when to try again
-	 */
-	503: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetConnectionTokenStateError =
-	GetConnectionTokenStateErrors[keyof GetConnectionTokenStateErrors];
-
-export type GetConnectionTokenStateResponses = {
-	/**
-	 * The state of the stored token
-	 */
-	200: ConnectionTokenState;
-};
-
-export type GetConnectionTokenStateResponse =
-	GetConnectionTokenStateResponses[keyof GetConnectionTokenStateResponses];
-
 export type ReplaceConnectionTokenData = {
 	body: ReplaceConnectionTokenRequest;
 	path: {
@@ -28373,6 +29021,100 @@ export type ReplaceConnectionTokenResponses = {
 
 export type ReplaceConnectionTokenResponse =
 	ReplaceConnectionTokenResponses[keyof ReplaceConnectionTokenResponses];
+
+export type ListUnconfirmedActionsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query?: {
+		cursor?: string;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/unconfirmed-actions";
+};
+
+export type ListUnconfirmedActionsErrors = {
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace does not exist, or the account cannot open it
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListUnconfirmedActionsError =
+	ListUnconfirmedActionsErrors[keyof ListUnconfirmedActionsErrors];
+
+export type ListUnconfirmedActionsResponses = {
+	/**
+	 * A page of actions, oldest first
+	 */
+	200: CursorPageDtoUnconfirmedAction;
+};
+
+export type ListUnconfirmedActionsResponse =
+	ListUnconfirmedActionsResponses[keyof ListUnconfirmedActionsResponses];
+
+export type CheckUnconfirmedActionData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+		actionId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/unconfirmed-actions/{actionId}/checks";
+};
+
+export type CheckUnconfirmedActionErrors = {
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The connection has no action with this ID whose outcome is unknown
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type CheckUnconfirmedActionError =
+	CheckUnconfirmedActionErrors[keyof CheckUnconfirmedActionErrors];
+
+export type CheckUnconfirmedActionResponses = {
+	/**
+	 * What the provider says about the action
+	 */
+	200: UnconfirmedActionCheck;
+};
+
+export type CheckUnconfirmedActionResponse =
+	CheckUnconfirmedActionResponses[keyof CheckUnconfirmedActionResponses];
 
 export type DisconnectConnectionData = {
 	body?: never;
@@ -29109,6 +29851,10 @@ export type ListFailedEventsData = {
 		workspaceSlug: string;
 	};
 	query?: {
+		/**
+		 * Whether to list the closed events instead of the open ones
+		 */
+		closed?: boolean;
 		cursor?: string;
 		size?: number;
 	};
@@ -29148,6 +29894,93 @@ export type ListFailedEventsResponses = {
 };
 
 export type ListFailedEventsResponse = ListFailedEventsResponses[keyof ListFailedEventsResponses];
+
+export type ReopenFailedEventData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		id: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/failed-events/{id}/closure";
+};
+
+export type ReopenFailedEventErrors = {
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no failed event with this ID
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ReopenFailedEventError = ReopenFailedEventErrors[keyof ReopenFailedEventErrors];
+
+export type ReopenFailedEventResponses = {
+	/**
+	 * The failed event, which is open again
+	 */
+	200: FailedEvent;
+};
+
+export type ReopenFailedEventResponse =
+	ReopenFailedEventResponses[keyof ReopenFailedEventResponses];
+
+export type CloseFailedEventData = {
+	body: CloseFailedEvent;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		id: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/failed-events/{id}/closure";
+};
+
+export type CloseFailedEventErrors = {
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no failed event with this ID
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type CloseFailedEventError = CloseFailedEventErrors[keyof CloseFailedEventErrors];
+
+export type CloseFailedEventResponses = {
+	/**
+	 * The closed event
+	 */
+	200: FailedEvent;
+};
+
+export type CloseFailedEventResponse = CloseFailedEventResponses[keyof CloseFailedEventResponses];
 
 export type ReplayFailedEventData = {
 	body?: never;
@@ -29686,11 +30519,11 @@ export type ListWorkspaceAppsData = {
 
 export type ListWorkspaceAppsErrors = {
 	/**
-	 * The account cannot manage apps in this workspace
+	 * The account is not an admin of this workspace, or needs a recent sign-in
 	 */
 	403: ProblemDetail;
 	/**
-	 * The workspace or app is unavailable to this account
+	 * The workspace does not exist for this account, or it has no such app
 	 */
 	404: ProblemDetail;
 	/**
@@ -29707,7 +30540,7 @@ export type ListWorkspaceAppsError = ListWorkspaceAppsErrors[keyof ListWorkspace
 
 export type ListWorkspaceAppsResponses = {
 	/**
-	 * The workspace apps
+	 * The providers and the registered apps
 	 */
 	200: AppRegistrations;
 };
@@ -29729,19 +30562,19 @@ export type RegisterWorkspaceAppData = {
 
 export type RegisterWorkspaceAppErrors = {
 	/**
-	 * The app settings are invalid
+	 * The app cannot have these values. The answer says what to change.
 	 */
 	400: ProblemDetail;
 	/**
-	 * The account cannot manage apps in this workspace
+	 * The account is not an admin of this workspace, or needs a recent sign-in
 	 */
 	403: ProblemDetail;
 	/**
-	 * The workspace or app is unavailable to this account
+	 * The workspace does not exist for this account, or it has no such app
 	 */
 	404: ProblemDetail;
 	/**
-	 * The app changed or another app is active on this server
+	 * An enabled app for this server exists
 	 */
 	409: ProblemDetail;
 	/**
@@ -29763,13 +30596,61 @@ export type RegisterWorkspaceAppError =
 
 export type RegisterWorkspaceAppResponses = {
 	/**
-	 * The registered app
+	 * The app is registered
 	 */
 	201: IntegrationApp;
 };
 
 export type RegisterWorkspaceAppResponse =
 	RegisterWorkspaceAppResponses[keyof RegisterWorkspaceAppResponses];
+
+export type RemoveWorkspaceAppData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		id: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/integration-apps/{id}";
+};
+
+export type RemoveWorkspaceAppErrors = {
+	/**
+	 * The account is not an admin of this workspace, or needs a recent sign-in
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace does not exist for this account, or it has no such app
+	 */
+	404: ProblemDetail;
+	/**
+	 * A connection or a sign-in method uses the app
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type RemoveWorkspaceAppError = RemoveWorkspaceAppErrors[keyof RemoveWorkspaceAppErrors];
+
+export type RemoveWorkspaceAppResponses = {
+	/**
+	 * The app is removed
+	 */
+	204: void;
+};
+
+export type RemoveWorkspaceAppResponse =
+	RemoveWorkspaceAppResponses[keyof RemoveWorkspaceAppResponses];
 
 export type UpdateWorkspaceAppData = {
 	body: UpdateAppWritable;
@@ -29786,19 +30667,19 @@ export type UpdateWorkspaceAppData = {
 
 export type UpdateWorkspaceAppErrors = {
 	/**
-	 * The app settings are invalid
+	 * The app cannot have these values. The answer says what to change.
 	 */
 	400: ProblemDetail;
 	/**
-	 * The account cannot manage apps in this workspace
+	 * The account is not an admin of this workspace, or needs a recent sign-in
 	 */
 	403: ProblemDetail;
 	/**
-	 * The workspace or app is unavailable to this account
+	 * The workspace does not exist for this account, or it has no such app
 	 */
 	404: ProblemDetail;
 	/**
-	 * The app changed or another app is active on this server
+	 * The app changed, or another app for this server is enabled
 	 */
 	409: ProblemDetail;
 	/**
@@ -29819,7 +30700,7 @@ export type UpdateWorkspaceAppError = UpdateWorkspaceAppErrors[keyof UpdateWorks
 
 export type UpdateWorkspaceAppResponses = {
 	/**
-	 * The updated app
+	 * The app is changed
 	 */
 	200: IntegrationApp;
 };
@@ -29899,7 +30780,7 @@ export type GetOfferedLearningResponse =
 	GetOfferedLearningResponses[keyof GetOfferedLearningResponses];
 
 export type TakeFromLearningCatalogData = {
-	body?: never;
+	body: TakeOfferedLearningRequest;
 	path: {
 		/**
 		 * Workspace slug
@@ -29913,7 +30794,7 @@ export type TakeFromLearningCatalogData = {
 
 export type TakeFromLearningCatalogErrors = {
 	/**
-	 * The workspace has an entry of its own with this key
+	 * The workspace has an entry of its own with this key, or the catalog has another text now
 	 */
 	409: ProblemDetail;
 	/**
@@ -30092,13 +30973,22 @@ export type DeleteLearningEntryData = {
 		workspaceSlug: string;
 		key: string;
 	};
-	query?: never;
+	query?: {
+		/**
+		 * The version that was in use. Leave it out if nobody published the entry
+		 */
+		currentVersion?: number;
+		/**
+		 * The revision of the draft. Leave it out if there was none
+		 */
+		draftRevision?: number;
+	};
 	url: "/workspaces/{workspaceSlug}/learning/entries/{key}";
 };
 
 export type DeleteLearningEntryErrors = {
 	/**
-	 * A criterion, a Check or a Finding names the entry
+	 * A criterion, a Check or a Finding names the entry. Or: Somebody changed the entry after the admin opened it
 	 */
 	409: ProblemDetail;
 	/**
@@ -30510,8 +31400,45 @@ export type ListLearningVersionsResponses = {
 export type ListLearningVersionsResponse =
 	ListLearningVersionsResponses[keyof ListLearningVersionsResponses];
 
-export type UseLearningVersionData = {
+export type GetLearningVersionData = {
 	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		key: string;
+		number: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/learning/entries/{key}/versions/{number}";
+};
+
+export type GetLearningVersionErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetLearningVersionError = GetLearningVersionErrors[keyof GetLearningVersionErrors];
+
+export type GetLearningVersionResponses = {
+	/**
+	 * OK
+	 */
+	200: LearningVersionText;
+};
+
+export type GetLearningVersionResponse =
+	GetLearningVersionResponses[keyof GetLearningVersionResponses];
+
+export type UseLearningVersionData = {
+	body: UseLearningVersionRequest;
 	path: {
 		/**
 		 * Workspace slug
@@ -30526,6 +31453,10 @@ export type UseLearningVersionData = {
 
 export type UseLearningVersionErrors = {
 	/**
+	 * Somebody changed the entry after the admin opened it
+	 */
+	409: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -30539,7 +31470,7 @@ export type UseLearningVersionError = UseLearningVersionErrors[keyof UseLearning
 
 export type UseLearningVersionResponses = {
 	/**
-	 * OK
+	 * The entry as people read it
 	 */
 	200: LearningEntry;
 };

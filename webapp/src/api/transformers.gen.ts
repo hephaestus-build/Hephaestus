@@ -48,9 +48,11 @@ import type {
 	CancelErasureResponse,
 	CancelReviewResponse,
 	ChangeOrganizationResponse,
+	CheckConnectionResponse,
 	CheckResearchRemovalsResponse,
 	ClearConversationVoteResponse,
 	ClearOwnFeedbackResponseResponse,
+	CloseFailedEventResponse,
 	ContinueStartedSetupResponse,
 	CreateCheckMarkResponse,
 	CreateConnectionResponse,
@@ -84,7 +86,6 @@ import type {
 	GetConnectionProjectResponse,
 	GetConnectionRepositoryResponse,
 	GetConnectionSyncStatusResponse,
-	GetConnectionTokenStateResponse,
 	GetConversationResponse,
 	GetConversationThreadResponse,
 	GetDataExportStatusResponse,
@@ -113,6 +114,9 @@ import type {
 	GetMentoringPlanVersionResponse,
 	GetMyPersonResponse,
 	GetMyReviewResponse,
+	GetOrganizationLlmBudgetResponse,
+	GetOrganizationLlmUsageReportResponse,
+	GetOrganizationWorkspaceLlmUsageReportResponse,
 	GetOutlineDocumentResponse,
 	GetOutlineInsightsResponse,
 	GetOwnCheckResponse,
@@ -240,6 +244,7 @@ import type {
 	ListStartedSetupsResponse,
 	ListTestCasesResponse,
 	ListToolsResponse,
+	ListUnconfirmedActionsResponse,
 	ListWorkItemsResponse,
 	ListWorkspaceAppsResponse,
 	ListWorkspaceConfigAuditEventsResponse,
@@ -267,6 +272,7 @@ import type {
 	RemoveCheckMarkResponse,
 	RemoveFeedbackCommentResponse,
 	RemoveMentoringPlanContactResponse,
+	ReopenFailedEventResponse,
 	ReorderPracticeGroupsResponse,
 	RepeatMyCheckResponse,
 	ReplaceOwnFeedbackResponseResponse,
@@ -274,6 +280,7 @@ import type {
 	ReplayFailedEventResponse,
 	RequestReviewResponse,
 	ResetGroupToCatalogResponse,
+	ResetOrganizationLlmBudgetResponse,
 	ResetPracticeToCatalogResponse,
 	ResolveReviewContextResponse,
 	ResolveWorkAcrossWorkspacesResponse,
@@ -314,6 +321,7 @@ import type {
 	UpdateFeaturesResponse,
 	UpdateInstanceAppResponse,
 	UpdateOrganizationAppResponse,
+	UpdateOrganizationLlmBudgetResponse,
 	UpdatePracticeGroupResponse,
 	UpdatePracticeResponse,
 	UpdateProductFeedbackDestinationsResponse,
@@ -568,8 +576,48 @@ export const adminUpdateLlmModelSharingResponseTransformer = async (
 	return data;
 };
 
+const organizationLlmBudgetSchemaResponseTransformer = (data: any) => {
+	data.resetsAt = new Date(data.resetsAt);
+	return data;
+};
+
+export const resetOrganizationLlmBudgetResponseTransformer = async (
+	data: any,
+): Promise<ResetOrganizationLlmBudgetResponse> => {
+	data = organizationLlmBudgetSchemaResponseTransformer(data);
+	return data;
+};
+
+export const getOrganizationLlmBudgetResponseTransformer = async (
+	data: any,
+): Promise<GetOrganizationLlmBudgetResponse> => {
+	data = organizationLlmBudgetSchemaResponseTransformer(data);
+	return data;
+};
+
+export const updateOrganizationLlmBudgetResponseTransformer = async (
+	data: any,
+): Promise<UpdateOrganizationLlmBudgetResponse> => {
+	data = organizationLlmBudgetSchemaResponseTransformer(data);
+	return data;
+};
+
 const fxRateInfoSchemaResponseTransformer = (data: any) => {
 	data.rateDate = new Date(data.rateDate);
+	return data;
+};
+
+const organizationLlmUsageReportSchemaResponseTransformer = (data: any) => {
+	if (data.fx) {
+		data.fx = fxRateInfoSchemaResponseTransformer(data.fx);
+	}
+	return data;
+};
+
+export const getOrganizationLlmUsageReportResponseTransformer = async (
+	data: any,
+): Promise<GetOrganizationLlmUsageReportResponse> => {
+	data = organizationLlmUsageReportSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -1022,6 +1070,26 @@ export const listEmergencyAccessResponseTransformer = async (
 	data: any,
 ): Promise<ListEmergencyAccessResponse> => {
 	data = data.map((item: any) => emergencyGrantSchemaResponseTransformer(item));
+	return data;
+};
+
+const llmUsageByDaySchemaResponseTransformer = (data: any) => {
+	data.day = new Date(data.day);
+	return data;
+};
+
+const workspaceLlmUsageReportSchemaResponseTransformer = (data: any) => {
+	data.byDay = data.byDay.map((item: any) => llmUsageByDaySchemaResponseTransformer(item));
+	if (data.fx) {
+		data.fx = fxRateInfoSchemaResponseTransformer(data.fx);
+	}
+	return data;
+};
+
+export const getOrganizationWorkspaceLlmUsageReportResponseTransformer = async (
+	data: any,
+): Promise<GetOrganizationWorkspaceLlmUsageReportResponse> => {
+	data = workspaceLlmUsageReportSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -1932,6 +2000,23 @@ export const listConnectionChannelConsentEventsResponseTransformer = async (
 	return data;
 };
 
+const connectionCheckSchemaResponseTransformer = (data: any) => {
+	if (data.expiresAt) {
+		data.expiresAt = new Date(data.expiresAt);
+	}
+	if (data.lastActiveAt) {
+		data.lastActiveAt = new Date(data.lastActiveAt);
+	}
+	return data;
+};
+
+export const checkConnectionResponseTransformer = async (
+	data: any,
+): Promise<CheckConnectionResponse> => {
+	data = connectionCheckSchemaResponseTransformer(data);
+	return data;
+};
+
 const connectionCollectionSchemaResponseTransformer = (data: any) => {
 	if (data.updatedAt) {
 		data.updatedAt = new Date(data.updatedAt);
@@ -2240,20 +2325,20 @@ export const listConnectionSyncResourcesResponseTransformer = async (
 	return data;
 };
 
-const connectionTokenStateSchemaResponseTransformer = (data: any) => {
-	if (data.expiresAt) {
-		data.expiresAt = new Date(data.expiresAt);
-	}
-	if (data.lastActiveAt) {
-		data.lastActiveAt = new Date(data.lastActiveAt);
-	}
+const unconfirmedActionSchemaResponseTransformer = (data: any) => {
+	data.endedAt = new Date(data.endedAt);
 	return data;
 };
 
-export const getConnectionTokenStateResponseTransformer = async (
+const cursorPageDtoUnconfirmedActionSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => unconfirmedActionSchemaResponseTransformer(item));
+	return data;
+};
+
+export const listUnconfirmedActionsResponseTransformer = async (
 	data: any,
-): Promise<GetConnectionTokenStateResponse> => {
-	data = connectionTokenStateSchemaResponseTransformer(data);
+): Promise<ListUnconfirmedActionsResponse> => {
+	data = cursorPageDtoUnconfirmedActionSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -2417,6 +2502,9 @@ export const updateConversationTurnStatusResponseTransformer = async (
 };
 
 const failedEventSchemaResponseTransformer = (data: any) => {
+	if (data.closedAt) {
+		data.closedAt = new Date(data.closedAt);
+	}
 	if (data.earliestRetryAt) {
 		data.earliestRetryAt = new Date(data.earliestRetryAt);
 	}
@@ -2437,6 +2525,20 @@ export const listFailedEventsResponseTransformer = async (
 	data: any,
 ): Promise<ListFailedEventsResponse> => {
 	data = cursorPageDtoFailedEventSchemaResponseTransformer(data);
+	return data;
+};
+
+export const reopenFailedEventResponseTransformer = async (
+	data: any,
+): Promise<ReopenFailedEventResponse> => {
+	data = failedEventSchemaResponseTransformer(data);
+	return data;
+};
+
+export const closeFailedEventResponseTransformer = async (
+	data: any,
+): Promise<CloseFailedEventResponse> => {
+	data = failedEventSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -3604,19 +3706,6 @@ export const workspaceUpdateLlmModelResponseTransformer = async (
 	data: any,
 ): Promise<WorkspaceUpdateLlmModelResponse> => {
 	data = workspaceLlmModelSchemaResponseTransformer(data);
-	return data;
-};
-
-const llmUsageByDaySchemaResponseTransformer = (data: any) => {
-	data.day = new Date(data.day);
-	return data;
-};
-
-const workspaceLlmUsageReportSchemaResponseTransformer = (data: any) => {
-	data.byDay = data.byDay.map((item: any) => llmUsageByDaySchemaResponseTransformer(item));
-	if (data.fx) {
-		data.fx = fxRateInfoSchemaResponseTransformer(data.fx);
-	}
 	return data;
 };
 

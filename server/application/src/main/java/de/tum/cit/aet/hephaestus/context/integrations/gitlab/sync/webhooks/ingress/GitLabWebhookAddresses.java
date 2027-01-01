@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.webhooks.ingr
 
 import de.tum.cit.aet.hephaestus.context.connections.integrations.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResource;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSet.Hook;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSet;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSet.Hook;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSetup.NewWebhook;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSetup.Plan;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSetup.Reason;

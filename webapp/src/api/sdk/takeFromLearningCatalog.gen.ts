@@ -31,4 +31,8 @@ export const takeFromLearningCatalog = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}/learning/catalog/{key}",
 		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});

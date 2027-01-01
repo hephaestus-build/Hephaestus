@@ -31,4 +31,8 @@ export const useLearningVersion = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}/learning/entries/{key}/versions/{number}/use",
 		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});

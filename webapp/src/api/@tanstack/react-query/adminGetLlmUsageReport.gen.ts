@@ -15,7 +15,7 @@ export const adminGetLlmUsageReportQueryKey = (options?: Options<AdminGetLlmUsag
 	createQueryKey("adminGetLlmUsageReport", options, false, ["Admin"]);
 
 /**
- * Monthly costs of shared models by organization and local workspace costs
+ * Monthly costs of shared models by organization
  */
 export const adminGetLlmUsageReportOptions = (options?: Options<AdminGetLlmUsageReportData>) =>
 	queryOptions<

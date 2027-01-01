@@ -147,6 +147,15 @@ erDiagram
         BOOLEAN removed "NOT NULL"
     }
 
+    RepositoryConnection {
+        BIGINT workspace_id PK,FK
+        BIGINT server_id PK,FK
+        BIGINT native_id PK
+        BIGINT connection_id PK,FK
+        BOOLEAN chosen "NOT NULL"
+        TIMESTAMPTZ paused_at
+    }
+
     RestoreBarrier {
         SMALLINT id PK
         TIMESTAMPTZ held_since
@@ -586,6 +595,7 @@ erDiagram
     Connection ||--o{ PersonalMessagePlace : has
     Account ||--o{ PersonalMessagePlace : references
     Workspace ||--o{ PersonalMessagePlace : references
+    Connection ||--o{ RepositoryConnection : references
     OutlineGroup ||--o{ OutlineCollectionGroupMembership : belongs_to
     OutlineCollection ||--o{ OutlineCollectionGroupMembership : belongs_to
     Identity ||--o{ OutlineCollectionMembership : belongs_to
