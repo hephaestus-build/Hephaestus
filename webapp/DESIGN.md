@@ -309,6 +309,7 @@ A list that could not be read shows its error and never the empty text.
 | --- | --- |
 | Standard page | `StandardPageSurface`, `PageLayout`, `PageHeader`, `Section` in `src/components/patterns/page/` |
 | A long page | `SettingsSections` for responsive section links. Use `SectionIndex` for a custom arrangement. |
+| Feedback cards that take an answer | `FeedbackCardList`. It owns the sentence that says who reads an answer, above the first card. Do not put the cards in a list of your own. |
 | Search | `SearchInput` in `ui/input-group`. Add `FilterToolbar` when Clear must remove several filters and return focus. |
 | Data | `DescriptionList` for one record. `Table` for rows, `TableHead` for sort controls and `TableSkeleton` for placeholders. `DataTableHeader` and `DataTableCells` bind a TanStack table. |
 | Growing list | Use `LoadMore` after the rows. Set `loadOnPress` if automatic paging would push later content out of reach. |
@@ -736,6 +737,13 @@ When a page cannot read its list, it shows one alert with one Retry, not one for
 `combineReadFailures` joins the failed reads, and its Retry reads each of them again.
 A tool view of Work keeps the numbers that it did read.
 The Yours and Workspace views of Work show no chart over a list that they could not read.
+
+### Sections that read different parts
+
+One failure gets one alert only where the parts depend on one read.
+The Profile has three sections, and each reads another part of the product.
+There, each section loads and fails alone, and a failed section leaves the other two in use.
+After Retry loads a section, focus goes to the heading of that section.
 
 ### A list that reads again
 
