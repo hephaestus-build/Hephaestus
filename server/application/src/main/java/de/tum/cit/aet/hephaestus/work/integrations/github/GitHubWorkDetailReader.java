@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.github;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ScmWorkDetail;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.GitHubMergeDTO;
@@ -19,6 +20,13 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class GitHubWorkDetailReader implements WorkDetailReader {
     private final ScmWorkDetail details;
+
+    @Override
+    public Optional<HistoryPage> history(
+            ItemRef item, long accountId, ProviderReference.Visible reference, @Nullable String revision, Page page) {
+        if (!IntegrationKind.GITHUB.name().equals(item.sourceTool())) return Optional.empty();
+        return details.history(item, accountId, reference, revision, page);
+    }
 
     @Override
     public Optional<Detail> detail(

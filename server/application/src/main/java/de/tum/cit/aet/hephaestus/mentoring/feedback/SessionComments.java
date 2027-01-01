@@ -2,13 +2,14 @@ package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions;
-import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions.Offered;
+import de.tum.cit.aet.hephaestus.actions.spi.IntegrationActions;
+import de.tum.cit.aet.hephaestus.actions.spi.IntegrationActions.Offered;
 import de.tum.cit.aet.hephaestus.actions.text.FeedbackTextPolicy;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Finding;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
+import de.tum.cit.aet.hephaestus.connections.integrations.MessageId;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Cause;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.mentoring.provenance.ProvenanceRecord;
@@ -21,13 +22,16 @@ import de.tum.cit.aet.hephaestus.mentoring.together.OnWork;
 import de.tum.cit.aet.hephaestus.mentoring.together.OnWork.Current;
 import de.tum.cit.aet.hephaestus.mentoring.together.OnWork.Input;
 import de.tum.cit.aet.hephaestus.mentoring.together.OnWork.Offer;
+import de.tum.cit.aet.hephaestus.mentoring.together.PersonalFeedback;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionDeliveries;
 import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.work.api.ObservedItems;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -44,7 +48,7 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class SessionComments {
+class SessionComments implements PersonalFeedback.Delivery {
     private final IntegrationActions actions;
     private final ConnectionClients clients;
     private final ObservedItems items;
@@ -54,6 +58,11 @@ class SessionComments {
     private final SessionDeliveries deliveries;
     private final ProvenanceSigner provenance;
     private final Clock clock;
+
+    @Override
+    public void startMessage(long workspace, long account, UUID receipt, String text, Instant at) {
+        actions.startMessage(workspace, account, receipt, text, at);
+    }
 
     boolean handles(long workspace, long item) {
         return items.selected(workspace, item)
@@ -161,16 +170,16 @@ class SessionComments {
                 new Cause(source.cause().receiver(), Optional.empty(), decision, now),
                 source.authority(),
                 decision,
-                source.item(),
+                source.requireItem(),
                 source.thread(),
-                source.seen(),
+                source.requireState(),
                 source.action(),
                 source.key(),
                 true,
                 source.findings());
         actions.enqueue(
                 withdrawal,
-                new ActionInput.Remove(new ActionInput.Address(source.item(), source.thread()), source.key()),
+                new ActionInput.Remove(new ActionInput.Address(source.requireItem(), source.thread()), source.key()),
                 null,
                 null,
                 now.plus(Duration.ofMinutes(30)));
@@ -248,7 +257,9 @@ class SessionComments {
                         || said.findingId() == null
                         || target.itemId() != item
                         || target.itemVersion() == null
-                        || !current.seen().version().equals(descriptor.readRevision(target.itemVersion())))
+                        || !current.seen()
+                                .version()
+                                .equals(descriptor.providerVersion(new ItemVersion(target.itemVersion(), null))))
                     return refuse(ws, item, send);
                 pins.put(entry, said.findingId());
                 findings.add(new Finding(
@@ -273,9 +284,12 @@ class SessionComments {
                                     ? Optional.of(original.location().object())
                                     : original.source().thread())
                             .equals(current.thread())
-                    || !original.source().seen().version().equals(current.seen().version())
                     || !original.source()
-                            .seen()
+                            .requireState()
+                            .version()
+                            .equals(current.seen().version())
+                    || !original.source()
+                            .requireState()
                             .audience()
                             .equals(current.seen().audience())
                     || (withdrawal
@@ -303,7 +317,7 @@ class SessionComments {
                     item,
                     current.owner().connection(),
                     event,
-                    Objects.requireNonNull(inputs.get("message")),
+                    new MessageId(Objects.requireNonNull(inputs.get("message"))),
                     current.thread().orElseThrow(),
                     current.seen().version());
             if (question.isEmpty()) return refuse(ws, item, send);
@@ -322,7 +336,7 @@ class SessionComments {
                 if (original == null
                         || !original.source().thread().equals(current.thread())
                         || !original.source()
-                                .seen()
+                                .requireState()
                                 .audience()
                                 .equals(current.seen().audience())
                         || !original.findings().isEmpty()

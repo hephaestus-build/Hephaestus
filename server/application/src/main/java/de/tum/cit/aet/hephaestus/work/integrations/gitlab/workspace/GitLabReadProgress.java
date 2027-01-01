@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectObservationStore;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission.ProjectRead;
@@ -17,11 +16,9 @@ import org.springframework.transaction.annotation.Transactional;
 /** A page can advance after its items and the numbers that need another read have committed. */
 @Component
 @RequiredArgsConstructor
-@OwnerScope.StoredOwnerOperation
 public class GitLabReadProgress {
     private final GitLabProjectAdmission admission;
     private final SyncTargetProvider targets;
-    private final OwnerScope owners;
     private final GitLabItemRetryRepository retries;
     private final ProjectObservationStore observations;
 
@@ -44,7 +41,6 @@ public class GitLabReadProgress {
     @Transactional
     public List<Integer> retryPage(ProjectRead read, SyncCursorKind kind, Instant attemptedBefore, int pageSize) {
         long workspaceId = read.connection().workspaceId();
-        owners.ofWorkspaceJob(workspaceId);
         var numbers =
                 retries.oldest(workspaceId, read.monitorId(), GitLabItemRetry.Kind.of(kind), attemptedBefore, pageSize);
         if (numbers.isEmpty() || !admission.hold(read)) return List.of();
@@ -58,7 +54,6 @@ public class GitLabReadProgress {
     public void retryLater(ProjectRead read, SyncCursorKind kind, int iid) {
         if (!admission.hold(read))
             throw new ConnectionEndedException(read.connection().workspaceId());
-        owners.ofWorkspaceJob(read.connection().workspaceId());
         retries.failed(
                 read.connection().workspaceId(),
                 read.monitorId(),
@@ -69,14 +64,12 @@ public class GitLabReadProgress {
     @Transactional
     public void resolved(ProjectRead read, SyncCursorKind kind, Collection<Integer> numbers) {
         if (!numbers.isEmpty() && admission.hold(read)) {
-            owners.ofWorkspaceJob(read.connection().workspaceId());
             retries.resolved(read.connection().workspaceId(), read.monitorId(), GitLabItemRetry.Kind.of(kind), numbers);
         }
     }
 
     @Transactional(readOnly = true)
     public long waitingItems(long workspaceId) {
-        owners.ofWorkspaceJob(workspaceId);
         return retries.countByWorkspaceId(workspaceId);
     }
 }

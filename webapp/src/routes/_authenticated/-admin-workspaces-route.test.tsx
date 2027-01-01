@@ -411,3 +411,27 @@ describe("instance workspaces route", () => {
 		);
 	});
 });
+
+it("shows the emergency access history for the selected workspace", async () => {
+	const user = userEvent.setup();
+	serveWorkspaces([aet, designLab]);
+	server.use(
+		http.get("*/admin/workspaces/3/emergency-access", () =>
+			HttpResponse.json([
+				{
+					id: 1,
+					workspaceId: 3,
+					actorId: 7,
+					reason: "Restore the team owner",
+					startedAt: "2027-01-01T10:00:00Z",
+					expiresAt: "2027-01-01T11:00:00Z",
+				},
+			]),
+		),
+	);
+	renderRouteAt("/admin/workspaces");
+	await user.click(await screen.findByRole("combobox", { name: "Workspace" }, ROUTE_RENDER_WAIT));
+	await user.click(await screen.findByRole("option", { name: /Design Lab/ }));
+	expect(await screen.findByText("Restore the team owner")).toBeTruthy();
+	expect(screen.getByText("Instance administrator #7")).toBeTruthy();
+});

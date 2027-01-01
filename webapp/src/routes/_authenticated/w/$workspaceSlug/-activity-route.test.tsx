@@ -103,8 +103,8 @@ function servePracticesOff(readerRole: WorkspaceMembership["role"]) {
 	);
 }
 
-const thread = exampleReference({ provider: "SLACK", kind: "chat.thread", id: "301" });
-const guide = exampleReference({ provider: "OUTLINE", kind: "docs.document", id: "401" });
+const thread = exampleReference({ provider: "SLACK", kind: "slack.thread", id: "301" });
+const guide = exampleReference({ provider: "OUTLINE", kind: "outline.document", id: "401" });
 const workSources = [thread, guide];
 const codeSources = [
 	exampleReference({ provider: "GITLAB", kind: "gitlab.merge_request", id: "1219" }),
@@ -1138,12 +1138,12 @@ const SLACK_TOOL = {
 	key: "SLACK",
 	name: "Slack",
 	activities: [
-		word("MESSAGE", "chat.thread", "thread with a new message", "threads with new messages"),
+		word("MESSAGE", "slack.thread", "thread with a new message", "threads with new messages"),
 	],
 	types: GITHUB_TOOL.types.slice(0, 1).map((type) => ({
 		...type,
 		key: "slack.thread",
-		kind: "chat.thread",
+		kind: "slack.thread",
 		name: { one: "thread", many: "threads" },
 		statuses: [],
 	})),
@@ -1154,11 +1154,11 @@ const OUTLINE_TOOL = {
 	...SLACK_TOOL,
 	key: "OUTLINE",
 	name: "Outline",
-	activities: [word("REVISED", "docs.document", "revised document")],
+	activities: [word("REVISED", "outline.document", "revised document")],
 	types: SLACK_TOOL.types.map((type) => ({
 		...type,
 		key: "outline.document",
-		kind: "docs.document",
+		kind: "outline.document",
 		name: { one: "document", many: "documents" },
 	})),
 } satisfies Wire<Tool>;

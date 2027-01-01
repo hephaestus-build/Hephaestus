@@ -55,11 +55,9 @@ class ReviewSourceReads {
     /** Reads the fingerprints of {@code kinds}. It can fetch from the provider, so no transaction may be open. */
     UnlockedRead read(
             ItemSnapshot pinned, Set<SourceKind> kinds, @Nullable UUID occasion, Map<UUID, Currentness> currentness) {
-        var submittedVersion = pinned.item().kind().isCapturedWork() ? pinned.version() : null;
         // Before the read, so that a change during the read is never older than the time that the result shows.
         var readAt = clock.instant();
-        var fingerprints =
-                items.read(pinned.item(), kinds, occasion, submittedVersion).fingerprints();
+        var fingerprints = items.queued(pinned, kinds, occasion);
         return new UnlockedRead(currentness, kinds, fingerprints, readAt);
     }
 

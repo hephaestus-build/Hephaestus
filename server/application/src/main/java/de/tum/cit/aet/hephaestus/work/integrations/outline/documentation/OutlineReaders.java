@@ -98,24 +98,54 @@ public class OutlineReaders {
     }
 
     public record Reader(
-            List<String> subjects, List<Long> links, Instant since, Instant now, long lifecycle, long credential) {}
+            List<String> subjects,
+            List<Long> links,
+            Instant since,
+            Instant now,
+            long lifecycle,
+            long credential,
+            long sharedItem) {
+        public Reader(
+                List<String> subjects, List<Long> links, Instant since, Instant now, long lifecycle, long credential) {
+            this(subjects, links, since, now, lifecycle, credential, 0);
+        }
+    }
+
+    private Optional<Outline.Access> current(long workspaceId, Server server) {
+        String url = server.serverUrl();
+        if (!server.active()
+                || server.workspaceId() != workspaceId
+                || server.providerTeamId().isBlank()
+                || url == null
+                || !origins.allows(url)) return Optional.empty();
+        return sources.access(workspaceId, server.connectionId())
+                .filter(current -> current.serverUrl().equals(url)
+                        && current.teamId().equals(server.providerTeamId())
+                        && sources.accepts(current, Outline.Check.CURRENT));
+    }
+
+    /** PartReads verifies the exact destination and projection before and after the read. */
+    public Optional<Reader> shared(long workspaceId, Server server, long item) {
+        if (item <= 0) return Optional.empty();
+        var now = clock.instant();
+        return current(workspaceId, server)
+                .map(access -> new Reader(
+                        List.of(),
+                        List.of(),
+                        now.minus(MAX_AGE),
+                        now,
+                        access.grant().lifecycleGeneration(),
+                        access.grant().credentialGeneration(),
+                        item));
+    }
 
     public Optional<Reader> viewer(long workspaceId, long accountId, Server server) {
-        String url = server.serverUrl();
-        String team = server.providerTeamId();
-        if (accountId <= 0
-                || !server.active()
-                || server.workspaceId() != workspaceId
-                || team.isBlank()
-                || url == null
-                || !origins.allows(url)
-                || !members.isCurrentMember(workspaceId, accountId)) return Optional.empty();
-        var grant = sources.access(workspaceId, server.connectionId())
-                .filter(current -> current.serverUrl().equals(url)
-                        && current.teamId().equals(team)
-                        && sources.accepts(current, Outline.Check.CURRENT));
+        if (accountId <= 0 || !members.isCurrentMember(workspaceId, accountId)) return Optional.empty();
+        var grant = current(workspaceId, server);
         if (grant.isEmpty()) return Optional.empty();
         var epoch = grant.get().grant();
+        var url = grant.get().serverUrl();
+        var team = grant.get().teamId();
         var provider = providers.findProviderId("OUTLINE", url);
         if (provider.isEmpty()) return Optional.empty();
         var active = identities.activeLinksForAccount(accountId);

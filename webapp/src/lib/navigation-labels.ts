@@ -57,6 +57,8 @@ export const PAGE_LABELS = {
 	"instance-ai-usage": `${models}: ${usage}`,
 	reports: "Product feedback",
 	"instance-settings": settings,
+	"organization-apps": "Integration apps",
+	"organization-personal-ai": "Personal AI",
 	"login-providers": `${settings}: Sign-in`,
 	"instance-audit-log": `${settings}: ${audit}`,
 	"provider-resource-cleanup": `${settings}: Cleanup`,

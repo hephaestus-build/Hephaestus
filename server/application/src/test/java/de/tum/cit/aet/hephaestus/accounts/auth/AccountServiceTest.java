@@ -74,7 +74,7 @@ class AccountServiceTest extends BaseUnitTest {
                 identityRepository,
                 mock(LinkedIntegrationRows.class),
                 sessionRevocation,
-                new AuthEventLogger(auditWriter, _ -> false),
+                new AuthEventLogger(auditWriter, _ -> null),
                 eventPublisher,
                 clock,
                 providers,

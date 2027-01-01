@@ -483,22 +483,22 @@ const thesisTools: Tool[] = [
 			{
 				...activityOnly,
 				key: "outline.document",
-				kind: "docs.document",
+				kind: "outline.document",
 				name: { one: "document", many: "documents" },
 				part: { one: "section", many: "sections" },
 				group: "Work",
 				events: [
 					{
-						key: "docs.document.published",
+						key: "outline.document.published",
 						label: "Published",
 						versionScheme: "CONTENT_DIGEST",
 					},
 					{
-						key: "docs.document.updated",
+						key: "outline.document.updated",
 						label: "Content changed",
 						versionScheme: "CONTENT_DIGEST",
 					},
-					{ key: "docs.document.archived", label: "Archived", versionScheme: "TERMINAL_STATE" },
+					{ key: "outline.document.archived", label: "Archived", versionScheme: "TERMINAL_STATE" },
 				],
 			},
 		],
@@ -572,13 +572,13 @@ const orbitTools: Tool[] = [
 			{
 				...activityOnly,
 				key: "slack.thread",
-				kind: "chat.thread",
+				kind: "slack.thread",
 				name: { one: "thread", many: "threads" },
 				part: { one: "message", many: "messages" },
 				group: "Work",
 				events: [
 					{
-						key: "chat.thread.settled",
+						key: "slack.thread.settled",
 						label: "Discussion settled",
 						versionScheme: "CONTENT_DIGEST",
 					},

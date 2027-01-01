@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Byline;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Authorized;
@@ -15,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Located;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Matches;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Search;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
@@ -22,11 +24,18 @@ import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Opened;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Read;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Unread;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import java.io.IOException;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -37,6 +46,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
@@ -58,6 +68,7 @@ public class WorkTools {
 
     private final PersonIdentityResolver people;
     private final WorkspaceMemberships members;
+    private final RegisteredItemLabels labels;
 
     public WorkTools(
             WorkReads work,
@@ -65,8 +76,10 @@ public class WorkTools {
             ItemReaders readers,
             ItemDescriptorRegistry descriptors,
             PersonIdentityResolver people,
-            WorkspaceMemberships members)
+            WorkspaceMemberships members,
+            RegisteredItemLabels labels)
             throws IOException {
+        this.labels = labels;
         this.people = people;
         this.members = members;
         this.descriptors = descriptors;
@@ -94,7 +107,12 @@ public class WorkTools {
 
     /** The caller has checked ownership of the pin. Only a selected item can supply its connection. */
     public Answer pinned(
-            PinnedSources.Access access, UUID cause, long item, String revision, String operation, JsonNode input) {
+            PinnedSources.Access access,
+            UUID cause,
+            long item,
+            ItemVersion revision,
+            String operation,
+            JsonNode input) {
         try {
             var root = bind(access, cause, item, revision);
             var answer = atRoot(root.read(), root.kind(), Long.toString(item), root.revision(), operation, input);
@@ -107,27 +125,27 @@ public class WorkTools {
 
     /** Rebind the original destination. A link can have lost access since the root was admitted. */
     public void requireVisible(
-            PinnedSources.Access access, UUID cause, long item, String revision, long viewer, Set<UUID> inputs) {
+            PinnedSources.Access access, UUID cause, long item, ItemVersion revision, long viewer, Set<UUID> inputs) {
         var root = bind(access, cause, item, revision);
         work.requireVisible(root.read(), viewer, inputs);
         root.check().run();
     }
 
-    private record Root(Read read, String kind, String revision, Runnable check) {}
+    private record Root(Read read, String kind, ProviderVersion revision, Runnable check) {}
 
-    private Root bind(PinnedSources.Access access, UUID cause, long item, String revision) {
+    private Root bind(PinnedSources.Access access, UUID cause, long item, ItemVersion revision) {
         var selected = selected(access.workspaceId(), item);
         var root = selected.orElseThrow(SecurityException::new);
         long connection = Objects.requireNonNull(root.connectionId());
         var nativeRevision = descriptors.all().stream()
                 .filter(descriptor -> descriptor.kind().value().equals(root.kind()))
                 .findFirst()
-                .map(descriptor -> descriptor.readRevision(revision))
-                .orElse(revision);
+                .map(descriptor -> descriptor.providerVersion(revision))
+                .orElseGet(() -> new ProviderVersion(revision.value()));
         boolean saved = access.savedCase() != null || access.ownerKind().equals("case");
         if (!saved && access.accountId() == 0) {
-            var bound =
-                    readers.review(access.workspaceId(), connection, root.kind(), Long.toString(item), nativeRevision);
+            var bound = readers.review(
+                    access.workspaceId(), connection, root.kind(), Long.toString(item), nativeRevision.value());
             var reader = bound.reader();
             if (!reader.covers(bound.address())) throw new SecurityException();
             return new Root(new Read(reader, cause, WorkReads.Owner.TRACE), root.kind(), nativeRevision, () -> {
@@ -178,7 +196,7 @@ public class WorkTools {
                     read,
                     address.kind(),
                     address.item(),
-                    address.version().orElseThrow(SecurityException::new),
+                    new ProviderVersion(address.version().orElseThrow(SecurityException::new)),
                     operation,
                     input);
             if (!reader.covers(address) || !selected(workspace, item).equals(Optional.of(root)))
@@ -189,12 +207,13 @@ public class WorkTools {
         }
     }
 
-    private Answer atRoot(Read read, String name, String item, String revision, String operation, JsonNode input) {
+    private Answer atRoot(
+            Read read, String name, String item, ProviderVersion revision, String operation, JsonNode input) {
         var kind = read.reader().kinds().get(name);
         if (kind == null) return new Answer(gap(Gap.REFUSED), List.of());
         var fixed = kind.parts().keySet().stream()
                 .filter(part -> !kind.independentVersions().contains(part))
-                .map(part -> new Address(name, item, part, Optional.empty(), Optional.of(revision)))
+                .map(part -> new Address(name, item, part, Optional.empty(), Optional.of(revision.value())))
                 .toList();
         String token = input.path("item").asString("");
         boolean bare = token.equals(item);
@@ -235,8 +254,9 @@ public class WorkTools {
             connections.put(root.connectionId(), root);
             readers.linked(root).forEach(reader -> connections.put(reader.connectionId(), reader));
             var cursor = input.path("cursor").asString("0");
-            if (!cursor.matches("0|[1-9][0-9]{0,8}")) return gap(Gap.UNSUPPORTED);
-            var page = new Page(Integer.parseInt(cursor), 25);
+            var parsed = Page.from(cursor);
+            if (parsed.isEmpty()) return gap(Gap.UNSUPPORTED);
+            var page = parsed.get();
             if (operation.equals("find")) return find(connections, input, page);
 
             String token = input.required("item").asString();
@@ -344,14 +364,36 @@ public class WorkTools {
         if (result instanceof Unread unread) return gap(unread.reason());
         var opened = (Opened) result;
         onOpen.accept(opened);
-        var answer = describe(reader, opened.reference().address());
+        var address = opened.reference().address();
+        var answer = describe(reader, address);
+        names(reader, Map.of(address, List.of(answer)));
         answer.put("item", token)
                 .put("state", "opened")
                 .put("evidence", opened.reference().object().toString());
+        return page(
+                answer,
+                opened.content(),
+                opened.image(),
+                opened.gap(),
+                offset,
+                writer -> people.accountFor(writer)
+                        .filter(account -> members.activeRole(reader.workspaceId(), account)
+                                .isPresent())
+                        .map(Object::toString));
+    }
+
+    /** The same part and page boundary produce the same passages when a Review verifies its stored reads. */
+    public static JsonNode page(
+            ObjectNode answer,
+            ItemContent value,
+            Optional<WorkReads.Image> imageBytes,
+            Optional<Gap> gap,
+            int offset,
+            Function<PersonIdentity, Optional<String>> accounts) {
         var content = answer.putArray("content");
         int position = 0;
         int remaining = 32 * 1024;
-        for (var part : opened.content().parts()) {
+        for (var part : value.parts()) {
             var text = part.content();
             int start = 0;
             do {
@@ -363,10 +405,11 @@ public class WorkTools {
                     }
                     var entry = content.addObject()
                             .put("place", part.place())
+                            .put("placeName", part.placeName(answer.path("part").asString("")))
                             .put("kind", lower(part.kind()))
                             .put("content", text.substring(start, end));
                     var byline = part.byline();
-                    if (byline != null) byline(reader.workspaceId(), byline, entry.putObject("byline"));
+                    if (byline != null) byline(accounts, byline, entry.putObject("byline"));
                     remaining -= end - start;
                 }
                 start = end;
@@ -375,16 +418,15 @@ public class WorkTools {
         }
         if (offset > 0 && offset >= position) return gap(Gap.UNSUPPORTED);
         if (offset == 0)
-            opened.image()
-                    .ifPresent(image -> answer.putObject("image")
-                            .put("mimeType", image.mimeType())
-                            .put("data", Base64.getEncoder().encodeToString(image.data()))
-                            .put("sha256", image.sha256()));
-        opened.gap().ifPresent(reason -> answer.put("gap", lower(reason)));
+            imageBytes.ifPresent(image -> answer.putObject("image")
+                    .put("mimeType", image.mimeType())
+                    .put("data", Base64.getEncoder().encodeToString(image.data()))
+                    .put("sha256", image.sha256()));
+        gap.ifPresent(reason -> answer.put("gap", lower(reason)));
         return answer;
     }
 
-    private void byline(long workspace, Byline byline, ObjectNode entry) {
+    private static void byline(Function<PersonIdentity, Optional<String>> accounts, Byline byline, ObjectNode entry) {
         var writer = byline.writer();
         entry.put("providerId", Long.toString(writer.providerId()))
                 .put("subject", writer.subject())
@@ -392,9 +434,7 @@ public class WorkTools {
                 .put("version", byline.version());
         if (writer.teamId() != null) entry.put("teamId", writer.teamId());
         if (byline.name() != null) entry.put("name", byline.name());
-        people.accountFor(writer)
-                .filter(account -> members.activeRole(workspace, account).isPresent())
-                .ifPresent(account -> entry.put("accountId", account.toString()));
+        accounts.apply(writer).ifPresent(account -> entry.put("accountId", account));
     }
 
     private static Matches local(Authorized reader, Candidates candidates) {
@@ -411,24 +451,81 @@ public class WorkTools {
                 candidates.completeAt());
     }
 
-    private static JsonNode list(Map<Long, Authorized> connections, Matches matches) {
+    private JsonNode list(Map<Long, Authorized> connections, Matches matches) {
         if (matches.items().isEmpty()
                 && matches.gap().isPresent()
                 && matches.next().isEmpty()) return gap(matches.gap().orElseThrow());
         var result = JSON.createObjectNode().put("state", "candidates");
         var items = result.putArray("items");
+        var batches = new HashMap<Authorized, Map<Address, List<ObjectNode>>>();
         for (var match : matches.items()) {
             var source = connections.get(match.connectionId());
             if (source == null) return gap(Gap.REFUSED);
             var item = describe(source, match.address());
-            match.place().ifPresent(place -> item.put("place", place));
+            batches.computeIfAbsent(source, _ -> new HashMap<>())
+                    .computeIfAbsent(match.address(), _ -> new ArrayList<>())
+                    .add(item);
+            match.place()
+                    .ifPresent(place -> item.put("place", place)
+                            .put(
+                                    "placeName",
+                                    match.address().part().replace('_', ' ').replace('-', ' ')));
             if (!match.sourcePlaces().isEmpty()) item.set("sourcePlaces", JSON.valueToTree(match.sourcePlaces()));
             items.add(item);
         }
+        batches.forEach(this::names);
         matches.next().ifPresent(page -> result.put("cursor", Integer.toString(page.offset())));
         matches.gap().ifPresent(reason -> result.put("gap", lower(reason)));
         matches.completeAt().ifPresent(version -> result.put("completeAt", version));
         return result;
+    }
+
+    /** Look up model-safe labels in batches scoped to the connection whose reader admitted the address. */
+    private void names(Authorized source, Map<Address, List<ObjectNode>> batch) {
+        var refs = new HashMap<Address, ItemRef>();
+        for (var address : batch.keySet()) {
+            descriptors.all().stream()
+                    .map(ItemDescriptor::kind)
+                    .filter(kind -> kind.value().equals(address.kind()) && !kind.isCapturedWork())
+                    .findFirst()
+                    .ifPresent(kind -> refs.put(
+                            address,
+                            new ItemRef(
+                                    source.workspaceId(),
+                                    Long.parseLong(address.item()),
+                                    kind,
+                                    source.connectionId())));
+        }
+        if (refs.isEmpty()) return;
+        try {
+            var visible = labels.modelLabels(source.workspaceId(), Set.copyOf(refs.values()));
+            batch.forEach((address, entries) -> {
+                var ref = refs.get(address);
+                if (ref == null) return;
+                var label = visible.get(ref.itemId());
+                if (label == null) return;
+                if (!source.covers(address)) throw new SecurityException();
+                for (var entry : entries) {
+                    entry.put("title", label.title());
+                    if (label.number() != null) entry.put("nativeKey", label.label());
+                    var url = label.url();
+                    if (url != null && publicLink(url)) entry.put("link", url);
+                }
+            });
+        } catch (ItemCaptureException gone) {
+            throw new SecurityException(gone);
+        }
+    }
+
+    private static boolean publicLink(String value) {
+        try {
+            var uri = URI.create(value);
+            return uri.getHost() != null
+                    && uri.getRawUserInfo() == null
+                    && ("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme()));
+        } catch (IllegalArgumentException invalid) {
+            return false;
+        }
     }
 
     private static ObjectNode describe(Authorized reader, Address address) {

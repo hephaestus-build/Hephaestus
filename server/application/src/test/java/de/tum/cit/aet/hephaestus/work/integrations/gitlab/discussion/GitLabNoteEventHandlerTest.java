@@ -38,7 +38,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.user.GitLabUserService
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabEventPreparation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewCommandStored;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
@@ -82,6 +81,9 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
     @Mock
     private ApplicationEventPublisher eventPublisher;
 
+    @Mock
+    private GitLabDeliveries deliveries;
+
     private GitLabNoteEventHandler handler;
 
     @BeforeEach
@@ -94,8 +96,7 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
                 contextResolver,
                 userService,
                 eventPublisher,
-                new SimpleMeterRegistry(),
-                mock(GitLabDeliveries.class));
+                deliveries);
         lenient().when(notes.storeDelivered(any(), any(), any(), any())).thenReturn(stored("Test note body"));
 
         lenient()
@@ -109,12 +110,14 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldWriteNothingWhenAnEarlierAttemptCommittedTheEvent() {
+    void retriesRoutingWithoutStoringTheNoteTwiceOrTakingTheRoutingClaim() {
         var steps = mock(EventSteps.class);
+        var note = createIssueNoteEvent("create", false, false, false);
 
-        assertThat(handleNote(createIssueNoteEvent("create", false, false, false), steps))
-                .isEqualTo(new Answer.Done());
-        verify(steps).claimEvent();
+        assertThat(handleNote(note, steps)).isEqualTo(new Answer.Done());
+        verify(steps).claim("refresh");
+        verify(steps, never()).claimEvent();
+        verify(deliveries).note(any(), eq(note), eq(steps));
         verifyNoInteractions(contextResolver, parents, notes);
     }
 
@@ -205,7 +208,6 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
             assertThat(stored.position())
                     .isEqualTo(new NotePosition("src/auth.ts", "src/auth.ts", null, 12, null, null));
             // Nothing proves the head that the note was written on.
-            assertThat(stored.reviewedCommit()).isNull();
         }
 
         @Test

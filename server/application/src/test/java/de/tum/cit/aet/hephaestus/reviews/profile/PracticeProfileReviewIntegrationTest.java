@@ -417,7 +417,7 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldLetOnlyTheAuthorStopOrRepeatTheirReview() {
         // The author can open a seeded document. A seeded pull request has no repository, so nobody can open it.
-        var document = new ItemKind("docs.document");
+        var document = new ItemKind("outline.document");
         scenario = data.scenario(document, DefinitionTestFixtures.definition(document, "Document", "Check it.", null));
         long workspace = scenario.workspace().getId();
         var author = data.member(workspace);
@@ -657,7 +657,7 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
     @Test
     void kindFilterIsAppliedBeforePagination() {
         data.check(scenario, CheckOutcome.MET, Instant.now());
-        get("/practice-profile/reviews?itemKind=chat.thread&size=1")
+        get("/practice-profile/reviews?itemKind=slack.thread&size=1")
                 .expectStatus()
                 .isOk()
                 .expectBody()
@@ -734,7 +734,7 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(complete.getReviewId().toString())
                 .jsonPath("$.content[1].review.id")
                 .isEqualTo(partial.getReviewId().toString());
-        get("/practice-profile/reviews?itemKind=chat.thread&itemKind=scm.pull_request")
+        get("/practice-profile/reviews?itemKind=slack.thread&itemKind=scm.pull_request")
                 .expectStatus()
                 .isOk()
                 .expectBody()

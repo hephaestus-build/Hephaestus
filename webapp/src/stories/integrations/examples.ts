@@ -75,10 +75,10 @@ export const kinds = [
 	option(hub, "github.issue", "issue", "comment", "Issue opened", "opened", "issue"),
 	option(lab, "gitlab.work_item", "issue", "comment", "Issue opened", "opened", "issue"),
 	option(lab, "gitlab.approval", "review", "comment", "Review submitted", "submitted", "review"),
-	option(slack, "chat.thread", "thread", "message", "Thread started", "started", "conversation"),
+	option(slack, "slack.thread", "thread", "message", "Thread started", "started", "conversation"),
 	option(
 		outline,
-		"docs.document",
+		"outline.document",
 		"document",
 		"section",
 		"Document published",
@@ -88,14 +88,22 @@ export const kinds = [
 	option(figma, "design.board", "board", "card", "Board shared", "shared", "design"),
 	option(
 		quill,
-		"docs.document",
+		"outline.document",
 		"document",
 		"section",
 		"Document published",
 		"published",
 		"document",
 	),
-	option(quill, "chat.thread", "thread", "message", "Thread started", "started", "conversation"),
+	option(
+		quill,
+		"quillroom.thread",
+		"thread",
+		"message",
+		"Thread started",
+		"started",
+		"conversation",
+	),
 ];
 export const grammar = providerGrammar({ kinds }, [quillroom]);
 export const accounts = [
@@ -126,7 +134,7 @@ export const issue = ref({
 export const thread = ref({
 	...slack,
 	id: "4",
-	kind: "chat.thread",
+	kind: "slack.thread",
 	title: "Where did the stops go?",
 	path: "#maps",
 	url: "https://chat.example.org/maps/p41",
@@ -134,7 +142,7 @@ export const thread = ref({
 export const notes = ref({
 	...outline,
 	id: "5",
-	kind: "docs.document",
+	kind: "outline.document",
 	title: "Crossing the river",
 	path: "Field notes",
 	url: "https://notes.example.org/river",
@@ -164,7 +172,7 @@ export const seminar = [
 	{
 		...articleRef,
 		id: "9",
-		kind: "chat.thread",
+		kind: "quillroom.thread",
 		noun: noun("thread"),
 		title: "Can we quote a recorded interview?",
 		state: undefined,

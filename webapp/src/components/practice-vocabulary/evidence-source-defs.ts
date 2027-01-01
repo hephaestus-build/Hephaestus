@@ -90,7 +90,7 @@ const EVIDENCE_SOURCE_DEFS: Record<string, EvidenceSourceDef> = {
 		locator: "object",
 	},
 	"docs.document.core": {
-		workKind: "docs.document",
+		workKind: "outline.document",
 		label: "The document itself",
 		icon: FileTextIcon,
 		badgeVariant: "outline",
@@ -98,7 +98,7 @@ const EVIDENCE_SOURCE_DEFS: Record<string, EvidenceSourceDef> = {
 		locator: "object",
 	},
 	"slack.conversation.thread": {
-		workKind: "chat.thread",
+		workKind: "slack.thread",
 		label: "The conversation",
 		icon: MessagesSquareIcon,
 		badgeVariant: "outline",

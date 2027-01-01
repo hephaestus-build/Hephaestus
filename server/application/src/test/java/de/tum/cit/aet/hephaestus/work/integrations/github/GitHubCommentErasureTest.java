@@ -35,25 +35,22 @@ class GitHubCommentErasureTest extends BaseUnitTest {
     private final GitHubCommentErasure listener = new GitHubCommentErasure(new CommentErasure(items, events::add), deleted);
 
     @Test
-    void withdrawsEachCopyOfADeletedLineComment() {
-        when(items.commented(4)).thenReturn(List.of(held(1, 8), held(3, 9)));
+    void withdrawsOnlyTheReceivingWorkspaceCopyOfADeletedLineComment() {
+        when(items.commented(1, 4)).thenReturn(List.of(held(1, 8)));
 
         listener.deleted(new ScmDomainEvent.ReviewCommentDeleted(5L, 4L, "node", from(IdentityProviderType.GITHUB)));
 
-        verify(deleted).mark(4L, List.of("review:5"));
-        assertThat(events)
-                .containsExactly(
-                        new SourceErased(1, CommentErasure.key(1, 8, 5)),
-                        new SourceErased(3, CommentErasure.key(3, 9, 5)));
+        verify(deleted).mark(1L, 4L, List.of("review:5"));
+        assertThat(events).containsExactly(new SourceErased(1, CommentErasure.key(1, 8, 5)));
     }
 
     @Test
     void withdrawsTheCopyOfADeletedGeneralComment() {
-        when(items.commented(4)).thenReturn(List.of(held(1, 8)));
+        when(items.commented(1, 4)).thenReturn(List.of(held(1, 8)));
 
         listener.deleted(new ScmDomainEvent.CommentDeleted(5L, 4L, "node", from(IdentityProviderType.GITHUB)));
 
-        verify(deleted).mark(4L, List.of("issue:5"));
+        verify(deleted).mark(1L, 4L, List.of("issue:5"));
         assertThat(events).containsExactly(new SourceErased(1, CommentErasure.generalKey(1, 8, 5)));
     }
 

@@ -23,6 +23,11 @@ public interface SourcePeople {
 
     Set<String> itemKinds();
 
+    /** A workspace item and the source row that names its people have different IDs. */
+    interface Indexed extends SourcePeople {
+        Map<ItemRef, Long> selectedSources(long workspaceId, List<ItemRef> items);
+    }
+
     /** An adapter-local document needs a verified connection as well as a row number. */
     interface Documents extends SourcePeople {
         String tool();

@@ -67,8 +67,7 @@ class WorkspaceConnectionReadCostIntegrationTest extends AbstractWorkspaceIntegr
     @Test
     void shouldReadConnectionMetadataOnceWhenBuildingWorkspaceDetails() {
         var workspace = workspace(owner, 0);
-        var slack = new Connection(
-                workspace.getId(), IntegrationKind.SLACK, new SlackConfig("TREADCOST", "Read cost", null));
+        var slack = ConnectionFixtures.slack(workspace.getId(), new SlackConfig("TREADCOST", "Read cost", null));
         ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         connections.saveAndFlush(slack);
 

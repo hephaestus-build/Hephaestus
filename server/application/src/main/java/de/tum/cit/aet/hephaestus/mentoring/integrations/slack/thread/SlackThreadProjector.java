@@ -353,8 +353,10 @@ public class SlackThreadProjector implements ThreadProjection {
         // A turn with no words would read as an empty reply: a claim about its author.
         if (messageRepository.countWordlessTurns(workspaceId, teamId, channelId, threadTs) > 0)
             return ThreadReadability.WORDS_ERASED;
-        if (connections.findWorkspaceId(teamId).filter(id -> id == workspaceId).isEmpty())
-            return ThreadReadability.CONSENT_NOT_ACTIVE;
+        if (connections
+                .findActive(workspaceId)
+                .filter(team -> team.teamId().equals(teamId))
+                .isEmpty()) return ThreadReadability.CONSENT_NOT_ACTIVE;
         long readable = messageRepository.countReadableTurns(workspaceId, teamId, channelId, threadTs);
         return readable == live
                         || (readable > 0
@@ -406,7 +408,10 @@ public class SlackThreadProjector implements ThreadProjection {
 
     /** The turns of a thread, oldest first. A turn without text is one whose author chose No AI. */
     private List<SlackThreadMessageRow> turns(long workspaceId, String team, ThreadKey key) {
-        if (connections.findWorkspaceId(team).filter(id -> id == workspaceId).isEmpty()) return List.of();
+        if (connections
+                .findActive(workspaceId)
+                .filter(active -> active.teamId().equals(team))
+                .isEmpty()) return List.of();
         return messageRepository.findThreadMessages(
                 workspaceId, team, key.channelId(), key.threadTs(), Pageable.unpaged());
     }

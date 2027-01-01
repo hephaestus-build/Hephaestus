@@ -266,8 +266,8 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractCheckAdmissionIntegr
     private static ItemKind workOf(IntegrationKind kind) {
         return new ItemKind(
                 switch (kind.family()) {
-                    case MESSAGING -> "chat.thread";
-                    case DOCUMENTATION -> "docs.document";
+                    case MESSAGING -> "slack.thread";
+                    case DOCUMENTATION -> "outline.document";
                     default -> "github.pull_request";
                 });
     }

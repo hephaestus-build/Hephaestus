@@ -76,7 +76,7 @@ class JobFolderIndexBuilderTest extends BaseUnitTest {
 
     @Test
     void retainsTheLogicalCitationAndItsActualCapturedBytes() {
-        var prepared = builder().build(new ItemKind("docs.document"), Map.of(source, contribution(source.value())));
+        var prepared = builder().build(new ItemKind("outline.document"), Map.of(source, contribution(source.value())));
         assertThat(Objects.requireNonNull(prepared.manifest()).citableTexts())
                 .singleElement()
                 .satisfies(text -> {
@@ -115,7 +115,7 @@ class JobFolderIndexBuilderTest extends BaseUnitTest {
                 Set.of("context/board.json"));
 
         var manifest = Objects.requireNonNull(builder()
-                .build(new ItemKind("docs.document"), Map.of(source, withDerived))
+                .build(new ItemKind("outline.document"), Map.of(source, withDerived))
                 .manifest());
 
         assertThat(manifest.files())
@@ -266,7 +266,7 @@ class JobFolderIndexBuilderTest extends BaseUnitTest {
     @Test
     void rejectsACitationRegisteredUnderAnotherSource() {
         assertThatThrownBy(() -> builder()
-                        .build(new ItemKind("docs.document"), Map.of(source, contribution("docs.document.other"))))
+                        .build(new ItemKind("outline.document"), Map.of(source, contribution("docs.document.other"))))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -308,7 +308,7 @@ class JobFolderIndexBuilderTest extends BaseUnitTest {
                         null,
                         "context/document.json",
                         ProvenanceDigest.sha256Hex(Files.readAllBytes(file)))));
-        var prepared = builder().build(new ItemKind("docs.document"), Map.of(source, captured));
+        var prepared = builder().build(new ItemKind("outline.document"), Map.of(source, captured));
         assertThat(prepared.filesOnDisk()).containsEntry("context/document.json", file);
         assertThat(Objects.requireNonNull(prepared.manifest()).files())
                 .singleElement()
@@ -336,7 +336,7 @@ class JobFolderIndexBuilderTest extends BaseUnitTest {
                 Map.of(),
                 List.of(new EvidenceDirectory("context/", root)),
                 List.of(text));
-        var prepared = builder().build(new ItemKind("docs.document"), Map.of(source, captured));
+        var prepared = builder().build(new ItemKind("outline.document"), Map.of(source, captured));
         assertThat(prepared.directories()).isEqualTo(captured.directories());
         assertThat(Objects.requireNonNull(prepared.manifest()).citableTexts())
                 .containsExactly(new CitableText(
@@ -351,7 +351,7 @@ class JobFolderIndexBuilderTest extends BaseUnitTest {
         var directory = new EvidenceDirectory("context/", root);
         var captured =
                 staged(Map.of(), Map.of(), owners == 0 ? List.of() : List.of(directory, directory), List.of(text));
-        assertThatThrownBy(() -> builder().build(new ItemKind("docs.document"), Map.of(source, captured)))
+        assertThatThrownBy(() -> builder().build(new ItemKind("outline.document"), Map.of(source, captured)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("A citable text has no unique captured directory");
     }
@@ -376,7 +376,7 @@ class JobFolderIndexBuilderTest extends BaseUnitTest {
                         storage.endsWith("disk") ? Map.of("context/body.txt", file) : Map.of(),
                         List.of(),
                         List.of()));
-        assertThatThrownBy(() -> builder().build(new ItemKind("docs.document"), contributions))
+        assertThatThrownBy(() -> builder().build(new ItemKind("outline.document"), contributions))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Duplicate captured path: context/body.txt");
     }

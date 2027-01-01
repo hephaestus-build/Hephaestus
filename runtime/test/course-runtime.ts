@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import path from "node:path";
 import { json } from "node:stream/consumers";
@@ -23,7 +23,9 @@ async function listen(server: Server, port: number) {
 }
 
 /** The application test supplies the Java callback, the storage directory and both public ports. */
-export async function startCourseRuntime(example: CourseExample) {
+export async function startCourseRuntime(
+	example: CourseExample | (Pick<CourseModel, "failed" | "answer" | "verify"> & { stage: string }),
+) {
 	const env = z
 		.object({
 			HEPHAESTUS_RUNTIME_PORT: z.coerce.number().int().positive(),
@@ -46,12 +48,17 @@ export async function startCourseRuntime(example: CourseExample) {
 	workers.defer(() => {
 		process.off("SIGTERM", stop);
 	});
-	const model = new CourseModel(example);
+	const model = "answer" in example ? example : new CourseModel(example);
+	const stages = path.join(env.HEPHAESTUS_E2E_RUNTIME_STATE, "model.jsonl");
 	const provider = workers.use(
 		createServer((req, res) => {
 			async function respond() {
 				try {
 					assert.equal(req.url, "/v1/chat/completions");
+					appendFileSync(
+						stages,
+						`${JSON.stringify({ at: new Date().toISOString(), stage: model.stage })}\n`,
+					);
 					const answer = model.answer(await json(req));
 					res.writeHead(200, { "content-type": answer.type }).end(answer.body);
 				} catch {
@@ -81,7 +88,9 @@ export async function startCourseRuntime(example: CourseExample) {
 		model: "stand-in",
 		url: "https://provider/v1/chat/completions",
 		answerTool: true,
-		...(example.frameImage === undefined ? {} : { imageTokens: 4096 }),
+		...(!("frameImage" in example) || example.frameImage === undefined
+			? {}
+			: { imageTokens: 4096 }),
 	};
 	const bindings = Object.fromEntries(
 		Array.from({ length: 1000 }, (_, i) => [`instance:${i + 1}`, binding]),

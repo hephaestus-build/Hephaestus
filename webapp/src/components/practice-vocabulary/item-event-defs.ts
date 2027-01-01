@@ -81,6 +81,7 @@ export const ITEM_EVENT_REASON_SENTENCES = {
 	VERSION_SUPERSEDED: "The work changed before this version could be reviewed.",
 	PENDING_DEADLINE_EXCEEDED: "The review did not start before its deadline.",
 	ITEM_GONE: "The work no longer exists.",
+	ITEM_CLOSED: "The work was closed, merged or archived before the review could start.",
 	LEGACY_REVIEW_UNBOUND:
 		"An earlier version recorded this review without naming which review it was, so it cannot start.",
 	OCCASION_EVIDENCE_UNAVAILABLE: "The original work for this event is unavailable.",

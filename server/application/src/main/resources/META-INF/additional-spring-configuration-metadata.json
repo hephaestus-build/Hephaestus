@@ -94,16 +94,6 @@
       "description": "Master toggle for the Slack integration (OAuth install, event intake, outbound messaging)"
     },
     {
-      "name": "hephaestus.integration.slack.client-id",
-      "type": "java.lang.String",
-      "description": "Use the Slack app's client ID to connect workspaces to Slack."
-    },
-    {
-      "name": "hephaestus.integration.slack.client-secret",
-      "type": "java.lang.String",
-      "description": "Use the Slack app's client secret to connect workspaces to Slack."
-    },
-    {
       "name": "hephaestus.integration.slack.api-base-url",
       "type": "java.lang.String",
       "description": "Base URL of the Slack API, for the OAuth exchange and for every message the server posts. For tests only: only the server's environment sets it, and a server that another address replaces sends every workspace's bot token and Slack traffic there. It must be an absolute http or https URL with a host and without user information, query or fragment, or the server does not start.",
@@ -135,7 +125,7 @@
       "name": "hephaestus.integration.outline.sync.cron",
       "type": "java.lang.String",
       "description": "Cron expression for the full reconcile of each workspace's Outline document mirror. Uses six fields: second, minute, hour, day of month, month and day of week.",
-      "sourceType": "de.tum.cit.aet.hephaestus.work.integrations.outline.sync.OutlineIntegrationSyncRunner"
+      "sourceType": "de.tum.cit.aet.hephaestus.work.integrations.outline.item.OutlineIntegration"
     },
     {
       "name": "hephaestus.privacy.restricted-sweep.cron",
@@ -143,24 +133,6 @@
       "description": "Cron expression for the sweep that removes the GitHub or GitLab profile, memberships and item links that a provider sync stored again for an erased person. Uses six fields: second, minute, hour, day of month, month and day of week.",
       "defaultValue": "0 */15 * * * *",
       "sourceType": "de.tum.cit.aet.hephaestus.work.scm.privacy.ScmRestrictedIdentitySweep"
-    },
-    {
-      "name": "hephaestus.integration.slack.signing-secret",
-      "type": "java.lang.String",
-      "description": "Signing secret of the Slack app, which verifies inbound Events API and interactivity requests. Required when the Slack integration is on, or the server does not start.",
-      "sourceType": "de.tum.cit.aet.hephaestus.connections.integrations.slack.webhook.SlackSignatureVerifier"
-    },
-    {
-      "name": "hephaestus.integration.slack.signing-secret-previous",
-      "type": "java.lang.String",
-      "description": "Previous signing secret of the Slack app, which the receiver still accepts during a rotation. Remove it when Slack signs with the current one. Requires an end time, and must differ from the current one.",
-      "sourceType": "de.tum.cit.aet.hephaestus.connections.integrations.slack.webhook.SlackSignatureVerifier"
-    },
-    {
-      "name": "hephaestus.integration.slack.signing-secret-previous-until",
-      "type": "java.lang.String",
-      "description": "UTC time, such as 2027-01-31T12:00:00Z, at which the receiver stops to accept the previous signing secret of the Slack app. Required with the previous signing secret, and at most 14 days ahead when the server starts.",
-      "sourceType": "de.tum.cit.aet.hephaestus.connections.integrations.slack.webhook.SlackSignatureVerifier"
     },
     {
       "name": "hephaestus.integration.slack.channel-messages.enabled",
@@ -255,19 +227,19 @@
       "name": "hephaestus.auth.login-providers.slack.client-id",
       "type": "java.lang.String",
       "sourceType": "de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties",
-      "description": "Use the Slack app's client ID to link a Slack account. It falls back to the Slack workspace-install credentials. Set it with its client secret: a provider with only one of the two is not seeded. It seeds the slack login provider at startup only when that provider does not exist yet. Later changes go through Instance administration, Login providers."
+      "description": "Use the Slack app's client ID to link a Slack account. Set it with its client secret: a provider with only one of the two is not seeded. At startup, the server creates the Slack sign-in provider if it does not exist. Later changes go through Instance administration, Login providers."
     },
     {
       "name": "hephaestus.auth.login-providers.slack.client-secret",
       "type": "java.lang.String",
       "sourceType": "de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties",
-      "description": "Use the Slack app's client secret to link a Slack account. It falls back to the Slack workspace-install credentials. Set it with its client ID. It seeds the slack login provider at startup only when that provider does not exist yet. Later changes go through Instance administration, Login providers."
+      "description": "Use the Slack app's client secret to link a Slack account. Set it with its client ID. At startup, the server creates the Slack sign-in provider if it does not exist. Later changes go through Instance administration, Login providers."
     },
     {
       "name": "hephaestus.auth.login-providers.slack.display-name",
       "type": "java.lang.String",
       "sourceType": "de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties",
-      "description": "Label of the Slack button on the sign-in or account-linking page. It seeds the slack login provider at startup only when that provider does not exist yet. Later changes go through Instance administration, Login providers."
+      "description": "Label of the Slack button on the sign-in or account-linking page. At startup, the server creates the Slack sign-in provider if it does not exist. Later changes go through Instance administration, Login providers."
     },
     {
       "name": "hephaestus.auth.login-providers.figma.client-id",

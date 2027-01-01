@@ -133,7 +133,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
         connectionId = SlackThreadTestSupport.connect(connections, workspace.getId(), "T1")
                 .ref()
                 .connectionId();
-        slack = new SlackThreadTestSupport(jdbcTemplate, connectionId);
+        slack = new SlackThreadTestSupport(fixtureRows, connectionId);
         slack.seedChannel(workspace.getId(), "T1", "C1", "ACTIVE");
         github = provider;
         practice = savePractice(workspace);
@@ -273,12 +273,12 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepTheWorkspacesRetentionWhileTheDataOfARemovedAppWaits() {
-        var removed = connections.findById(connectionId).orElseThrow();
         Instant aged = Instant.now().minus(Duration.ofDays(20));
         insertThread("C1", "aged-root", tsOf(aged));
         insertMessage("agedmsg.1", "aged-root", aged);
         insertThread("C1", "fresh-root", tsOf(Instant.now()));
         insertMessage("freshmsg.1", "fresh-root", Instant.now());
+        var removed = connections.findById(connectionId).orElseThrow();
         removed.setConfig(new SlackConfig("T1", null, 10));
         ConnectionFixtures.removeAndKeepData(removed, Instant.now().plus(Duration.ofDays(7)));
         connections.saveAndFlush(removed);
@@ -295,6 +295,10 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
     void pruneParticipantIsScoped() {
         Workspace other = workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace("slack-prune-other"));
         long threadA = insertThreadWithParticipants(workspace.getId(), "CA", "root-a", 100L, 200L);
+        // A second workspace can install the same team after the first connection ends.
+        var first = connections.findById(connectionId).orElseThrow();
+        ConnectionFixtures.removeAndKeepData(first, Instant.now().plus(Duration.ofDays(7)));
+        connections.saveAndFlush(first);
         long threadB = insertThreadWithParticipants(other.getId(), "CB", "root-b", 100L, 300L);
 
         int pruned = slackThreadRepository.pruneParticipant(workspace.getId(), "T1", 100L);
@@ -312,7 +316,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
 
     private boolean itemEnded(long itemId) {
         return Boolean.TRUE.equals(fixtureRows.queryForObject(
-                "SELECT removed_at IS NOT NULL FROM item WHERE workspace_id=? AND kind='chat.thread' AND id=?",
+                "SELECT removed_at IS NOT NULL FROM item WHERE workspace_id=? AND kind='slack.thread' AND id=?",
                 Boolean.class,
                 workspace.getId(),
                 itemId));
@@ -333,7 +337,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
                 : SlackThreadTestSupport.connect(connections, workspaceId, "T1")
                         .ref()
                         .connectionId();
-        var rows = new SlackThreadTestSupport(jdbcTemplate, connection);
+        var rows = new SlackThreadTestSupport(fixtureRows, connection);
         rows.seedChannel(workspaceId, "T1", channelId, "ACTIVE");
         var item = rows.seedThread(
                 workspaceId,

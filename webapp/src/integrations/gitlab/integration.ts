@@ -1,10 +1,11 @@
-import type { LibraryAdapter } from "@/integrations/define-integration";
+import { nativeViews, type LibraryAdapter } from "@/integrations/define-integration";
 import { filePartLabel } from "@/integrations/items/file-part";
 import { columns } from "@/integrations/items/work-columns";
 import { tool } from "./tool";
 
 export const adapter = {
 	...tool,
+	...nativeViews(async () => import("@/integrations/gitlab/components/Preview")),
 	partLabel: (anchor, { gitlab }) =>
 		filePartLabel(anchor, gitlab?.work.type === "PULL_REQUEST" ? gitlab.changes : undefined),
 	activityMeasures: [

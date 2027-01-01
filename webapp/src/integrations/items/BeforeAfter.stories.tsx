@@ -69,7 +69,7 @@ const collection = ref({ ...outline, id: "33", kind: "docs.collection", title: "
 const documentRef = ref({
 	...outline,
 	id: "34",
-	kind: "docs.document",
+	kind: "outline.document",
 	title: "Methods",
 	place: ref({ ...outline, id: "35", kind: "docs.collection", title: "Research / Field notes" }),
 });

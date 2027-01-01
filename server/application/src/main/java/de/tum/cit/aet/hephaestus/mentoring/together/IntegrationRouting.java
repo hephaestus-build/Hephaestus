@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.mentoring.together;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
-import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions;
+import de.tum.cit.aet.hephaestus.actions.spi.IntegrationActions;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
-import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationEvents;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Location;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;
+import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Effect;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Facts;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Route;
@@ -33,7 +33,7 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class IntegrationRouting implements IntegrationEvents.Routing {
+class IntegrationRouting implements EventRouter.Routing {
     private final ConnectionClients clients;
     private final ObservedItems items;
     private final AccountIdentityQuery accounts;
@@ -107,6 +107,11 @@ class IntegrationRouting implements IntegrationEvents.Routing {
     }
 
     @Override
+    public void direct(Observation.DirectMessage message) {
+        events.publishEvent(message);
+    }
+
+    @Override
     public void apply(Route route, Principal principal, Optional<State> current) {
         var source = route.source();
         var cause = source.cause();
@@ -115,13 +120,7 @@ class IntegrationRouting implements IntegrationEvents.Routing {
         switch (route.to()) {
             case PERSONAL -> {
                 long account = route.account().orElseThrow();
-                if (source.event().address() == Observation.Address.DIRECT) {
-                    var kind = source.event().kind();
-                    if (route.effect() == Effect.TURN
-                            || kind == Observation.Kind.MESSAGE_EDITED
-                            || kind == Observation.Kind.MESSAGE_REMOVED)
-                        events.publishEvent(new Observation.DirectMessage(account, source));
-                } else if (route.effect() == Effect.TURN) {
+                if (route.effect() == Effect.TURN) {
                     events.publishEvent(
                             SessionWoken.from(ws, Sessions.personal(ws, account), cause.id(), cause.at(), false));
                 }
@@ -144,7 +143,8 @@ class IntegrationRouting implements IntegrationEvents.Routing {
                         .map(f -> "check:" + f.check() + "/finding:" + f.finding())
                         .orElse(event.kind().name());
                 var touches = event.thread().map(t -> List.of(Touch.thread(t))).orElse(List.of());
-                if (event.kind() == Observation.Kind.VERSION) event.version().ifPresent(step.head::revision);
+                if (event.kind() == Observation.Kind.VERSION)
+                    event.version().ifPresent(version -> step.head.revision(version.value()));
                 var wake = SessionWoken.from(ws, Sessions.shared(item), cause.id(), cause.at(), true);
                 step.observed(
                         wake,
@@ -156,7 +156,8 @@ class IntegrationRouting implements IntegrationEvents.Routing {
                     actions.reaction(principal).ifPresent(name -> {
                         var address = new ActionInput.Address(Long.toString(item), event.thread());
                         var location = new Location(
-                                event.message().orElseThrow(), event.thread().orElseThrow());
+                                event.message().orElseThrow().value(),
+                                event.thread().orElseThrow());
                         var decision = new IntegrationActions.Source(
                                 principal,
                                 cause,

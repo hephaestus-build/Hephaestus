@@ -50,7 +50,8 @@ public class ThreadItemDescriptor implements ItemDescriptor {
                 ItemVersionScheme.CONTENT_DIGEST,
                 true,
                 true,
-                OccasionKind.CONTINUING));
+                OccasionKind.CONTINUING,
+                ItemEventDefinition.Signal.OTHER));
     }
 
     @Override

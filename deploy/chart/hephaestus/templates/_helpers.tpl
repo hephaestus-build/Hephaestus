@@ -307,9 +307,6 @@ optional for the kubelet, because the server refuses to start without a required
 {{ include "hephaestus.secretEnv" (dict "root" . "env" "HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY" "optional" true) }}
 {{ include "hephaestus.secretEnv" (dict "root" . "env" "HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY_PREVIOUS" "optional" true) }}
 {{ include "hephaestus.secretEnv" (dict "root" . "env" "HEPHAESTUS_CONNECTIONS_OAUTH_STATE_KEY" "optional" true) }}
-{{ include "hephaestus.secretEnv" (dict "root" . "env" "SLACK_SIGNING_SECRET" "optional" true) }}
-{{ include "hephaestus.secretEnv" (dict "root" . "env" "SLACK_SIGNING_SECRET_PREVIOUS" "optional" true) }}
-{{ include "hephaestus.secretEnv" (dict "root" . "env" "SLACK_SIGNING_SECRET_PREVIOUS_UNTIL" "optional" true) }}
 {{- end -}}
 
 {{/* The server reaches the SCM. */}}

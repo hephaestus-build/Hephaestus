@@ -31,10 +31,10 @@ class BuildProfileSecretsTest extends BaseUnitTest {
                     if (profile.equals("specs")) {
                         assertThat(environment.getProperty("hephaestus.integration.slack.enabled", Boolean.class))
                                 .isTrue();
-                        assertThat(environment.getProperty("hephaestus.integration.slack.client-id"))
-                                .isEmpty();
-                        assertThat(environment.getProperty("hephaestus.integration.slack.client-secret"))
-                                .isEmpty();
+                        assertThat(environment.getProperty("hephaestus.auth.login-providers.slack.client-id"))
+                                .isNullOrEmpty();
+                        assertThat(environment.getProperty("hephaestus.auth.login-providers.slack.client-secret"))
+                                .isNullOrEmpty();
                     }
                 });
     }

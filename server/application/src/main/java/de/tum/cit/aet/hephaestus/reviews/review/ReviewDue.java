@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
@@ -16,6 +17,8 @@ import jakarta.annotation.PostConstruct;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -68,6 +71,10 @@ public class ReviewDue {
 
     /** Both the publication and the timer use the same claim. No source read holds the claim transaction open. */
     public void run(long workspace, long item, UUID id, Instant now, boolean enabled, Instant retired) {
+        OrganizationJobs.workspace(workspace).run(() -> offer(workspace, item, id, now, enabled, retired));
+    }
+
+    private void offer(long workspace, long item, UUID id, Instant now, boolean enabled, Instant retired) {
         UUID token = UUID.randomUUID();
         var claim = transactions.write(() -> acquire(workspace, item, id, token, now, enabled, retired));
         if (claim == null) return;
@@ -94,8 +101,18 @@ public class ReviewDue {
                     .addKeyValue("item.id", item)
                     .addKeyValue("item.event.id", id)
                     .addKeyValue("error.type", failure.getClass().getName())
+                    .addKeyValue("error.frames", applicationFrames(failure))
                     .log("The review occasion will be tried again");
         }
+    }
+
+    /** A provider or parser can put the work in its exception message. Log only the application call sites. */
+    static List<String> applicationFrames(Throwable failure) {
+        return Arrays.stream(failure.getStackTrace())
+                .filter(frame -> frame.getClassName().startsWith("de.tum.cit.aet.hephaestus."))
+                .limit(5)
+                .map(frame -> frame.getClassName() + "." + frame.getMethodName() + ":" + frame.getLineNumber())
+                .toList();
     }
 
     private ReviewRequest.@Nullable OccasionClaim acquire(

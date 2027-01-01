@@ -10,10 +10,10 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
-@Component
+@Repository
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -38,18 +38,33 @@ public class WorkspaceAppLookup implements WorkspaceApps {
                 .map(Candidate::serverId);
     }
 
-    private Optional<Candidate> candidate(long workspaceId, IntegrationKind kind, @Nullable UUID appId) {
-        // Only an instance offer names an address. Local registrations and servers are joined by ID.
-        var candidates = jdbc.sql("""
-                SELECT DISTINCT a.id, s.id AS server_id, s.server_url, a.client_id, a.client_secret, a.scopes, a.native_app_id, a.workspace_id IS NULL AS shared, a.organization_id IS NULL AS offered
+    private static final String SCOPE = """
                 FROM workspace w
-                JOIN integration_server s ON s.organization_id=w.organization_id AND s.type=:kind
+                JOIN integration_server s ON s.organization_id=w.organization_id
                     AND (s.workspace_id IS NULL OR s.workspace_id=w.id)
                 JOIN integration_app a ON
                     (a.organization_id=w.organization_id AND a.server_id=s.id AND
                         (a.workspace_id=w.id OR (a.workspace_id IS NULL AND s.workspace_id IS NULL)))
-                    OR (a.organization_id IS NULL AND a.type=s.type AND a.server_url=s.server_url AND s.workspace_id IS NULL)
+                    OR (a.organization_id IS NULL AND a.id=s.installation_app_id AND s.workspace_id IS NULL)
                 WHERE w.id=:workspaceId AND w.organization_id=current_organization() AND w.status='ACTIVE'
+                    AND a.disabled_at IS NULL
+                    AND NOT EXISTS (SELECT FROM login_provider p WHERE p.app_id=a.id)
+                """;
+
+    @Override
+    public boolean available(long workspaceId, UUID appId) {
+        return jdbc.sql("SELECT EXISTS (SELECT 1 " + SCOPE + " AND a.id=:appId)")
+                .param("workspaceId", workspaceId)
+                .param("appId", appId)
+                .query(Boolean.class)
+                .single();
+    }
+
+    private Optional<Candidate> candidate(long workspaceId, IntegrationKind kind, @Nullable UUID appId) {
+        var candidates = jdbc.sql("""
+                SELECT DISTINCT a.id, s.id AS server_id, s.server_url, a.client_id, a.client_secret, a.scopes, a.native_app_id, a.workspace_id IS NULL AS shared, a.organization_id IS NULL AS offered
+                """ + SCOPE + """
+                    AND s.type=:kind
                     AND (CAST(:appId AS uuid) IS NULL OR a.id=:appId)
                 ORDER BY shared, offered
                 FETCH FIRST 1 ROW WITH TIES

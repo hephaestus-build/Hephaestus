@@ -5,8 +5,8 @@ import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders.Purpose;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Content;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Find;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
@@ -22,7 +22,9 @@ import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
@@ -39,6 +41,7 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
@@ -54,6 +57,14 @@ import org.springframework.web.bind.annotation.RequestParam;
 @RequestMapping("/work/figma/files")
 @RequiredArgsConstructor
 @Validated
+@ApiResponse(
+        responseCode = "400",
+        description = "The requested page or file part is invalid",
+        content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+@ApiResponse(
+        responseCode = "403",
+        description = "Access to the connection changed",
+        content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
 public class FigmaFileController {
     private final WorkItems items;
     private final WorkReads reads;
@@ -84,6 +95,9 @@ public class FigmaFileController {
             @Nullable FigmaImageDTO image) {}
 
     @GetMapping
+    @RateLimited(RateLimit.PROVIDER_CALL)
+    @ApiResponse(responseCode = "200", description = "The files available to this member", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "503", description = "The list is temporarily unavailable", content = @Content)
     @Operation(operationId = "listFigmaFiles", summary = "Find Figma files and FigJam boards by name")
     public ResponseEntity<CursorPageDTO<AdmittedWorkItemDTO>> list(
             WorkspaceContext workspace,
@@ -117,6 +131,11 @@ public class FigmaFileController {
 
     @GetMapping("/{itemId}")
     @RateLimited(RateLimit.PROVIDER_CALL)
+    @ApiResponse(responseCode = "200", description = "The selected part of the design", useReturnTypeSchema = true)
+    @ApiResponse(
+            responseCode = "404",
+            description = "The file or part is unavailable to this member",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @Operation(operationId = "getFigmaFile", summary = "Open pages, a frame, comments or versions from Figma")
     public ResponseEntity<FigmaFilePageDTO> open(
             WorkspaceContext workspace,
@@ -126,8 +145,10 @@ public class FigmaFileController {
             @RequestParam(required = false) @Pattern(regexp = "[A-Za-z0-9_-]{1,128}") @Nullable String version) {
         if (part.equals("frame") && (member == null || !member.matches("[0-9]{1,20}:[0-9]{1,20}")))
             throw new InvalidInputException("Choose a frame in this file.");
-        if (member != null && !part.equals("frame") && !(part.equals("comments") && member.matches("[0-9]{1,30}")))
-            throw new InvalidInputException("Choose a frame or a comment thread.");
+        if (member != null
+                && !part.equals("frame")
+                && !((part.equals("comments") || part.equals("versions")) && member.matches("[0-9]{1,30}")))
+            throw new InvalidInputException("Choose a frame, a comment thread or a version.");
         long numericId;
         try {
             numericId = Long.parseLong(itemId);
@@ -146,7 +167,7 @@ public class FigmaFileController {
             if (file.isEmpty()) continue;
             var answer = reader.open(address);
             if (answer == Gap.REFUSED || !projection.equals(reader.visibility(address))) continue;
-            var content = answer instanceof Content found ? found : null;
+            var content = answer instanceof ItemParts.Content found ? found : null;
             var work = new WorkItemPageDTO(
                     file.orElseThrow(),
                     content == null ? null : content.value().version(),

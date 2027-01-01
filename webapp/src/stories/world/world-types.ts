@@ -78,8 +78,8 @@ export type WorldItemKind =
 	| "gitlab.merge_request"
 	| "gitlab.work_item"
 	| "github.issue"
-	| "chat.thread"
-	| "docs.document"
+	| "slack.thread"
+	| "outline.document"
 	| "design.board";
 
 export type WorldLinkKind = "CLOSES" | "MENTIONS" | "DISCUSSED_IN" | "DESCRIBED_IN" | "PLANNED_ON";

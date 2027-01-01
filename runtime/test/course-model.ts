@@ -220,37 +220,67 @@ export class CourseModel {
 				? content.flatMap((part) => (part.image_url ? [part.image_url.url] : []))
 				: [],
 		);
-		const { name, args } = stream ? this.session(inputs.join("\n")) : this.judge(inputs, pixels);
-		assert.ok(tools.some((tool) => tool.function.name === name));
-		const call = {
-			index: 0,
-			id: randomUUID(),
-			type: "function",
-			function: { name, arguments: JSON.stringify(args) },
+		return completion(
+			stream,
+			tools,
+			stream ? this.session(inputs.join("\n")) : this.judge(inputs, pixels),
+		);
+	}
+}
+
+type Turn = string | { name: string; args: object };
+
+export function recordedSession(raw: unknown, respond: (prompt: string) => Turn) {
+	const { messages, tools, stream } = request.parse(raw);
+	assert.ok(stream);
+	const prompt = messages
+		.filter((m) => m.role === "user" || m.role === "tool")
+		.map(({ content }) =>
+			typeof content === "string" ? content : content?.map((part) => part.text).join("\n"),
+		)
+		.join("\n");
+	return completion(stream, tools, respond(prompt));
+}
+
+function completion(stream: boolean, tools: z.infer<typeof request>["tools"], turn: Turn) {
+	if (typeof turn !== "string") {
+		assert.ok(tools.some((tool) => tool.function.name === turn.name));
+	}
+	const message =
+		typeof turn === "string"
+			? { role: "assistant", content: turn }
+			: {
+					role: "assistant",
+					tool_calls: [
+						{
+							index: 0,
+							id: randomUUID(),
+							type: "function",
+							function: { name: turn.name, arguments: JSON.stringify(turn.args) },
+						},
+					],
+				};
+	const usage = { prompt_tokens: 100, completion_tokens: 20 };
+	const choice = { index: 0, finish_reason: typeof turn === "string" ? "stop" : "tool_calls" };
+	if (stream) {
+		const chunk = {
+			id: "course",
+			created: 1,
+			model: "stand-in",
+			object: "chat.completion.chunk",
+			choices: [{ ...choice, delta: message }],
+			usage,
 		};
-		const message = { role: "assistant", tool_calls: [call] };
-		const usage = { prompt_tokens: 100, completion_tokens: 20 };
-		const choice = { index: 0, finish_reason: "tool_calls" };
-		if (stream) {
-			const chunk = {
-				id: "course",
-				created: 1,
-				model: "stand-in",
-				object: "chat.completion.chunk",
-				choices: [{ ...choice, delta: message }],
-				usage,
-			};
-			return {
-				type: "text/event-stream",
-				body: `data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`,
-			};
-		}
 		return {
-			type: "application/json",
-			body: JSON.stringify({
-				choices: [{ ...choice, message: { ...message, content: null } }],
-				usage,
-			}),
+			type: "text/event-stream",
+			body: `data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`,
 		};
 	}
+	return {
+		type: "application/json",
+		body: JSON.stringify({
+			choices: [{ ...choice, message: { ...message, content: null } }],
+			usage,
+		}),
+	};
 }

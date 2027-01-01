@@ -37,7 +37,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectVisibility;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.ActiveGitLabStops;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEventRecorder;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositorySelectionChangedException;
@@ -88,7 +88,7 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
     private GitLabStoppedProjectService stoppedProjects;
 
     @Autowired
-    private ScmItemEventRecorder recorder;
+    private ScmWorkItemIndex index;
 
     @Autowired
     private WorkspaceRepositoryMonitorService monitorService;
@@ -719,7 +719,7 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
 
         assertThrows(
                 ObjectOptimisticLockingFailureException.class,
-                () -> transactions.executeWithoutResult(status -> recorder.onPullRequest(captured)));
+                () -> transactions.executeWithoutResult(status -> index.onPullRequest(captured)));
         assertThat(active(workspace, root)).isFalse();
     }
 

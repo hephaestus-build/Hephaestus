@@ -84,9 +84,6 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private TransactionTemplate transactions;
 
     @Autowired
-    private JdbcTemplate jdbc;
-
-    @Autowired
     @FixtureSql.Rows
     private JdbcTemplate fixtureRows;
 
@@ -118,8 +115,8 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
     void theFourReadsLoseAccessTogetherWhenTheProjectListingChanges() {
         var project = readable();
         var pull = merged(project, user("merger"));
-        var issue = StoredWorkFixtures.work(jdbc, pull.place(), false, 17, "The route", "The page is missing");
-        jdbc.update(
+        var issue = StoredWorkFixtures.work(fixtureRows, pull.place(), false, 17, "The route", "The page is missing");
+        fixtureRows.update(
                 "INSERT INTO gitlab.merge_request_closing_issue(merge_request_id,issue_id) VALUES (?,?)",
                 pull.id(),
                 issue.id());
@@ -142,7 +139,7 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(view.follow(follow).items())
                 .extracting(ItemParts.Address::item)
                 .containsExactly(Long.toString(linked.itemId()));
-        StoredWorkFixtures.change(jdbc, issue, Map.of("confidential", true));
+        StoredWorkFixtures.change(fixtureRows, issue, Map.of("confidential", true));
         assertThat(view.follow(follow).items()).isEmpty();
         assertThat(view.find(new ItemParts.Find(linked.kind().value(), "route", page))
                         .items())
@@ -318,7 +315,7 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(one.value().earlier()).isFalse();
 
         for (int n = 1; n <= 100; n++)
-            StoredWorkFixtures.message(jdbc, work, id(merger), "Note " + n, MERGED.minus(Duration.ofMinutes(n)));
+            StoredWorkFixtures.message(fixtureRows, work, id(merger), "Note " + n, MERGED.minus(Duration.ofMinutes(n)));
         var many = reads.measure(() -> read(opened, HEAD));
         assertThat(many.cost().statements()).isEqualTo(one.cost().statements());
         assertThat(many.value().history()).hasSize(100);
@@ -343,6 +340,7 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
         var shown = read(opened, HEAD);
 
+        assertThat(shown.history()).extracting(SourceOccurrenceDTO::kind).doesNotContain("REVIEW_COMMENTED");
         assertThat(shown.history())
                 .filteredOn(event -> event.kind().equals("CODE_COMMENTED"))
                 .extracting(SourceOccurrenceDTO::text)
@@ -469,7 +467,7 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 project.getPathWithNamespace(),
                 Objects.requireNonNull(project.getWebUrl()));
         var work = StoredWorkFixtures.work(
-                jdbc,
+                fixtureRows,
                 place,
                 true,
                 42,
@@ -478,7 +476,7 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 id(reader),
                 MERGED.minus(Duration.ofDays(1)));
         StoredWorkFixtures.change(
-                jdbc,
+                fixtureRows,
                 work,
                 Map.of(
                         "state",

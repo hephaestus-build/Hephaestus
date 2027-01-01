@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { z } from "zod";
 import type { Kit, ReadName, Branch, Reason } from "#src/contract/kit.ts";
+import { design } from "./design.ts";
 import {
 	pin,
 	target as targetSchema,
@@ -132,6 +133,7 @@ export class Author extends WorkerEntrypoint {
 		}
 		const kit: Kit = {
 			...context,
+			design,
 			answer: {
 				jsonSchema: z.toJSONSchema(modelAnswer, { reused: "ref", io: "input" }),
 				parse: (value) => parseAnswer(value),

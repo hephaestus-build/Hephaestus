@@ -1,6 +1,6 @@
 display_information:
   name: Hephaestus
-  description: Hephaestus is an AI mentor. Ask about your team's practices in Slack. Ask in the app about your own work and feedback.
+  description: Hephaestus is an AI mentor. Ask about your team's practices in Slack. Direct messages continue your personal conversation in Hephaestus.
 
 features:
   app_home:
@@ -8,7 +8,7 @@ features:
     messages_tab_enabled: true
     messages_tab_read_only_enabled: false
   agent_view:
-    agent_description: Hephaestus is an AI mentor. Ask about your team's ways of working here. Ask in the app about your own work and feedback.
+    agent_description: Hephaestus is an AI mentor. Ask about your team's ways of working here. Direct messages continue your personal conversation in Hephaestus.
     suggested_prompts:
       - title: Team practices
         message: Which practices does our team follow?
@@ -29,6 +29,10 @@ oauth_config:
   scopes:
     bot:
       - chat:write
+      - im:write
+      - reactions:read
+      - reactions:write
+      - files:read
       - im:history
       - channels:history
       - groups:history
@@ -43,11 +47,18 @@ oauth_config:
 
 settings:
   event_subscriptions:
-    request_url: https://<host>/webhooks/slack
+    request_url: https://<host>/webhooks/slack/<registration>
     bot_events:
       - message.im
       - message.channels
       - message.groups
+      - reaction_added
+      - reaction_removed
+      - file_shared
+      - file_unshared
+      - file_change
+      - file_deleted
+      - user_change
       - member_joined_channel
       - member_left_channel
       - channel_archive
@@ -63,9 +74,7 @@ settings:
       - tokens_revoked
   interactivity:
     is_enabled: true
-    # Served by the application server, which commits consent before Slack is acknowledged; the
-    # Helm chart routes this exact path there on the public host.
-    request_url: https://<host>/webhooks/slack/interactivity
+    request_url: https://<host>/webhooks/slack/<registration>/interactivity
   org_deploy_enabled: false
   socket_mode_enabled: false
   token_rotation_enabled: false

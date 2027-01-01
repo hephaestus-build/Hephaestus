@@ -15,7 +15,7 @@ class SyncJobProgressDTOTest extends BaseUnitTest {
         var reported = SyncProgress.ofResource(SyncPhase.ISSUES, "Issue 4 of 9", "acme/project", 4, 9);
 
         assertThat(SyncJobProgressDTO.from(reported.toDetail()))
-                .isEqualTo(new SyncJobProgressDTO(SyncPhase.ISSUES.token(), "Issue 4 of 9", "acme/project", 4, 9));
+                .isEqualTo(new SyncJobProgressDTO("issues", "Issue 4 of 9", "acme/project", 4, 9));
     }
 
     /** The column takes any JSON, and the page renders these values as text. */

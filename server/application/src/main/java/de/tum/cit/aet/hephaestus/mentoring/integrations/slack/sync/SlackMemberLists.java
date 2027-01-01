@@ -12,7 +12,7 @@ public interface SlackMemberLists {
      *
      * @param askedAt before the first question to Slack
      */
-    void store(SlackMonitoredChannel asked, List<String> linked, Instant askedAt);
+    void store(SlackMonitoredChannel asked, List<String> users, Instant askedAt, boolean publicChannel);
 
     /** Who of a Slack team linked their Slack account. A link belongs to the account, not to a workspace. */
     interface LinkedPeople {

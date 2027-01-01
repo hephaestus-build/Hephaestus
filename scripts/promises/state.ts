@@ -201,7 +201,7 @@ export async function teamWorkspace(
 	const native = String(100_000_000 + Number(id));
 	await query(
 		`INSERT INTO integration_server (organization_id, type, server_url, created_at) SELECT organization_id, 'GITLAB', $1, now() FROM workspace WHERE id=$2
-		ON CONFLICT (organization_id, workspace_id, type, server_url) DO NOTHING`,
+		ON CONFLICT ON CONSTRAINT uq_integration_server DO NOTHING`,
 		[gitlab, id],
 	);
 	const [provider] = await query(

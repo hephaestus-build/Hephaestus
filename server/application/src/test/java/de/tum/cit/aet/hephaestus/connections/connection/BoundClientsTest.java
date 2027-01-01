@@ -9,8 +9,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceApps;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
@@ -24,6 +26,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -34,9 +37,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Tag("unit")
 class BoundClientsTest {
+    private final WorkspaceApps apps = mock();
     private final Connection row = mock();
+    private final ConnectionConfig config = mock();
     private final ConnectionRepository rows = mock();
     private final Transport transport = mock();
+    private final ProviderTransport endpoint = mock();
     private final Receiver receiver = new Receiver(1, 2);
     private final BoundClients clients;
     private boolean inside;
@@ -55,7 +61,7 @@ class BoundClientsTest {
                 .commit(any());
         var locks = mock(WorkspaceLocks.class);
         when(locks.holdActive(1)).thenReturn(true);
-        when(row.getConfig()).thenReturn(mock());
+        when(row.getConfig()).thenReturn(config);
         when(row.getKind()).thenReturn(new IntegrationKind("NOTEBOOK", IntegrationFamily.DOCUMENTATION, "Notebook"));
         when(row.getState()).thenReturn(ConnectionState.ACTIVE);
         when(row.getServerId()).thenReturn(3L);
@@ -73,7 +79,6 @@ class BoundClientsTest {
         ObjectProvider<Integration<?, ?, ?, ?>> providers = mock();
         when(providers.stream()).thenAnswer(call -> Stream.of(new NotebookProvider(Map.of()).integration()));
         ObjectProvider<ProviderTransport> transports = mock();
-        var endpoint = mock(ProviderTransport.class);
         when(transports.stream()).thenAnswer(call -> Stream.of(endpoint));
         when(endpoint.provider()).thenReturn("notebook");
         when(transport.principal()).thenReturn(new Principal(1, 2, 3, "notebook", "book", "bot"));
@@ -82,7 +87,63 @@ class BoundClientsTest {
                     assertThat(inside).isFalse();
                     return transport;
                 });
-        clients = new BoundClients(rows, credentials, locks, new TransactionTemplate(manager), transports, providers);
+        ObjectProvider<WorkspaceApps> available = mock();
+        when(available.getObject()).thenReturn(apps);
+        clients = new BoundClients(
+                rows,
+                credentials,
+                locks,
+                new StoredConnectionLocks(rows, locks, mock(), mock()),
+                available,
+                new TransactionTemplate(manager),
+                transports,
+                providers, mock());
+    }
+
+    @Test
+    void withdrawalOfThePinnedAppStopsExistingAndNewClientsUntilItReturns() {
+        var app = UUID.randomUUID();
+        when(config.oauthAppId()).thenReturn(app);
+        when(apps.available(1, app)).thenReturn(true);
+        var client = clients.open(receiver);
+        var sync = clients.sync(receiver, SyncRun.Pass.FULL, mock(), ignored -> mock());
+        when(apps.available(1, app)).thenReturn(false);
+        assertThatThrownBy(() -> clients.open(receiver)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> client.send(NotebookProvider.FIND, "second")).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> sync.client().send(NotebookProvider.FIND, "second"))
+                .isInstanceOf(SecurityException.class);
+        verify(transport, never()).read(NotebookProvider.FIND, "second");
+        when(apps.available(1, app)).thenReturn(true);
+        when(transport.read(NotebookProvider.FIND, "third")).thenReturn(Optional.empty());
+        assertThat(client.send(NotebookProvider.FIND, "third")).isEmpty();
+
+    }
+
+    @Test
+    void bindsTheRenewedCredentialOnlyBeforeTheFirstRequest() {
+        when(row.getCredentialsGeneration()).thenReturn(0L, 1L);
+        when(rows.shareGrant(1, 2, "NOTEBOOK", 0, 0)).thenReturn(Optional.empty());
+        when(rows.shareGrant(1, 2, "NOTEBOOK", 0, 1)).thenReturn(Optional.of(7L));
+        var next = mock(Transport.class);
+        var principal = new Principal(1, 2, 3, "notebook", "book", "bot");
+        when(next.principal()).thenReturn(principal);
+        when(next.read(NotebookProvider.FIND, "first")).thenReturn(Optional.empty());
+        when(endpoint.bind(
+                        receiver,
+                        3,
+                        NotebookProvider.ORIGIN,
+                        "book",
+                        new ConnectionVersion(0, 1),
+                        Set.of(),
+                        Optional.of(new CredentialBundle.BearerToken("example", null))))
+                .thenReturn(next);
+        var client = clients.open(receiver);
+        assertThat(client.send(NotebookProvider.FIND, "first")).isEmpty();
+        verify(next).read(NotebookProvider.FIND, "first");
+        verify(transport, never()).read(NotebookProvider.FIND, "first");
+        when(rows.shareGrant(1, 2, "NOTEBOOK", 0, 1)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> client.send(NotebookProvider.FIND, "second")).isInstanceOf(SecurityException.class);
+        verify(next, never()).read(NotebookProvider.FIND, "second");
     }
 
     @Test

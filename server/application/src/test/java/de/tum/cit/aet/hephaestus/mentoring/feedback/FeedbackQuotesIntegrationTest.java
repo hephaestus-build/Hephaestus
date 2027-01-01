@@ -6,7 +6,7 @@ import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.mock;
 import java.util.Set;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Finding;
-import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions;
+import de.tum.cit.aet.hephaestus.actions.spi.IntegrationActions;
 import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.mentoring.together.Intent;
 import de.tum.cit.aet.hephaestus.mentoring.together.Place;

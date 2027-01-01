@@ -29,8 +29,8 @@ public class IssueEvidenceVersion {
     /**
      * The comments an issue review reads, as stored: non-empty, not Hephaestus's own, oldest first.
      */
-    public List<StoredMessage> reviewedComments(long issueId) {
-        Set<Long> deliveredIds = deliveredComments.findForIssue(issueId);
+    public List<StoredMessage> reviewedComments(long workspaceId, long issueId) {
+        Set<Long> deliveredIds = deliveredComments.findForIssue(workspaceId, issueId);
         return stored.messages(issueId).reversed().stream()
                 .filter(comment -> comment.body() != null && !comment.body().isBlank())
                 .filter(comment -> !deliveredIds.contains(comment.nativeId()))
@@ -38,11 +38,11 @@ public class IssueEvidenceVersion {
     }
 
     /** The version of the issue as stored now. */
-    public ItemVersion of(long issueId) {
-        return of(stored.issue(issueId).orElseThrow(ScmItemAccess::gone));
+    public ItemVersion of(long workspaceId, long issueId) {
+        return of(workspaceId, stored.issue(issueId).orElseThrow(ScmItemAccess::gone));
     }
 
-    public ItemVersion of(StoredIssue issue) {
+    public ItemVersion of(long workspaceId, StoredIssue issue) {
         var work = issue.work();
         List<@Nullable String> parts = new ArrayList<>();
         parts.add(work.title());
@@ -59,7 +59,7 @@ public class IssueEvidenceVersion {
                 .sorted()
                 .toList());
         parts.add(null);
-        for (var comment : reviewedComments(work.id())) {
+        for (var comment : reviewedComments(workspaceId, work.id())) {
             var author = comment.author();
             parts.add(String.valueOf(comment.nativeId()));
             parts.add(author == null ? null : author.getLogin());

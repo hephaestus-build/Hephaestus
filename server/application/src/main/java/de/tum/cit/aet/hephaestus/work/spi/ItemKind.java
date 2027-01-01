@@ -34,8 +34,6 @@ public record ItemKind(String value) {
 
     public @Nullable String sourceTool() {
         return switch (value) {
-            case DOCUMENT -> "OUTLINE";
-            case "chat.thread" -> "SLACK";
             case CAPTURED_BOARD -> null;
             default -> value.substring(0, value.indexOf('.')).toUpperCase(Locale.ROOT);
         };
@@ -48,7 +46,7 @@ public record ItemKind(String value) {
             case GITHUB_ISSUE, GITLAB_WORK_ITEM -> "issue";
             case GITHUB_PULL_REQUEST_REVIEW -> "review";
             case DOCUMENT -> "document";
-            case "chat.thread" -> "conversation";
+            case "slack.thread" -> "conversation";
             case CAPTURED_BOARD, "figma.file" -> "design";
             default -> value;
         };
@@ -80,7 +78,7 @@ public record ItemKind(String value) {
         return value.equals(GITHUB_PULL_REQUEST) || value.equals(GITLAB_MERGE_REQUEST);
     }
 
-    public static final String DOCUMENT = "docs.document";
+    public static final String DOCUMENT = "outline.document";
 
     public boolean isDocument() {
         return value.equals(DOCUMENT);

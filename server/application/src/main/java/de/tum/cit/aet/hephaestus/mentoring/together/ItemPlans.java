@@ -34,7 +34,7 @@ public class ItemPlans {
     private final PlanProblemRepository problemRows;
     private final PlanEntryRepository entryRows;
     private final EndedSessionRepository endedRows;
-    private final PersonQuietRepository quietRows;
+    private final QuietTimes quietTimes;
     private final Clock clock;
 
     /**
@@ -268,14 +268,7 @@ public class ItemPlans {
     @Transactional
     public void quiet(long workspaceId, String id, @Nullable String by, long person, @Nullable Instant until) {
         locks.bind(workspaceId);
-        PersonQuiet row = quietRows.find(workspaceId, person).orElse(null);
-        if (until == null) {
-            quietRows.end(workspaceId, person);
-        } else if (row == null) {
-            quietRows.save(new PersonQuiet(workspaceId, person, id, until));
-        } else {
-            row.until(id, until);
-        }
+        quietTimes.change(workspaceId, person, id, until);
         String name = People.person(person);
         tellItemsOf(
                 workspaceId,
@@ -289,7 +282,7 @@ public class ItemPlans {
     @Transactional
     public boolean endQuietTime(Over over, Instant now) {
         locks.bind(over.workspaceId());
-        if (quietRows.deleteOver(over.workspaceId(), over.person(), now) == 0) {
+        if (!quietTimes.end(over, now)) {
             return false;
         }
         tellItemsOf(
@@ -313,31 +306,21 @@ public class ItemPlans {
 
     /** The workspaces where a quiet time is over. */
     List<Long> workspacesWithQuietOver(Instant now) {
-        return quietRows.workspacesWithQuietOver(now);
+        return quietTimes.workspacesWithQuietOver(now);
     }
 
     /** The quiet times that are over. The clock ends each with {@link #endQuietTime}. */
     @Transactional(readOnly = true)
     public List<Over> quietTimesOver(long workspaceId, Instant now) {
         locks.bind(workspaceId);
-        return quietRows.over(workspaceId, now).stream()
-                .map(one -> new Over(
-                        one.workspaceId(),
-                        one.person(),
-                        one.getUntil(),
-                        one.getMoment().getCause()))
-                .toList();
+        return quietTimes.over(workspaceId, now);
     }
 
     /** Until when a person wants quiet. Null when they do not. */
     @Transactional(readOnly = true)
     public @Nullable Instant quietUntil(long workspaceId, long person) {
         locks.bind(workspaceId);
-        return quietRows
-                .find(workspaceId, person)
-                .map(PersonQuiet::getUntil)
-                .filter(until -> until.isAfter(clock.instant()))
-                .orElse(null);
+        return quietTimes.until(workspaceId, person, clock.instant());
     }
 
     /**
@@ -429,15 +412,18 @@ public class ItemPlans {
         return new Done<>(step.n(), new Taken(takeBack));
     }
 
+    record Spoken(long n, @Nullable Instant confirmedAt) {}
+
     /**
      * Hephaestus's answer stands with this text, or it never came (null). A point that the answer is not about is
      * free again. A second call changes nothing.
      */
     @Transactional
-    public long spoken(
+    public Spoken spoken(
             long workspaceId, long itemId, String by, String token, @Nullable String text, @Nullable UUID receipt) {
         PlanLock.Step step = locks.lockExisting(workspaceId, itemId).orElse(null);
-        if (step == null) return 0;
+        if (step == null) return new Spoken(0, null);
+        Instant confirmedAt = null;
         List<Problem> problems =
                 step.problems.values().stream().map(PlanProblem::problem).toList();
         for (PlanEntry entry : step.entries.values()) {
@@ -472,10 +458,17 @@ public class ItemPlans {
                     correction ? Intent.Kind.TAKE_BACK : Intent.Kind.TELL,
                     receipt == null ? "turn:" + token : receipt.toString(),
                     taken == null ? step.n() : taken);
+            if (receipt != null
+                    && !correction
+                    && entry.place() == Place.PRIVATE
+                    && entry.getFindingId() != null
+                    && !entry.isOwes()
+                    && Objects.equals(entry.getAccountId(), Sessions.personOf(workspaceId, by)))
+                confirmedAt = entry.getDeliveredAt();
             step.arrive(
                     "spoken:" + token + ":" + key.text(), "said privately", List.of(Touch.entry(key)), Stops.NEVER, by);
         }
-        return step.n();
+        return new Spoken(step.n(), confirmedAt);
     }
 
     /**

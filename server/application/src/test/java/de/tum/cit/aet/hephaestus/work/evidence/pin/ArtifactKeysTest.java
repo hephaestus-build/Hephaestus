@@ -34,7 +34,7 @@ class ArtifactKeysTest {
         when(workspaces.allIds()).thenReturn(List.of(7L));
         when(locks.holdActive(7)).thenReturn(true);
         var records = new ArtifactRecords(
-                rows, before, EvidenceService.JSON, owners, mock(ApplicationEventPublisher.class), locks);
+                rows, before, EvidenceService.JSON, owners, mock(ApplicationEventPublisher.class), locks, List.of());
         var sealed = new AtomicReference<byte[]>();
         when(rows.reserve(eq(7L), any(), any(), any(), any())).thenAnswer(call -> {
             sealed.set(call.getArgument(2));

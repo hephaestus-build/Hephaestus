@@ -24,8 +24,8 @@ describe("provider grammar", () => {
 		const origin = { provider: quillroom.provider };
 		expect(grammar.source(origin).mark).toBe(quillroom.mark);
 		expect(providerGrammar({ kinds: [] }).source(origin).mark).toBeUndefined();
-		expect(grammar.kind({ ...origin, kind: "docs.document" }).name.one).toBe("document");
-		expect(grammar.kind({ ...origin, kind: "chat.thread" }).name.one).toBe("thread");
+		expect(grammar.kind({ ...origin, kind: "outline.document" }).name.one).toBe("document");
+		expect(grammar.kind({ ...origin, kind: "quillroom.thread" }).name.one).toBe("thread");
 		expect(grammar.source({ provider: "constructor" }).mark).toBeUndefined();
 	});
 	it.each([
@@ -43,7 +43,7 @@ describe("provider grammar", () => {
 		const hub = grammar.kind({ provider: pull.origin.provider, kind: pull.kind });
 		expect(workNames([lab])).toStrictEqual(merge.noun);
 		expect(workNames([lab, hub]).many).toBe("work");
-		expect(workNames([lab, grammar.kind({ kind: "chat.thread" })]).many).toBe("work");
+		expect(workNames([lab, grammar.kind({ kind: "slack.thread" })]).many).toBe("work");
 		expect(workNames([]).one).toBe("work");
 	});
 });

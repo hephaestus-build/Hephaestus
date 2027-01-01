@@ -3,6 +3,7 @@ import { Suspense, type ReactElement } from "react";
 import type { SourceOccurrence, VisibleReference, WorkDiscussions } from "@/api/types.gen";
 import { useActivityGrammar } from "@/areas/work/activity/activity-grammar";
 import { activityKind } from "@/areas/work/activity/activity-kind-defs";
+import { LoadMore, type LoadMoreProps } from "@/components/patterns/results/LoadMore";
 import { codeCitationLocator } from "@/components/practice-vocabulary/evidence-source-defs";
 import {
 	Timeline,
@@ -59,14 +60,14 @@ export function WorkHistory({
 	events: occurrences,
 	discussions,
 	historyDetails,
-	earlier = false,
+	earlier,
 }: {
 	provider: string;
 	events: readonly SourceOccurrence[];
 	discussions?: WorkDiscussions;
 	historyDetails?: ReactElement;
 	/** Older events are stored than the listed ones. */
-	earlier?: boolean;
+	earlier?: Pick<LoadMoreProps, "hasMore" | "isLoadingMore" | "onLoadMore" | "loadMoreError">;
 }) {
 	const now = useNow();
 	const grammar = useActivityGrammar(provider);
@@ -148,7 +149,14 @@ export function WorkHistory({
 					</Timeline>
 				</ItemScope>
 			)}
-			{earlier && <p className="text-sm text-muted-foreground">Older activity isn’t shown here.</p>}
+			{earlier && (
+				<LoadMore
+					{...earlier}
+					items="earlier"
+					loadOnPress
+					failedTitle="We could not load earlier activity"
+				/>
+			)}
 		</div>
 	);
 }

@@ -7,12 +7,12 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.stereotype.Service;
+import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Native data and selection change together under the provider's write fence. */
-@Service
+@Repository
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
 public class ItemImports {

@@ -92,8 +92,8 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
     private static final String REPLY_TS = "1700000001.000001";
 
     private enum Kind {
-        THREAD("chat.thread"),
-        DOCUMENT("docs.document");
+        THREAD("slack.thread"),
+        DOCUMENT("outline.document");
 
         private final String item;
 
@@ -615,7 +615,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
     private ItemRef thread(Workspace workspace) {
         long id = workspace.getId();
         String team = team();
-        var connection = new Connection(id, IntegrationKind.SLACK, new SlackConfig(team, null, null));
+        var connection = ConnectionFixtures.slack(id, new SlackConfig(team, null, null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
         long author = author(workspace, IdentityProviderType.SLACK, "https://slack.com", team, "U1");

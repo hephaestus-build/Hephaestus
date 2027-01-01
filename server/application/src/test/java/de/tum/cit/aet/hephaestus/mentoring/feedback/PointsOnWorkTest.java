@@ -86,6 +86,13 @@ class PointsOnWorkTest extends BaseUnitTest {
         order.verify(stored).hold(WS, List.of(check.getId()));
     }
 
+    @Test
+    void shouldExplainAnUnverifiableVersionWithoutClaimingThatItChanged() {
+        gateSays(FeedbackStopReason.UNCORROBORATED);
+        assertThat(points.hold(WS, List.of(entry)).refused())
+                .containsExactly(Map.entry(entry, "Hephaestus could not check whether this version is still current"));
+    }
+
     /** The session learns no private cause: every reason about the person reads the same. */
     @ParameterizedTest
     @EnumSource(

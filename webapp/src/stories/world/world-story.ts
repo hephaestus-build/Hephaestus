@@ -58,7 +58,7 @@ export function addSharedDocument(
 		: need(placesOf(draft, "OUTLINE", "docs.collection")[0], "collection").id;
 	const item = newItem(draft, {
 		tool: "OUTLINE",
-		kind: "docs.document",
+		kind: "outline.document",
 		placeId,
 		title,
 		at,
@@ -152,7 +152,7 @@ function addIncident(scene: Scene): Incident {
 	const reporter = draft.bots.ci ?? maintainer;
 	const thread = newItem(draft, {
 		tool: "SLACK",
-		kind: "chat.thread",
+		kind: "slack.thread",
 		placeId: channel,
 		title: "Ingest is down: readings queue up since 06:05 UTC",
 		at,
@@ -335,8 +335,8 @@ export function addLinks(draft: Draft): void {
 			random.chance(item.tool === "GITLAB" ? 0.35 : 0.06)
 				? (issuesOf.get(item.placeId) ?? []).filter((issue) => issue.createdAt < item.createdAt)
 				: [],
-		"chat.thread": (item) => (random.chance(0.1) ? near(item) : []),
-		"docs.document": (item) => (item.title.startsWith("RFC") ? changes : []),
+		"slack.thread": (item) => (random.chance(0.1) ? near(item) : []),
+		"outline.document": (item) => (item.title.startsWith("RFC") ? changes : []),
 	};
 	const kinds: Record<string, WorldLinkKind> = { "github.pull_request": "CLOSES" };
 	for (const item of draft.items) {

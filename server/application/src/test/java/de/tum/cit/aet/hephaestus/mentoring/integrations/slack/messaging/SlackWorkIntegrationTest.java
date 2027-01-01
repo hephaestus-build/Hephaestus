@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageRequests;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
@@ -644,7 +643,7 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private long connect(long ws, String team) {
-        var connection = new Connection(ws, IntegrationKind.SLACK, new SlackConfig(team, "UBOT", null, "Slack", null));
+        var connection = ConnectionFixtures.slack(ws, new SlackConfig(team, "UBOT", null, "Slack", null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         long source =
                 Objects.requireNonNull(connections.saveAndFlush(connection).getId());

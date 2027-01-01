@@ -7,10 +7,9 @@ import {
 	DIFF_SIDE_LABELS,
 } from "@/components/practice-vocabulary/evidence-source-defs";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
-import { loadArtwork } from "@/integrations/artwork";
 import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
-import { tools } from "@/integrations/tools";
+import { adapters } from "@/integrations/registry";
 import { asDate, formatDate, formatTime } from "@/lib/dates";
 import { address } from "@/lib/external-address";
 import { isAvailableReference } from "@/lib/item-reference";
@@ -161,11 +160,10 @@ interface ContentProps {
 }
 
 const renderers = new Map(
-	tools.map(({ provider }) => [
+	adapters.map(({ provider, citations }) => [
 		provider,
 		lazy(async () => {
-			const art = await loadArtwork(provider);
-			const views = await art?.citations?.();
+			const views = await citations?.();
 			return { default: (props: ContentProps) => <Excerpt {...props} views={views} /> };
 		}),
 	]),

@@ -70,7 +70,7 @@ public record Integration<T, P, E, A extends AccessParameters>(
     }
 
     @NamedInterface(name = "integrations", propagate = false)
-    public record State(String version, String audience, String lastMessage, String threadState) {}
+    public record State(ProviderVersion version, String audience, String lastMessage, String threadState) {}
 
     @NamedInterface(name = "spi", propagate = false)
     public interface Listen<E> {
@@ -95,20 +95,32 @@ public record Integration<T, P, E, A extends AccessParameters>(
         DIRECT_MESSAGE(ActionInput.DirectMessage.class),
         ANNOUNCE(ActionInput.Announce.class);
 
-        private final Class<? extends ActionInput> input;
+        private final Class<?> input;
 
-        Operation(Class<? extends ActionInput> input) {
+        Operation(Class<?> input) {
             this.input = input;
         }
 
-        public Class<? extends ActionInput> input() {
+        public Class<?> input() {
             return input;
         }
     }
 
     @NamedInterface(name = "integrations", propagate = false)
-    public record Usage<T extends ActionHandler.Target>(
-            String instructions, BiFunction<ActionInput, State, T> mapping) {
+    public sealed interface Instructions<T extends ActionHandler.Destination> permits Usage, Start {
+        String instructions();
+    }
+
+    private record Start() implements Instructions<ActionInput.DirectMessage> {
+        @Override
+        public String instructions() {
+            return "Send feedback to the person who allowed direct messages.";
+        }
+    }
+
+    @NamedInterface(name = "integrations", propagate = false)
+    public record Usage<T extends ActionHandler.Target>(String instructions, BiFunction<ActionInput, State, T> mapping)
+            implements Instructions<T> {
         public Usage {
             if (instructions.isBlank()) throw new IllegalArgumentException("Explain when to use this action");
             Objects.requireNonNull(mapping);
@@ -120,19 +132,25 @@ public record Integration<T, P, E, A extends AccessParameters>(
     }
 
     @NamedInterface(name = "integrations", propagate = false)
-    public record Act<T extends ActionHandler.Target>(
+    public record Act<T extends ActionHandler.Destination>(
             Operation operation,
             ActionHandler.Binding<T> binding,
             Set<Requests.Change<?, ?>> perform,
             Set<Requests.Change<?, ?>> undo,
-            Usage<T> usage) {
-        public T target(ActionInput input, State seen) {
+            Instructions<T> usage) {
+        public static Act<ActionInput.DirectMessage> directMessage(
+                ActionHandler.Irreversible<ActionInput.DirectMessage> binding, Set<Requests.Change<?, ?>> perform) {
+            return new Act<>(Operation.DIRECT_MESSAGE, binding, perform, Set.of(), new Start());
+        }
+
+        public ActionHandler.Target target(ActionInput input, State seen) {
             input.validate();
             if (input instanceof ActionInput.Remove
                     ? undo.isEmpty()
                     : !operation.input().isInstance(input))
                 throw new IllegalArgumentException("Wrong input for " + operation);
-            var target = usage.target(input, seen);
+            if (!(usage instanceof Usage<?> mapping)) throw new IllegalArgumentException("Expected an item action");
+            var target = mapping.target(input, seen);
             if (!input.address().item().equals(target.item())
                     || !input.address().thread().equals(target.thread()))
                 throw new SecurityException("The provider changed the action address");
@@ -150,6 +168,9 @@ public record Integration<T, P, E, A extends AccessParameters>(
             Objects.requireNonNull(operation);
             Objects.requireNonNull(usage);
             Objects.requireNonNull(binding);
+            if ((operation == Operation.DIRECT_MESSAGE) != (usage instanceof Start)
+                    || (usage instanceof Start) != binding.input().equals(ActionInput.DirectMessage.class))
+                throw new IllegalArgumentException("Only a direct message can have a person as its destination");
             if (binding.name().isBlank()) throw new IllegalArgumentException("An action needs a name");
             boolean reversible = binding instanceof ActionHandler.ReversibleAction<?>;
             if (perform.isEmpty() || reversible == undo.isEmpty())

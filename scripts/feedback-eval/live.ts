@@ -1,18 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { z } from "zod";
-import { readers as readerSchema } from "../../docker/agents/practice-scripts/host/input.ts";
-
-import type {
-	AgentTask,
-	FeedbackEnd,
-	Reader,
-	ReviewInput,
-	RunAgent,
-	Server,
-} from "../../docker/agents/practice-scripts/host/contract.ts";
-import { runReview } from "../../docker/agents/practice-scripts/host/review.ts";
-import type { Json } from "../../docker/agents/practice-scripts/lib/workflow.ts";
+import { answers as schemas, type Reader } from "./workflow-cases.ts";
 
 const resources = new URL("../../server/application/src/main/resources/", import.meta.url);
 const resource = (file: string) => readFileSync(new URL(file, resources), "utf8");
@@ -22,9 +11,6 @@ const guide = readFileSync(
 );
 const writing = guide.slice(guide.indexOf("## Writing feedback\n")).split("\n## ")[0]?.trim() ?? "";
 const feedback = {
-	enabled: true,
-	measuring: false,
-	code: resource("workflows/feedback.ts"),
 	style: `${resource("agent/feedback-style.md")}\n\n${writing}`,
 	work: resource("agent/review-feedback-work.md"),
 	page: resource("agent/review-feedback-page.md"),
@@ -59,22 +45,25 @@ export function connection(reasoningEffort: string, maxOutputTokens: number, cal
 	return { url, key, model, calls };
 }
 
+type Answer = z.infer<(typeof schemas)[keyof typeof schemas]>;
+
+// A panel scores text for one audience at a time. It cannot start a Review or deliver a message.
 export async function writeSyntheticFeedback(
 	readers: readonly Reader[],
 	options: Omit<ReturnType<typeof connection>, "key"> & {
 		key?: string;
 		recordInputs?: boolean;
-		replayWork?: { reader: string; answer: Json };
+		replayWork?: { reader: string; answer: Answer };
 	},
-	check: Server["checkFeedback"],
+	check: (reader: string, answer: Answer) => Promise<string | undefined>,
 	failReader?: string,
 ) {
-	let submission: FeedbackEnd | undefined;
+	const pieces = new Map<string, Answer>();
 	let requests = 0;
 	let answers = 0;
 	let providerFailed = false;
 	const models = new Map<string, Set<string>>();
-	const inputs = new Map<string, Pick<AgentTask, "system" | "prompt" | "schema">>();
+	const inputs = new Map<string, { system: string; prompt: string; schema: object }>();
 	const modelCalls = new Map<
 		string,
 		{
@@ -85,43 +74,29 @@ export async function writeSyntheticFeedback(
 		}[]
 	>();
 	const refusals: string[] = [];
-	const server: Server = {
-		begin: async (call) => {
-			const id = call.reader ?? "";
-			const replay = options.replayWork;
-			return replay?.reader === id ? { id, answer: { value: replay.answer, tokens: 0 } } : { id };
-		},
-		start: async () => undefined,
-		end: async (_id, end) =>
-			"answer" in end ? { value: end.answer, tokens: end.tokens ?? 0 } : undefined,
-		log: async () => undefined,
-		evidence: async () => {
-			throw new Error("Feedback reads no work evidence through tools.");
-		},
-		save: async () => {
-			throw new Error("This run has no practice to measure.");
-		},
-		readers: async () => readerSchema.parse(structuredClone(readers)),
-		checkFeedback: async (id, answer) =>
-			id === failReader ? "The evaluator refuses this invented answer." : check(id, answer),
-		feedback: async (end) => {
-			submission = end;
-		},
-		finish: async () => undefined,
-	};
-	const runAgent: RunAgent = async (task) => {
+	const onWork = new Map<string, { text: string; notes: string[] }>();
+	const signal = AbortSignal.timeout(120_000);
+	async function compose(reader: Reader) {
+		const { id, place, person, checks, said } = reader;
+		const schema = schemas[place];
+		const task = {
+			system: [feedback.style, place === "WORK" ? feedback.work : feedback.page].join("\n\n"),
+			prompt: JSON.stringify({
+				checks,
+				said,
+				...(place === "PAGE" ? { earlier: reader.earlier ?? [], onWork: onWork.get(person) } : {}),
+			}),
+			schema: z.toJSONSchema(schema),
+		};
 		const served = new Set<string>();
-		models.set(task.call, served);
-		if (options.recordInputs === true) {
-			inputs.set(task.call, { system: task.system, prompt: task.prompt, schema: task.schema });
-		}
+		models.set(id, served);
 		const callTrace: NonNullable<ReturnType<typeof modelCalls.get>> = [];
 		if (options.recordInputs === true) {
-			modelCalls.set(task.call, callTrace);
+			inputs.set(id, task);
+			modelCalls.set(id, callTrace);
 		}
-		let tokens = 0;
 		let correction = "";
-		for (let call = 0; call < task.maxModelCalls && requests < options.calls; call += 1) {
+		while (requests < options.calls && !signal.aborted) {
 			requests += 1;
 			const prompt = `${task.prompt}
 Return a JSON object following this schema: ${JSON.stringify(task.schema)}
@@ -137,7 +112,7 @@ ${correction}`;
 					"Content-Type": "application/json",
 					...(options.key === undefined ? {} : { Authorization: `Bearer ${options.key}` }),
 				},
-				signal: task.signal,
+				signal,
 				body: JSON.stringify({
 					model: options.model.id,
 					reasoning_effort: options.model.reasoningEffort.toLowerCase(),
@@ -154,7 +129,7 @@ ${correction}`;
 			}).catch(() => undefined);
 			if (response?.ok !== true) {
 				providerFailed = true;
-				throw new Error("The model endpoint did not answer.");
+				return null;
 			}
 			answers += 1;
 			const body = reply.safeParse(await response.json().catch(() => null));
@@ -163,49 +138,51 @@ ${correction}`;
 				recorded.model = body.data.model;
 			}
 			recorded.output = body.data?.choices[0]?.message.content;
-			tokens += body.data?.usage?.total_tokens ?? 0;
-			const value = z.json().safeParse(parseAnswer(body.data?.choices[0]?.message.content));
+			const value = schema.safeParse(parseAnswer(recorded.output));
 			if (value.success) {
-				const checked = await task.answer(value.data);
-				if ("accepted" in checked) {
-					return { answer: checked.accepted, tokens };
+				const refusal =
+					id === failReader
+						? "The evaluator refuses this invented answer."
+						: await check(id, value.data);
+				if (refusal === undefined) {
+					return value.data;
 				}
-				correction = checked.refused;
+				correction = refusal;
 			} else {
-				correction = "Return one JSON object.";
-				task.refuse({ answer: null, reason: correction });
+				correction = "Return one JSON object that matches the schema.";
 			}
 			refusals.push(correction);
 		}
-		throw new Error("The model did not give an accepted feedback answer.");
-	};
-	const input: ReviewInput = {
-		kind: "change",
-		name: "Synthetic work",
-		item: null,
-		trial: false,
-		people: [],
-		practices: [],
-		workflows: {},
-		review: { digest: "0".repeat(64), files: {} },
-		feedback,
-		deadline: Date.now() + 120_000,
-		budget: null,
-		models: {
-			strong: { id: options.model.id, contextTokens: 128_000, efforts: ["medium"] },
-			quick: null,
-		},
-		limits: { agentsAtOnce: 1, calls: 1, modelCallsOfAgent: options.calls, answerBytes: 131_072 },
-	};
-	await runReview(input, { server, runAgent, folder: ".", signal: new AbortController().signal });
-	const pieces = submission !== undefined && "pieces" in submission ? submission.pieces : [];
+		return null;
+	}
+	if (new Set(readers.map(({ id }) => id)).size !== readers.length) {
+		throw new Error("Each reader needs a distinct ID.");
+	}
+	for (const place of ["WORK", "PAGE"] as const) {
+		for (const reader of readers.filter((item) => item.place === place)) {
+			const replay = options.replayWork;
+			const answer =
+				place === "WORK" && replay?.reader === reader.id
+					? schemas.WORK.parse(replay.answer)
+					: await compose(reader);
+			if (answer) {
+				pieces.set(reader.id, answer);
+				if ("text" in answer) {
+					onWork.set(reader.person, {
+						text: answer.text,
+						notes: answer.notes.map((note) => note.text),
+					});
+				}
+			}
+		}
+	}
 	return {
 		requests,
 		answers,
 		refused: refusals,
 		providerFailed,
 		readers: readers.map(({ id, place, checks, earlier, said }) => {
-			const answer = pieces.find((piece) => piece.reader === id)?.answer ?? null;
+			const answer = pieces.get(id) ?? null;
 			let status = "FAILED";
 			if (answer !== null) {
 				status = typeof answer === "object" && "nothing" in answer ? "NOTHING_TO_SAY" : "WRITTEN";

@@ -7,8 +7,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-// The GitHub event handler opens the unbound transaction for the deletion. GitLab reconciliation
-// opens one for all confirmed notes of a parent before it binds the mirror write to one workspace.
 @Component
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
@@ -16,9 +14,16 @@ public class DeletedComments {
     private final ScmItemRows items;
     private final PostedComments comments;
 
-    public void mark(long parent, List<String> refs) {
-        for (var item : items.commented(parent)) {
-            comments.removed(item.getWorkspaceId(), item.getId(), refs);
+    @Transactional(readOnly = true)
+    public List<String> present(long workspaceId, long parent) {
+        return items.commented(workspaceId, parent).stream()
+                .flatMap(item -> comments.present(workspaceId, item.getId()).stream())
+                .toList();
+    }
+
+    public void mark(long workspaceId, long parent, List<String> refs) {
+        for (var item : items.commented(workspaceId, parent)) {
+            comments.removed(workspaceId, item.getId(), refs);
         }
     }
 }

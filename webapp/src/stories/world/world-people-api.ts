@@ -88,20 +88,20 @@ const TOOL_WORDS: Pick<WorkspaceTool, "key" | "name" | "activities">[] = [
 		key: "SLACK",
 		name: "Slack",
 		activities: [
-			word("CREATED", "started", "thread started", "threads started", ["chat.thread"]),
-			word("REPLIED", "replied", "reply", "replies", ["chat.thread"]),
+			word("CREATED", "started", "thread started", "threads started", ["slack.thread"]),
+			word("REPLIED", "replied", "reply", "replies", ["slack.thread"]),
 		],
 	},
 	{
 		key: "OUTLINE",
 		name: "Outline",
 		activities: [
-			word("CREATED", "created", "document created", "documents created", ["docs.document"]),
-			word("REVISED", "revised", "revision", "revisions", ["docs.document"]),
+			word("CREATED", "created", "document created", "documents created", ["outline.document"]),
+			word("REVISED", "revised", "revision", "revisions", ["outline.document"]),
 			word("PUBLISHED", "published", "document published", "documents published", [
-				"docs.document",
+				"outline.document",
 			]),
-			word("COMMENTED", "commented", "comment", "comments", ["docs.document"]),
+			word("COMMENTED", "commented", "comment", "comments", ["outline.document"]),
 		],
 	},
 	{

@@ -25,7 +25,7 @@ const gitlab = {
 const slack = {
 	key: "SLACK",
 	name: "Slack",
-	types: [type("slack.thread", "chat.thread", "threads")],
+	types: [type("slack.thread", "slack.thread", "threads")],
 };
 const tools = [github, gitlab, slack];
 
@@ -60,7 +60,7 @@ describe("workFilterChoices", () => {
 		const outline = {
 			key: "OUTLINE",
 			name: "Outline",
-			types: [type("outline.document", "docs.document", "documents", ["unresolved"])],
+			types: [type("outline.document", "outline.document", "documents", ["unresolved"])],
 		};
 		const { statuses, roles } = workFilterChoices([outline], { tool: ["outline"] });
 		expect([statuses, roles]).toStrictEqual([[], []]);

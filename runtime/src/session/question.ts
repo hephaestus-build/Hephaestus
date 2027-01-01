@@ -1,3 +1,4 @@
+import type { Context } from "@earendil-works/chord/context";
 import {
 	defineDoc,
 	defineExtension,
@@ -11,6 +12,7 @@ import {
 	UserEntry,
 	SubmissionSettled,
 	type Harness,
+	type HookApi,
 	type TaskId,
 	type EntryId,
 	type Tx,
@@ -21,16 +23,37 @@ import { z } from "zod";
 import type { Envelope } from "#src/contract/session.ts";
 import { readText } from "#src/reads.ts";
 import { cause as source } from "#src/schema.ts";
+import type { Conversations } from "./conversations.ts";
 import { cx } from "./index.ts";
 import { offers, parts, type Java } from "./java.ts";
-import type { Journal } from "./journal.ts";
 import { results, readWork, workTools } from "./reads.ts";
 import { RefusedError } from "./refused.ts";
 import { character, practiceTool, report, shownItems } from "./tools.ts";
 
-const rounds = 4;
+export const questionRequests = 6;
 const instructions = `${character}
-Answer the person in the current thread with your final text. Use the supplied item reference directly. Check earlier feedback before you answer. Never report success without a receipt. To leave the question unanswered, call end and give the reason.`;
+The open message is the question. Its version can differ from the work version. Use it and the supplied feedback directly. Do not fetch them again.
+When someone asks why a Check gave feedback, explain the reason from the supplied finding alone. Attribute it to the Check.
+For a comparison with a linked decision, start with two calls together. Follow the link from the declared source part and open the changed work. Then open the linked part. If the link gives an incomplete result without a target, report the gap. Do not retry the link or ask for a copy.
+Give the answer in this thread as final text. Aim for three sentences. Cite a passage by placeName. Leave item, member, place and version IDs out of the answer. Omit all details of sources you could not open. Never report success without a receipt.
+Use at most ${questionRequests} requests including your answer. To leave the question unanswered, call end and give the reason.`;
+
+// A continuation resets Pi's turn counter. Committed answers include the empty one.
+async function answered(api: HookApi, ctx: Context) {
+	const live = await api.snapshot(LiveDoc, api.conversationId, ctx);
+	const first = live?.run?.first;
+	if (first === undefined) {
+		return questionRequests;
+	}
+	const page = await api.entries({ minEntryId: first }, 32, undefined, ctx);
+	return page.next === undefined
+		? page.items.filter((entry) => entry.kind === AssistantEntry.kind).length
+		: questionRequests;
+}
+const payloadWithTools = z.looseObject({
+	messages: z.array(z.unknown()),
+	tools: z.array(z.looseObject({ function: z.looseObject({ name: z.string() }) })),
+});
 
 interface Question {
 	turn: string;
@@ -138,7 +161,7 @@ type Phase =
 	| { phase: "submit" | "confirm" }
 	| { phase: "settle"; action: string }
 	| { phase: "reply"; action: string; answer: EntryId };
-export function questions(java: Java, journal: Journal) {
+export function questions(java: Java, conversations: Conversations) {
 	async function decided(id: string, turn: string) {
 		try {
 			await java.call("decided", { id, turn }, z.strictObject({ recorded: z.boolean() }), id);
@@ -162,7 +185,7 @@ export function questions(java: Java, journal: Journal) {
 				const { cause, message, thread, version } = task.input;
 				let opened: Awaited<ReturnType<typeof question>>;
 				try {
-					opened = await journal.questionRead(
+					opened = await conversations.questionRead(
 						task.input.turn,
 						async () => question(java, task.input),
 						(value) => (value ? [task.input.item] : []),
@@ -182,7 +205,7 @@ export function questions(java: Java, journal: Journal) {
 					await room.admit(tx, {
 						type: "input",
 						requestId: cause.id,
-						content: opened.content,
+						content: `Work version ${JSON.stringify(version)}\n${opened.content}`,
 						entry: {
 							kind: "session.question",
 							data: {
@@ -275,24 +298,40 @@ export function questions(java: Java, journal: Journal) {
 		tasks: [confirm],
 		hooks: [
 			hook(ToolTask, {
-				async afterTool(_call, result, api, ctx) {
-					const live = await api.snapshot(LiveDoc, api.conversationId, ctx);
-					const first = live?.run?.first;
-					if (first === undefined || live?.run?.turns === rounds) {
-						return;
+				async beforeTool(call, api, ctx) {
+					if (call.name !== "end" && (await answered(api, ctx)) >= questionRequests) {
+						return { block: "No further reads are available." };
 					}
-					// A continuation resets Pi's turn counter. Count the committed answers
-					// from the original input, including the empty one, before asking again.
-					const page = await api.entries({ minEntryId: first }, 32, undefined, ctx);
-					if (
-						page.next !== undefined ||
-						page.items.filter((entry) => entry.kind === AssistantEntry.kind).length >= rounds
-					) {
+				},
+				async afterTool(_call, result, api, ctx) {
+					if (result.isError === true && (await answered(api, ctx)) >= questionRequests) {
 						return { ...result, control: { ...result.control, terminate: true } };
 					}
 				},
 			}),
 			hook(GenerationTask, {
+				async beforeProviderRequest({ model, payload }, api, ctx) {
+					if (
+						model.api !== "openai-completions" ||
+						(await answered(api, ctx)) < questionRequests - 1
+					) {
+						return;
+					}
+					// A read on the last request leaves no opportunity to answer the person.
+					const body = payloadWithTools.parse(payload);
+					const last = {
+						role: "user",
+						content:
+							"Final request. Answer now with the evidence you have. If a source was unavailable, explain what you could not verify. Call end only if no reply is appropriate.",
+					};
+					return {
+						payload: {
+							...body,
+							messages: [...body.messages, last],
+							tools: body.tools.filter((tool) => tool.function.name === "end"),
+						},
+					};
+				},
 				async beforeRequest({ messages }, api, ctx) {
 					const live = await api.snapshot(LiveDoc, api.conversationId, ctx);
 					const first = live?.run?.first;
@@ -348,7 +387,7 @@ export function questions(java: Java, journal: Journal) {
 					}
 					const live = await api.snapshot(LiveDoc, api.conversationId, ctx);
 					const run = live?.run;
-					if (run?.first === undefined || run.turns >= rounds - 1) {
+					if (run?.first === undefined || run.turns >= questionRequests - 1) {
 						return;
 					}
 					// Pi resets the tool limit on continuation. Its user entry survives a restart.
@@ -370,7 +409,7 @@ export function questions(java: Java, journal: Journal) {
 			practiceTool(java),
 			...workTools(async (op, input, api) => {
 				const active = await api.commit(async (tx) => activeQuestion(tx, api.conversationId), cx);
-				return journal.questionRead(
+				return conversations.questionRead(
 					`${active.turn}:${api.callId}`,
 					async () => readWork(java, active, op, input, api),
 					(result) => shownItems(input, result),
@@ -385,7 +424,17 @@ export function questions(java: Java, journal: Journal) {
 			}),
 		],
 	});
+	const root = async (session: Harness) =>
+		session.root(cx, {
+			agent: {
+				model: { provider: "gw", modelId: "question" },
+				instructions,
+				extensions: [extension],
+				maxTurns: questionRequests,
+			},
+		});
 	return {
+		root,
 		extension,
 		checked,
 		settings: { followUpMode: "one-at-a-time", afterFailedRun: "continue" } as const,
@@ -445,14 +494,7 @@ export function questions(java: Java, journal: Journal) {
 				version,
 				seen,
 			};
-			const room = await session.root(cx, {
-				agent: {
-					model: { provider: "gw", modelId: "question" },
-					instructions,
-					extensions: [extension],
-					maxTurns: rounds,
-				},
-			});
+			const room = await root(session);
 			return room.commit(async (tx) => {
 				const state = await tx.doc(admissions);
 				const previous = state.requests[index];

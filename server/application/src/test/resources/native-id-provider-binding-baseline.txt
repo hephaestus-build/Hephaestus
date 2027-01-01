@@ -18,14 +18,6 @@ src/main/java/de/tum/cit/aet/hephaestus/mentoring/integrations/slack/adapter/Int
 # The organization id is the key of our own row. That row has one provider, and (organization_id, native_id) is unique.
 src/main/java/de/tum/cit/aet/hephaestus/work/integrations/github/issuetype/IssueTypeRepository.java | OrganizationIdAndNativeId | db186c748f453597a562a5784fe0a2ae01f9a447714690623c9e41816c15697a
 
-# src/main/java/de/tum/cit/aet/hephaestus/work/integrations/gitlab/people/GitLabPlaceRepository.java:121 source.native_id = m.from_group_native_id
-# A member row has no provider of its own. The group of the row binds it: source.provider_id = g.provider_id.
-src/main/java/de/tum/cit/aet/hephaestus/work/integrations/gitlab/people/GitLabPlaceRepository.java | source.native_id = m.from_group_native_id | 88be4eb5d8f4e1524e52bf2bc12ebceacb8a802f8522d635db07f99f3f7d0207
-
-# src/main/java/de/tum/cit/aet/hephaestus/work/integrations/gitlab/people/GitLabPlaceRepository.java:98 source.native_id=m.from_group_native_id
-# A member row has no provider of its own. The project of the row binds it: source.provider_id=p.provider_id.
-src/main/java/de/tum/cit/aet/hephaestus/work/integrations/gitlab/people/GitLabPlaceRepository.java | source.native_id=m.from_group_native_id | d7b29e322af7dc2a7e6767eac458f2430256237a0a79fd0ec1b510a32c63b2dd
-
 # src/main/resources/db/changelog/1.0.0/baseline.sql:1768 h.native_id = p_native_id
 # The target names one tool. Only Outline uses SUBSCRIPTION.
 src/main/resources/db/changelog/1.0.0/baseline.sql | h.native_id = p_native_id | b6014bd436a01defbff43bfe4aa267f2a8e3a656e4d34bd5b7180c064a709bce

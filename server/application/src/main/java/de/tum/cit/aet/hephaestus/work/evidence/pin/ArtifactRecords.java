@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.pin.ArtifactRepository.AddedRow;
 import de.tum.cit.aet.hephaestus.work.evidence.pin.ArtifactRepository.CandidateRow;
 import de.tum.cit.aet.hephaestus.work.evidence.pin.ArtifactRepository.Reservation;
+import de.tum.cit.aet.hephaestus.work.spi.ToolChangeEvidence;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -50,6 +51,7 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
     private final OwnerScope owners;
     private final ApplicationEventPublisher events;
     private final WorkspaceLocks workspaces;
+    private final List<ToolChangeEvidence> changes;
 
     private void bind(long workspaceId) {
         if (workspaceId <= 0) throw new SecurityException();
@@ -63,6 +65,13 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
         return action.get();
     }
 
+    public Optional<Instant> firstWork(
+            long workspaceId, @Nullable Long account, List<Long> users, List<Long> documents, String[] writers) {
+        bind(workspaceId);
+        return rows.firstWork(
+                workspaceId, account, users.toArray(Long[]::new), documents.toArray(Long[]::new), writers);
+    }
+
     @Override
     public Optional<Stored> find(long workspaceId, String request) {
         bind(workspaceId);
@@ -71,7 +80,12 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
 
     private Stored stored(long workspaceId, ArtifactRepository.StoredRow row) {
         return new Stored(
-                row.getId(), row.getExpiresAt(), row.getState(), row.getObjectVersion(), metadata(workspaceId, row));
+                row.getId(),
+                row.getExpiresAt(),
+                row.getState(),
+                row.getObjectVersion(),
+                metadata(workspaceId, row),
+                row.getRetained());
     }
 
     private @Nullable Metadata metadata(long workspaceId, ArtifactRepository.StoredRow row) {
@@ -179,6 +193,14 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
         rows.endTrace(workspaceId, owner);
     }
 
+    /** Under the exclusive capture fence, release only Work. Findings, Cases and traces retain their own inputs. */
+    public void releaseSupersededChanges(long workspaceId, int limit) {
+        bind(workspaceId);
+        for (var tool : changes) {
+            for (var owner : tool.superseded(workspaceId, limit)) release(workspaceId, "WORK", owner);
+        }
+    }
+
     public void releaseEndedTraces(long workspaceId, Instant cutoff, int limit) {
         bind(workspaceId);
         rows.releaseEndedTraces(workspaceId, cutoff, limit);
@@ -187,10 +209,7 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
     @Override
     public void release(long workspaceId, String kind, UUID owner) {
         bind(workspaceId);
-        var ids = rows.owned(workspaceId, kind, owner);
-        if (ids.isEmpty()) return;
-        rows.release(workspaceId, kind, owner, ids.toArray(UUID[]::new));
-        rows.unreferenced(workspaceId, ids.toArray(UUID[]::new));
+        if (!rows.release(workspaceId, kind, owner)) throw new IllegalStateException();
     }
 
     @Override
@@ -365,13 +384,13 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
         rows.removed(address.workspaceId(), address.id());
     }
 
-    record Copy(Stored row, String request) {}
+    record Copy(Stored row, String request, List<String> members) {}
 
     public List<Copy> page(long workspaceId, UUID after, String[] writers, boolean own) {
         bind(workspaceId);
         if (own && writers.length == 0) return List.of();
         return rows.page(workspaceId, after, writers, own).stream()
-                .map(row -> new Copy(stored(workspaceId, row), row.getRequestKey()))
+                .map(row -> new Copy(stored(workspaceId, row), row.getRequestKey(), List.of(row.getMembers())))
                 .toList();
     }
 

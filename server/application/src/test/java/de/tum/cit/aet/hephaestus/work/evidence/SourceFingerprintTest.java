@@ -178,7 +178,7 @@ class SourceFingerprintTest {
                 List.of());
         var clock = Clock.systemUTC();
         var index = new JobFolderIndexBuilder(ReviewDescriptors.all(), mapper, clock);
-        try (var captured = index.build(new ItemKind("scm.pull_request"), Map.of(diff, contribution))) {
+        try (var captured = index.build(new ItemKind(ItemKind.GITHUB_PULL_REQUEST), Map.of(diff, contribution))) {
             var withoutFiles = new PreparedEvidence(
                     Map.of(),
                     Map.of("context/diff.patch", folder.resolve("missing.patch")),

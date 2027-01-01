@@ -12,7 +12,6 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.modulith.NamedInterface;
 
 /** A deadline and the event that can reach it first. Live work has no evaluation run. */
 @Entity
@@ -28,7 +27,6 @@ import org.springframework.modulith.NamedInterface;
         })
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-@NamedInterface(name = "review", propagate = false)
 public class AgreedMoment {
     @Id
     private UUID id;

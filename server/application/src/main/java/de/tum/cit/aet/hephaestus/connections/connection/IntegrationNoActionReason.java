@@ -8,6 +8,8 @@ public enum IntegrationNoActionReason {
     OTHER_CONNECTED,
     /** This instance does not offer the integration. */
     NOT_ENABLED,
+    /** An admin must allow or enable the app that this connection uses. */
+    APP_UNAVAILABLE,
     /** A problem stops the connection. The entry names it, with what ends it. */
     PROBLEM;
 }

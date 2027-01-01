@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.organization.Organization;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.actions.action.ActionState;
 import de.tum.cit.aet.hephaestus.ai.catalog.LlmCallPermitState;
@@ -56,6 +57,7 @@ class LifecycleContractTest extends HephaestusArchitectureTest {
                         Set.of(Account.Status.DELETED)),
                 new Contract<>(
                         ProviderEventState.class, Set.of(ProviderEventState.QUEUED, ProviderEventState.DONE), Set.of()),
+                new Contract<>(Organization.State.class, Set.of(Organization.State.ACTIVE), Set.of()),
                 new Contract<>(ConnectionState.class, Set.of(ConnectionState.ACTIVE), Set.of()),
                 new Contract<>(LearningGoal.State.class, EnumSet.allOf(LearningGoal.State.class), Set.of()),
                 new Contract<>(

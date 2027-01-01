@@ -83,16 +83,15 @@ public class SlackAppHomeService {
         this.workspaces = workspaces;
     }
 
-    public void onHomeOpened(String teamId, String slackUserId) {
+    public void onHomeOpened(long ws, String teamId, String slackUserId) {
         if (teamId == null || teamId.isBlank() || slackUserId == null || slackUserId.isBlank()) {
             return;
         }
-        Optional<Long> workspaceId = teams.findWorkspaceId(teamId);
-        if (workspaceId.isEmpty()) {
+        if (teams.findActive(ws).filter(team -> team.teamId().equals(teamId)).isEmpty()) {
             log.debug("slack.apphome: app_home_opened for team={} with no active connection — skipping", teamId);
             return;
         }
-        long ws = workspaceId.get();
+
         publishHome(ws, teamId, slackUserId, null, ConnectionPurpose.WORK, () -> true);
     }
 

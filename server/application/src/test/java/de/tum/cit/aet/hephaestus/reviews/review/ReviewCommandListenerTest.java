@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -12,6 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRequestOutcomeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
@@ -62,7 +64,10 @@ class ReviewCommandListenerTest extends BaseUnitTest {
     })
     void shouldTellWhyTheRequestWasRefused(ReviewRequestReason reason, NotStarted told) {
         when(requests.requestByComment(anyLong(), anyLong(), any(), any(), any()))
-                .thenReturn(new ReviewRequestOutcomeDTO(ReviewRequestStatus.REFUSED, null, reason));
+                .thenAnswer(call -> {
+                    assertThat(OrganizationJobs.currentWorkspace()).contains(EVENT.workspaceId());
+                    return new ReviewRequestOutcomeDTO(ReviewRequestStatus.REFUSED, null, reason);
+                });
 
         listener.on(EVENT);
 

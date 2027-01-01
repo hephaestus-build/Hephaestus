@@ -8,22 +8,20 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 import org.springframework.util.function.SingletonSupplier;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 
 /** Personal data operations on integration rows in the caller's transaction. */
-@Component
+@Repository
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class IntegrationRows {
     private final NamedParameterJdbcTemplate jdbc;
-    private final ObjectMapper mapper;
+    private final Stores stores;
 
     public IntegrationTable linked(String table, String... disclosed) {
         return linked(table, List.of(), disclosed);
@@ -135,7 +133,7 @@ public class IntegrationRows {
             };
         }
 
-        private SelectedRows selectedRows(IntegrationTable table) {
+        private Store selectedRows(IntegrationTable table) {
             var fields = new LinkedHashSet<>(disclosed);
             if (kind != Kind.LINK) fields.addAll(columns);
             if (kind == Kind.AUTHOR) {
@@ -163,64 +161,19 @@ public class IntegrationRows {
                 if (!columns.contains(field) && table.erasedColumns().contains(table.table() + "." + field))
                     throw new IllegalArgumentException("Another person's field: " + field);
             }
-            var target = kind == Kind.LINK ? "identity_id" : "subject";
-            var predicate = """
-                COALESCE(public.current_owner_account(),-1)=:account AND
-                (t.workspace_id,t.connection_id,t."%s") IN (
-                    SELECT s.workspace_id,s.connection_id,s.%s
-                    FROM jsonb_to_recordset(CAST(:identities AS jsonb)) i("providerId" bigint,subject text,"teamId" text)
-                    JOIN public.integration_server p ON p.id=i."providerId"
-                    CROSS JOIN LATERAL public.tool_person_subjects(p.type) s
-                    WHERE (s.provider_id,s.subject)=(i."providerId",i.subject) AND (i."teamId" IS NULL OR s.team_id=i."teamId"))
-                """.formatted(columns.getFirst(), target);
             String redact = delete()
                     ? ""
                     : columns.stream().map(c -> "\"" + c + "\"=NULL").collect(Collectors.joining(","))
                             + (Boolean.TRUE.equals(types.get("version")) ? ",version=version+1" : "");
             String keys = table.owner() == IntegrationTable.Owner.CHILD ? "workspace_id,connection_id,id" : "id";
-            return new SelectedRows(
-                    jdbc, mapper, step, table.table(), predicate, String.join(",", fields), keys, redact);
+            return stores.connectionRows(
+                    step, table.table(), columns.getFirst(), kind == Kind.LINK, String.join(",", fields), keys, redact);
         }
     }
 
-    private static final class SelectedRows extends JdbcPersonDataStore {
-        private final Set<String> keyColumns;
-
-        SelectedRows(
-                NamedParameterJdbcTemplate jdbc,
-                ObjectMapper mapper,
-                String store,
-                String table,
-                String predicate,
-                String fields,
-                String keys,
-                String redact) {
-            super(jdbc, mapper, store, table, predicate, fields, keys, redact);
-            keyColumns = Set.of(keys.split(","));
-        }
-
-        @Override
-        public void prepareErasure(PersonDataSelection selection, PersonScope scope) {
-            if (!Set.copyOf(selection.rows()).containsAll(select(scope).rows()))
-                throw new PersonDataSelectionIncomplete("Selection lacks rows of " + store());
-        }
-
-        private void check(PersonDataSelection selection) {
-            for (var key : selection.rows())
-                if (!key.columns().keySet().equals(keyColumns))
-                    throw new IllegalArgumentException("Unexpected row key for " + store());
-        }
-
-        @Override
-        public List<JsonNode> export(PersonDataSelection selection, PersonScope scope) {
-            check(selection);
-            return exportMatchingScope(selection, scope);
-        }
-
-        @Override
-        public long erase(PersonDataSelection selection, PersonScope scope) {
-            check(selection);
-            return eraseSelectedStillMatching(selection, scope);
-        }
+    /** Connections selects the matching workspace, connection and subject at each export or erasure. */
+    public interface Stores {
+        Store connectionRows(
+                String step, String table, String column, boolean link, String fields, String keys, String redact);
     }
 }

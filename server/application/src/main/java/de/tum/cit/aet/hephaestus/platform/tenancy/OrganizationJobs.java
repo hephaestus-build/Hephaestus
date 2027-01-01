@@ -3,18 +3,20 @@ package de.tum.cit.aet.hephaestus.platform.tenancy;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.task.TaskDecorator;
 import org.springframework.core.task.support.ContextPropagatingTaskDecorator;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Resolve the directory entry before opening a job's first transaction. A publication stores only the ID. */
-@Component
+@Repository
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.NEVER)
 public class OrganizationJobs {
@@ -22,11 +24,15 @@ public class OrganizationJobs {
 
     /** Enter after the membership check or with the workspace from a stored job. */
     public static ScopedValue.Carrier workspace(long id) {
+        checkWorkspace(id);
+        return ScopedValue.where(WORKSPACE, id);
+    }
+
+    private static void checkWorkspace(long id) {
         if (id <= 0) throw new IllegalArgumentException("Invalid workspace");
         if (WORKSPACE.isBound() && WORKSPACE.get() != id) {
             throw new IllegalStateException("Cannot switch workspaces inside a request or job");
         }
-        return ScopedValue.where(WORKSPACE, id);
     }
 
     public static Optional<Long> currentWorkspace() {
@@ -49,6 +55,29 @@ public class OrganizationJobs {
         return jdbc.sql(DIRECTORY + " WHERE state = 'ACTIVE' ORDER BY id")
                 .query(CONTEXT)
                 .list();
+    }
+
+    /**
+     * Deliver a change of installation settings outside the publisher's organization and transaction.
+     * Each organization reads its own data. Keep the publication open if any organization must retry.
+     */
+    public void onInstallationChange(Runnable change) {
+        try (var jobs = Executors.newVirtualThreadPerTaskExecutor()) {
+            CompletableFuture.runAsync(() -> visitActive(change), jobs).join();
+        }
+    }
+
+    private void visitActive(Runnable change) {
+        RuntimeException failure = null;
+        for (var organization : active()) {
+            try {
+                organization.bind().run(change);
+            } catch (RuntimeException error) {
+                if (failure == null) failure = error;
+                else if (!failure.equals(error)) failure.addSuppressed(error);
+            }
+        }
+        if (failure != null) throw failure;
     }
 
     /** Export and erasure remain available when ordinary work stops. */
@@ -77,16 +106,27 @@ public class OrganizationJobs {
 
     public static Runnable capture(Runnable task) {
         var organization = OrganizationContext.current().orElse(null);
-        return organization == null ? task : () -> organization.bind().run(task);
+        var workspace = currentWorkspace();
+        return organization == null ? task : () -> bind(organization, workspace).run(task);
     }
 
     public static <T> Callable<T> captureCall(Callable<T> task) {
         var organization = OrganizationContext.current().orElse(null);
-        return organization == null ? task : () -> organization.bind().call(task::call);
+        var workspace = currentWorkspace();
+        return organization == null ? task : () -> bind(organization, workspace).call(task::call);
     }
 
     public static <T> Supplier<T> captureSupplier(Supplier<T> task) {
         var organization = OrganizationContext.current().orElse(null);
-        return organization == null ? task : () -> organization.bind().call(task::get);
+        var workspace = currentWorkspace();
+        return organization == null ? task : () -> bind(organization, workspace).call(task::get);
+    }
+
+    private static ScopedValue.Carrier bind(OrganizationContext organization, Optional<Long> workspace) {
+        var scope = organization.bind();
+        if (workspace.isEmpty()) return scope;
+        long id = workspace.orElseThrow();
+        checkWorkspace(id);
+        return scope.where(WORKSPACE, id);
     }
 }

@@ -118,21 +118,21 @@ class FigmaFiles {
                         parameters.subjects().toArray(String[]::new));
     }
 
-    Optional<Selected> item(ItemAccess<Access> access, String item) {
+    public Optional<Selected> item(ItemAccess<Access> access, String item) {
         return visible(access, COLUMNS, " AND f.item_id::text=?")
                 .param(item)
                 .query(FigmaFiles::read)
                 .optional();
     }
 
-    Optional<Selected> key(ItemAccess<Access> access, String key) {
+    public Optional<Selected> key(ItemAccess<Access> access, String key) {
         return visible(access, COLUMNS, " AND i.native_id=?")
                 .param(key)
                 .query(FigmaFiles::read)
                 .optional();
     }
 
-    List<Selected> find(ItemAccess<Access> access, String filter, int offset, int limit) {
+    public List<Selected> find(ItemAccess<Access> access, String filter, int offset, int limit) {
         if (filter.matches("folder:[0-9]{1,30}"))
             return visible(access, COLUMNS, " AND s.scope=? ORDER BY f.name,f.item_id OFFSET ? LIMIT ?")
                     .params(filter, offset, limit)
@@ -147,11 +147,11 @@ class FigmaFiles {
                 .list();
     }
 
-    long count(ItemAccess<Access> access) {
+    public long count(ItemAccess<Access> access) {
         return visible(access, "SELECT count(*) ", "").query(Long.class).single();
     }
 
-    Optional<Selected> shared(Principal owner, String item) {
+    public Optional<Selected> shared(Principal owner, String item) {
         if (!owner.integration().equals("figma")) return Optional.empty();
         return jdbc.sql(COLUMNS + FROM + " AND s.workspace_visible AND c.server_id=? AND f.item_id::text=?")
                 .params(owner.workspace(), owner.connection(), owner.server(), item)

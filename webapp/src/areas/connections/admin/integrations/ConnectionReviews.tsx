@@ -17,7 +17,7 @@ import { Switch } from "@/components/ui/switch";
 import type { PanelState } from "@/lib/panel-state";
 
 interface ConnectionReviewsProps {
-	source: "GitHub" | "GitLab";
+	source: "GitHub" | "GitLab" | "Outline";
 	reading: "loading" | "empty" | "waiting" | "ready" | "unavailable";
 	permission: PanelState<{ enabled: boolean; reviewsEnabled: boolean }>;
 	saving?: "allow" | "private";
@@ -43,11 +43,18 @@ export function ConnectionReviews({
 	latest,
 }: ConnectionReviewsProps) {
 	const questionId = useId();
-	const entries = source === "GitHub" ? "repositories" : "projects";
-	const changeName = source === "GitHub" ? "pull request" : "merge request";
+	const { entries, changeName } = {
+		GitHub: { entries: "repositories", changeName: "pull request" },
+		GitLab: { entries: "projects", changeName: "merge request" },
+		Outline: { entries: "collections", changeName: "document" },
+	}[source];
+	const actions =
+		source === "Outline"
+			? "Hephaestus can post comments, reply, react, and edit its own comments. It can also resolve and reopen threads it started."
+			: "Hephaestus can post comments, reply, react, and edit its own comments.";
 	const readingStatus = {
 		loading: "Checking what Hephaestus can read…",
-		empty: source === "GitHub" ? "Choose repositories to review." : "Choose projects to review.",
+		empty: `Choose ${entries} to review.`,
 		waiting: "Waiting for the first sync.",
 		ready: "Ready to read",
 		unavailable: "We could not confirm what Hephaestus can read.",
@@ -74,9 +81,8 @@ export function ConnectionReviews({
 								May Hephaestus comment in these {entries}?
 							</p>
 							<p className="text-sm text-muted-foreground">
-								Both choices turn on Reviews. If you choose yes, Hephaestus can post comments,
-								reply, react, and edit its own comments. Otherwise, each author sees feedback only
-								on their private page.
+								Both choices turn on Reviews. If you choose yes, {actions} Otherwise, each author
+								sees feedback only on their private page.
 							</p>
 							<div className="flex flex-wrap gap-2">
 								<Button
@@ -104,8 +110,7 @@ export function ConnectionReviews({
 							<FieldContent>
 								<FieldLabel>May Hephaestus comment in these {entries}?</FieldLabel>
 								<FieldDescription>
-									Hephaestus can post comments, reply, react, and edit its own comments. Turn this
-									off to keep feedback on each author’s private page.
+									{actions} Turn this off to keep feedback on each author’s private page.
 								</FieldDescription>
 							</FieldContent>
 							<Switch

@@ -160,7 +160,7 @@ export const tracedItems: ItemRef[] = [
 	ISSUE_1430,
 	itemRef({
 		id: "88",
-		kind: "chat.thread",
+		kind: "slack.thread",
 		provider: "SLACK",
 		availability: "REMOVED",
 		nativeLabel: "Conversation",
@@ -168,7 +168,7 @@ export const tracedItems: ItemRef[] = [
 	}),
 	itemRef({
 		id: "512",
-		kind: "docs.document",
+		kind: "outline.document",
 		provider: "OUTLINE",
 		nativeLabel: "Onboarding: your first week",
 		place: exampleReference({
@@ -334,7 +334,7 @@ const practiceTraceEntries: PracticeTraceEntry[] = [
 	{
 		practiceSlug: "discussion-hygiene",
 		feedbackMode: "AUTOMATIC",
-		reviewOn: { events: ["chat.thread.settled"], state: {} },
+		reviewOn: { events: ["settled"], state: {} },
 		about: "AUTHOR",
 		review: null,
 		checks: NO_CHECKS,

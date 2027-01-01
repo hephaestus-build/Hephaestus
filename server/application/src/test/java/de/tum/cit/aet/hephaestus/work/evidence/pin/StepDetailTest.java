@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.StepDetails;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkTools;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -61,12 +62,12 @@ class StepDetailTest {
 
     private void put(
             String key, UUID id, Instant expires, String state, @Nullable String version, ArtifactIndex.Metadata data) {
-        rows.put(key, new ArtifactIndex.Stored(id, expires, state, version, data));
+        rows.put(key, new ArtifactIndex.Stored(id, expires, state, version, data, state.equals("ready")));
     }
 
     private void ready(UUID id, String version) {
         rows.replaceAll((_, row) -> row.id().equals(id)
-                ? new ArtifactIndex.Stored(row.id(), row.expiresAt(), "ready", version, row.metadata())
+                ? new ArtifactIndex.Stored(row.id(), row.expiresAt(), "ready", version, row.metadata(), true)
                 : row);
     }
 
@@ -176,7 +177,7 @@ class StepDetailTest {
     void shouldRefuseTheTextWhenItWasRemovedBeforeItWasPublished() {
         doAnswer(i -> {
                     rows.replaceAll((_, row) -> row.id().equals(i.getArgument(1))
-                            ? new ArtifactIndex.Stored(row.id(), row.expiresAt(), "deleted", null, null)
+                            ? new ArtifactIndex.Stored(row.id(), row.expiresAt(), "deleted", null, null, false)
                             : row);
                     return false;
                 })
@@ -187,12 +188,22 @@ class StepDetailTest {
     }
 
     @Test
+    void theFindingKeepsItsPinButTheStepExpiresWithTheTrace() {
+        keep("one", 1, 1, "one");
+        var id = details().getFirst().id();
+        rows.replaceAll((_, row) -> row.id().equals(id)
+                ? new ArtifactIndex.Stored(id, null, row.state(), row.version(), row.metadata(), false)
+                : row);
+        assertThat(open("one")).isEqualTo(new StepDetails.Detail("expired", null));
+    }
+
+    @Test
     void shouldNameTheTombstoneAndRefuseToFillItAgain() {
         keep("one", 1, 1, "one");
         for (var state : List.of("expired", "deleted")) {
             rows.replaceAll((_, row) -> row.metadata() == null
                             || ArtifactIndex.DETAIL.equals(row.metadata().authority())
-                    ? new ArtifactIndex.Stored(row.id(), row.expiresAt(), state, null, null)
+                    ? new ArtifactIndex.Stored(row.id(), row.expiresAt(), state, null, null, false)
                     : row);
             assertThat(open("one")).isEqualTo(new StepDetails.Detail(state, null));
             assertThatThrownBy(() -> keep("one", 1, 1, "one")).hasMessage("gone");
@@ -216,8 +227,9 @@ class StepDetailTest {
         verify(index)
                 .retireRequests(eq(7L), assertArg(keys -> assertThat(keys).containsExactlyInAnyOrderElementsOf(named)));
 
-        rows.replaceAll((key, row) ->
-                named.contains(key) ? new ArtifactIndex.Stored(row.id(), row.expiresAt(), "deleted", null, null) : row);
+        rows.replaceAll((key, row) -> named.contains(key)
+                ? new ArtifactIndex.Stored(row.id(), row.expiresAt(), "deleted", null, null, false)
+                : row);
         details.retireDetails(7, run, List.of(STEP));
         verify(index, times(1)).retireRequests(anyLong(), any());
         assertThatThrownBy(() -> keep("one two", 2, 2, "two")).hasMessage("gone");
@@ -265,7 +277,7 @@ class StepDetailTest {
                     rows.replaceAll((_, row) -> ArtifactIndex.DETAIL.equals(Objects.requireNonNull(row.metadata())
                                             .authority())
                                     && row.state().equals("ready")
-                            ? new ArtifactIndex.Stored(row.id(), row.expiresAt(), "deleted", null, null)
+                            ? new ArtifactIndex.Stored(row.id(), row.expiresAt(), "deleted", null, null, false)
                             : row);
                     return put.callRealMethod();
                 })
@@ -291,10 +303,10 @@ class StepDetailTest {
         doAnswer(_ -> null)
                 .doThrow(new SecurityException())
                 .when(tools)
-                .requireVisible(access, review, 4L, "a", 19L, Set.of(input));
+                .requireVisible(access, review, 4L, new ItemVersion("a", null), 19L, Set.of(input));
         assertThat(details.detail(access, review, run, pin, STEP, CanonicalDigest.sha256Hex("quote"), 19))
                 .isEqualTo(new StepDetails.Detail("unavailable", null));
-        verify(tools, times(2)).requireVisible(access, review, 4L, "a", 19L, Set.of(input));
+        verify(tools, times(2)).requireVisible(access, review, 4L, new ItemVersion("a", null), 19L, Set.of(input));
     }
 
     @Test

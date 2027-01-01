@@ -130,7 +130,7 @@ class ConversationRoutesTest {
                         {"scopeEpoch":1,"position":1,"threads":[],"latestSeq":0,"activeTurns":[],"content":[]}
                         """);
             case "search" -> json.readTree("{\"omitted\":[],\"matches\":[]}");
-            case "conversations", "journal", "notes" -> json.createArrayNode();
+            case "conversations", "activity", "notes" -> json.createArrayNode();
             default -> json.nullNode();
         };
     }

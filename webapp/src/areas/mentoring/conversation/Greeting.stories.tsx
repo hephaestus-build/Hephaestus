@@ -46,7 +46,7 @@ const documentOption = {
 	key: "outline.document",
 	statuses: [],
 	provider: "OUTLINE",
-	kind: "docs.document",
+	kind: "outline.document",
 	group: "Documents",
 	name: { one: "document", many: "documents" },
 	part: { one: "section", many: "sections" },

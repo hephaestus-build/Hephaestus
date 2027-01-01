@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.connections.connection.audit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionChangeLogWriter;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
@@ -154,6 +154,6 @@ class ConnectionAuditRepositoryIntegrationTest extends AbstractWorkspaceIntegrat
 
     private Connection connection(Workspace workspace, String teamId) {
         return connections.saveAndFlush(
-                new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(teamId, teamId, null)));
+                ConnectionFixtures.slack(workspace.getId(), new SlackConfig(teamId, teamId, null)));
     }
 }

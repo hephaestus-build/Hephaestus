@@ -79,7 +79,7 @@ public class IssueContentSource {
             return CaptureContribution.unavailable(selectedKinds, SourceAbsenceReason.NOT_FOUND);
         }
         // Source absence codes belong to a versioned contract. A stale admission uses NOT_FOUND.
-        if (!capture.pinned().version().equals(revisions.of(issue)))
+        if (!capture.pinned().version().equals(revisions.of(capture.workspaceId(), issue)))
             return CaptureContribution.unavailable(selectedKinds, SourceAbsenceReason.NOT_FOUND);
         Map<String, byte[]> files = new LinkedHashMap<>();
         Map<SourceKind, SourceCompleteness> completeness = new HashMap<>();
@@ -102,7 +102,7 @@ public class IssueContentSource {
 
         int commentCount = 0;
         if (selectedKinds.contains(COMMENTS)) {
-            List<StoredMessage> ordered = revisions.reviewedComments(issueId);
+            List<StoredMessage> ordered = revisions.reviewedComments(capture.workspaceId(), issueId);
             ArrayNode commentsArr = objectMapper.createArrayNode();
             boolean wordsLeftOut = false;
             for (StoredMessage c : ordered) {

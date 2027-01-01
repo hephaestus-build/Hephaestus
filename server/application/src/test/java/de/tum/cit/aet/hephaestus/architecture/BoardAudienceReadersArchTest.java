@@ -161,10 +161,10 @@ class BoardAudienceReadersArchTest extends HephaestusArchitectureTest {
 
         assertThat(reads(fixtures))
                 .containsExactlyInAnyOrder(
-                        "Results#afterLateral",
-                        "Results#besideAUnion",
-                        "Results#onAnotherAlias",
-                        "Results#joined",
+                        "Checks#afterLateral",
+                        "Checks#besideAUnion",
+                        "Checks#onAnotherAlias",
+                        "Checks#joined",
                         "Pieces#ofABoard",
                         "Pieces#withConversation",
                         "BoardAudienceReaderFixtures$Store#count",

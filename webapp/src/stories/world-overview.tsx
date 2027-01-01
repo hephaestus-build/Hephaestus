@@ -543,13 +543,13 @@ const YEAR_TYPES = [
 	{
 		key: "slack.thread",
 		provider: "SLACK",
-		kind: "chat.thread",
+		kind: "slack.thread",
 		noun: { one: "thread", many: "threads" },
 	},
 	{
 		key: "outline.document",
 		provider: "OUTLINE",
-		kind: "docs.document",
+		kind: "outline.document",
 		noun: { one: "document", many: "documents" },
 	},
 	{

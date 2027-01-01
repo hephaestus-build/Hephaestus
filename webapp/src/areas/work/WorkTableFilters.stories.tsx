@@ -42,7 +42,7 @@ const tools: WorkTypeTool[] = [
 		types: [
 			{
 				key: "slack.thread",
-				kind: "chat.thread",
+				kind: "slack.thread",
 				name: { one: "thread", many: "threads" },
 				statuses: [],
 			},

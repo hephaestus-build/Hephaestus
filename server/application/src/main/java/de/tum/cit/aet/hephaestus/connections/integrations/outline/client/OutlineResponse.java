@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.integrations.outline.client;
 
-import de.tum.cit.aet.hephaestus.connections.integrations.outline.OutlineApiException;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.model.OutlinePagination;
 import java.time.Instant;

@@ -19,5 +19,10 @@ public interface SourceItems {
         List<Long> itemIds(Collection<Long> documentIds);
     }
 
+    /** Direct workspace items of a person's threads, including removed work. */
+    interface ThreadImports {
+        List<Match> items(Collection<Long> threadIds);
+    }
+
     record Match(long workspaceId, long itemId, boolean direct) {}
 }

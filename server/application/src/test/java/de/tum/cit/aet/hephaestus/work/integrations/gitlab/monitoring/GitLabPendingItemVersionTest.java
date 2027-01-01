@@ -41,6 +41,7 @@ class GitLabPendingItemVersionTest extends BaseUnitTest {
     private void pending() {
         var item = new ItemRef(1L, 2L, ScmItemEvents.MERGE_REQUEST, 5L);
         when(items.find(1L, 2L)).thenReturn(Optional.of(new ItemIndexService.IndexedItem(item, false)));
+        when(mergeRequests.selected(1L, 5L, 2L)).thenReturn(Optional.of(3L));
         when(events.unresolved(1L, 2L))
                 .thenReturn(List.of(new ItemEventService.Unresolved(
                         request.eventId(), ScmItemEvents.MERGE_REQUEST_OPENED, "head")));

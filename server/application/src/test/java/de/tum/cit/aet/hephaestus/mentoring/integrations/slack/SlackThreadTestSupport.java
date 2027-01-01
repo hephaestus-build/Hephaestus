@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -84,7 +83,7 @@ public final class SlackThreadTestSupport {
 
     /** A real connection for fixtures that use the channel foreign key. */
     public static MessageTeam connect(ConnectionRepository connections, long workspaceId, String team) {
-        var connection = new Connection(workspaceId, IntegrationKind.SLACK, new SlackConfig(team, null, null));
+        var connection = ConnectionFixtures.slack(workspaceId, new SlackConfig(team, null, null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         long id = Objects.requireNonNull(connections.saveAndFlush(connection).getId());
         return new MessageTeam(
@@ -167,7 +166,7 @@ public final class SlackThreadTestSupport {
 
     public static Practice newPractice(PracticeVersionService versions, Workspace workspace, String slugPrefix) {
         PracticeDefinition definition = OM.treeToValue(OM.readTree("""
-            {"name":"Test practice","reviewOn":{"events":["chat.thread.settled"],"state":{}},
+            {"name":"Test practice","reviewOn":{"events":["settled"],"state":{}},
              "appliesWhen":null,"about":"AUTHOR","reads":{"sources":[{"source":"slack.conversation.thread","need":"REQUIRED"}]},
              "reviewedBy":{"by":"HEPHAESTUS","humanReason":null,"limits":[]},"criteria":"Give a clear answer.",
              "script":null,"commentAtPlace":false,"guidance":{"whyItMatters":null,"whatGoodLooksLike":null,"goingWell":null,"visual":null,"guide":null}}

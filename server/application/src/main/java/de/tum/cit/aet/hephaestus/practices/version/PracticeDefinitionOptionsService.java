@@ -23,6 +23,7 @@ import java.util.Map.Entry;
 import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -56,25 +57,35 @@ public class PracticeDefinitionOptionsService {
             @Nullable Long workspaceId,
             List<ItemDescriptor> available,
             Map<ItemKind, WorkDeclarations.Declaration> connected) {
-        var descriptors = kind.descriptors(available);
+        var variants = kind.descriptors(available);
+        // A submission has its own reads. It neither emits events nor names an author of the work.
+        var live = variants.stream().filter(d -> !d.kind().isCapturedWork()).toList();
+        var descriptors = live.isEmpty() ? variants : live;
+        var submitted = variants.stream()
+                .filter(d -> d.kind().isCapturedWork())
+                .flatMap(d -> d.reviewParts().stream())
+                .toList();
         var item = descriptors.getFirst();
         var events = descriptors.stream()
                 .flatMap(d -> d.events().stream())
                 .filter(ItemEventDefinition::bindableForAuthoring)
                 .collect(Collectors.groupingBy(event -> event.name().common()));
         var capabilities = item.reviewCapabilities();
-        var readSources = item.reviewParts().stream()
-                .filter(source -> descriptors.stream()
-                        .allMatch(d -> d.reviewParts().contains(source)
-                                && (workspaceId == null
-                                        || d.kind().isCapturedWork()
-                                        || Objects.requireNonNull(connected.get(d.kind()))
-                                                .sources()
-                                                .contains(source.kind()))))
+        var readSources = Stream.concat(item.reviewParts().stream(), submitted.stream())
+                .distinct()
+                .filter(source -> submitted.contains(source)
+                        || descriptors.stream()
+                                .allMatch(d -> d.reviewParts().contains(source)
+                                        && (workspaceId == null
+                                                || d.kind().isCapturedWork()
+                                                || Objects.requireNonNull(connected.get(d.kind()))
+                                                        .sources()
+                                                        .contains(source.kind()))))
                 .map(source -> new ReadSourceOptionDTO(
                         source.kind().value(),
                         source.displayName(),
                         descriptors.stream()
+                                        .filter(d -> d.reviewParts().contains(source))
                                         .allMatch(d -> workspaceId == null
                                                 || d.kind().isCapturedWork()
                                                 || Objects.requireNonNull(connected.get(d.kind()))

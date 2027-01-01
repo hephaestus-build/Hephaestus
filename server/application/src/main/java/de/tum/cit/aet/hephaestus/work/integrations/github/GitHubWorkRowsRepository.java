@@ -292,9 +292,9 @@ interface GitHubWorkRowsRepository extends Repository<PullRequest, Long> {
         """ + ACCOUNT + " FROM event e LEFT JOIN \"user\" a ON a.id=e.actor_id AND"
             + KNOWN + """
         WHERE e.at IS NOT NULL AND (a.id IS NOT NULL OR e.target IN ('issue','pull_request'))
-        ORDER BY e.at DESC,e.target DESC,e.id DESC,e.kind DESC LIMIT :maximum
+        ORDER BY e.at DESC,e.target DESC,e.id DESC,e.kind DESC LIMIT :maximum OFFSET :offset
         """)
-    List<EventRow> history(String type, long sourceId, int maximum);
+    List<EventRow> history(String type, long sourceId, int offset, int maximum);
 
     interface ReplyRow extends AccountRow {
         @Nullable

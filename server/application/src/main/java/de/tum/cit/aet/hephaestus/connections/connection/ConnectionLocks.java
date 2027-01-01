@@ -30,6 +30,9 @@ public interface ConnectionLocks {
      */
     boolean share(long workspaceId, ConnectionFencingToken fencingToken);
 
+    /** As {@link #share}, returning the locked revision for callers that also check configuration changes. */
+    Optional<Long> shareRevision(long workspaceId, ConnectionFencingToken fencingToken);
+
     /**
      * As {@link #share}, but it never waits: {@code false} also while another transaction changes the workspace or the
      * connection. For a caller that already holds rows which the end of a connection waits for.

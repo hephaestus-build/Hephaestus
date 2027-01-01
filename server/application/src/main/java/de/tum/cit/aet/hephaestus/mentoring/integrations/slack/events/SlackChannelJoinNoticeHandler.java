@@ -1,14 +1,13 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackInteractiveReplyAdapter;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -68,25 +67,23 @@ public class SlackChannelJoinNoticeHandler {
      * @param noticeAllowed whether the time-sensitive ephemeral notice may still be posted (false on a stale
      *                      redelivery); the bot-self-join registration is durable and applies regardless
      */
-    public void onMemberJoined(String teamId, JsonNode event, boolean noticeAllowed, EventSteps attempt) {
+    public void onMemberJoined(
+            Receiver receiver, String teamId, JsonNode event, boolean noticeAllowed, EventSteps attempt) {
         String channelId = event.path("channel").asString("");
         String joinerUserId = event.path("user").asString("");
         if (channelId.isBlank() || joinerUserId.isBlank()) {
             return;
         }
-        Optional<Long> workspaceOpt = teams.findWorkspaceId(teamId);
-        if (workspaceOpt.isEmpty()) {
-            return;
-        }
-        long workspaceId = workspaceOpt.get();
+        long workspaceId = receiver.workspaceId();
+        var team = teams.findActive(workspaceId)
+                .filter(t -> t.teamId().equals(teamId) && t.connection().connectionId() == receiver.connectionId())
+                .orElse(null);
+        if (team == null) return;
         if (attempt.completed("slack.channel.register." + workspaceId + "." + channelId)) return;
 
         // Adding the app to a channel is Slack-native discovery. Register PENDING only; an admin still has to
         // activate the channel before anything is read.
-        if (teams.findActive(workspaceId)
-                .map(MessageTeam::botUserId)
-                .filter(joinerUserId::equals)
-                .isPresent()) {
+        if (joinerUserId.equals(team.botUserId())) {
             consentService.register(workspaceId, channelId, null, attempt);
             return;
         }

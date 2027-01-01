@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentErasure;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineMembershipRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -33,6 +34,9 @@ class OutlineConnectionDataErasureTest extends BaseUnitTest {
     @Mock
     private ConversationContextLocks context;
 
+    @Mock
+    private OutlineMembershipRepository memberships;
+
     @InjectMocks
     private OutlineConnectionDataErasure erasure;
 
@@ -51,15 +55,16 @@ class OutlineConnectionDataErasureTest extends BaseUnitTest {
         order.verify(collections).findLockedByWorkspaceIdAndConnectionIdOrderByIdAsc(5L, 7L);
         order.verify(documents).lockConnection(5L, 7L);
         verifyNoMoreInteractions(collections, documents);
-        verifyNoInteractions(context);
+        verifyNoInteractions(context, memberships);
     }
 
     @Test
     void shouldEraseTheDocumentsAndTheRegistrationsUnderTheContextFence() {
         erasure.erase(REF);
 
-        var order = inOrder(context, documents, collections);
+        var order = inOrder(context, memberships, documents, collections);
         order.verify(context).requireExcluded(5L);
+        order.verify(memberships).deleteConnection(5L, 7L);
         order.verify(documents).eraseConnection(5L, 7L);
         order.verify(collections).deleteByWorkspaceIdAndConnectionId(5L, 7L);
     }
@@ -71,6 +76,6 @@ class OutlineConnectionDataErasureTest extends BaseUnitTest {
         assertThatThrownBy(() -> erasure.erase(REF)).hasMessage("no fence");
 
         verify(context).requireExcluded(5L);
-        verifyNoInteractions(documents, collections);
+        verifyNoInteractions(memberships, documents, collections);
     }
 }

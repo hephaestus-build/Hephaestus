@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -85,20 +86,14 @@ class OutlineDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrati
         document.setWorkspaceId(workspaceId);
         document.setConnectionId(connectionId);
         document.setDocumentId(UUID.randomUUID().toString());
-        document.setItemId(WorkFixtures.supply(
-                        document.getWorkspaceId(),
-                        document.getConnectionId(),
-                        DocumentEvents.DOCUMENT,
-                        document.getDocumentId(),
-                        null)
-                .itemId());
+        var selected =
+                WorkFixtures.supply(workspaceId, connectionId, DocumentEvents.DOCUMENT, document.getDocumentId(), null);
+        document.setItemId(selected.itemId());
         document.setCollectionId(collection);
         document.setTitle("Handbook");
         document.setBodyMarkdown(WORDS);
-        long documentId = Objects.requireNonNull(databaseTestUtils
-                .saveInWorkspace(workspaceId, documents, document)
-                .getId());
-        check.seedReview(workspace, person, DocumentEvents.DOCUMENT.value(), documentId, connectionId);
+        databaseTestUtils.saveInWorkspace(workspaceId, documents, document);
+        check.seedReview(workspace, person, selected);
         check.seedSync(workspaceId, connectionId, IntegrationKind.OUTLINE);
 
         var tables = DisconnectErasureCheck.derivedTables();
@@ -106,7 +101,7 @@ class OutlineDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrati
         tables.put(Erased.COLLECTIONS, Set.of("outline.collection"));
 
         var kept = DisconnectErasureCheck.keptEverywhere();
-        kept.put(Kept.OTHER_CHECKS, check.seedOtherReview(workspace, person, "scm.pull_request"));
+        kept.put(Kept.OTHER_CHECKS, check.seedOtherReview(workspace, person, ItemKind.GITHUB_PULL_REQUEST));
 
         check.verify(connection, strategy, false, person, tables, kept);
     }

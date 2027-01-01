@@ -1,4 +1,4 @@
-import { expect } from "storybook/test";
+import { expect, fn, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
 import { thread, notes, board } from "@/stories/integrations/examples";
 import { exampleReference } from "@/stories/integrations/test-data";
@@ -93,12 +93,10 @@ export const SameMinute = meta.story({
 	args: {
 		provider: board.origin.provider,
 		events: [submission, { ...submission, occurredAt: new Date("2026-10-19T13:02:01Z") }],
-		earlier: true,
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByRole("listitem")).toHaveLength(1);
 		await expect(canvas.getByText("Kim Lee")).toBeVisible();
-		await expect(canvas.getByText("Older activity isn’t shown here.")).toBeVisible();
 	},
 });
 export const DistinctSubmissions = meta.story({
@@ -162,5 +160,33 @@ export const ReviewComments = meta.story({
 		await expect(canvas.getByText("Please add a test for the trip back.")).toBeVisible();
 		await expect(canvas.getByText("src/return-trip.ts")).toBeVisible();
 		await expect(canvas.getAllByRole("link")).toHaveLength(1);
+	},
+});
+
+export const ShowEarlier = meta.story({
+	args: { earlier: { hasMore: true, onLoadMore: fn() } },
+	play: async ({ args, canvas }) => {
+		await expect(args.earlier?.onLoadMore).not.toHaveBeenCalled();
+		await userEvent.click(canvas.getByRole("button", { name: "Show earlier" }));
+		await expect(args.earlier?.onLoadMore).toHaveBeenCalledOnce();
+	},
+});
+export const LoadingEarlier = meta.story({
+	args: { earlier: { hasMore: true, isLoadingMore: true, onLoadMore: fn() } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Loading…" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+		await expect(canvas.getAllByRole("listitem")).toHaveLength(2);
+	},
+});
+export const EarlierFailed = meta.story({
+	args: { earlier: { hasMore: true, loadMoreError: new Error("offline"), onLoadMore: fn() } },
+	play: async ({ canvas, args }) => {
+		await expect(canvas.getByText("We could not load earlier activity")).toBeVisible();
+		await expect(canvas.getAllByRole("listitem")).toHaveLength(2);
+		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
+		await expect(args.earlier?.onLoadMore).toHaveBeenCalledOnce();
 	},
 });

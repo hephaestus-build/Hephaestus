@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceItems;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -26,6 +27,8 @@ import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,9 +44,6 @@ class SlackThreadProjectionIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private SlackThreadProjector projector;
-
-    @Autowired
-    private JdbcTemplate jdbc;
 
     @Autowired
     @FixtureSql.Rows
@@ -98,8 +98,8 @@ class SlackThreadProjectionIntegrationTest extends BaseIntegrationTest {
     }
 
     private void connect(Workspace workspace) {
-        var connection = new Connection(
-                workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T" + workspace.getId(), null, null));
+        var connection =
+                ConnectionFixtures.slack(workspace.getId(), new SlackConfig("T" + workspace.getId(), null, null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
     }
@@ -108,7 +108,7 @@ class SlackThreadProjectionIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUpSourceFixtures() {
-        support = new SlackThreadTestSupport(jdbc);
+        support = new SlackThreadTestSupport(fixtureRows);
     }
 
     private void seedChannel(long workspaceId, String channelId, String consentState) {
@@ -116,7 +116,8 @@ class SlackThreadProjectionIntegrationTest extends BaseIntegrationTest {
         var connection = connections
                 .findByProviderAccount(workspaceId, IntegrationKind.SLACK, team)
                 .orElseThrow();
-        new SlackThreadTestSupport(jdbc, connection.getId()).seedChannel(workspaceId, team, channelId, consentState);
+        new SlackThreadTestSupport(fixtureRows, connection.getId())
+                .seedChannel(workspaceId, team, channelId, consentState);
     }
 
     private void seedThread(
@@ -243,6 +244,22 @@ class SlackThreadProjectionIntegrationTest extends BaseIntegrationTest {
                         .threadPayload(wsActive, "T" + wsActive, "C1", rootTs)
                         .get("messages"))
                 .hasSize(2);
+    }
+
+    @Test
+    void personalCopiesKeepTheWorkspaceOfEachThread(@Autowired SourceItems sources) {
+        long first = newWorkspace();
+        long second = newWorkspace();
+        seedChannel(first, "C1", "ACTIVE");
+        seedChannel(second, "C1", "ACTIVE");
+        var one = support.seedThread(first, "C1", "100.0", "100.0", 1, "{100}");
+        var two = support.seedThread(second, "C1", "100.0", "100.0", 1, "{101}");
+        long firstId = Objects.requireNonNull(threadRepository.threadId(one));
+        long secondId = Objects.requireNonNull(threadRepository.threadId(two));
+        var direct = new SourceItems.Match(first, one.itemId(), true);
+        assertThat(sources.find(List.of(), List.of(firstId), List.of())).containsExactly(direct);
+        assertThat(sources.find(List.of(), List.of(secondId, firstId), List.of()))
+                .containsExactlyInAnyOrder(direct, new SourceItems.Match(second, two.itemId(), true));
     }
 
     @Test

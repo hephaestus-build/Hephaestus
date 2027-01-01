@@ -55,7 +55,12 @@ public sealed interface ActionInput {
     record Reopen(Address address) implements ActionInput {}
 
     @NamedInterface(name = "integrations", propagate = false)
-    record DirectMessage(Address address, String subject, String text) implements ActionInput {}
+    record DirectMessage(long accountId, String subject, String text) implements ActionHandler.Destination {
+        public DirectMessage {
+            if (accountId <= 0 || subject.isBlank() || text.isBlank())
+                throw new IllegalArgumentException("A direct message needs an account, its linked identity and text");
+        }
+    }
 
     @NamedInterface(name = "integrations", propagate = false)
     record Announce(Address address, UUID review) implements ActionInput {}
@@ -71,7 +76,6 @@ public sealed interface ActionInput {
             case Remove r -> r.originalKey().isBlank();
             case Resolve r -> r.address().thread().isEmpty();
             case Reopen r -> r.address().thread().isEmpty();
-            case DirectMessage d -> d.subject().isBlank() || d.text().isBlank();
             case Announce a -> a.review() == null;
         };
         if (invalid) throw new IllegalArgumentException("Incomplete action input");

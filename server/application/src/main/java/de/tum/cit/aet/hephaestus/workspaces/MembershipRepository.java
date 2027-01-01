@@ -26,14 +26,34 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Transactional(readOnly = true)
 public interface MembershipRepository extends JpaRepository<Membership, Membership.Id> {
+    interface EmergencyRoute {
+        long getOrganizationId();
+
+        String getHost();
+
+        long getGrantId();
+
+        String getOrganizationName();
+
+        Instant getExpiresAt();
+    }
+
+    @Query(value = """
+            SELECT organization_id AS "organizationId", host, grant_id AS "grantId",
+                   organization_name AS "organizationName", expires_at AS "expiresAt"
+              FROM emergency_route(:workspaceId, :accountId)
+            """, nativeQuery = true)
+    Optional<EmergencyRoute> emergencyRoute(long workspaceId, long accountId);
+
     String CURRENT_GRANT = """
             SELECT id FROM emergency_access
              WHERE workspace_id = :workspaceId AND instance_admin_id = :accountId
-               AND ended_at IS NULL AND started_at <= clock_timestamp() AND expires_at > clock_timestamp()
+               AND ended_at IS NULL AND expires_at > clock_timestamp()
+               AND EXISTS (SELECT FROM emergency_route(:workspaceId, :accountId) r WHERE r.grant_id=emergency_access.id)
             """;
 
-    @Query(value = "SELECT EXISTS (" + CURRENT_GRANT + ")", nativeQuery = true)
-    boolean hasEmergencyAccess(long workspaceId, long accountId);
+    @Query(value = CURRENT_GRANT, nativeQuery = true)
+    Optional<Long> currentEmergencyAccess(long workspaceId, long accountId);
 
     /** A concurrent revocation waits for the effect, or commits first and this read returns no grant. */
     @Query(value = CURRENT_GRANT + " FOR SHARE", nativeQuery = true)

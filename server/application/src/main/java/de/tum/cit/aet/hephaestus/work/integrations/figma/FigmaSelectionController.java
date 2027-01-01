@@ -23,6 +23,9 @@ import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -36,6 +39,7 @@ import org.jspecify.annotations.NonNull;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
@@ -57,6 +61,14 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Validated
+@ApiResponse(
+        responseCode = "403",
+        description = "The account cannot manage this connection or the grant changed",
+        content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+@ApiResponse(
+        responseCode = "404",
+        description = "The connection is unavailable",
+        content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
 public class FigmaSelectionController {
     private static final String SCOPE = "(file|folder):[A-Za-z0-9_-]{1,128}";
     private static final String INGESTION =
@@ -87,6 +99,15 @@ public class FigmaSelectionController {
 
     @GetMapping("/check")
     @RateLimited(RateLimit.PROVIDER_CALL)
+    @ApiResponse(responseCode = "200", description = "The selection name and file count", useReturnTypeSchema = true)
+    @ApiResponse(
+            responseCode = "400",
+            description = "The file or folder identifier is invalid",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "422",
+            description = "The selection is too large or Figma did not allow access",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @Operation(operationId = "checkFigmaSelection", summary = "Check which files Figma lets the connection read")
     public ResponseEntity<FigmaCheckDTO> check(
             WorkspaceContext workspace,
@@ -101,6 +122,7 @@ public class FigmaSelectionController {
     }
 
     @GetMapping("/selections")
+    @ApiResponse(responseCode = "200", description = "The included files and folders", useReturnTypeSchema = true)
     @Operation(operationId = "listFigmaSelections", summary = "List the files and folders included from Figma")
     @Transactional(readOnly = true)
     public List<FigmaSelectionDTO> list(WorkspaceContext workspace, @PathVariable long connectionId) {
@@ -115,18 +137,28 @@ public class FigmaSelectionController {
     @PostMapping("/selections")
     @RateLimited(RateLimit.PROVIDER_CALL)
     @AuditExempt(reason = INGESTION)
+    @ApiResponse(responseCode = "200", description = "The new selection", useReturnTypeSchema = true)
+    @ApiResponse(
+            responseCode = "400",
+            description = "The selection is invalid or already included",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "422",
+            description = "The selection is too large or Figma did not allow access",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @Operation(operationId = "selectFigmaFiles", summary = "Include a Figma file or the files directly in a folder")
     public FigmaSelectionDTO select(
             WorkspaceContext workspace,
             @PathVariable long connectionId,
             @Valid @RequestBody SelectFigmaFilesDTO request) {
+        // Opening the client can renew an expired grant. Save only against the generation used for the read.
+        var client = client(workspace, connectionId);
         var version = Objects.requireNonNull(transactions.execute(status -> jdbc.sql(
                         "SELECT lifecycle_generation,credentials_generation FROM connection WHERE workspace_id=? AND id=? AND kind='FIGMA' AND state='ACTIVE'")
                 .params(workspace.id(), connectionId)
                 .query((row, index) -> new ConnectionVersion(row.getLong(1), row.getLong(2)))
                 .optional()
                 .orElseThrow(() -> new EntityNotFoundException("Figma connection", connectionId))));
-        var client = client(workspace, connectionId);
         var selection = new FigmaSelectionDTO(UUID.randomUUID(), request.scope(), request.workspaceVisible());
         var page = client.send(
                 FigmaApi.LIST,
@@ -157,6 +189,7 @@ public class FigmaSelectionController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @RecentSignInExempt(reason = "A workspace admin can include the files again.")
     @AuditExempt(reason = INGESTION)
+    @ApiResponse(responseCode = "204", description = "The selection was removed", content = @Content)
     @Operation(
             operationId = "removeFigmaSelection",
             summary = "Stop reading a file or folder and remove its files from Work")

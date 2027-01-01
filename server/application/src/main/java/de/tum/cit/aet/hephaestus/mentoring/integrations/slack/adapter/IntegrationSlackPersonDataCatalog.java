@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ProviderTable;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TellsReaders;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackTeamUsers;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -39,7 +40,21 @@ import tools.jackson.databind.node.ObjectNode;
     "slack_monitored_channel"
 })
 @ErasesColumns({"slack.message.author_slack_user_id", "slack.participant_consent.slack_user_id"})
-public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.ConversationStores {
+public class IntegrationSlackPersonDataCatalog
+        implements PersonDataCatalog.ConversationStores, PersonDataCatalog.ProviderStores {
+    @Override
+    public List<ProviderTable> providerTables() {
+        return List.of(
+                ProviderTable.connection("slack.thread"),
+                ProviderTable.connection("slack.message"),
+                new ProviderTable(
+                        "slack.participant_consent",
+                        List.of("slack_team_id", "slack_user_id", "workspace_id"),
+                        List.of("workspace_id")),
+                new ProviderTable("slack.channel_consent_event", List.of("id"), List.of("workspace_id")),
+                ProviderTable.connection("slack.channel"));
+    }
+
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final IdentityProviderLookup providers;
@@ -144,7 +159,9 @@ public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.Conv
                     "t.author_account_id = :account OR EXISTS (SELECT 1 FROM jsonb_to_recordset(CAST(:identities"
                             + " AS jsonb)) AS i(\"providerId\" bigint,subject text,\"teamId\" text) JOIN"
                             + " integration_server_view p ON p.id=i.\"providerId\" WHERE p.type='SLACK' AND"
-                            + " p.server_url='https://slack.com' AND i.subject=t.author_slack_user_id AND"
+                            + " p.server_url='https://slack.com' AND p.id=(SELECT server_id FROM connection"
+                            + " WHERE workspace_id=t.workspace_id AND id=t.connection_id AND kind='SLACK')"
+                            + " AND i.subject=t.author_slack_user_id AND"
                             + " i.\"teamId\"=t.slack_team_id)",
                     "id,workspace_id,slack_team_id,slack_channel_id,slack_ts,slack_thread_ts,author_slack_user_id,text,edited_at,deleted_at,ingested_at,author_account_id,current_details",
                     "id",

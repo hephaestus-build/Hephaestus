@@ -45,7 +45,7 @@ class ProductReferenceQueryTest extends BaseUnitTest {
     @Test
     void shouldNameWorkForAModelByItsReferenceAndNotByItsTitle() {
         var pullRequest = new ItemRef(1L, 2L, new ItemKind("github.pull_request"), null);
-        var document = new ItemRef(1L, 4L, new ItemKind("docs.document"), null);
+        var document = new ItemRef(1L, 4L, new ItemKind("outline.document"), null);
         when(rows.items(1L, Set.of(2L, 4L)))
                 .thenReturn(List.of(
                         new WorkItems.Stored(2, pullRequest.kind().value(), null, null, null, null),

@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackActivityRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackActivityRepository.Cursor;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackActivityRepository.Turn;
@@ -104,7 +105,7 @@ public class SlackActivityReader implements SourceActivityReader, WorkDetailRead
             if (candidates.isEmpty()) break;
             var batch = new HashMap<Long, Long>();
             for (var candidate : candidates) batch.put(candidate.getThreadId(), candidate.getItemId());
-            var current = admitted(team, window, batch, 20, () -> open.recheck(batch.keySet()));
+            var current = admitted(team, window, batch, 0, 20, () -> open.recheck(batch.keySet()));
             for (var candidate : candidates) {
                 var entry = current.get(candidate.getThreadId());
                 if (entry != null
@@ -126,6 +127,13 @@ public class SlackActivityReader implements SourceActivityReader, WorkDetailRead
     @Override
     public Optional<Detail> detail(
             ItemRef item, long accountId, ProviderReference.Visible reference, @Nullable String revision) {
+        return history(item, accountId, reference, revision, FIRST)
+                .map(page -> new Detail(page.events(), page.earlier(), null, null, null));
+    }
+
+    @Override
+    public Optional<HistoryPage> history(
+            ItemRef item, long accountId, ProviderReference.Visible reference, @Nullable String revision, Page page) {
         var connection = item.connectionId();
         var thread = threads.threadId(item);
         if (connection == null
@@ -152,16 +160,21 @@ public class SlackActivityReader implements SourceActivityReader, WorkDetailRead
                 false,
                 false,
                 List.<Long>of());
-        var entry = admitted(team, window, Map.of(thread, item.itemId()), 100, proof)
+        var entry = admitted(team, window, Map.of(thread, item.itemId()), page.offset(), page.limit(), proof)
                 .get(thread);
         if (entry == null || !entry.item().equals(item)) return Optional.empty();
         int total = entry.counts().values().stream().mapToInt(Integer::intValue).sum();
-        return Optional.of(
-                new Detail(entry.occurrences(), total > entry.occurrences().size(), null, null, null));
+        return Optional.of(new HistoryPage(
+                entry.occurrences(), total > page.offset() + entry.occurrences().size()));
     }
 
     private Map<Long, Entry> admitted(
-            MessageTeam team, Window window, Map<Long, Long> batch, int maximum, ChannelReaders.Batch proof) {
+            MessageTeam team,
+            Window window,
+            Map<Long, Long> batch,
+            int offset,
+            int maximum,
+            ChannelReaders.Batch proof) {
         long ws = team.workspaceId();
         long connection = team.connection().connectionId();
         return Objects.requireNonNull(transactions.execute(status -> {
@@ -172,7 +185,7 @@ public class SlackActivityReader implements SourceActivityReader, WorkDetailRead
                     .toList();
             var result = new HashMap<Long, Entry>();
             if (ids.isEmpty()) return result;
-            var turns = rows.turns(ws, connection, team.teamId(), window, ids, maximum).stream()
+            var turns = rows.turns(ws, connection, team.teamId(), window, ids, offset, maximum).stream()
                     .collect(Collectors.groupingBy(Turn::getThreadId));
             var visible = threads.whole(ws, connection, team.teamId(), batch.keySet());
             var current = proof.recheck();

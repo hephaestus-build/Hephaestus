@@ -1,8 +1,9 @@
 package de.tum.cit.aet.hephaestus.connections.integrations.outline.client;
 
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent;
-import de.tum.cit.aet.hephaestus.connections.integrations.outline.OutlineApiException;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.model.OutlineComment;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.model.OutlineRevision;
@@ -11,11 +12,13 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
@@ -64,19 +67,6 @@ class GrantedOutlineContent implements OutlineContent {
             });
         } catch (OutlineApiException failure) {
             return failed(failure);
-        }
-    }
-
-    @Override
-    public Optional<String> apiKeyOwner(Access access, Mode mode) {
-        try {
-            var owner = waits(mode).read(() -> read(access, key -> client.validateToken(access.serverUrl(), key)));
-            if (owner == null || access.teamId().isBlank() || !access.teamId().equals(owner.teamId()))
-                return Optional.empty();
-            return Optional.ofNullable(owner.userId()).filter(id -> !id.isBlank() && id.length() <= 64);
-        } catch (OutlineApiException failure) {
-            log.warn("Outline did not confirm the API key owner for connectionId={}", access.connectionId());
-            return Optional.empty();
         }
     }
 
@@ -270,6 +260,43 @@ class GrantedOutlineContent implements OutlineContent {
             result.add(new Revision(id(row.getId()), row.getCreatedAt(), id(row.getCreatedById())));
         }
         return List.copyOf(result);
+    }
+
+    static OutlineRequests.Comment comment(OutlineComment row, String owner) {
+        return new OutlineRequests.Comment(
+                id(row.getId()),
+                id(row.getDocumentId()),
+                row.getParentCommentId(),
+                id(row.getCreatedById()),
+                textOf(row.getData()),
+                row.getAnchorText(),
+                row.getResolvedAt() != null,
+                mentions(row.getData(), owner),
+                reactions(row.getReactions()));
+    }
+
+    /** A label or pasted mention URL cannot address a question to this account. */
+    private static boolean mentions(@Nullable Object value, String account) {
+        if (!(value instanceof Map<?, ?> node)) return false;
+        if ("mention".equals(node.get("type")))
+            return node.get("attrs") instanceof Map<?, ?> attrs
+                    && "user".equals(attrs.get("type"))
+                    && account.equals(attrs.get("modelId"));
+        return node.get("content") instanceof List<?> children
+                && children.stream().anyMatch(child -> mentions(child, account));
+    }
+
+    private static Map<String, Set<String>> reactions(@Nullable List<Object> rows) {
+        var result = new HashMap<String, Set<String>>();
+        if (rows == null) return result;
+        for (Object row : rows) {
+            if (!(row instanceof Map<?, ?> reaction)
+                    || !(reaction.get("emoji") instanceof String emoji)
+                    || !(reaction.get("userIds") instanceof List<?> users)) throw invalid();
+            var ids = result.computeIfAbsent(emoji, _ -> new HashSet<>());
+            for (Object user : users) if (user instanceof String id) ids.add(id);
+        }
+        return result;
     }
 
     static List<Comment> comments(String document, List<OutlineComment> rows) {

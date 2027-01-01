@@ -129,7 +129,7 @@ function message(id: string, person: string, text: string, minutes: number) {
 
 export const messages = {
 	kind: "MESSAGE",
-	source: exampleReference({ provider: "SLACK", kind: "chat.thread", id: "T1", place: channel }),
+	source: exampleReference({ provider: "SLACK", kind: "slack.thread", id: "T1", place: channel }),
 	observedAt,
 	selected: 1,
 	turns: [
@@ -149,7 +149,7 @@ export const passage = {
 	kind: "PASSAGE",
 	source: exampleReference({
 		provider: "OUTLINE",
-		kind: "docs.document",
+		kind: "outline.document",
 		id: "d1",
 		title: "Overnight service",
 		host: "notes.harbor.example",

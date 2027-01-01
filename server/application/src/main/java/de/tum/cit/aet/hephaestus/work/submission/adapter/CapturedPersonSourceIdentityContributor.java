@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.PersonSourceScope;
 import de.tum.cit.aet.hephaestus.work.spi.SourcePeople;
 import de.tum.cit.aet.hephaestus.work.submission.capture.CapturedVersionFacts;
@@ -23,9 +24,18 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @RequiredArgsConstructor
-class CapturedPersonSourceIdentityContributor implements SourcePeople {
+class CapturedPersonSourceIdentityContributor implements SourcePeople.Indexed {
     private final CapturedVersionFacts captures;
     private final AccountIdentityQuery accounts;
+
+    @Override
+    public Map<ItemRef, Long> selectedSources(long workspaceId, List<ItemRef> items) {
+        Map<ItemRef, Long> found = new LinkedHashMap<>();
+        for (var item : items) {
+            if (item.workspaceId() == workspaceId) captures.boardId(item).ifPresent(id -> found.put(item, id));
+        }
+        return found;
+    }
 
     @Override
     public PersonSourceScope scope() {

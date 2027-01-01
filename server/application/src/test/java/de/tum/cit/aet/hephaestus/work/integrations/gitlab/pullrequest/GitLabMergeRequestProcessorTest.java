@@ -633,9 +633,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                     .singleElement()
                     .satisfies(approval ->
                             assertThat(approval.getUser().getNativeId()).isEqualTo(NATIVE_APPROVER_ID));
-            assertThat(published())
-                    .hasAtLeastOneElementOfType(ScmDomainEvent.ReviewSubmitted.class)
-                    .hasAtLeastOneElementOfType(ScmDomainEvent.ReviewDismissed.class);
+            assertThat(published()).noneMatch(ScmDomainEvent.ReviewEvent.class::isInstance);
         }
 
         /** The list of an open merge request gives no date. */
@@ -835,7 +833,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
             read(readAt, false, "not_approved", GitLabHeadPipeline.NOT_CAPTURED, List.of());
 
             assertThat(approval.getWithdrawnAt()).isEqualTo(readAt);
-            assertThat(published()).singleElement().isInstanceOf(ScmDomainEvent.ReviewDismissed.class);
+            assertThat(published()).isEmpty();
 
             read(
                     readAt.plusSeconds(1),
@@ -845,7 +843,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                     List.of(lookup(NATIVE_APPROVER_ID)));
 
             assertThat(approval.getWithdrawnAt()).isNull();
-            assertThat(published()).last().isInstanceOf(ScmDomainEvent.ReviewSubmitted.class);
+            assertThat(published()).isEmpty();
         }
 
         /** GitLab calls a project without approval rules approved while nobody approved. */

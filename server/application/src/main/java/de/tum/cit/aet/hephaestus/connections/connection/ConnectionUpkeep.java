@@ -7,9 +7,11 @@ import de.tum.cit.aet.hephaestus.connections.integrations.TokenRenewal;
 import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSetup;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.function.BiConsumer;
@@ -53,6 +55,14 @@ public class ConnectionUpkeep {
     private final Workspaces workspaces;
     private final InstanceWebhooks instanceWebhooks;
 
+    boolean refreshExpired(long workspaceId, ConnectionFencingToken grant, Instant expiresAt) {
+        return renewals.stream()
+                .filter(renewal -> renewal.kind().equals(grant.kind()))
+                .findFirst()
+                .map(renewal -> tokens.refreshExpired(workspaceId, grant, renewal, expiresAt))
+                .orElse(false);
+    }
+
     /** Nobody waits for this thread. The next run does what is still missing. */
     @Async
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -88,6 +98,10 @@ public class ConnectionUpkeep {
      */
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void onCredentialsReplaced(ConnectionCredentialsReplacedEvent event) {
+        OrganizationJobs.workspace(event.workspaceId()).run(() -> recheck(event));
+    }
+
+    private void recheck(ConnectionCredentialsReplacedEvent event) {
         // The provider gets no request of a suspended workspace, so no sync can run there.
         boolean syncFollows = event.endedProblem() != null
                 && workspaces
@@ -199,7 +213,7 @@ public class ConnectionUpkeep {
     /** The failure of one connection does not stop the others. */
     private static void guarded(IntegrationKind kind, long workspaceId, LongConsumer check) {
         try {
-            check.accept(workspaceId);
+            OrganizationJobs.workspace(workspaceId).run(() -> check.accept(workspaceId));
         } catch (RuntimeException failure) {
             logFailure(kind, workspaceId, failure);
         }

@@ -29,7 +29,7 @@ const TOOLS = [
 	tool("GITLAB", "GitLab", [
 		type("gitlab.merge_request", "gitlab.merge_request", "merge requests"),
 	]),
-	tool("SLACK", "Slack", [type("slack.thread", "chat.thread", "threads")]),
+	tool("SLACK", "Slack", [type("slack.thread", "slack.thread", "threads")]),
 ];
 
 const keysOf = (tools?: readonly string[]) => countedTypes(TOOLS, tools).map(({ key }) => key);

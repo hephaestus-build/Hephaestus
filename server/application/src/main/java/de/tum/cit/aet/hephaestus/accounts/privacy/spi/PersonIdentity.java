@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
 
 import org.jspecify.annotations.Nullable;
 
-/** An exact native subject in one provider instance; team scopes Slack subjects and retains verified Outline workspace keys. */
+/** GitHub, GitLab and Figma use server and subject. Slack also needs the team. Outline can narrow a server subject to a verified team. */
 public record PersonIdentity(
         long providerId, String subject, @Nullable String teamId) {
     public PersonIdentity {

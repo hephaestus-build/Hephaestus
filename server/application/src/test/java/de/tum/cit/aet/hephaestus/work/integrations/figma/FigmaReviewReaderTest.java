@@ -55,7 +55,7 @@ class FigmaReviewReaderTest {
                 new Access(2, 4, "review", "r", 1, "BOARD"),
                 new Access(1, 0, "review", "r", 1, "BOARD"),
                 new Access(1, 4, "review", "r", 1, "PERSONAL"),
-                new Access(1, 4, "personal", "r", 1, "BOARD"))) {
+                new Access(1, 4, "case", "r", 1, "BOARD"))) {
             assertThat(reader.authorize(access, item, revision)).isEmpty();
             assertThat(reader.read(access, pinned)).isEmpty();
         }
@@ -142,7 +142,11 @@ class FigmaReviewReaderTest {
         assertThat(entry.author()).isNull();
         assertThat(entry.writers()).isEmpty();
         assertThat(entry.side()).isNull();
-        assertThat(entry.text().lines().toList())
+        assertThat(result.entries())
+                .extracting(row -> row.source())
+                .containsExactlyElementsOf(
+                        index.elements().stream().map(element -> element.id()).toList());
+        assertThat(result.entries().stream().flatMap(row -> row.text().lines()).toList())
                 .containsExactlyElementsOf(index.elements().stream()
                         .flatMap(element -> element.text().stream())
                         .toList());

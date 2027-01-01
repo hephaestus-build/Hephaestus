@@ -157,10 +157,7 @@ public class ReviewMemberAiPolicy {
         var items =
                 loaded.stream().map(ReviewAssignmentSnapshot::item).distinct().toList();
         for (var item : items) {
-            var source = item.itemId();
-            switch (item.kind().isDocument()
-                    ? sourceSuppressions.document(item)
-                    : sourceSuppressions.cause(workspaceId, item.kind().value(), source)) {
+            switch (sourceSuppressions.cause(item)) {
                 case NONE -> {}
                 case PERSON_RESTRICTED -> {
                     return ReviewJobCancellationReason.PERSON_DATA_ERASED;

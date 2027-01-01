@@ -123,11 +123,10 @@ class SlackTokenRevocationIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     private Connection removedOwner(String team) {
-        var connection = new Connection(
+        var connection = ConnectionFixtures.slack(
                 workspaces
                         .save(WorkspaceTestFixtures.activeWorkspace("removed-owner-" + UUID.randomUUID()))
                         .getId(),
-                IntegrationKind.SLACK,
                 new SlackConfig(team, "U-BOT", null, "Team", null));
         ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
         return connections.saveAndFlush(connection);

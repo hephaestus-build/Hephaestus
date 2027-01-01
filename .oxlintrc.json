@@ -540,36 +540,8 @@
 			}
 		},
 		{
-			// The domain kits, lib/core and the fixtures import each other across directories.
-			"files": [
-				"docker/agents/practice-scripts/fixtures/**",
-				"docker/agents/practice-scripts/lib/core/**",
-				"docker/agents/practice-scripts/kits/**"
-			],
-			"rules": { "import/no-relative-parent-imports": "off" }
-		},
-		{
-			// The workflow toolkit and the scripts execute on Node, and a CLI
-			// entry point ends the process rather than returning a status nobody reads.
-			"files": ["docker/agents/practice-scripts/**", "scripts/**"],
+			"files": ["scripts/**"],
 			"rules": { "unicorn/no-process-exit": "off" }
-		},
-		{
-			// Per-item validators branch on each contract rule; orchestration specs use a separate override.
-			"files": [
-				"server/application/src/main/resources/workflows/bundled/**",
-				"docker/agents/practice-scripts/**"
-			],
-			"rules": { "complexity": ["error", { "max": 40 }] }
-		},
-		{
-			// These compiled-only fixtures state an expression after `void` so that `tsc` checks its type.
-			// Nothing runs them, so no value is discarded.
-			"files": [
-				"docker/agents/practice-scripts/fixtures/public-api-consumer.ts",
-				"docker/agents/practice-scripts/fixtures/public-api-typing.ts"
-			],
-			"rules": { "typescript/no-meaningless-void-operator": "off" }
 		},
 		{
 			// `@types/k6` declares a scenario as an abstract class, and Hey API's DSL types the nodes
@@ -624,6 +596,7 @@
 				"scripts/gitlab-course.ts",
 				"scripts/lib/application-course.ts",
 				"scripts/outline-course.ts",
+				"scripts/slack-course.ts",
 				"runtime/test/course-runtime.ts"
 			],
 			"rules": { "import/no-relative-parent-imports": "off" }

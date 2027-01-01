@@ -87,8 +87,8 @@ class CheckSourceKindsIntegrationTest extends BaseIntegrationTest {
                 .satisfies(sql -> assertThat(sql).doesNotContainPattern("\\b(evidence|finding)\\b"));
 
         // Recorded kinds never change.
-        assertThatThrownBy(
-                        () -> jdbc.update("UPDATE review_check SET source_kinds = '{docs.document}' WHERE id = ?", id))
+        assertThatThrownBy(() ->
+                        jdbc.update("UPDATE review_check SET source_kinds = '{outline.document}' WHERE id = ?", id))
                 .isInstanceOf(DataAccessException.class);
         assertThat(kinds(id)).containsExactly(KIND);
 

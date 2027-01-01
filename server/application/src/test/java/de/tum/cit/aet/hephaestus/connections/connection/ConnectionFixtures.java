@@ -18,6 +18,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy.Con
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.TokenCheck;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -38,6 +40,23 @@ public final class ConnectionFixtures {
     public static final MessageUse TOKEN_REFUSED = new MessageUse(null, true);
 
     private ConnectionFixtures() {}
+
+    public static Connection slack(long workspace, SlackConfig config) {
+        var app = WorkFixtures.slackApp(workspace);
+        var connection = new Connection(
+                workspace,
+                IntegrationKind.SLACK,
+                new SlackConfig(
+                        config.teamId(),
+                        config.botUserId(),
+                        config.botTokenFingerprint(),
+                        config.teamName(),
+                        config.retentionDays(),
+                        config.teamUrl(),
+                        app.id()));
+        connection.bindServer(app.serverId());
+        return connection;
+    }
 
     public static void confirmRoot(Connection connection, Connection.Root root) {
         connection.confirmRoot(root);

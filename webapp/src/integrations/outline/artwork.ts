@@ -1,10 +1,9 @@
 import { lazy } from "react";
-import {
-	nativeViews,
-	type Glyph,
-	type NativeActivity,
-	type Artwork,
-	type NativeState,
+import type {
+	Glyph,
+	NativeActivity,
+	Artwork,
+	NativeState,
 } from "@/integrations/define-integration";
 import {
 	Archive,
@@ -39,10 +38,10 @@ const activities = new Map<string, NativeActivity>([
 ]);
 
 const kinds = new Map<string, Glyph>([
-	["docs.document", Document],
-	["docs.document.published", Publish],
-	["docs.document.updated", Edit],
-	["docs.document.archived", Archive],
+	["outline.document", Document],
+	["outline.document.published", Publish],
+	["outline.document.updated", Edit],
+	["outline.document.archived", Archive],
 	["collection", Collection],
 	["comment", Comment],
 	["person", User],
@@ -75,14 +74,13 @@ export const adapter = {
 	}),
 	...tool,
 	activity: (kind: string) => activities.get(kind),
-	...nativeViews(async () => import("@/integrations/outline/items/document/Preview")),
 
 	kind(kind: string) {
 		return kinds.get(kind);
 	},
 	state(kind, state) {
 		// The item facts distinguish archived from active. Active says nothing about publication.
-		if (kind !== "docs.document" || state === "UNKNOWN") {
+		if (kind !== "outline.document" || state === "UNKNOWN") {
 			return;
 		}
 		return states.get(state);

@@ -118,6 +118,16 @@ public class ReviewOccasions {
                     instanceof OccasionSettlement.Next.Decide decision)
                 changed = decide(ws, event.eventId(), state, decision.state(), decision.reason());
         } else if (changed && fact.itemVersion() != null) openTogether(ws, fact, now);
+        var terminal = windows.terminalNames(fact.name().kind());
+        if (!terminal.isEmpty()) {
+            for (var early : repository.closed(ws, event.itemId(), terminal))
+                decide(
+                        ws,
+                        early.getId(),
+                        ItemEventState.valueOf(early.getState()),
+                        ItemEventState.WITHHELD,
+                        ReviewRequestReason.ITEM_CLOSED);
+        }
         return changed;
     }
 

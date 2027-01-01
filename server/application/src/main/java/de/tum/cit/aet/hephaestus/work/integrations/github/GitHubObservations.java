@@ -2,10 +2,12 @@ package de.tum.cit.aet.hephaestus.work.integrations.github;
 
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
+import de.tum.cit.aet.hephaestus.connections.integrations.MessageId;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Actor;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Kind;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.dto.GitHubUserDTO;
 import java.time.Instant;
 import java.util.List;
@@ -20,7 +22,7 @@ public class GitHubObservations implements Integration.Listen<GitHubObservations
             long item,
             Kind kind,
             String state,
-            String version,
+            ProviderVersion version,
             @Nullable GitHubUserDTO author,
             @Nullable Instant at,
             @Nullable String thread,
@@ -52,8 +54,8 @@ public class GitHubObservations implements Integration.Listen<GitHubObservations
                 change.state(),
                 Optional.of(change.version()),
                 Optional.ofNullable(change.thread()),
-                Optional.ofNullable(change.message()),
-                Optional.ofNullable(change.parent()),
+                Optional.ofNullable(change.message()).map(MessageId::new),
+                Optional.ofNullable(change.parent()).map(MessageId::new),
                 actor,
                 subject,
                 Optional.ofNullable(change.at()),

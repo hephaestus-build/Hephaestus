@@ -3,9 +3,12 @@ package de.tum.cit.aet.hephaestus.reviews.runtime;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.review.AgreedMoment;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.work.api.ObservedItems;
@@ -14,6 +17,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,6 +53,18 @@ class WorkflowMomentsTest {
             rows.add(row);
             return row;
         });
+    }
+
+    @Test
+    void opensTheWorkflowInItsStoredWorkspace() {
+        var authority = mock(RunAuthority.class);
+        when(authority.held(eq(17L), eq(binding.run()), any())).thenAnswer(call -> {
+            assertThat(OrganizationJobs.currentWorkspace()).contains(17L);
+            return List.of();
+        });
+        new WorkflowMoments(repository, mock(), mock(), authority, mock(), Clock.systemUTC(), items)
+                .deliver(17, binding.run());
+        verify(authority).held(eq(17L), eq(binding.run()), any());
     }
 
     private ObjectNode request() {

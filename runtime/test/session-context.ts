@@ -199,7 +199,7 @@ for (const { label, answer, most, stopped, end, reason } of [
 	world.db.reply("pr1", "a reply", "t9");
 	await world.until("the failed turn", () => world.ends.length === 1);
 	await delay(alarm);
-	// The next of its four turns starts after a minute. `journal.test.ts` counts all of them.
+	// The next of its four turns starts after a minute. `conversations.test.ts` counts all of them.
 	assert.equal(world.prompts.length, 5, "one request and four retries including the interruption");
 	assert.deepEqual(world.unfinished, []);
 }
@@ -288,6 +288,30 @@ const turns = z.object({
 	),
 });
 const count = (world: World, name: string) => world.calls.filter(({ op }) => op === name).length;
+for (const op of ["model", "reserve"] as const) {
+	await using world = new World(facts);
+	const address = world.personal("7");
+	world.script = () => ({ name: "reply", arguments: { text: "Yes." } });
+	world.unbound = op;
+	await world.open();
+	await accepted(world.say("7", "Is this fine?"));
+	await world.until("model not assigned", () => count(world, op) === 1);
+	await world.settled("the question waits", address);
+	await world.restart();
+	const resume = { owner: { kind: "session", address }, op: "resume", generation: 1 };
+	const unauthorized = await world.post(address, "control", "resume", resume, "7");
+	assert.equal(unauthorized.ok, false);
+	await delay(1200);
+	assert.deepEqual(world.ends, []);
+	assert.equal(count(world, op), 1);
+	assert.equal(count(world, "dispatch"), 0);
+	world.unbound = undefined;
+	await accepted(world.post(address, "control", "resume", resume));
+	await world.settled("the answer after model assignment", address);
+	assert.deepEqual(await world.answers("7"), ["Yes."]);
+	assert.deepEqual(world.ends, [`session:${address}|decided`]);
+}
+console.log("ok personal questions wait for model assignment across restart");
 for (const paused of ["reserve", "dispatch"] as const) {
 	await using world = new World(facts);
 	const personal = world.personal("7");
