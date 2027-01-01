@@ -214,7 +214,7 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
     void shouldRejectAWorkspaceAppCallbackEvenWithTheSameSubject() throws Exception {
         figma();
         // A real, enabled row of the same type with the pinned scopes. Only the instance app is approved.
-        seedProvider("workspace-app", LoginProvider.ProviderType.FIGMA);
+        seedProvider("workspace-app", LoginProvider.ProviderType.FIGMA, "https://workspace-app.example");
         var workspaceApp =
                 loginProviderRepository.findByRegistrationId("workspace-app").orElseThrow();
         workspaceApp.setScopes("current_user:read file_content:read file_versions:read");
@@ -1376,11 +1376,16 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
     private void seedProvider(String registrationId, LoginProvider.ProviderType type) {
         // The operator sets up Figma, with a fixed address and fixed scopes.
         boolean figma = type == LoginProvider.ProviderType.FIGMA;
+        seedProvider(registrationId, type, figma ? "https://www.figma.com" : "https://" + registrationId + ".example");
+    }
+
+    private void seedProvider(String registrationId, LoginProvider.ProviderType type, String server) {
+        boolean figma = type == LoginProvider.ProviderType.FIGMA;
         LoginProvider provider = new LoginProvider();
         provider.setRegistrationId(registrationId);
         provider.setType(type);
         provider.setDisplayName(registrationId);
-        provider.setBaseUrl(figma ? "https://www.figma.com" : "https://" + registrationId + ".example");
+        provider.setBaseUrl(server);
         provider.setSeededFromEnv(figma);
         provider.setServerId(providers.resolveServerId(provider.getType().name(), provider.getBaseUrl()));
         provider.setClientId("test-client-id");
