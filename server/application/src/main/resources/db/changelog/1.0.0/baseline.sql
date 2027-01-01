@@ -13707,6 +13707,7 @@ CREATE TABLE figma.file (
     editor_type varchar(255) NOT NULL,
     version varchar(255) NOT NULL,
     reported_version varchar(255) NOT NULL,
+    version_author varchar(255),
     comments_checked_at timestamptz NOT NULL,
     last_touched_at timestamptz NOT NULL,
     revision bigint NOT NULL,
