@@ -13483,6 +13483,11 @@ CREATE TABLE public.problem_absence (
 CREATE INDEX idx_absence_problem ON public.problem_absence(workspace_id,problem_id);
 
 CREATE TABLE public.artifact_reference (
+    trace_ended_at timestamptz,
+    finding_id uuid,
+    FOREIGN KEY (workspace_id, finding_id) REFERENCES public.finding(workspace_id,id) ON DELETE CASCADE,
+    CONSTRAINT ck_artifact_finding CHECK ((owner_kind='FINDING')=(finding_id IS NOT NULL)
+        AND (finding_id IS NULL OR finding_id=owner_id)),
     workspace_id bigint NOT NULL,
     artifact_id uuid NOT NULL,
     owner_kind varchar(16) NOT NULL,
@@ -14103,7 +14108,38 @@ ALTER TABLE public.agent_action
 
 CREATE INDEX idx_agent_action_target ON public.agent_action (organization_id, target_account_id) WHERE target_account_id IS NOT NULL;
 
+CREATE TABLE public.personal_message_place (
+    organization_id bigint DEFAULT public.current_organization() NOT NULL,
+    workspace_id bigint NOT NULL,
+    account_id bigint NOT NULL,
+    id uuid NOT NULL,
+    connection_id bigint NOT NULL,
+    channel text NOT NULL,
+    sender text NOT NULL,
+    native_id text NOT NULL,
+    thread text,
+    revision text NOT NULL,
+    removed boolean NOT NULL DEFAULT false,
+    PRIMARY KEY (organization_id,id),
+    UNIQUE (organization_id,workspace_id,connection_id,channel,native_id),
+    UNIQUE (organization_id,workspace_id,account_id,connection_id,channel,id),
+    FOREIGN KEY (organization_id,workspace_id) REFERENCES public.workspace(organization_id,id) ON DELETE CASCADE,
+    FOREIGN KEY (organization_id,account_id) REFERENCES public.account(organization_id,id) ON DELETE CASCADE,
+    FOREIGN KEY (connection_id,workspace_id) REFERENCES public.connection(id,workspace_id) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_personal_place_connection ON public.personal_message_place (workspace_id,connection_id);
+CREATE INDEX idx_personal_place_account ON public.personal_message_place (organization_id,account_id);
+ALTER TABLE public.personal_message_place ENABLE ROW LEVEL SECURITY;
+CREATE POLICY place_owner ON public.personal_message_place TO hephaestus_app
+    USING (workspace_id=public.required_workspace()) WITH CHECK (workspace_id=public.required_workspace());
+GRANT SELECT,INSERT,UPDATE,DELETE ON public.personal_message_place TO hephaestus_app;
+
 CREATE TABLE public.personal_message_delivery (
+    place_id uuid NOT NULL,
+    FOREIGN KEY (organization_id,workspace_id,account_id,connection_id,channel,place_id)
+        REFERENCES public.personal_message_place(organization_id,workspace_id,account_id,connection_id,channel,id)
+        ON DELETE CASCADE,
     organization_id bigint DEFAULT public.current_organization() NOT NULL,
     account_id bigint NOT NULL,
     message_id uuid NOT NULL,
@@ -14137,6 +14173,8 @@ BEGIN
     END LOOP;
 END $$;
 
+CREATE INDEX idx_artifact_reference_end ON public.artifact_reference (workspace_id,owner_kind,trace_ended_at,owner_id);
+CREATE INDEX idx_artifact_reference_finding ON public.artifact_reference (workspace_id,finding_id) WHERE finding_id IS NOT NULL;
 CREATE INDEX idx_artifact_reference_owner ON public.artifact_reference (workspace_id, owner_kind, owner_id);
 CREATE INDEX idx_artifact_reference_reader ON public.artifact_reference (workspace_id, authority);
 CREATE INDEX idx_artifact_targets ON public.artifact_reference USING gin ((address->'targets'));
@@ -14397,7 +14435,8 @@ CREATE INDEX idx_passkey_challenge_organization_id ON public.passkey_challenge (
 CREATE INDEX idx_person_data_reply_deletion_organization_id ON public.person_data_reply_deletion (organization_id);
 CREATE INDEX idx_person_data_request_organization_id ON public.person_data_request (organization_id);
 CREATE INDEX idx_person_quiet_workspace_id_moment_id ON public.person_quiet (workspace_id, moment_id);
-CREATE INDEX idx_personal_message_delivery_organization_id_workspace_id ON public.personal_message_delivery (organization_id, workspace_id);
+CREATE INDEX idx_personal_delivery_place ON public.personal_message_delivery
+    (organization_id,workspace_id,account_id,connection_id,channel,place_id);
 CREATE INDEX idx_privacy_journal_organization_id ON public.privacy_journal (organization_id);
 CREATE INDEX idx_problem_absence_check_id_workspace_id ON public.problem_absence (check_id, workspace_id);
 CREATE INDEX idx_review_check_practice_version_id_practice_id_workspace_id ON public.review_check (practice_version_id, practice_id, workspace_id);

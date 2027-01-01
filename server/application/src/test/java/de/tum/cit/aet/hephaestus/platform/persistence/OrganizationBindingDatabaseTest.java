@@ -117,7 +117,7 @@ class OrganizationBindingDatabaseTest {
                         SELECT format('SELECT %s FROM jsonb_populate_record(NULL::%I.%I, ''{"workspace_id":90}'')',
                                       qual, schemaname, tablename)
                         FROM pg_policies WHERE cmd='ALL' AND qual LIKE '%required_workspace()%'
-                        """, String.class);
+                        """, String.class).stream().map(Objects::requireNonNull).toList();
                 assertThat(reads).anyMatch(read -> read.contains("outline.collection"));
                 HOST.bind().run(() -> {
                     assertThatThrownBy(() -> transactions.executeWithoutResult(
