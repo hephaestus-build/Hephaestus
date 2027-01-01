@@ -1,6 +1,12 @@
 {
 	"accepted": [
 		{
+			"load": "entry",
+			"growthBytes": 1590,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Before it opens a workspace, the router checks whether the person can use the conversation and chooses feedback or work when needed. The sidebar marks links that need confirmation before a browser tool can mark answers as read."
+		},
+		{
 			"load": "src/areas/ai/admin/instance-llm/AdminLlmModelCacheRatesDialog.tsx",
 			"growthBytes": 2730,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
@@ -367,12 +373,6 @@
 			"reason": "Names an item, place or account of a tool with the shared reference, which has the icon of the tool."
 		},
 		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/-YourPractices.tsx",
-			"growthBytes": 37217,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Names an item, place or account of a tool with the shared reference, which has the icon of the tool. The feedback on a practice also shows its stored evidence."
-		},
-		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/activity.tsx?tsr-split=component",
 			"growthBytes": 21143,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
@@ -437,6 +437,12 @@
 			"growthBytes": 19754,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The first load of Members is the member table and the invitation, which both show at once; the three dialogs that open later are too small to split."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/mentoring-plans/index.tsx?tsr-split=component",
+			"growthBytes": 1566,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "The page for administrators loads the Back link and checks membership so that only members get a link to their own mentoring plans."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/onboarding.tsx?tsr-split=component",
@@ -533,6 +539,12 @@
 			"growthBytes": 35768,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The workspace example shows feedback with the same check rows as a review. The labels of those rows load the shared section component."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/feedback.index.tsx?tsr-split=component",
+			"growthBytes": 265558,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "The Feedback tab in Mentoring opens the same personal record as Practices. The page loads that shared view with its checks and feedback when the person opens the tab."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/my-reviews_.$review.runs.$run.tsx?tsr-split=component",
