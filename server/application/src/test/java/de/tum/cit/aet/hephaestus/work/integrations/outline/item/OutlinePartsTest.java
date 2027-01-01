@@ -153,6 +153,18 @@ class OutlinePartsTest {
     }
 
     @Test
+    void onlyAFixedRevisionCanCompleteAPagedSearch() {
+        var firstPage = reads.search(new Search(BODY, "a", new Page(0, 1)));
+        assertThat(firstPage.completeAt()).isEmpty();
+        var last = firstPage.next().orElseThrow();
+        assertThat(reads.search(new Search(BODY, "a", last)).completeAt()).isEmpty();
+        var result = reads.search(new Search(BODY.at("2"), "a", last));
+        assertThat(result.completeAt()).contains("2");
+        assertThat(result.items()).singleElement().extracting(Address::member).isEqualTo(Optional.of("text"));
+        assertThat(result.next()).isEmpty();
+    }
+
+    @Test
     void documentAndItsLinksUseTheSameCurrentGrant() {
         var found = reads.find(new Find(KIND, "road", new Page(0, 5)));
         assertThat(found.items()).containsExactly(BODY.at("2"));

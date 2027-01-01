@@ -321,8 +321,16 @@ class OutlineParts implements ItemParts<Scope> {
                     .map(p -> new Address(
                             DOCUMENT, root.item(), root.part(), Optional.of(p.place()), Optional.of(value.version())))
                     .toList();
-            if (content.gap().isEmpty() && page.offset() == 0 && items.size() <= page.limit())
-                return new Candidates(items, Optional.empty(), Optional.empty(), Optional.of(value.version()));
+            if (content.gap().isEmpty()
+                    && (page.offset() == 0 || root.version().isPresent())
+                    && page.offset() <= items.size()
+                    && items.size() - page.offset() <= page.limit()) {
+                return new Candidates(
+                        items.subList(page.offset(), items.size()),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of(value.version()));
+            }
         } else {
             items = follow(access, (Follow) query, content.value());
         }
