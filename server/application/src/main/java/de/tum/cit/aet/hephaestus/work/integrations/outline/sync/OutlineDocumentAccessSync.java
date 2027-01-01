@@ -67,7 +67,20 @@ class OutlineDocumentAccessSync {
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void activity(
+    public void tried(Access grant, long document) {
+        if (!locks.share(grant.workspaceId(), ConnectionFencingToken.from(grant.grant()))) return;
+        activity.tried(grant.workspaceId(), grant.connectionId(), document);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void missedComments(Access grant, long document) {
+        if (!locks.share(grant.workspaceId(), ConnectionFencingToken.from(grant.grant()))) return;
+        activity.missedComments(grant.workspaceId(), grant.connectionId(), document);
+    }
+
+    /** False when the lists that Outline returned were not stored. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean activity(
             Access grant,
             Selection selection,
             OutlineDocumentSnapshot document,
@@ -75,7 +88,7 @@ class OutlineDocumentAccessSync {
             Optional<List<Revision>> revisions,
             long expectedVersion,
             EventSteps steps) {
-        if (comments.isEmpty() && revisions.isEmpty()) return;
+        if (comments.isEmpty() && revisions.isEmpty()) return false;
         var people = new HashSet<String>();
         comments.ifPresent(page -> page.forEach(comment -> {
             people.add(comment.author());
@@ -84,8 +97,8 @@ class OutlineDocumentAccessSync {
         revisions.ifPresent(page -> page.forEach(revision -> people.add(revision.author())));
         if (!removals.holdForWrite(people.stream()
                 .map(subject -> new PersonIdentity(grant.serverId(), subject, grant.teamId()))
-                .toList())) return;
-        if (!locks.share(grant.workspaceId(), ConnectionFencingToken.from(grant.grant()))) return;
+                .toList())) return false;
+        if (!locks.share(grant.workspaceId(), ConnectionFencingToken.from(grant.grant()))) return false;
         fence.check();
         var current = collections.findLockedByWorkspaceIdAndConnectionIdAndCollectionId(
                 grant.workspaceId(), grant.connectionId(), selection.collectionId());
@@ -96,8 +109,8 @@ class OutlineDocumentAccessSync {
                         .confirmAccess(
                                 selection,
                                 grant.grant().lifecycleGeneration(),
-                                grant.grant().credentialGeneration())) return;
-        if (steps.claim("outline.activity." + grant.connectionId() + "." + document.documentId()))
-            activity.replace(grant, selection, document, expectedVersion, comments, revisions);
+                                grant.grant().credentialGeneration())) return false;
+        if (!steps.claim("outline.activity." + grant.connectionId() + "." + document.documentId())) return true;
+        return activity.replace(grant, selection, document, expectedVersion, comments, revisions);
     }
 }

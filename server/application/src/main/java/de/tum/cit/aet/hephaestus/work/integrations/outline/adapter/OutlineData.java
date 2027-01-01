@@ -65,7 +65,14 @@ public class OutlineData implements IntegrationTables {
                         rows.author("outline_revision", "author_subject")),
                 item(
                         "outline.document",
-                        internal("reader_registration", "reader_generation", "content_hash", "version"),
+                        internal(
+                                "reader_registration",
+                                "reader_generation",
+                                "content_hash",
+                                "version",
+                                "comments_revision",
+                                "revisions_revision",
+                                "activity_tried_at"),
                         shared(
                                 "document_id",
                                 "collection_id",

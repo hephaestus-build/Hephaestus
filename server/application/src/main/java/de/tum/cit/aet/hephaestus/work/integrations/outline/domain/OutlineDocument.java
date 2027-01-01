@@ -109,6 +109,21 @@ public class OutlineDocument {
     @Column(name = "outline_revision")
     private @Nullable Long outlineRevision;
 
+    /** The revision for which the whole list of comments was stored. SQL writes it with the comments. */
+    @Column(name = "comments_revision", insertable = false, updatable = false)
+    @Setter(AccessLevel.NONE)
+    private @Nullable Long commentsRevision;
+
+    /** The revision for which the whole list of saved revisions was stored. SQL writes it with that list. */
+    @Column(name = "revisions_revision", insertable = false, updatable = false)
+    @Setter(AccessLevel.NONE)
+    private @Nullable Long revisionsRevision;
+
+    /** When a sync last asked for both lists, also without an answer. It decides whose turn is next. */
+    @Column(name = "activity_tried_at", insertable = false, updatable = false)
+    @Setter(AccessLevel.NONE)
+    private @Nullable Instant activityTriedAt;
+
     @Column(name = "published_at")
     private @Nullable Instant publishedAt;
 

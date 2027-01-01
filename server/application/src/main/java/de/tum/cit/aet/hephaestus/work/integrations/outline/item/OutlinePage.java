@@ -48,7 +48,7 @@ record OutlinePage(String item, String revision, Set<PersonIdentity> writers, lo
                 Optional.empty());
     }
 
-    Answer comments(Address address, List<Comment> rows) {
+    Answer comments(Address address, List<Comment> rows, @Nullable Long stored) {
         var parts = new ArrayList<Part>();
         var authors = new HashSet<>(writers);
         var digest = new CanonicalDigest().add(revision);
@@ -84,11 +84,10 @@ record OutlinePage(String item, String revision, Set<PersonIdentity> writers, lo
                     List.of(),
                     new Byline(author, displayed(row.authorName()), row.created(), version)));
         }
-        // A partial refresh can hide a thread. It cannot change a selected comment's words.
-        return select(address, digest.hex(), parts, authors, listGap(address));
+        return select(address, digest.hex(), parts, authors, listGap(address, parts, stored));
     }
 
-    Answer revisions(Address address, List<Occurrence> rows) {
+    Answer revisions(Address address, List<Occurrence> rows, @Nullable Long stored) {
         var parts = new ArrayList<Part>();
         var authors = new HashSet<>(writers);
         var digest = new CanonicalDigest().add(revision);
@@ -109,11 +108,13 @@ record OutlinePage(String item, String revision, Set<PersonIdentity> writers, lo
                     List.of(),
                     new Byline(author, displayed(row.actorName()), row.occurred(), row.eventId())));
         }
-        return select(address, digest.hex(), parts, authors, listGap(address));
+        return select(address, digest.hex(), parts, authors, listGap(address, parts, stored));
     }
 
-    private static Optional<Gap> listGap(Address address) {
-        return address.member().isPresent() ? Optional.empty() : Optional.of(Gap.INCOMPLETE);
+    /** A list is complete when Outline returned all of it and none of it is hidden. One entry is always whole. */
+    private static Optional<Gap> listGap(Address address, List<Part> shown, @Nullable Long stored) {
+        boolean whole = address.member().isPresent() || (stored != null && stored == shown.size());
+        return whole ? Optional.empty() : Optional.of(Gap.INCOMPLETE);
     }
 
     private static @Nullable String displayed(@Nullable String name) {

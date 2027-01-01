@@ -28,18 +28,19 @@ public class OutlineActivityRepository {
     private final OutlineActivityQueries queries;
     private final JdbcClient jdbc;
 
-    public void replace(
+    /** A list that is present is whole, so its revision is stored with it. False when nothing was stored. */
+    public boolean replace(
             Access grant,
             Selection selection,
             OutlineDocumentSnapshot doc,
             long expectedVersion,
             Optional<List<Comment>> comments,
             Optional<List<Revision>> revisions) {
-        if (doc.version() == null || (comments.isEmpty() && revisions.isEmpty())) return;
+        if (doc.version() == null || (comments.isEmpty() && revisions.isEmpty())) return false;
         long workspaceId = grant.workspaceId();
         long connection = grant.connectionId();
         var body = queries.lockBody(workspaceId, connection, selection, doc, expectedVersion);
-        if (body.isEmpty()) return;
+        if (body.isEmpty()) return false;
         // An erasure can commit between the remote read and this lock. The author of a native id never changes.
         // Only a new resolution can replace an erased resolver.
         comments.ifPresent(page -> {
@@ -121,7 +122,19 @@ public class OutlineActivityRepository {
                         doc.outlineRevision()));
             batch.update();
         });
-        queries.advance(workspaceId, connection, doc.id(), expectedVersion);
+        queries.advance(
+                workspaceId, connection, doc.id(), expectedVersion, comments.isPresent(), revisions.isPresent());
+        return true;
+    }
+
+    /** A document gives up its turn before the request, so one that always fails cannot keep the others waiting. */
+    public void tried(long workspaceId, long connection, long document) {
+        queries.tried(workspaceId, connection, document);
+    }
+
+    /** A comment changed and its list was not stored. The list is no longer whole, and its document is next. */
+    public void missedComments(long workspaceId, long connection, long document) {
+        queries.missedComments(workspaceId, connection, document);
     }
 
     /** Only the dated fact and its authors. A reply requires the same document's live parent. */

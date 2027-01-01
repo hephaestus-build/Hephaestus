@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRep
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository.Comment;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository.Entry;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository.Occurrence;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository.Stored;
 import java.net.URI;
 import java.time.Instant;
 import java.util.List;
@@ -239,6 +240,30 @@ class OutlinePartsTest {
         when(documents.comments(7, server, viewer, 41, first)).thenReturn(List.of());
         assertThat(reads.resolve(url)).isEmpty();
         assertThat(reads.open(BODY.at("2"))).isInstanceOf(Content.class);
+    }
+
+    /** A Check can rest on "nobody commented" only when Outline returned the whole list and none of it is hidden. */
+    @Test
+    void aListIsCompleteOnlyWhenAllOfItWasReadAndIsShown() {
+        when(viewers.permittedSubjects(eq(server), any())).thenReturn(Set.of("reader", "writer"));
+        var saved = new Occurrence(41, 19, 1, 77, 2, NOW, "writer", null, NOW, "REVISED", "writer", null, "r1");
+        when(documents.occurrences(eq(7L), eq(server), eq(viewer), eq(41L), any(), any()))
+                .thenReturn(List.of(first, saved));
+        var revisions = new Address(KIND, "41", "revisions", Optional.empty(), Optional.empty());
+        assertThat(gap(COMMENTS)).as("never read").contains(Gap.INCOMPLETE);
+        assertThat(gap(revisions)).as("never read").contains(Gap.INCOMPLETE);
+
+        when(documents.stored(7, 21, first)).thenReturn(Optional.of(new Stored(0L, 1L)));
+        assertThat(gap(COMMENTS)).as("no comments").isEmpty();
+        assertThat(gap(revisions)).as("one revision").isEmpty();
+
+        when(documents.stored(7, 21, first)).thenReturn(Optional.of(new Stored(1L, 2L)));
+        assertThat(gap(COMMENTS)).as("a hidden comment").contains(Gap.INCOMPLETE);
+        assertThat(gap(revisions)).as("a hidden revision").contains(Gap.INCOMPLETE);
+    }
+
+    private Optional<Gap> gap(Address address) {
+        return ((Content) reads.open(address)).gap();
     }
 
     @Test

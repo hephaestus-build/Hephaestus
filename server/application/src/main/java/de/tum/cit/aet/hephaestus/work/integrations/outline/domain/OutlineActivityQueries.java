@@ -32,14 +32,35 @@ interface OutlineActivityQueries extends Repository<OutlineDocument, Long> {
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
-            UPDATE outline.document SET version=version+1
+            UPDATE outline.document SET version=version+1,
+                comments_revision=CASE WHEN :comments THEN outline_revision ELSE comments_revision END,
+                revisions_revision=CASE WHEN :revisions THEN outline_revision ELSE revisions_revision END
             WHERE workspace_id=:workspaceId AND connection_id=:connectionId AND id=:id AND version=:version
             """)
     void advance(
             @Param("workspaceId") long workspaceId,
             @Param("connectionId") long connectionId,
             @Param("id") long id,
-            @Param("version") long version);
+            @Param("version") long version,
+            @Param("comments") boolean comments,
+            @Param("revisions") boolean revisions);
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying
+    @NativeQuery("""
+            UPDATE outline.document SET activity_tried_at=clock_timestamp()
+            WHERE workspace_id=:workspaceId AND connection_id=:connectionId AND id=:id
+            """)
+    void tried(@Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId, @Param("id") long id);
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying
+    @NativeQuery("""
+            UPDATE outline.document SET comments_revision=NULL,activity_tried_at=NULL,version=version+1
+            WHERE workspace_id=:workspaceId AND connection_id=:connectionId AND id=:id
+            """)
+    void missedComments(
+            @Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId, @Param("id") long id);
 
     @NativeQuery("""
             SELECT d.id,d.outline_revision,a.kind,a.occurred,a.author,a.parent_author,a.resolver,

@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRep
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository.Entry;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository.Hit;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository.Selection;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository.Stored;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.item.OutlineAccess.Access;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.item.OutlineIntegration.Scope;
 import java.net.URI;
@@ -224,10 +225,13 @@ class OutlineParts implements ItemParts<Scope> {
                 Set.copyOf(writers),
                 provider.get(),
                 server.providerTeamId());
+        var stored = documents
+                .stored(server.workspaceId(), server.connectionId(), first)
+                .orElse(new Stored(null, null));
         return switch (address.part()) {
             case "collection" -> page.collection(address, entry.collection());
-            case "comments" -> page.comments(address, reading.comments(grant, first));
-            case "revisions" -> page.revisions(address, rows);
+            case "comments" -> page.comments(address, reading.comments(grant, first), stored.comments());
+            case "revisions" -> page.revisions(address, rows, stored.revisions());
             case "body", "attachments" ->
                 documents
                         .content(server.workspaceId(), server, grant.reader(), entry.item(), first)

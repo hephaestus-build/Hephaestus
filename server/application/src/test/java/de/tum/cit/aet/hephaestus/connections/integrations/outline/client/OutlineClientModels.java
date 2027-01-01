@@ -67,6 +67,13 @@ public final class OutlineClientModels {
         return document;
     }
 
+    /** Only a document that came with its text and a revision can be confirmed as listed. */
+    public static OutlineDocumentModel atRevision(OutlineDocumentModel document, long revision) {
+        setField(document, "revision", BigDecimal.valueOf(revision));
+        document.setText("# Words");
+        return document;
+    }
+
     /** A document as {@code documents.info} gives it, with the fields that say where it is. */
     public static OutlineDocumentModel document(
             String id, @Nullable String collectionId, @Nullable Instant publishedAt, @Nullable Instant deletedAt) {

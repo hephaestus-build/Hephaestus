@@ -132,25 +132,41 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
 
     @NativeQuery("SELECT DISTINCT w.subject " + IMPORTED + " CROSS JOIN LATERAL ( " + WRITERS + ") w " + SCOPE + TERMS
             + " AND btrim(w.subject)<>''")
-    List<String> matchingWriters(long workspaceId, Server source, Reader reader, Selection selection, String filter);
+    List<String> matchingWriters(
+            @Param("workspaceId") long workspaceId,
+            @Param("source") Server source,
+            @Param("reader") Reader reader,
+            @Param("selection") Selection selection,
+            @Param("filter") String filter);
 
     @NativeQuery(HITS + TERMS + PAGE)
     List<Hit> search(
-            long workspaceId,
-            Server source,
-            Reader reader,
-            Selection selection,
-            String[] allowed,
-            String filter,
-            int start,
-            int size);
+            @Param("workspaceId") long workspaceId,
+            @Param("source") Server source,
+            @Param("reader") Reader reader,
+            @Param("selection") Selection selection,
+            @Param("allowed") String[] allowed,
+            @Param("filter") String filter,
+            @Param("start") int start,
+            @Param("size") int size);
 
     @NativeQuery(HITS + PAGE)
     List<Hit> browse(
-            long workspaceId, Server source, Reader reader, Selection selection, String[] allowed, int start, int size);
+            @Param("workspaceId") long workspaceId,
+            @Param("source") Server source,
+            @Param("reader") Reader reader,
+            @Param("selection") Selection selection,
+            @Param("allowed") String[] allowed,
+            @Param("start") int start,
+            @Param("size") int size);
 
     @NativeQuery("SELECT count(DISTINCT i.id) " + IMPORTED + SCOPE + PERMITTED)
-    long countVisible(long workspaceId, Server source, Reader reader, Selection selection, String[] allowed);
+    long countVisible(
+            @Param("workspaceId") long workspaceId,
+            @Param("source") Server source,
+            @Param("reader") Reader reader,
+            @Param("selection") Selection selection,
+            @Param("allowed") String[] allowed);
 
     record Entry(
             long item,
@@ -301,6 +317,23 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
             @Param("source") Server source,
             @Param("reader") Reader reader,
             @Param("item") long item,
+            @Param("snapshot") Occurrence snapshot);
+
+    /** The size of each whole list, also of entries that this reader cannot see. Null when the list is not whole. */
+    record Stored(@Nullable Long comments, @Nullable Long revisions) {}
+
+    @NativeQuery("""
+        SELECT CASE WHEN d.comments_revision=d.outline_revision THEN (SELECT count(*) FROM outline.comment e
+                 WHERE e.workspace_id=d.workspace_id AND e.connection_id=d.connection_id AND e.document_id=d.id) END,
+               CASE WHEN d.revisions_revision=d.outline_revision THEN (SELECT count(*) FROM outline.revision e
+                 WHERE e.workspace_id=d.workspace_id AND e.connection_id=d.connection_id AND e.document_id=d.id) END
+        FROM outline.document d
+        WHERE d.workspace_id=:workspaceId AND d.connection_id=:connectionId AND d.id=:#{#snapshot.documentId()}
+          AND d.version=:#{#snapshot.version()}
+        """)
+    Optional<Stored> stored(
+            @Param("workspaceId") long workspaceId,
+            @Param("connectionId") long connectionId,
             @Param("snapshot") Occurrence snapshot);
 
     record Relative(

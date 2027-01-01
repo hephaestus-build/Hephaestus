@@ -36,7 +36,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -1133,20 +1132,24 @@ public class OutlineDocumentSyncService {
         var collection = mirroredCollection(ctx, doc.collectionId()).orElse(null);
         if (collection == null) return;
         var comments = content.comments(grant, documentId, Mode.DELIVERY);
-        readerSync.activity(grant, collection.selection(), doc, comments, Optional.empty(), doc.version(), steps);
+        if (!readerSync.activity(grant, collection.selection(), doc, comments, Optional.empty(), doc.version(), steps))
+            readerSync.missedComments(grant, doc.id());
     }
+
+    private static final int ACTIVITY_READS = 16;
 
     private record Listed(OutlineCollection.Selection selection, OutlineDocumentSnapshot document) {}
 
-    /** A rotation over the whole connection keeps a large first collection from taking every call. */
+    /** Each pass asks for a few documents. The one that waited longest is first, so every document has its turn. */
     private void syncActivity(SyncContext ctx, SyncPass pass, BooleanSupplier cancelled, EventSteps steps) {
         if (pass.activity.isEmpty()) return;
-        var listed = List.copyOf(pass.activity.values());
-        int limit = 16;
-        int offset = Math.floorMod((listed.getFirst().selection().generation() - 1) * limit, listed.size());
-        for (int i = 0; i < Math.min(limit, listed.size()) && !cancelled.getAsBoolean(); i++) {
-            var next = listed.get((offset + i) % listed.size());
+        var turns = documentRepository.nextForActivity(
+                ctx.workspaceId(), ctx.connectionId(), pass.activity.keySet().toArray(Long[]::new), ACTIVITY_READS);
+        for (var id : turns) {
+            if (cancelled.getAsBoolean()) return;
+            var next = Objects.requireNonNull(pass.activity.get(id));
             var doc = next.document();
+            readerSync.tried(ctx.grant(), id);
             var comments = content.comments(ctx.grant(), doc.documentId(), ctx.mode());
             var revisions = content.revisions(ctx.grant(), doc.documentId(), ctx.mode());
             // confirmListed advanced the version once after the listing.
@@ -1160,7 +1163,7 @@ public class OutlineDocumentSyncService {
 
         private final Set<String> listed = new HashSet<>();
         // Limit independent comment and revision calls even on an unchanged, very large collection.
-        private final Map<Long, Listed> activity = new TreeMap<>();
+        private final Map<Long, Listed> activity = new HashMap<>();
         /** One list of a group serves each collection of the pass that names the group. */
         private final Map<String, Optional<List<String>>> groupMembers = new HashMap<>();
 

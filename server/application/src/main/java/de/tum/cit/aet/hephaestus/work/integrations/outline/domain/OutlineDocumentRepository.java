@@ -99,10 +99,17 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
                       AND a.document_id=d.id AND a.collaborator_subject=p.provider_user_key)))
         """;
 
-    /** Stamp only the document versions that the same key actually listed. */
+    /**
+     * Stamp only the document versions that the same key actually listed. The comments and revisions of an earlier
+     * registration or generation are not shown, so their lists are no longer complete.
+     */
     @Query(value = """
             UPDATE outline.document d
-            SET reader_registration=:#{#selection.registrationId()}, reader_generation=:#{#selection.generation()}, version=d.version+1
+            SET reader_registration=:#{#selection.registrationId()}, reader_generation=:#{#selection.generation()}, version=d.version+1,
+                comments_revision=CASE WHEN d.reader_registration=:#{#selection.registrationId()}
+                    AND d.reader_generation=:#{#selection.generation()} THEN d.comments_revision END,
+                revisions_revision=CASE WHEN d.reader_registration=:#{#selection.registrationId()}
+                    AND d.reader_generation=:#{#selection.generation()} THEN d.revisions_revision END
             FROM (SELECT x.id FROM outline.document x
                   JOIN unnest(CAST(:ids AS bigint[]),CAST(:versions AS bigint[])) seen(id,v)
                     ON (x.id,x.version)=(seen.id,seen.v)
@@ -118,6 +125,18 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             @Param("selection") OutlineCollection.Selection selection,
             @Param("ids") Long[] ids,
             @Param("versions") Long[] versions);
+
+    /** The documents whose comments and revisions nobody asked for, or not for the longest time. */
+    @NativeQuery("""
+            SELECT id FROM outline.document
+            WHERE workspace_id=:workspaceId AND connection_id=:connectionId AND id=ANY(CAST(:ids AS bigint[]))
+            ORDER BY activity_tried_at NULLS FIRST,id LIMIT :size
+            """)
+    List<Long> nextForActivity(
+            @Param("workspaceId") long workspaceId,
+            @Param("connectionId") long connectionId,
+            @Param("ids") Long[] ids,
+            @Param("size") int size);
 
     boolean existsByWorkspaceIdAndId(Long workspaceId, Long id);
 

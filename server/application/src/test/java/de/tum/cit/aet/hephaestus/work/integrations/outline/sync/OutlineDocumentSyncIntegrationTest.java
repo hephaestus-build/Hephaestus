@@ -92,6 +92,9 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumen
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentErasure;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentSnapshot;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository.Occurrence;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository.Stored;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.sync.OutlineMirrorRetentionService.Cleanup;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.webhook.OutlineWebhookEventHandler;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEvent;
@@ -118,6 +121,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -133,6 +137,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.stream.IntStream;
 import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -221,6 +226,9 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
 
     @Autowired
     private OutlineDocumentRepository documentRepository;
+
+    @Autowired
+    private OutlineWorkRepository work;
 
     @Autowired
     private OutlineDocumentErasure documentErasure;
@@ -1855,7 +1863,13 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
         when(outlineApiClient.text(any(), eq(Part.TREE), eq(COLLECTION_ID), any()))
                 .thenReturn(new Text(JsonMapper.shared().writeValueAsString(tree)));
 
-        List<OutlineDocumentModel> metas = docIds.stream()
+        when(outlineApiClient.text(any(), eq(Part.DOCUMENTS), eq(COLLECTION_ID), any()))
+                .thenReturn(OutlineClientModels.listing(metas(docIds, docOneUpdatedAt, docTwoUpdatedAt)));
+    }
+
+    private static List<OutlineDocumentModel> metas(
+            List<String> docIds, Instant docOneUpdatedAt, Instant docTwoUpdatedAt) {
+        return docIds.stream()
                 .map(id -> OutlineClientModels.document(
                         id,
                         "/doc/" + id,
@@ -1870,8 +1884,15 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
                         List.of("user-1", "user-2"),
                         null))
                 .toList();
+    }
+
+    private void stubRevised(List<String> docIds) {
+        stubCollection(docIds, T1, T1);
+        var revised = metas(docIds, T1, T1).stream()
+                .map(document -> OutlineClientModels.atRevision(document, 3))
+                .toList();
         when(outlineApiClient.text(any(), eq(Part.DOCUMENTS), eq(COLLECTION_ID), any()))
-                .thenReturn(OutlineClientModels.listing(metas));
+                .thenReturn(OutlineClientModels.listing(revised));
     }
 
     @Test
@@ -1905,6 +1926,71 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
         assertThat(collection.getDescription()).isEqualTo("Design docs");
         assertThat(collection.getDocumentsUpstream()).isEqualTo(2);
         assertThat(collection.getExportsSkippedForBudget()).isZero();
+    }
+
+    /** A list that Outline always refuses, such as one over the page limit, must not keep the others waiting. */
+    @Test
+    void shouldAskForTheCommentsOfEveryDocumentInTurnWhenSomeAlwaysFail() {
+        var ids = IntStream.range(0, 40).mapToObj("doc-%02d"::formatted).toList();
+        var refused = ids.subList(0, 16);
+        stubRevised(ids);
+        var asked = new HashMap<String, Integer>();
+        when(outlineApiClient.comments(any(), anyString(), any())).thenAnswer(call -> {
+            String id = call.getArgument(1);
+            asked.merge(id, 1, Integer::sum);
+            return refused.contains(id) ? Optional.empty() : Optional.of(List.of());
+        });
+
+        for (int pass = 0; pass < 3; pass++) runSync();
+        assertThat(asked).containsOnlyKeys(ids);
+
+        for (int pass = 0; pass < 2; pass++) runSync();
+        assertThat(asked.values()).containsOnly(2);
+        assertThat(ids)
+                .allSatisfy(
+                        id -> assertThat(wholeLists(id).comments()).as(id).isEqualTo(refused.contains(id) ? null : 0L));
+    }
+
+    @Test
+    void shouldKnowThatTheCommentsAreNotWholeAfterAChangeOrANewListingWithoutTheirList() {
+        stubRevised(List.of(DOC_ONE));
+        when(outlineApiClient.comments(any(), eq(DOC_ONE), any())).thenReturn(Optional.of(List.of()));
+        when(outlineApiClient.revisions(any(), eq(DOC_ONE), any())).thenReturn(Optional.of(List.of()));
+        runSync();
+        assertThat(wholeLists(DOC_ONE)).isEqualTo(new Stored(0L, 0L));
+
+        when(outlineApiClient.comments(any(), eq(DOC_ONE), any())).thenReturn(Optional.empty());
+        runSync();
+        assertThat(wholeLists(DOC_ONE)).as("a refused repetition").isEqualTo(new Stored(0L, 0L));
+        syncService.refreshComments(grant(), DOC_ONE, EventSteps.untracked());
+        assertThat(wholeLists(DOC_ONE)).as("a comment that was not stored").isEqualTo(new Stored(null, 0L));
+
+        when(outlineApiClient.comments(any(), eq(DOC_ONE), any())).thenReturn(Optional.of(List.of()));
+        runSync();
+        assertThat(wholeLists(DOC_ONE)).isEqualTo(new Stored(0L, 0L));
+        when(outlineApiClient.comments(any(), eq(DOC_ONE), any())).thenReturn(Optional.empty());
+        when(outlineApiClient.revisions(any(), eq(DOC_ONE), any())).thenReturn(Optional.empty());
+        syncService.refreshAccess(grant(), EventSteps.untracked());
+        assertThat(wholeLists(DOC_ONE)).as("a new listing").isEqualTo(new Stored(null, null));
+    }
+
+    private Stored wholeLists(String documentId) {
+        var row = documentById(documentId);
+        var read = new Occurrence(
+                Objects.requireNonNull(row.getItemId()),
+                row.getId(),
+                row.getVersion(),
+                0,
+                0,
+                T0,
+                null,
+                null,
+                T0,
+                "PUBLISHED",
+                null,
+                null,
+                "");
+        return work.stored(workspaceId, connectionId, read).orElseThrow();
     }
 
     private List<SyncJob> jobs() {
