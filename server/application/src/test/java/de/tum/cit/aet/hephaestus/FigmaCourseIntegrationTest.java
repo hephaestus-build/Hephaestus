@@ -62,9 +62,8 @@ class FigmaCourseIntegrationTest {
                                 THEN 'WITHDRAWN' ELSE state END
                     FROM agent_action WHERE kind='INTEGRATION' ORDER BY 1
                     """, String.class);
-            assertThat(actions).isIn(
-                    List.of("DONE", "DONE", "DONE", "DONE"),
-                    List.of("DONE", "DONE", "WITHDRAWN", "WITHDRAWN"));
+            assertThat(actions)
+                    .isIn(List.of("DONE", "DONE", "DONE", "DONE"), List.of("DONE", "DONE", "WITHDRAWN", "WITHDRAWN"));
         });
     }
 }
