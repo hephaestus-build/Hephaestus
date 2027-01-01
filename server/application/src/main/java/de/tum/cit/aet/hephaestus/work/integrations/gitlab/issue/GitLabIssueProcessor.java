@@ -422,7 +422,10 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         } else if (previous != null) {
             ScmEventPayload.IssueData current = payload(issue);
             Set<String> changedFields = changedReviewFields(previous, current);
-            eventPublisher.publishEvent(new ScmDomainEvent.IssueUpdated(current, changedFields, context.event()));
+            // Without a provider date or a diff, the snapshot proves no new observation.
+            if (updatedAt != null || !changedFields.isEmpty()) {
+                eventPublisher.publishEvent(new ScmDomainEvent.IssueUpdated(current, changedFields, context.event()));
+            }
         }
 
         // A sync reports a close only when it stores one; re-reading a closed issue is no event.
