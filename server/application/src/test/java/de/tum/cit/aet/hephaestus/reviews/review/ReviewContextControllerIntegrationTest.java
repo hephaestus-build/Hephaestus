@@ -90,7 +90,7 @@ class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
                 .isOk()
                 .expectBody()
                 .jsonPath("$.item.kind")
-                .isEqualTo("github.pull_request");
+                .isEqualTo("gitlab.merge_request");
     }
 
     @Test
