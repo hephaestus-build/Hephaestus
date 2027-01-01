@@ -81,6 +81,8 @@ import javax.crypto.spec.SecretKeySpec;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.boot.DefaultApplicationArguments;
 import org.springframework.boot.convert.ApplicationConversionService;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.assertj.AssertableWebApplicationContext;
@@ -304,6 +306,8 @@ class RuntimeRoleContextIntegrationTest {
     private static void assertSignedInteractivityIsAnswered(AssertableWebApplicationContext application)
             throws Exception {
         String secret = "test-key";
+        // WebApplicationContextRunner does not run the startup code that registers the first host.
+        application.getBean("organizationDirectory", ApplicationRunner.class).run(new DefaultApplicationArguments());
         var fixtures =
                 new FixtureSql(application.getBean(JdbcTemplate.class), application.getBean(TransactionTemplate.class));
         // This context owns a separate database. Use its transaction for the app and leave the request unbound.
@@ -326,7 +330,8 @@ class RuntimeRoleContextIntegrationTest {
         assertThat(guards).<Class<?>>extracting(Object::getClass).containsExactly(WebhookPayloadSizeFilter.class);
         var builder = MockMvcBuilders.webAppContextSetup(application);
         guards.forEach(filter -> builder.addFilter(filter, "/webhooks/*"));
-        MockMvc mvc = builder.addFilter(application.getBean("springSecurityFilterChain", Filter.class))
+        MockMvc mvc = builder.addFilter(application.getBean("organizationFilter", Filter.class))
+                .addFilter(application.getBean("springSecurityFilterChain", Filter.class))
                 .build();
 
         byte[] body = ("payload="
