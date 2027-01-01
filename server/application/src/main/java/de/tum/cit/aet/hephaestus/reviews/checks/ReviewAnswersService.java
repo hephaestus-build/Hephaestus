@@ -103,7 +103,8 @@ public class ReviewAnswersService {
         } catch (IllegalStateException changed) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, changed.getMessage(), changed);
         } catch (IllegalArgumentException invalid) {
-            throw refused("This decision does not fit what it is about.");
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "This decision does not fit what it is about.", invalid);
         }
     }
 

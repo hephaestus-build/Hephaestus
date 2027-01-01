@@ -250,7 +250,7 @@ class LearningTools {
         try {
             change.accept(key(arguments));
         } catch (StaleDraftException stale) {
-            throw stale.withoutPerson();
+            throw StaleDraftException.withoutPerson(stale);
         }
         return entry(arguments);
     }
