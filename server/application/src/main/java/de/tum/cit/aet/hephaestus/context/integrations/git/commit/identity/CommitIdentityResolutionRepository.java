@@ -50,10 +50,10 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
 
     /** The commits of a repository that hold the email in any place. The comparison is that of the correction. */
     String COMMITS_WITH_EMAIL = """
-        SELECT held.id FROM git_commit held
+        SELECT held.id FROM git.commit held
         WHERE held.repository_id = :repositoryId AND (held.author_email = :email OR held.committer_email = :email)
         UNION
-        SELECT held.id FROM commit_contributor cc JOIN git_commit held ON held.id = cc.commit_id
+        SELECT held.id FROM commit_contributor cc JOIN git.commit held ON held.id = cc.commit_id
         WHERE held.repository_id = :repositoryId AND cc.email = :email
         """;
 
@@ -79,7 +79,7 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
         SELECT q.repository_id AS repositoryId, r.server_id AS serverId, r.native_id AS nativeId,
                q.due AS due, q.emails AS emails
         FROM pending_repositories q
-        JOIN git_repository r ON r.id = q.repository_id
+        JOIN git.repository r ON r.id = q.repository_id
         ORDER BY q.attempts, q.id
         """, nativeQuery = true)
     @Transactional(readOnly = true)
@@ -89,15 +89,15 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
     @WorkspaceAgnostic("Finds the shared repositories of a provider whose unlinked people the queue asks about")
     @Query(value = """
         SELECT r.id AS repositoryId, r.server_id AS serverId, r.native_id AS nativeId
-        FROM git_repository r
+        FROM git.repository r
         WHERE r.server_id IN (:serverIds)
-          AND (EXISTS (SELECT 1 FROM git_commit c
+          AND (EXISTS (SELECT 1 FROM git.commit c
                        WHERE c.repository_id = r.id AND c.author_id IS NULL AND c.author_email IS NOT NULL)
             OR (:everyActor AND EXISTS (
-                       SELECT 1 FROM git_commit c
+                       SELECT 1 FROM git.commit c
                        WHERE c.repository_id = r.id AND c.committer_id IS NULL AND c.committer_email IS NOT NULL))
             OR (:everyActor AND EXISTS (
-                       SELECT 1 FROM git_commit c JOIN commit_contributor cc ON cc.commit_id = c.id
+                       SELECT 1 FROM git.commit c JOIN commit_contributor cc ON cc.commit_id = c.id
                        WHERE c.repository_id = r.id AND cc.role = 'CO_AUTHOR' AND cc.user_id IS NULL
                          AND cc.email IS NOT NULL)))
         """, nativeQuery = true)
@@ -123,17 +123,17 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
         WITH held AS (
             SELECT c.repository_id, c.author_email AS email, c.id AS commit_id, 'AUTHOR' AS source,
                    CAST(NULL AS bigint) AS contributor_id
-            FROM git_commit c
+            FROM git.commit c
             WHERE c.repository_id IN (:repositoryIds)
               AND c.author_id IS NULL AND c.author_email IS NOT NULL AND c.author_email <> ''
             UNION ALL
             SELECT c.repository_id, c.committer_email, c.id, 'COMMITTER', NULL
-            FROM git_commit c
+            FROM git.commit c
             WHERE :everyActor AND c.repository_id IN (:repositoryIds)
               AND c.committer_id IS NULL AND c.committer_email IS NOT NULL AND c.committer_email <> ''
             UNION ALL
             SELECT c.repository_id, cc.email, c.id, 'CONTRIBUTOR', cc.id
-            FROM git_commit c JOIN commit_contributor cc ON cc.commit_id = c.id
+            FROM git.commit c JOIN commit_contributor cc ON cc.commit_id = c.id
             WHERE :everyActor AND c.repository_id IN (:repositoryIds) AND cc.role = 'CO_AUTHOR'
               AND cc.user_id IS NULL AND cc.email IS NOT NULL AND cc.email <> ''
         ), found AS (
@@ -143,7 +143,7 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
                      OR EXISTS (SELECT 1 FROM commit_contributor cc
                                 WHERE cc.commit_id = c.id AND cc.user_id IS NOT NULL
                                   AND lower(cc.email) = lower(h.email)) AS linked
-            FROM held h JOIN git_commit c ON c.id = h.commit_id
+            FROM held h JOIN git.commit c ON c.id = h.commit_id
         ), unlinked AS (
             SELECT DISTINCT ON (repository_id, email) repository_id, email, commit_id, source, contributor_id,
                    bool_and(linked) OVER (PARTITION BY repository_id, email) AS linked
@@ -155,7 +155,7 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
                                  WHEN 'COMMITTER' THEN gc.committer_email
                                  ELSE cc.email END AS email
             FROM commit_identity_resolution q
-            JOIN git_commit gc ON gc.id = q.commit_id
+            JOIN git.commit gc ON gc.id = q.commit_id
             LEFT JOIN commit_contributor cc ON cc.id = q.contributor_id
             WHERE q.repository_id IN (:repositoryIds)
         ), added AS MATERIALIZED (
@@ -193,7 +193,7 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
                              WHEN 'COMMITTER' THEN gc.committer_email
                              ELSE cc.email END AS email
         FROM commit_identity_resolution q
-        JOIN git_commit gc ON gc.id = q.commit_id
+        JOIN git.commit gc ON gc.id = q.commit_id
         LEFT JOIN commit_contributor cc ON cc.id = q.contributor_id
         WHERE q.state = 'PENDING' AND q.repository_id = :repositoryId
           AND (:includeDeferred OR
@@ -227,7 +227,7 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
 
     /** Locks the commits that hold the email, in the order of their ids. Call it after the questions are locked. */
     @WorkspaceAgnostic("Keyed lock of shared commit rows, bound to one repository")
-    @Query(value = "SELECT id FROM git_commit WHERE id IN (" + COMMITS_WITH_EMAIL + """
+    @Query(value = "SELECT id FROM git.commit WHERE id IN (" + COMMITS_WITH_EMAIL + """
         ) ORDER BY id FOR NO KEY UPDATE
         """, nativeQuery = true)
     List<Long> lockCommitsWithEmail(@Param("repositoryId") long repositoryId, @Param("email") String email);

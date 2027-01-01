@@ -43,7 +43,7 @@ public class GitCommitAuthors {
                 SELECT gc.sha, gc.authored_text_erased OR gc.author_erased OR
                       public.person_identity_erased(u.server_id,u.provider_user_key,'') AS erased,
                       u.server_id,u.native_number,u.id=gc.author_id AS primary_author
-                FROM public.git_commit gc
+                FROM git.commit gc
                 JOIN LATERAL (
                     SELECT gc.author_id AS user_id UNION
                     SELECT other.user_id FROM public.commit_contributor other WHERE other.commit_id=gc.id

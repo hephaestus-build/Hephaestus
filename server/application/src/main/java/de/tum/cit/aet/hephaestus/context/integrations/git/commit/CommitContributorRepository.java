@@ -54,8 +54,8 @@ public interface CommitContributorRepository extends JpaRepository<CommitContrib
         VALUES (
             :commitId,
             (SELECT u.id FROM provider_user u
-             JOIN git_repository r ON u.server_id = r.server_id
-             JOIN git_commit c ON c.repository_id = r.id
+             JOIN git.repository r ON u.server_id = r.server_id
+             JOIN git.commit c ON c.repository_id = r.id
              WHERE c.id = :commitId AND u.native_number = :nativeUserId),
             :role, :name, :email, :ordinal)
         ON CONFLICT ON CONSTRAINT uq_commit_contributor_commit_email_role DO UPDATE SET
@@ -97,7 +97,7 @@ public interface CommitContributorRepository extends JpaRepository<CommitContrib
         UPDATE commit_contributor
         SET user_id = :userId
         WHERE LOWER(email) = LOWER(:email) AND user_id IS NULL
-          AND commit_id IN (SELECT id FROM git_commit WHERE repository_id = :repositoryId)
+          AND commit_id IN (SELECT id FROM git.commit WHERE repository_id = :repositoryId)
           AND NOT public.scm_user_erased(CAST(:userId AS bigint))
         """, nativeQuery = true)
     int backfillUserIdByEmail(

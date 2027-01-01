@@ -159,10 +159,11 @@ public class WorkspaceScopedTables {
      */
     public static final Set<String> MIRROR_TABLES = Set.of(
             "commit_contributor",
-            "commit_file_change",
+            "git.commit_file",
             "commit_identity_resolution",
-            "git_commit",
+            "git.commit",
             "github.comment",
+            "git.commit_parent",
             "github.commit",
             "github.deleted_item",
             "github.issue",

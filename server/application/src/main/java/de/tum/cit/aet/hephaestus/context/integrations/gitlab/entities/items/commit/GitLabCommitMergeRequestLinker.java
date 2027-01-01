@@ -289,7 +289,7 @@ public class GitLabCommitMergeRequestLinker {
                                 totalLinks += fallbackInserted;
                                 if (fallbackInserted == 0) {
                                     log.debug(
-                                            "Fallback produced no link rows; referenced SHAs not yet in git_commit: projectPath={}, iid={}, shaCount={}",
+                                            "Fallback produced no link rows; referenced SHAs not yet in git.commit: projectPath={}, iid={}, shaCount={}",
                                             safeProjectPath,
                                             iid,
                                             fallbackShas.size());

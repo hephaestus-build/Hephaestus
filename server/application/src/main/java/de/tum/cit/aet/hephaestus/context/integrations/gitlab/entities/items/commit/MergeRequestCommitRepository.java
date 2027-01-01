@@ -30,10 +30,10 @@ public interface MergeRequestCommitRepository extends Repository<MergeRequest, L
               AND m.updated_at < :before AND (m.state IN ('opened', 'locked') OR m.updated_at >= :since)
               AND (m.commits > (SELECT count(*) FROM gitlab.merge_request_commit l WHERE l.merge_request_id = m.id)
                 OR EXISTS (
-                  SELECT 1 FROM gitlab.merge_request_commit l JOIN public.git_commit gc ON gc.id = l.commit_id
+                  SELECT 1 FROM gitlab.merge_request_commit l JOIN git.commit gc ON gc.id = l.commit_id
                   WHERE l.merge_request_id = m.id AND gc.author_id IS NULL
                 ) OR EXISTS (
-                  SELECT 1 FROM public.git_commit head
+                  SELECT 1 FROM git.commit head
                   WHERE head.repository_id = m.project_id AND head.sha = m.head_sha AND head.author_id IS NULL
                 ))
             ORDER BY m.updated_at DESC
@@ -50,7 +50,7 @@ public interface MergeRequestCommitRepository extends Repository<MergeRequest, L
             INSERT INTO gitlab.merge_request_commit (merge_request_id, commit_id)
             SELECT m.id, gc.id FROM gitlab.merge_request m
             JOIN gitlab.project p ON p.id = m.project_id AND m.server_id = p.server_id
-            JOIN public.git_commit gc ON gc.repository_id = p.id
+            JOIN git.commit gc ON gc.repository_id = p.id
             WHERE p.id = :projectId AND m.native_id = :nativeId AND m.deleted_at IS NULL AND gc.sha IN (:shas)
             ON CONFLICT DO NOTHING
             """, nativeQuery = true)

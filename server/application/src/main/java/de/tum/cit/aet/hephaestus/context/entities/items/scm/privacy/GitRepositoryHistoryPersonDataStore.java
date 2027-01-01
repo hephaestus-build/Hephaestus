@@ -19,8 +19,8 @@ public final class GitRepositoryHistoryPersonDataStore extends JdbcPersonDataSto
 
     public GitRepositoryHistoryPersonDataStore(
             NamedParameterJdbcTemplate jdbc, ObjectMapper mapper, StoredWorkReader stored) {
-        super(jdbc, mapper, "git_repository_history", "git_repository", """
-                t.id IN (SELECT repository_id FROM git_commit
+        super(jdbc, mapper, "git.repository_history", "git.repository", """
+                t.id IN (SELECT repository_id FROM git.commit
                     WHERE author_id=ANY(:users) OR committer_id=ANY(:users)
                     OR id IN (SELECT commit_id FROM commit_contributor WHERE user_id=ANY(:users)))
                 """, "id,server_id,native_id", "id", "");

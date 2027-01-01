@@ -1686,11 +1686,11 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         retainCustody(known, copy(fixture, author).withMadeChange(true));
 
         // Neither a commit without a message nor an erased committer takes an author off the change.
-        jdbc.update("UPDATE git_commit SET message=?,committer_erased=? WHERE id=?", "", true, commitId);
+        jdbc.update("UPDATE git.commit SET message=?,committer_erased=? WHERE id=?", "", true, commitId);
         assertThat(sourceAccess.partlyErased(List.of(pullRef))).isEmpty();
         assertThat(deliverable(earlier)).isTrue();
 
-        jdbc.update("UPDATE git_commit SET authored_text_erased=? WHERE id=?", true, commitId);
+        jdbc.update("UPDATE git.commit SET authored_text_erased=? WHERE id=?", true, commitId);
         var submitted = recordedReview(fixture, pullRef);
         assertThat(sourceAccess.partlyErased(List.of(pullRef, submitted, recordedPullRequest(fixture, 42))))
                 .containsExactlyInAnyOrder(pullRef, submitted);
@@ -1767,7 +1767,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(stored(own)).isFalse();
         assertThat(stored(ofAnother)).isTrue();
         assertThat(jdbc.queryForList(
-                        "SELECT authored_text_erased FROM git_commit WHERE repository_id=? ORDER BY sha",
+                        "SELECT authored_text_erased FROM git.commit WHERE repository_id=? ORDER BY sha",
                         Boolean.class,
                         fixture.repository().id()))
                 .containsExactly(true, false);
@@ -1778,7 +1778,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             Fixture fixture, ItemRef pullRef, String digit, ProviderUser committer, String authorEmail) {
         var commit = commit(fixture, digit, null, committer);
         jdbc.update(
-                "UPDATE git_commit SET author_email=?,committer_email=? WHERE id=?",
+                "UPDATE git.commit SET author_email=?,committer_email=? WHERE id=?",
                 authorEmail,
                 "person@example.com",
                 commit.getId());
@@ -2722,13 +2722,13 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
         // After a force push the link to the replaced commit stays, and the new head has none.
         var pushed = commit(fixture, "a", person(fixture, "second"), null);
-        jdbc.update("UPDATE git_commit SET author_id = ? WHERE id = ?", null, pushed.getId());
+        jdbc.update("UPDATE git.commit SET author_id = ? WHERE id = ?", null, pushed.getId());
         jdbc.update("UPDATE gitlab.merge_request SET head_sha = ? WHERE id = ?", pushed.getSha(), pullId);
         assertThat(mergeRequestCommits.findIidsWithUnlinkedAuthors(repositoryId, updated, later))
                 .containsExactly("41");
         jdbc.update("UPDATE gitlab.merge_request SET head_sha = ? WHERE id = ?", head.getSha(), pullId);
 
-        jdbc.update("UPDATE git_commit SET author_id = ? WHERE id = ?", null, head.getId());
+        jdbc.update("UPDATE git.commit SET author_id = ? WHERE id = ?", null, head.getId());
         assertThat(mergeRequestCommits.findIidsWithUnlinkedAuthors(repositoryId, updated, updated))
                 .isEmpty();
         assertThat(mergeRequestCommits.findIidsWithUnlinkedAuthors(repositoryId, later, later))

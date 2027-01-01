@@ -57,7 +57,7 @@ class GitLabCommitAuthors {
     /**
      * Resolves each harvested {@code (author ID → email)} pair to a local {@code ProviderUser}
      * row and backfills {@code commit_contributor.user_id} and the denormalized
-     * {@code git_commit.author_id} and {@code git_commit.committer_id} columns, all scoped to
+     * {@code git.commit.author_id} and {@code git.commit.committer_id} columns, all scoped to
      * this project, so that commit queries see the attributed user. An author without a row
      * gets one from {@code reported}, for example a former member of the group.
      */

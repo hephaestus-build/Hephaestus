@@ -21,7 +21,7 @@ public interface GitHubCommitMetadata extends Repository<Commit, Long> {
     }
 
     @Query(value = """
-        SELECT c.sha FROM git_commit c
+        SELECT c.sha FROM git.commit c
         JOIN github.repository r ON r.id = c.repository_id
         LEFT JOIN github.commit g ON g.commit_id = c.id
         WHERE c.repository_id = :repositoryId
@@ -35,7 +35,7 @@ public interface GitHubCommitMetadata extends Repository<Commit, Long> {
     @Transactional
     @Query(value = """
         INSERT INTO github.commit AS g (commit_id, repository_id, metadata_state)
-        SELECT c.id, c.repository_id, :#{#state.name()} FROM git_commit c
+        SELECT c.id, c.repository_id, :#{#state.name()} FROM git.commit c
         WHERE c.repository_id = :repositoryId AND c.sha IN (:shas)
         ORDER BY c.id
         ON CONFLICT (commit_id) DO UPDATE SET metadata_state = EXCLUDED.metadata_state

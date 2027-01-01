@@ -221,7 +221,7 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest implemen
         new CommitObservation(repositoryId, sha, "Captured", null, Instant.EPOCH, Instant.EPOCH, actor, actor)
                 .storeProviderCommit(commits, 0, 0, 0);
         assertThat(fixtureRows.update(
-                        "UPDATE git_commit SET git_details_captured_at=now() WHERE repository_id=? AND sha=?",
+                        "UPDATE git.commit SET git_details_captured_at=now() WHERE repository_id=? AND sha=?",
                         repositoryId,
                         sha))
                 .isOne();
@@ -260,7 +260,7 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest implemen
         new CommitObservation(repositoryId, sha, "Stored", null, Instant.EPOCH, Instant.EPOCH, actor, actor)
                 .storeProviderCommit(commits, 0, 0, 0);
         assertThat(fixtureRows.update(
-                        "UPDATE git_commit SET author_erased=true WHERE repository_id=? AND sha=?", repositoryId, sha))
+                        "UPDATE git.commit SET author_erased=true WHERE repository_id=? AND sha=?", repositoryId, sha))
                 .isOne();
 
         new GitLabRouteTestFixtures.Deliveries(

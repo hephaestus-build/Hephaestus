@@ -85,7 +85,7 @@ class CommitIdentityErasureRaceIntegrationTest extends BaseIntegrationTest {
     void shouldClearTheOldActorWhenTheProviderSaysNoAccount() {
         apply(new Answer.NoAccount());
 
-        assertThat(fixtureRows.queryForObject("SELECT author_id FROM git_commit WHERE id=?", Long.class, commit))
+        assertThat(fixtureRows.queryForObject("SELECT author_id FROM git.commit WHERE id=?", Long.class, commit))
                 .isNull();
     }
 
@@ -104,7 +104,7 @@ class CommitIdentityErasureRaceIntegrationTest extends BaseIntegrationTest {
                 applied, () -> assertThat(erasing.blockedStatements()).isEmpty());
 
         assertThat(applied.get(30, TimeUnit.SECONDS).outcome()).isEqualTo("erased");
-        assertThat(fixtureRows.queryForObject("SELECT author_id FROM git_commit WHERE id=?", Long.class, commit))
+        assertThat(fixtureRows.queryForObject("SELECT author_id FROM git.commit WHERE id=?", Long.class, commit))
                 .isEqualTo(wrong);
     }
 
@@ -124,7 +124,7 @@ class CommitIdentityErasureRaceIntegrationTest extends BaseIntegrationTest {
     private long commit(String email, long actor) {
         return Objects.requireNonNull(fixtureRows.queryForObject(
                 """
-            INSERT INTO git_commit(sha,message,authored_at,committed_at,created_at,updated_at,
+            INSERT INTO git.commit(sha,message,authored_at,committed_at,created_at,updated_at,
                 additions,deletions,changed_files,repository_id,author_id,author_email)
             VALUES (?,'Work',?,?,?,?,0,0,0,?,?,?) RETURNING id
             """,

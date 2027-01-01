@@ -127,7 +127,7 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
 
         assertThat(textOf(commit)).isEqualTo(place.wrote() ? " null" : "Headline Body");
         assertThat(fixtureRows.queryForList(
-                        "SELECT commit_id FROM commit_file_change WHERE commit_id IN (?, ?) ORDER BY commit_id",
+                        "SELECT commit_id FROM git.commit_file WHERE commit_id IN (?, ?) ORDER BY commit_id",
                         Long.class,
                         commit,
                         unrelated))
@@ -172,7 +172,7 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
     void shouldKnowTheErasedPersonByTheirNoreplyAddressAlone() {
         String address = ERASED_NATIVE_ID + "+erased@users.noreply.github.com";
         long commit = commit(repository, "a", null);
-        fixtureRows.update("UPDATE git_commit SET author_email = ? WHERE id = ?", address, commit);
+        fixtureRows.update("UPDATE git.commit SET author_email = ? WHERE id = ?", address, commit);
 
         assertThat(erasure.removeIfErased(provider, null, address)).isTrue();
 
@@ -249,17 +249,17 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldClearAndRecordAWrongAuthorLink() {
         long commit = commit(repository, "a", Place.AUTHOR);
-        fixtureRows.update("UPDATE git_commit SET author_id = ? WHERE id = ?", other, commit);
+        fixtureRows.update("UPDATE git.commit SET author_id = ? WHERE id = ?", other, commit);
 
         assertThat(erasure.removeEmail(provider, ERASED)).isEqualTo(1);
 
-        assertThat(fixtureRows.queryForObject("SELECT author_id FROM git_commit WHERE id = ?", Long.class, commit))
+        assertThat(fixtureRows.queryForObject("SELECT author_id FROM git.commit WHERE id = ?", Long.class, commit))
                 .isNull();
         assertThat(fixtureRows.queryForMap(
                         "SELECT target, row_id, new_user_id, outcome FROM commit_identity_change"
                                 + " WHERE old_user_id = ?",
                         other))
-                .containsEntry("target", "git_commit.author_id")
+                .containsEntry("target", "git.commit.author_id")
                 .containsEntry("row_id", commit)
                 .containsEntry("new_user_id", null)
                 .containsEntry("outcome", "erased");
@@ -286,7 +286,7 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(textOf(theirs)).isEqualTo("Headline Body");
         assertThat(marksOf(theirs)).isEqualTo("false false false");
         assertThat(fixtureRows.queryForObject(
-                        "SELECT count(*) FROM commit_file_change WHERE commit_id = ?", Integer.class, theirs))
+                        "SELECT count(*) FROM git.commit_file WHERE commit_id = ?", Integer.class, theirs))
                 .isEqualTo(1);
         assertThat(emailsOf(unlinked)).doesNotContain(ERASED);
         assertThat(emailsOf(wronglyLinked)).doesNotContain(ERASED);
@@ -302,7 +302,7 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
         erasure.removeEmail(provider, ERASED);
 
         assertThat(emailsOf(commit)).containsOnly(OTHER);
-        assertThat(fixtureRows.queryForObject("SELECT committer_id FROM git_commit WHERE id = ?", Long.class, commit))
+        assertThat(fixtureRows.queryForObject("SELECT committer_id FROM git.commit WHERE id = ?", Long.class, commit))
                 .isEqualTo(other);
     }
 
@@ -341,7 +341,7 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
     void shouldKeepBothPlacesOfAnEmailWhenOneOfThemLinksItsOtherOwner(Place linked) {
         fixtureRows.update("UPDATE provider_user SET email = ? WHERE id = ?", ERASED, other);
         long commit = commit(repository, "a", Place.AUTHOR);
-        fixtureRows.update("UPDATE git_commit SET committer_email = ? WHERE id = ?", ERASED, commit);
+        fixtureRows.update("UPDATE git.commit SET committer_email = ? WHERE id = ?", ERASED, commit);
         link(commit, linked, other);
 
         mark(commit, true, true);
@@ -358,7 +358,7 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
     void shouldRemoveTheErasedPersonFromACommitWhoseOtherPersonAlsoHasNoEmail(Place named) {
         fixtureRows.update("UPDATE provider_user SET email = '' WHERE id = ?", other);
         long commit = commit(repository, "a", null);
-        fixtureRows.update("UPDATE git_commit SET author_email = '', committer_email = '' WHERE id = ?", commit);
+        fixtureRows.update("UPDATE git.commit SET author_email = '', committer_email = '' WHERE id = ?", commit);
         link(commit, named == Place.AUTHOR ? Place.COMMITTER : Place.AUTHOR, other);
 
         mark(commit, named == Place.AUTHOR, named == Place.COMMITTER);
@@ -405,8 +405,8 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
 
     private void link(long commit, Place place, long person) {
         switch (place) {
-            case AUTHOR -> fixtureRows.update("UPDATE git_commit SET author_id = ? WHERE id = ?", person, commit);
-            case COMMITTER -> fixtureRows.update("UPDATE git_commit SET committer_id = ? WHERE id = ?", person, commit);
+            case AUTHOR -> fixtureRows.update("UPDATE git.commit SET author_id = ? WHERE id = ?", person, commit);
+            case COMMITTER -> fixtureRows.update("UPDATE git.commit SET committer_id = ? WHERE id = ?", person, commit);
             case CO_AUTHOR ->
                 fixtureRows.update(
                         "UPDATE commit_contributor SET user_id = ? WHERE commit_id = ? AND role = 'CO_AUTHOR'",
@@ -423,7 +423,7 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
     void shouldKeepAnotherPersonOnACommitWhoseContributorRowHoldsTheErasedEmail(Place place) {
         long commit = commit(repository, "a", place);
         fixtureRows.update(
-                "UPDATE git_commit SET author_email = ?, committer_email = ?, author_id = ?, committer_id = ? WHERE id = ?",
+                "UPDATE git.commit SET author_email = ?, committer_email = ?, author_id = ?, committer_id = ? WHERE id = ?",
                 OTHER,
                 OTHER,
                 other,
@@ -434,7 +434,7 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
                 .as("no link is cleared")
                 .isZero();
 
-        assertThat(fixtureRows.queryForMap("SELECT author_id, committer_id FROM git_commit WHERE id = ?", commit))
+        assertThat(fixtureRows.queryForMap("SELECT author_id, committer_id FROM git.commit WHERE id = ?", commit))
                 .containsEntry("author_id", other)
                 .containsEntry("committer_id", other);
         assertThat(emailsOf(commit)).containsOnly(OTHER);
@@ -445,7 +445,7 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRemoveTheAuthorOfACommitThatHoldsTheEmailOnlyOnTheContributorRow() {
         long commit = commit(repository, "a", Place.AUTHOR);
-        fixtureRows.update("UPDATE git_commit SET author_email = NULL, author_id = ? WHERE id = ?", other, commit);
+        fixtureRows.update("UPDATE git.commit SET author_email = NULL, author_id = ? WHERE id = ?", other, commit);
 
         assertThat(erasure.removeEmail(provider, ERASED)).isEqualTo(1);
 
@@ -517,17 +517,17 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReachEveryCommitInBatchesExceptTheOneThatTheCallerKeeps() {
         fixtureRows.update("""
-                INSERT INTO git_commit(sha, message, author_email, authored_at, committed_at, additions, deletions,
+                INSERT INTO git.commit(sha, message, author_email, authored_at, committed_at, additions, deletions,
                                        changed_files, repository_id)
                 SELECT lpad(n::text, 40, '0'), 'Headline', ?, now(), now(), 0, 0, 0, ? FROM generate_series(1, ?) n
                 """, ERASED, repository, CommitEmailErasure.BATCH_SIZE + 2);
         long kept = Objects.requireNonNull(fixtureRows.queryForObject(
-                "SELECT min(id) FROM git_commit WHERE repository_id = ?", Long.class, repository));
+                "SELECT min(id) FROM git.commit WHERE repository_id = ?", Long.class, repository));
 
         erasure.removeEmailExcept(provider, ERASED, kept);
 
         assertThat(fixtureRows.queryForList(
-                        "SELECT id FROM git_commit WHERE repository_id = ? AND author_email IS NOT NULL",
+                        "SELECT id FROM git.commit WHERE repository_id = ? AND author_email IS NOT NULL",
                         Long.class,
                         repository))
                 .containsExactly(kept);
@@ -546,9 +546,9 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
                 linked,
                 place.name());
         if (place == Place.AUTHOR)
-            fixtureRows.update("UPDATE git_commit SET author_id = ? WHERE id = ?", person, linked);
+            fixtureRows.update("UPDATE git.commit SET author_id = ? WHERE id = ?", person, linked);
         if (place == Place.COMMITTER)
-            fixtureRows.update("UPDATE git_commit SET committer_id = ? WHERE id = ?", person, linked);
+            fixtureRows.update("UPDATE git.commit SET committer_id = ? WHERE id = ?", person, linked);
         restrict();
         long unlinked = commit(secondRepository, "b", place);
         keepForARunningErasure();
@@ -638,7 +638,7 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
         if (onTheirProfile) profile(alias, ERASED_NATIVE_ID + 5);
         else
             fixtureRows.update(
-                    "UPDATE git_commit SET author_id = ?, author_email = ? WHERE id = ?",
+                    "UPDATE git.commit SET author_id = ?, author_email = ? WHERE id = ?",
                     user(alias, ERASED_NATIVE_ID + 5, "live"),
                     ERASED,
                     commit(repository(alias, 3), "b", null));
@@ -754,14 +754,14 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
 
     private void file(long commit) {
         fixtureRows.update(
-                "INSERT INTO commit_file_change(commit_id,filename,change_type,additions,deletions,changes)"
+                "INSERT INTO git.commit_file(commit_id,filename,change_type,additions,deletions,changes)"
                         + " VALUES (?,'secret-plan.md','ADDED',1,0,1)",
                 commit);
     }
 
     private String textOf(long commit) {
         return Objects.requireNonNull(fixtureRows.queryForObject(
-                "SELECT message || ' ' || COALESCE(message_body, 'null') FROM git_commit WHERE id = ?",
+                "SELECT message || ' ' || COALESCE(message_body, 'null') FROM git.commit WHERE id = ?",
                 String.class,
                 commit));
     }
@@ -770,7 +770,7 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
     private String marksOf(long commit) {
         return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT concat_ws(' ', authored_text_erased::text, author_erased::text, committer_erased::text)"
-                        + " FROM git_commit WHERE id = ?",
+                        + " FROM git.commit WHERE id = ?",
                 String.class,
                 commit));
     }
@@ -779,8 +779,8 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
     private List<String> emailsOf(long commit) {
         var emails = new ArrayList<String>();
         for (Map<String, @Nullable Object> row : fixtureRows.queryForList("""
-                SELECT author_email AS email FROM git_commit WHERE id = ?
-                UNION ALL SELECT committer_email FROM git_commit WHERE id = ?
+                SELECT author_email AS email FROM git.commit WHERE id = ?
+                UNION ALL SELECT committer_email FROM git.commit WHERE id = ?
                 UNION ALL SELECT email FROM commit_contributor WHERE commit_id = ?
                 """, commit, commit, commit)) {
             if (row.get("email") instanceof String email) emails.add(email);

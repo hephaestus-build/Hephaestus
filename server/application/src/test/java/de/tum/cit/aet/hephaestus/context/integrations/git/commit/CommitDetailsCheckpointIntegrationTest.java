@@ -123,7 +123,7 @@ class CommitDetailsCheckpointIntegrationTest extends BaseIntegrationTest {
         }
 
         List<String> deletes = capturedSql(() -> commits.deleteFileChanges(first.id(), sha)).stream()
-                .filter(sql -> sql.toLowerCase(Locale.ROOT).contains("delete from commit_file_change"))
+                .filter(sql -> sql.toLowerCase(Locale.ROOT).contains("delete from git.commit_file"))
                 .toList();
         addFileChange(target, "CHANGELOG.md");
         commits.deleteFileChanges(first.id(), sha);
@@ -146,7 +146,7 @@ class CommitDetailsCheckpointIntegrationTest extends BaseIntegrationTest {
 
     private void addFileChange(long commitId, String filename) {
         fixtureRows.update(
-                "INSERT INTO commit_file_change (filename, change_type, additions, deletions, changes, commit_id) "
+                "INSERT INTO git.commit_file (filename, change_type, additions, deletions, changes, commit_id) "
                         + "VALUES (?, 'MODIFIED', 1, 0, 1, ?)",
                 filename,
                 commitId);
@@ -155,9 +155,7 @@ class CommitDetailsCheckpointIntegrationTest extends BaseIntegrationTest {
     private List<String> fileNames(long commitId) {
         return fixtureRows
                 .queryForList(
-                        "SELECT filename FROM commit_file_change WHERE commit_id = ? ORDER BY id",
-                        String.class,
-                        commitId)
+                        "SELECT filename FROM git.commit_file WHERE commit_id = ? ORDER BY id", String.class, commitId)
                 .stream()
                 .map(Objects::requireNonNull)
                 .toList();

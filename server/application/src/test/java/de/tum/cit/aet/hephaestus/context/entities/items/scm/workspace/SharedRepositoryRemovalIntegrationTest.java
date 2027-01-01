@@ -572,7 +572,7 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
 
         long commit =
                 Objects.requireNonNull(fixtureRows.queryForObject("""
-            INSERT INTO git_commit(repository_id, sha, message, authored_at, committed_at, author_email,
+            INSERT INTO git.commit(repository_id, sha, message, authored_at, committed_at, author_email,
                                    additions, deletions, changed_files)
             VALUES (?, ?, 'Shared commit', now(), now(), 'waiting@example.test', 0, 0, 0) RETURNING id
             """, Long.class, repository.getId(), "a".repeat(40)));

@@ -39,14 +39,14 @@ class GitHubWorkPeople implements ToolWorkPeople {
             Part.COMMIT_AUTHOR,
             """
             SELECT pc.pull_request_id AS item_id,c.author_id AS user_id FROM github.pull_request_commit pc
-            JOIN git_commit c ON c.id=pc.commit_id
+            JOIN git.commit c ON c.id=pc.commit_id
             UNION ALL SELECT pc.pull_request_id,c.user_id FROM github.pull_request_commit pc
             JOIN commit_contributor c ON c.commit_id=pc.commit_id WHERE c.role<>'COMMITTER'
             """,
             Part.COMMITTER,
             """
             SELECT pc.pull_request_id AS item_id,c.committer_id AS user_id FROM github.pull_request_commit pc
-            JOIN git_commit c ON c.id=pc.commit_id
+            JOIN git.commit c ON c.id=pc.commit_id
             UNION ALL SELECT pc.pull_request_id,c.user_id FROM github.pull_request_commit pc
             JOIN commit_contributor c ON c.commit_id=pc.commit_id WHERE c.role='COMMITTER'
             """,
@@ -147,8 +147,8 @@ class GitHubWorkPeople implements ToolWorkPeople {
         return ids("""
                 SELECT DISTINCT link.pull_request_id FROM provider_user u
                 JOIN (
-                    SELECT id AS commit_id,author_id AS user_id FROM git_commit
-                    UNION ALL SELECT id,committer_id FROM git_commit WHERE author_id IS NULL
+                    SELECT id AS commit_id,author_id AS user_id FROM git.commit
+                    UNION ALL SELECT id,committer_id FROM git.commit WHERE author_id IS NULL
                         AND author_email<>'' AND lower(author_email)=lower(committer_email)
                     UNION ALL SELECT commit_id,user_id FROM commit_contributor WHERE role IN ('AUTHOR','CO_AUTHOR')
                 ) written ON written.user_id=u.id
@@ -162,7 +162,7 @@ class GitHubWorkPeople implements ToolWorkPeople {
         return ids("""
                 SELECT DISTINCT w.id FROM github.pull_request w
                 JOIN github.pull_request_commit pc ON pc.pull_request_id=w.id
-                JOIN git_commit c ON c.id=pc.commit_id WHERE w.id=ANY(?) AND c.authored_text_erased
+                JOIN git.commit c ON c.id=pc.commit_id WHERE w.id=ANY(?) AND c.authored_text_erased
                 """, changeIds);
     }
 
@@ -171,7 +171,7 @@ class GitHubWorkPeople implements ToolWorkPeople {
         return ids("""
                 SELECT DISTINCT w.id FROM github.pull_request w
                 JOIN github.pull_request_commit pc ON pc.pull_request_id=w.id
-                JOIN git_commit c ON c.id=pc.commit_id WHERE w.id=ANY(?) AND
+                JOIN git.commit c ON c.id=pc.commit_id WHERE w.id=ANY(?) AND
                 """ + UNLINKED_COMMIT, changeIds);
     }
 

@@ -28,7 +28,8 @@ import org.jspecify.annotations.Nullable;
  */
 @Entity
 @Table(
-        name = "commit_file_change",
+        schema = "git",
+        name = "commit_file",
         indexes = {@Index(name = "idx_commit_file_change_commit_id", columnList = "commit_id")})
 @Getter
 @Setter

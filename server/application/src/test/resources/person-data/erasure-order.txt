@@ -72,9 +72,9 @@ WORK github.repository_collaborator
 WORK github.repository_access
 WORK gitlab.project_access
 WORK github.team_member
-WORK git_commit_authored_content
-WORK commit_file_change
-WORK git_repository_history
+WORK git.commit_authored_content
+WORK git.commit_file
+WORK git.repository_history
 WORK commit_identity_change
 CONNECTIONS installation_account
 WORK commit_contributor
@@ -84,8 +84,8 @@ WORK github.review_comment
 WORK github.review_thread
 WORK gitlab.note
 WORK gitlab.discussion
-WORK git_commit
-WORK git_commit_committer
+WORK git.commit
+WORK git.commit_committer
 WORK github.issue
 WORK github.status_check_rollup_context
 WORK github.pull_request

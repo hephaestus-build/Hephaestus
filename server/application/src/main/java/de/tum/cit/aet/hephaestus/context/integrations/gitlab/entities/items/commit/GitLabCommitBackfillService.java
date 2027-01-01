@@ -104,7 +104,6 @@ public class GitLabCommitBackfillService {
                     IdentityProviderType.GITLAB,
                     email -> authorResolver.resolveByEmail(email, serverId, IdentityProviderType.GITLAB),
                     (commit, details, authorId, committerId) -> {
-                        persistParents(repoId, details);
                         upsertContributors(commit.getId(), details, authorId, committerId, serverId);
                     },
                     null);
@@ -148,17 +147,6 @@ public class GitLabCommitBackfillService {
                     e);
             return SyncResult.abortedError(0);
         }
-    }
-
-    /**
-     * The REST-first path in {@link GitLabCommitSyncService} feeds the same columns from
-     * {@code parent_ids}; both derive the same values, so order does not matter. A root commit writes
-     * {@code parent_count = 0} so "no parents" is distinguishable from "not populated".
-     */
-    private void persistParents(Long repositoryId, CommitDetails details) {
-        List<String> parents = details.parentShas();
-        commitRepository.updateParentMetadataBySha(
-                repositoryId, details.sha(), parents.size(), parents.isEmpty() ? null : String.join(",", parents));
     }
 
     /**

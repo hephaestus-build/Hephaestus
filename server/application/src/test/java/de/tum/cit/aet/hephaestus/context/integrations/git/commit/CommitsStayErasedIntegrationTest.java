@@ -179,14 +179,14 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
     void shouldKeepTheLiveAuthorOfACommitWhoseContributorRowNamesTheErasedPerson() {
         long commit = commit(Place.AUTHOR);
         long live = user(961_930_005L, "live");
-        jdbc.update("UPDATE git_commit SET author_id = ?, author_email = ? WHERE id = ?", live, OTHER, commit);
+        jdbc.update("UPDATE git.commit SET author_id = ?, author_email = ? WHERE id = ?", live, OTHER, commit);
         long erased = user(ERASED_NATIVE_ID, "erased");
         linkContributor(commit, erased);
         restrict();
 
         eraseLinked(erased);
 
-        assertThat(jdbc.queryForObject("SELECT author_id FROM git_commit WHERE id = ?", Long.class, commit))
+        assertThat(jdbc.queryForObject("SELECT author_id FROM git.commit WHERE id = ?", Long.class, commit))
                 .isEqualTo(live);
         assertThat(marksOf(commit)).isEqualTo("true false false");
         assertThat(emailsOf(commit)).containsOnly(OTHER);
@@ -196,14 +196,14 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepAnotherPersonsEmailOnACommitWhoseContributorRowNamesTheErasedPerson() {
         long commit = commit(Place.COMMITTER);
-        jdbc.update("UPDATE git_commit SET committer_email = ? WHERE id = ?", OTHER, commit);
+        jdbc.update("UPDATE git.commit SET committer_email = ? WHERE id = ?", OTHER, commit);
         long erased = user(ERASED_NATIVE_ID, "erased");
         linkContributor(commit, erased);
         restrict();
 
         eraseLinked(erased);
 
-        assertThat(jdbc.queryForObject("SELECT committer_email FROM git_commit WHERE id = ?", String.class, commit))
+        assertThat(jdbc.queryForObject("SELECT committer_email FROM git.commit WHERE id = ?", String.class, commit))
                 .isEqualTo(OTHER);
         assertThat(marksOf(commit)).isEqualTo("false false false");
     }
@@ -216,7 +216,7 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
         long commit = commit(Place.AUTHOR);
         assertThat(capture(Place.AUTHOR)).isEqualTo(CommitDetailsPersister.Outcome.CAPTURED);
         long erased = user(ERASED_NATIVE_ID, "erased");
-        jdbc.update("UPDATE git_commit SET author_id = ? WHERE id = ?", erased, commit);
+        jdbc.update("UPDATE git.commit SET author_id = ? WHERE id = ?", erased, commit);
         restrict();
 
         readAgain(commit, Place.AUTHOR);
@@ -298,7 +298,7 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
         assertThat(capture(Place.AUTHOR)).isEqualTo(CommitDetailsPersister.Outcome.CAPTURED);
         long erased = link(commit, Place.AUTHOR);
         jdbc.update(
-                "UPDATE git_commit SET committer_id = ?, committer_email = ? WHERE id = ?",
+                "UPDATE git.commit SET committer_id = ?, committer_email = ? WHERE id = ?",
                 erased,
                 committerEmail,
                 commit);
@@ -320,7 +320,7 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
         assertThat(filesOf(commit)).containsExactly("secret-plan.md");
         assertThat(emailsOf(commit)).containsExactlyInAnyOrder(ERASED, committerEmail, ERASED, committerEmail);
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM git_commit WHERE id = ? AND author_id = ? AND committer_id = ?",
+                        "SELECT count(*) FROM git.commit WHERE id = ? AND author_id = ? AND committer_id = ?",
                         Long.class,
                         commit,
                         live,
@@ -367,7 +367,7 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
         restrict();
         var erasure = new Erasure(erased);
         correct(ERASED, user(961_930_005L, "live"));
-        erasure.runThrough("git_commit_authored_content");
+        erasure.runThrough("git.commit_authored_content");
         correct(ERASED, 0);
 
         erasure.run();
@@ -410,7 +410,7 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
         long commit = commit(place);
         long live = user(961_930_005L, "live");
         String column = place == Place.AUTHOR ? "author_id" : "committer_id";
-        jdbc.update("UPDATE git_commit SET " + column + " = ? WHERE id = ?", live, commit);
+        jdbc.update("UPDATE git.commit SET " + column + " = ? WHERE id = ?", live, commit);
         long erased = user(ERASED_NATIVE_ID, "erased");
         restrict();
 
@@ -419,7 +419,7 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
         assertThat(capture(place, email -> ERASED.equals(email) ? erased : null))
                 .isEqualTo(CommitDetailsPersister.Outcome.CAPTURED);
 
-        assertThat(jdbc.queryForObject("SELECT " + column + " FROM git_commit WHERE id = ?", Long.class, commit))
+        assertThat(jdbc.queryForObject("SELECT " + column + " FROM git.commit WHERE id = ?", Long.class, commit))
                 .isEqualTo(live);
         assertThat(marksOf(commit)).isEqualTo("false false false");
         assertThat(textOf(commit)).isEqualTo("Headline Body");
@@ -433,7 +433,7 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
         long commit = commit(Place.AUTHOR);
         long live = user(961_930_005L, "live");
         jdbc.update(
-                "UPDATE git_commit SET author_id = ?, message = '', message_body = NULL WHERE id = ?", live, commit);
+                "UPDATE git.commit SET author_id = ?, message = '', message_body = NULL WHERE id = ?", live, commit);
         long erased = user(ERASED_NATIVE_ID, "erased");
         restrict();
 
@@ -543,7 +543,7 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
 
         String role = other == Place.AUTHOR ? "author" : "committer";
         assertThat(jdbc.queryForMap(
-                        "SELECT " + role + "_id AS id, " + role + "_email AS email FROM git_commit WHERE id = ?",
+                        "SELECT " + role + "_id AS id, " + role + "_email AS email FROM git.commit WHERE id = ?",
                         commit))
                 .containsEntry("id", live)
                 .containsEntry("email", ERASED);
@@ -617,7 +617,7 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
                 new TransactionTemplate(transactions),
                 jdbc,
                 () -> jdbc.queryForList("SELECT id FROM commit_identity_resolution WHERE id = ? FOR UPDATE", question),
-                () -> jdbc.queryForList("SELECT id FROM git_commit WHERE id = ? FOR NO KEY UPDATE", commit));
+                () -> jdbc.queryForList("SELECT id FROM git.commit WHERE id = ? FOR NO KEY UPDATE", commit));
 
         var erasing = CompletableFuture.runAsync(OrganizationJobs.capture(
                 () -> new TransactionTemplate(transactions).executeWithoutResult(status -> new Erasure(erased).run())));
@@ -637,8 +637,8 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
     private long link(long commit, Place place) {
         long erased = user(ERASED_NATIVE_ID, "erased");
         switch (place) {
-            case AUTHOR -> jdbc.update("UPDATE git_commit SET author_id = ? WHERE id = ?", erased, commit);
-            case COMMITTER -> jdbc.update("UPDATE git_commit SET committer_id = ? WHERE id = ?", erased, commit);
+            case AUTHOR -> jdbc.update("UPDATE git.commit SET author_id = ? WHERE id = ?", erased, commit);
+            case COMMITTER -> jdbc.update("UPDATE git.commit SET committer_id = ? WHERE id = ?", erased, commit);
             case CO_AUTHOR -> {}
         }
         linkContributor(commit, erased);
@@ -648,7 +648,7 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
     /** Links one role of the commit and its contributor row, and leaves the other role alone. */
     private long linkRole(long commit, Place place, long user) {
         String column = place == Place.AUTHOR ? "author_id" : "committer_id";
-        jdbc.update("UPDATE git_commit SET " + column + " = ? WHERE id = ?", user, commit);
+        jdbc.update("UPDATE git.commit SET " + column + " = ? WHERE id = ?", user, commit);
         jdbc.update(
                 "UPDATE commit_contributor SET user_id = ? WHERE commit_id = ? AND role = ?",
                 user,
@@ -759,7 +759,7 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<@Nullable String> filesOf(long commit) {
-        return jdbc.queryForList("SELECT filename FROM commit_file_change WHERE commit_id = ?", String.class, commit);
+        return jdbc.queryForList("SELECT filename FROM git.commit_file WHERE commit_id = ?", String.class, commit);
     }
 
     private void restrict() {
@@ -790,9 +790,8 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
         private Erasure(long user) {
             scope = new PersonScope(null, List.of(), List.of(user));
             stores = personDataSteps.of(catalog).stream()
-                    .filter(store -> store.store().startsWith("git_commit")
-                            || List.of("commit_contributor", "commit_file_change")
-                                    .contains(store.store()))
+                    .filter(store -> store.store().startsWith("git.commit")
+                            || List.of("commit_contributor", "git.commit_file").contains(store.store()))
                     .sorted(Comparator.comparingInt(store -> TestDataOwner.position(store.store())))
                     .toList();
             selections = stores.stream().map(store -> store.select(scope)).toList();
@@ -839,7 +838,7 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
         read.storeProviderCommit(commits, 1, 1, 1);
         read.storePush(commits, false, 1);
         read.storeGitCapture(commits, 1, 1, 1);
-        commits.updateEnrichmentMetadata(commit, null, null, null, null, null, "Headline", "Body", null, null);
+        commits.updateEnrichmentMetadata(commit, null, null, null, null, null, "Headline", "Body", null);
         storeContributors(commit, place);
     }
 
@@ -870,7 +869,7 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
 
     private String textOf(long commit) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT message || ' ' || COALESCE(message_body, 'null') FROM git_commit WHERE id = ?",
+                "SELECT message || ' ' || COALESCE(message_body, 'null') FROM git.commit WHERE id = ?",
                 String.class,
                 commit));
     }
@@ -879,7 +878,7 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
     private String marksOf(long commit) {
         return Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT concat_ws(' ', authored_text_erased::text, author_erased::text, committer_erased::text)"
-                        + " FROM git_commit WHERE id = ?",
+                        + " FROM git.commit WHERE id = ?",
                 String.class,
                 commit));
     }
@@ -888,8 +887,8 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
     private List<String> emailsOf(long commit) {
         var emails = new ArrayList<String>();
         for (Map<String, @Nullable Object> row : jdbc.queryForList("""
-                SELECT author_email AS email FROM git_commit WHERE id = ?
-                UNION ALL SELECT committer_email FROM git_commit WHERE id = ?
+                SELECT author_email AS email FROM git.commit WHERE id = ?
+                UNION ALL SELECT committer_email FROM git.commit WHERE id = ?
                 UNION ALL SELECT email FROM commit_contributor WHERE commit_id = ?
                 """, commit, commit, commit)) {
             if (row.get("email") instanceof String email) emails.add(email);

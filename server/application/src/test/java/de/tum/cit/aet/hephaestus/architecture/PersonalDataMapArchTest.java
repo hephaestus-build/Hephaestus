@@ -136,7 +136,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // The queue points at a commit and holds no email and no user.
             "commit_identity_resolution",
             // The provider and its ID of a repository. It names no person.
-            "git_repository",
+            "git.repository",
             // A connection id, credential generation and deadline. No credential value or person.
             "provider_credential_pause",
             // Slack locators of the replies that an erasure deletes, and each delete's outcome: team, DM channel and
@@ -206,6 +206,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "github.issue_type",
             "github.label",
             "github.organization",
+            "git.commit_parent",
             "github.commit",
             "github.pull_request_commit",
             "github.pull_request_label",

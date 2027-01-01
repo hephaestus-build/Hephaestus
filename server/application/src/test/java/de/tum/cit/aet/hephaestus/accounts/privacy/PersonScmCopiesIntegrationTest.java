@@ -85,7 +85,7 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
                             "description",
                             n == 0 ? "Target milestone content" : "Other milestone content"));
             rows.insert(
-                    "git_commit",
+                    "git.commit",
                     Map.of(
                             "id",
                             commit,
@@ -100,7 +100,7 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
                             "message",
                             n == 0 ? "Target commit" : "Other commit"));
             rows.insert(
-                    "commit_file_change",
+                    "git.commit_file",
                     Map.of(
                             "id",
                             995606L + n,
@@ -112,7 +112,7 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
                             "MODIFIED"));
         }
         rows.insert(
-                "git_commit",
+                "git.commit",
                 Map.of(
                         "id",
                         995608L,
@@ -161,9 +161,9 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
                         "ordinal",
                         0));
         rows.insert(
-                "commit_file_change",
+                "git.commit_file",
                 Map.of("id", 995611L, "commit_id", 995608L, "filename", "co-authored-path", "change_type", "MODIFIED"));
-        jdbc.update("UPDATE git_commit SET author_email = 'target@example.test' WHERE id = 995604");
+        jdbc.update("UPDATE git.commit SET author_email = 'target@example.test' WHERE id = 995604");
         // Both emails wait for a connection that can ask about them.
         jdbc.update("""
                 INSERT INTO commit_identity_resolution(repository_id, commit_id, contributor_id, source, state, attempts)
@@ -179,26 +179,26 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
                         Objects.requireNonNull(transactions.getTransactionManager()),
                         preview.request().getId())
                 .path("stores");
-        assertThat(export.path("git_repository_history").size()).isEqualTo(1);
-        assertThat(export.path("git_repository_history").get(0).path("id").asLong())
+        assertThat(export.path("git.repository_history").size()).isEqualTo(1);
+        assertThat(export.path("git.repository_history").get(0).path("id").asLong())
                 .isEqualTo(995601L);
-        assertThat(export.path("git_repository_history")
+        assertThat(export.path("git.repository_history")
                         .get(0)
                         .path("server_id")
                         .asLong())
                 .isEqualTo(provider.getId());
-        assertThat(export.path("git_repository_history").toString()).doesNotContain("author_email", "committer_email");
+        assertThat(export.path("git.repository_history").toString()).doesNotContain("author_email", "committer_email");
         assertThat(export.path("github.milestone").size()).isEqualTo(1);
         assertThat(export.path("github.milestone").get(0).path("description").asString())
                 .isEqualTo("Target milestone content");
-        assertThat(export.path("commit_file_change").size()).isEqualTo(2);
-        assertThat(export.path("git_commit_authored_content").size()).isEqualTo(2);
+        assertThat(export.path("git.commit_file").size()).isEqualTo(2);
+        assertThat(export.path("git.commit_authored_content").size()).isEqualTo(2);
         // The message of a commit that the person only co-authored is its author's text.
-        assertThat(export.path("git_commit_authored_content").toString())
+        assertThat(export.path("git.commit_authored_content").toString())
                 .contains("Target commit")
                 .doesNotContain(
                         "Co-authored work", "Target co-author copy", "other@example.test", "Other author", "author_id");
-        assertThat(export.path("commit_file_change").get(0).path("filename").asString())
+        assertThat(export.path("git.commit_file").get(0).path("filename").asString())
                 .isEqualTo("target-path");
         assertThat(export.toString()).doesNotContain("Other milestone content", "other-path", "Other commit");
         service.requestErasure(preview.request().getId(), adminId, true, false);
@@ -213,29 +213,29 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("Other milestone content");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM github.repository WHERE id=995601", Long.class))
                 .isEqualTo(1L);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM commit_file_change WHERE id=995606", Long.class))
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM git.commit_file WHERE id=995606", Long.class))
                 .isZero();
-        assertThat(jdbc.queryForObject("SELECT filename FROM commit_file_change WHERE id=995607", String.class))
+        assertThat(jdbc.queryForObject("SELECT filename FROM git.commit_file WHERE id=995607", String.class))
                 .isEqualTo("other-path");
         assertThat(jdbc.queryForObject(
-                        "SELECT committer_id IS NULL AND message='Other commit' FROM git_commit WHERE id=995605",
+                        "SELECT committer_id IS NULL AND message='Other commit' FROM git.commit WHERE id=995605",
                         Boolean.class))
                 .isTrue();
         assertThat(jdbc.queryForObject(
-                        "SELECT author_id=? AND message='' AND message_body IS NULL FROM git_commit WHERE id=995608",
+                        "SELECT author_id=? AND message='' AND message_body IS NULL FROM git.commit WHERE id=995608",
                         Boolean.class,
                         other.getId()))
                 .isTrue();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM commit_contributor WHERE id=995609", Long.class))
                 .isZero();
         assertThat(jdbc.queryForList(
-                        "SELECT c.author_email FROM commit_identity_resolution q JOIN git_commit c ON c.id=q.commit_id",
+                        "SELECT c.author_email FROM commit_identity_resolution q JOIN git.commit c ON c.id=q.commit_id",
                         String.class))
                 .as("a waiting row of the queue names the commit, and no email is left on it")
                 .containsExactly((String) null);
         assertThat(jdbc.queryForObject("SELECT name FROM commit_contributor WHERE id=995610", String.class))
                 .isEqualTo("Other author");
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM commit_file_change WHERE id=995611", Long.class))
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM git.commit_file WHERE id=995611", Long.class))
                 .isZero();
     }
 

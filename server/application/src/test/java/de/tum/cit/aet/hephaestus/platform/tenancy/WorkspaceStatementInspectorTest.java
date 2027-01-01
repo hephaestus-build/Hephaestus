@@ -786,16 +786,16 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
 
     @Test
     void mirrorReadByItsScopeInEachUnionBranchIsAllowedButNotBehindADerivedTable() {
-        when(scopedTables.isScoped("git_commit")).thenReturn(true);
+        when(scopedTables.isScoped("git.commit")).thenReturn(true);
         WorkspaceStatementInspector inspector = newInspector();
         String branch =
-                "select distinct on (gc.author_email) gc.author_email as email, gc.sha as sha from git_commit gc"
+                "select distinct on (gc.author_email) gc.author_email as email, gc.sha as sha from git.commit gc"
                         + " where gc.repository_id = ? and gc.author_id is null";
         inspector.inspect(branch + " union all " + branch);
         assertThat(reported).isEmpty();
 
         inspector.inspect("select sub.email, sub.sha from (" + branch + ") sub");
-        assertThat(reported).extracting(Report::tables).containsExactly(Set.of("git_commit"));
+        assertThat(reported).extracting(Report::tables).containsExactly(Set.of("git.commit"));
     }
 
     @Test

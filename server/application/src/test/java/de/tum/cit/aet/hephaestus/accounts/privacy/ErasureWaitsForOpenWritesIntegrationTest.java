@@ -145,7 +145,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
         long commit = nativeId();
         new SchemaRowSeeder(jdbc)
                 .insert(
-                        "git_commit",
+                        "git.commit",
                         Map.of("id", commit, "repository_id", repository(), "message", "Words of the person"));
         var sync = HeldTransaction.holdIn(
                 transactions,
@@ -162,7 +162,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM commit_contributor WHERE commit_id=?", Long.class, commit))
                 .isZero();
         assertThat(jdbc.queryForObject(
-                        "SELECT authored_text_erased AND message='' FROM git_commit WHERE id=?", Boolean.class, commit))
+                        "SELECT authored_text_erased AND message='' FROM git.commit WHERE id=?", Boolean.class, commit))
                 .isTrue();
     }
 
@@ -202,7 +202,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
         long commit = nativeId();
         new SchemaRowSeeder(jdbc)
                 .insert(
-                        "git_commit",
+                        "git.commit",
                         Map.of(
                                 "id",
                                 commit,
@@ -219,7 +219,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
 
     private String authorOf(long commit) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT coalesce(author_email, 'none') || ', ' || message FROM git_commit WHERE id=?",
+                "SELECT coalesce(author_email, 'none') || ', ' || message FROM git.commit WHERE id=?",
                 String.class,
                 commit));
     }

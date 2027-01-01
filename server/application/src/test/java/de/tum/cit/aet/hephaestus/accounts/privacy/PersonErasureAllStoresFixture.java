@@ -1481,7 +1481,7 @@ final class PersonErasureAllStoresFixture {
     /** Commits of the repository {@code base + 2}, which every tool stores in the same tables. */
     private void seedCommits(long user, long base) {
         row(
-                "git_commit",
+                "git.commit",
                 "id",
                 base + 9,
                 "repository_id",
@@ -1516,7 +1516,7 @@ final class PersonErasureAllStoresFixture {
                 0);
         // A commit of another author that the person only co-authored: its message is the author's text.
         row(
-                "git_commit",
+                "git.commit",
                 "id",
                 base + 20,
                 "repository_id",
@@ -1531,7 +1531,7 @@ final class PersonErasureAllStoresFixture {
         row(
                 "commit_identity_change",
                 "target",
-                "git_commit.author_id",
+                "git.commit.author_id",
                 "row_id",
                 base + 9,
                 "old_user_id",
@@ -1542,7 +1542,7 @@ final class PersonErasureAllStoresFixture {
                 "resolved",
                 "changed_at",
                 Timestamp.from(Instant.now()));
-        row("commit_file_change", "commit_id", base + 9, "filename", CANARY, "change_type", "MODIFIED");
+        row("git.commit_file", "commit_id", base + 9, "filename", CANARY, "change_type", "MODIFIED");
     }
 
     /** A monitored repository of the workspace whose last listing names the person as a reader. */

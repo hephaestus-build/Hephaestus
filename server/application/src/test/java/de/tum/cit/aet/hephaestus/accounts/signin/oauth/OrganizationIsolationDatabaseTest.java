@@ -321,7 +321,7 @@ class OrganizationIsolationDatabaseTest {
                                     Long.class))
                             .containsExactly(customer.repository());
                     checks.assertThat(jdbc.queryForList(
-                                    "SELECT id FROM git_repository WHERE native_id = 123", Long.class))
+                                    "SELECT id FROM git.repository WHERE native_id = 123", Long.class))
                             .containsExactly(customer.repository());
                     checks.assertThat(jdbc.update(
                                     "UPDATE github.repository SET description = 'Renamed' WHERE id = ?",

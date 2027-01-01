@@ -76,7 +76,7 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
         restrict(provider, ERASED_NATIVE_ID);
         repository = StoredWorkFixtures.place(jdbc, gitHub, "erasure/commits", 961_890_002L, "PUBLIC")
                 .id();
-        new SchemaRowSeeder(fixtureRows).insert("git_commit", Map.of("id", COMMIT_ID, "repository_id", repository));
+        new SchemaRowSeeder(fixtureRows).insert("git.commit", Map.of("id", COMMIT_ID, "repository_id", repository));
     }
 
     /** GitHub's noreply address names the person's native ID, which the tombstone keeps. */
@@ -114,7 +114,7 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
     void shouldClearAnErasedAuthorAndCommitterOnInsertAndKeepALiveOne() {
         new SchemaRowSeeder(fixtureRows)
                 .insert(
-                        "git_commit",
+                        "git.commit",
                         Map.of(
                                 "id", COMMIT_ID + 1,
                                 "repository_id", repository,
@@ -122,12 +122,12 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
                                 "committer_id", liveUser));
 
         Map<String, @Nullable Object> row =
-                fixtureRows.queryForMap("SELECT author_id, committer_id FROM git_commit WHERE id = ?", COMMIT_ID + 1);
+                fixtureRows.queryForMap("SELECT author_id, committer_id FROM git.commit WHERE id = ?", COMMIT_ID + 1);
         assertThat(row).containsEntry("author_id", null).containsEntry("committer_id", liveUser);
 
         new SchemaRowSeeder(fixtureRows)
                 .insert(
-                        "git_commit",
+                        "git.commit",
                         Map.of(
                                 "id", COMMIT_ID + 2,
                                 "repository_id", repository,
@@ -135,7 +135,7 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
                                 "committer_id", erasedUser));
 
         Map<String, @Nullable Object> swapped =
-                fixtureRows.queryForMap("SELECT author_id, committer_id FROM git_commit WHERE id = ?", COMMIT_ID + 2);
+                fixtureRows.queryForMap("SELECT author_id, committer_id FROM git.commit WHERE id = ?", COMMIT_ID + 2);
         assertThat(swapped).containsEntry("author_id", liveUser).containsEntry("committer_id", null);
     }
 
@@ -158,7 +158,7 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
                 .storePush(commits, false, 1);
 
         assertThat(fixtureRows.queryForMap(
-                        "SELECT author_id, committer_id, message FROM git_commit WHERE repository_id=? AND sha=?",
+                        "SELECT author_id, committer_id, message FROM git.commit WHERE repository_id=? AND sha=?",
                         repository,
                         sha))
                 .containsEntry("author_id", null)
@@ -171,7 +171,7 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
     void shouldKeepALinkCorrectionAuditRowWithoutTheErasedPerson() {
         fixtureRows.update(
                 "INSERT INTO commit_identity_change(target, row_id, old_user_id, new_user_id, outcome, changed_at)"
-                        + " VALUES ('git_commit.author_id', ?, ?, ?, 'MOVED', ?)",
+                        + " VALUES ('git.commit.author_id', ?, ?, ?, 'MOVED', ?)",
                 COMMIT_ID,
                 erasedUser,
                 liveUser,
@@ -185,14 +185,14 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
     /** A resolver that returned an erased person's id cannot link them: the statement checks when it runs. */
     @Test
     void shouldLinkNoCommitToAnErasedPersonByEmailAndStillLinkALivePerson() {
-        fixtureRows.update("UPDATE git_commit SET author_email = 'shared@example.com' WHERE id = ?", COMMIT_ID);
+        fixtureRows.update("UPDATE git.commit SET author_email = 'shared@example.com' WHERE id = ?", COMMIT_ID);
 
         assertThat(commits.bulkUpdateAuthorIdByEmail("shared@example.com", repository, erasedUser))
                 .isZero();
         assertThat(commits.bulkUpdateAuthorIdByEmail("shared@example.com", repository, null))
                 .as("a NULL id keeps its existing meaning")
                 .isEqualTo(1);
-        fixtureRows.update("UPDATE git_commit SET author_id = NULL WHERE id = ?", COMMIT_ID);
+        fixtureRows.update("UPDATE git.commit SET author_id = NULL WHERE id = ?", COMMIT_ID);
         assertThat(commits.bulkUpdateAuthorIdByEmail("shared@example.com", repository, liveUser))
                 .isEqualTo(1);
     }
@@ -202,7 +202,7 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
     void shouldLinkNoCommitterOrContributorToAnErasedPersonByEmailAndStillLinkALivePerson() {
         String shared = "shared@example.com";
         fixtureRows.update(
-                "UPDATE git_commit SET author_email = ?, committer_email = ? WHERE id = ?", shared, shared, COMMIT_ID);
+                "UPDATE git.commit SET author_email = ?, committer_email = ? WHERE id = ?", shared, shared, COMMIT_ID);
         contributors.upsertContributorByNativeUserId(COMMIT_ID, 961_890_099L, "AUTHOR", "Shared", shared, 0);
 
         assertThat(commits.bulkUpdateCommitterIdByEmail(shared, repository, erasedUser))

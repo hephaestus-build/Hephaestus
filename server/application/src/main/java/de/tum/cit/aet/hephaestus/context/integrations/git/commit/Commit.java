@@ -42,7 +42,8 @@ import org.jspecify.annotations.Nullable;
  */
 @Entity
 @Table(
-        name = "git_commit",
+        schema = "git",
+        name = "commit",
         uniqueConstraints = {
             @UniqueConstraint(
                     name = "uq_git_commit_id_repository",
@@ -73,10 +74,10 @@ public class Commit {
     private Long id;
 
     /**
-     * The full 40-character SHA hash of the commit.
+     * The full SHA-1 or SHA-256 hash of the commit.
      * Unique within a repository (enforced by table constraint on sha + repository_id).
      */
-    @Column(length = 40, nullable = false)
+    @Column(length = 64, nullable = false)
     @NonNull
     private String sha;
 
@@ -131,15 +132,6 @@ public class Commit {
      */
     @Column(name = "parent_count")
     private Integer parentCount;
-
-    /**
-     * Comma-separated SHAs of parent commits (up to 3 parents fetched).
-     * Enables merge commit analysis and history graph traversal without
-     * additional API calls.
-     * Null when the commit has not been enriched yet.
-     */
-    @Column(name = "parent_shas", columnDefinition = "TEXT")
-    private String parentShas;
 
     /**
      * The time when this commit was last synced.
@@ -215,7 +207,7 @@ public class Commit {
 
     // Relationships
 
-    /** The row of {@code git_repository}: the repository of any tool has the same id in the tool's own table. */
+    /** The row of {@code git.repository}: the repository of any tool has the same id in the tool's own table. */
     @Column(name = "repository_id", nullable = false)
     private Long repositoryId;
 

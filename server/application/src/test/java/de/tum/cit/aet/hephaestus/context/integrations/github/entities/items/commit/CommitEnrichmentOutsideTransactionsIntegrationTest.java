@@ -282,7 +282,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
 
         assertThat(askedInTransaction).containsExactly(false);
         assertThat(authors(commitId)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("SELECT additions FROM git_commit WHERE id = ?", Integer.class, commitId))
+        assertThat(jdbc.queryForObject("SELECT additions FROM git.commit WHERE id = ?", Integer.class, commitId))
                 .isEqualTo(10);
     }
 
@@ -318,7 +318,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         String sha = sha();
         long commitId = commit(sha);
         jdbc.update(
-                "INSERT INTO commit_file_change(commit_id,filename,change_type,additions,deletions,changes)"
+                "INSERT INTO git.commit_file(commit_id,filename,change_type,additions,deletions,changes)"
                         + " VALUES (?,'secret-plan.md','ADDED',1,0,1)",
                 commitId);
         long erased = ThreadLocalRandom.current().nextLong(1_000_000_000L, Long.MAX_VALUE);
@@ -333,7 +333,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         service.enrichCommitMetadata(repository.getId(), repository.getNameWithOwner(), SCOPE_ID);
 
         assertThat(jdbc.queryForMap(
-                        "SELECT message, author_email, additions, author_erased, committer_erased FROM git_commit WHERE id = ?",
+                        "SELECT message, author_email, additions, author_erased, committer_erased FROM git.commit WHERE id = ?",
                         commitId))
                 .containsEntry("message", "")
                 .containsEntry("author_email", null)
@@ -346,7 +346,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
                         commitId))
                 .containsExactly("COMMITTER committer@example.com");
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM commit_file_change WHERE commit_id = ?", Long.class, commitId))
+                        "SELECT count(*) FROM git.commit_file WHERE commit_id = ?", Long.class, commitId))
                 .isZero();
     }
 
@@ -365,8 +365,8 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
                 "gone-" + nativeId));
         // The person wrote with a second address too, which a colleague has on their profile.
         String shared = "shared-" + nativeId + "@example.com";
-        jdbc.update("UPDATE git_commit SET author_id = ? WHERE id = ?", user, commit(sha()));
-        jdbc.update("UPDATE git_commit SET author_id = ?, author_email = ? WHERE id = ?", user, shared, commit(sha()));
+        jdbc.update("UPDATE git.commit SET author_id = ? WHERE id = ?", user, commit(sha()));
+        jdbc.update("UPDATE git.commit SET author_id = ?, author_email = ? WHERE id = ?", user, shared, commit(sha()));
         jdbc.update(
                 "INSERT INTO provider_user(provider_user_key,server_id,login,type,email) VALUES (?,?,?,'USER',?)",
                 nativeId - 1,
@@ -379,7 +379,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         assertThat(erasedAddresses.isErased(provider, shared))
                 .as("the address of the colleague")
                 .isFalse();
-        jdbc.update("DELETE FROM git_commit WHERE repository_id = ?", repository.getId());
+        jdbc.update("DELETE FROM git.commit WHERE repository_id = ?", repository.getId());
         String sha = sha();
         long again = commit(sha);
         var answer = new HashMap<>(commitData(sha));
@@ -388,7 +388,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         service.enrichCommitMetadata(repository.getId(), repository.getNameWithOwner(), SCOPE_ID);
 
         assertThat(jdbc.queryForMap(
-                        "SELECT message, author_email, committer_email, author_erased FROM git_commit WHERE id = ?",
+                        "SELECT message, author_email, committer_email, author_erased FROM git.commit WHERE id = ?",
                         again))
                 .containsEntry("message", "")
                 .containsEntry("author_email", null)
@@ -399,7 +399,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
                         String.class,
                         again))
                 .containsExactly("COMMITTER Committer committer@example.com");
-        assertThat(jdbc.queryForObject("SELECT c::text FROM git_commit c WHERE id = ?", String.class, again))
+        assertThat(jdbc.queryForObject("SELECT c::text FROM git.commit c WHERE id = ?", String.class, again))
                 .as("the whole row")
                 .doesNotContain(author);
     }
@@ -609,7 +609,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         sync();
         assertThat(state(id)).isEqualTo("COMPLETED");
         assertThat(contributors(id)).containsExactly(author);
-        assertThat(jdbc.queryForObject("SELECT message FROM git_commit WHERE id = ?", String.class, id))
+        assertThat(jdbc.queryForObject("SELECT message FROM git.commit WHERE id = ?", String.class, id))
                 .isEmpty();
     }
 
@@ -654,7 +654,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
 
     private @Nullable String state(long id) {
         return jdbc.queryForObject(
-                "SELECT coalesce(g.metadata_state, 'PENDING') FROM git_commit c LEFT JOIN github.commit g ON g.commit_id = c.id WHERE c.id = ?",
+                "SELECT coalesce(g.metadata_state, 'PENDING') FROM git.commit c LEFT JOIN github.commit g ON g.commit_id = c.id WHERE c.id = ?",
                 String.class,
                 id);
     }

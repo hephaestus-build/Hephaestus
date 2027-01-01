@@ -512,7 +512,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                         wrong.getId(),
                         right.getId()))
                 .containsExactlyInAnyOrder(
-                        "git_commit.author_id", "git_commit.committer_id", "commit_contributor.user_id");
+                        "git.commit.author_id", "git.commit.committer_id", "commit_contributor.user_id");
     }
 
     @UnboundEntryPoint
@@ -530,7 +530,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         assertThat(authorOf(linked)).isEqualTo(right.getId());
         assertThat(authorOf(unlinked)).isEqualTo(right.getId());
         assertThat(fixtureRows.queryForObject(
-                        "SELECT count(*) FROM commit_identity_change WHERE target = 'git_commit.author_id'",
+                        "SELECT count(*) FROM commit_identity_change WHERE target = 'git.commit.author_id'",
                         Long.class))
                 .isEqualTo(1L);
     }
@@ -602,7 +602,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         assertThat(authorOf(commitId)).isEqualTo(correct.getId());
         assertThat(committerOf(commitId)).isEqualTo(correct.getId());
         assertThat(contributorUser(contributorId)).isEqualTo(correct.getId());
-        assertThat(fixtureRows.queryForObject("SELECT message FROM git_commit WHERE id = ?", String.class, commitId))
+        assertThat(fixtureRows.queryForObject("SELECT message FROM git.commit WHERE id = ?", String.class, commitId))
                 .isEqualTo("Captured");
     }
 
@@ -700,7 +700,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
         assertThat(authorOf(commit)).isNull();
         assertThat(fixtureRows.queryForList(
-                        "SELECT id FROM git_commit WHERE author_erased AND author_email IS NULL AND message = ''",
+                        "SELECT id FROM git.commit WHERE author_erased AND author_email IS NULL AND message = ''",
                         Long.class))
                 .as("the commit of the question and the one in another repository")
                 .containsExactlyInAnyOrder(commit, elsewhere);
@@ -1588,7 +1588,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
         assertThat(fixtureRows.update("""
                 UPDATE commit_identity_resolution q SET state = 'NO_ACCOUNT', finished_at = 'infinity'
-                  FROM git_commit asked, git_commit undone
+                  FROM git.commit asked, git.commit undone
                  WHERE undone.id = ? AND asked.id = q.commit_id
                    AND q.repository_id = undone.repository_id
                    AND CASE q.source
@@ -1598,7 +1598,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                        END = undone.author_email
                 """, undone)).isOne();
         fixtureRows.update(
-                "UPDATE git_commit SET author_id = NULL WHERE id = ? AND author_id = ?", undone, wrong.getId());
+                "UPDATE git.commit SET author_id = NULL WHERE id = ? AND author_id = ?", undone, wrong.getId());
         long later = commit(repository, null, null, EMAIL);
         run(50);
 
@@ -1617,7 +1617,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         long commit = commit(repository(), known, null, EMAIL);
         long coAuthor = contributor(commit, null, "coauthor@example.com");
         fixtureRows.update(
-                "UPDATE git_commit SET author_email = 'known@example.com', committer_email = 'committer@example.com'"
+                "UPDATE git.commit SET author_email = 'known@example.com', committer_email = 'committer@example.com'"
                         + " WHERE id = ?",
                 commit);
         List<String> asked = new ArrayList<>();
@@ -1709,7 +1709,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         run(50);
 
         assertThat(fixtureRows.queryForMap(
-                        "SELECT author_email, message, author_erased FROM git_commit WHERE id = ?", later))
+                        "SELECT author_email, message, author_erased FROM git.commit WHERE id = ?", later))
                 .containsEntry("author_email", null)
                 .containsEntry("message", "")
                 .containsEntry("author_erased", true);
@@ -1734,7 +1734,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         run(50);
 
         assertThat(asked).hasValue(1);
-        assertThat(fixtureRows.queryForObject("SELECT author_email FROM git_commit WHERE id = ?", String.class, commit))
+        assertThat(fixtureRows.queryForObject("SELECT author_email FROM git.commit WHERE id = ?", String.class, commit))
                 .isEqualTo(EMAIL);
     }
 
@@ -1757,7 +1757,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         run(50);
         long later = lowerId ? lower : commit(repository, null, null, EMAIL);
         fixtureRows.update(
-                "UPDATE git_commit SET author_id = NULL, committer_id = NULL, author_email = ? WHERE id = ?",
+                "UPDATE git.commit SET author_id = NULL, committer_id = NULL, author_email = ? WHERE id = ?",
                 EMAIL,
                 later);
 
@@ -1767,11 +1767,11 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         run(50);
 
         assertThat(fixtureRows.queryForMap(
-                        "SELECT author_email, message, author_erased FROM git_commit WHERE id = ?", later))
+                        "SELECT author_email, message, author_erased FROM git.commit WHERE id = ?", later))
                 .containsEntry("author_email", null)
                 .containsEntry("message", "")
                 .containsEntry("author_erased", true);
-        assertThat(fixtureRows.queryForObject("SELECT author_email FROM git_commit WHERE id = ?", String.class, kept))
+        assertThat(fixtureRows.queryForObject("SELECT author_email FROM git.commit WHERE id = ?", String.class, kept))
                 .isEqualTo(EMAIL);
         assertThat(asked).as("no run asks again when nothing is new").hasValue(settled);
     }
@@ -1787,7 +1787,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         long answered = question(repository, commit, null);
         // Without an account for its email, the row of an erased author goes, and its question with it.
         fixtureRows.update("UPDATE commit_contributor SET role = 'AUTHOR' WHERE id = ?", contributor);
-        fixtureRows.update("UPDATE git_commit SET author_erased = true WHERE id = ?", commit);
+        fixtureRows.update("UPDATE git.commit SET author_erased = true WHERE id = ?", commit);
 
         assertAppliedBeside(
                 () -> lockQuestion(earlier),
@@ -1804,13 +1804,13 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         ProviderUser right = user("right");
         long committed = commit(repository, null, null, EMAIL);
         long authored = commit(repository, null, null, EMAIL);
-        fixtureRows.update("UPDATE git_commit SET author_email = 'other@example.com' WHERE id = ?", committed);
-        fixtureRows.update("UPDATE git_commit SET committer_email = 'other@example.com' WHERE id = ?", authored);
+        fixtureRows.update("UPDATE git.commit SET author_email = 'other@example.com' WHERE id = ?", committed);
+        fixtureRows.update("UPDATE git.commit SET committer_email = 'other@example.com' WHERE id = ?", authored);
         long answered = question(repository, authored, null);
 
         assertAppliedBeside(
                 () -> erasure.lockForMarks(List.of(committed)),
-                () -> fixtureRows.queryForList("SELECT id FROM git_commit WHERE id = ? FOR NO KEY UPDATE", authored),
+                () -> fixtureRows.queryForList("SELECT id FROM git.commit WHERE id = ? FOR NO KEY UPDATE", authored),
                 repository,
                 answered,
                 new Answer.Account(id(right), right.getNativeId()));
@@ -1860,11 +1860,11 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         run(50);
 
         assertThat(fixtureRows.queryForMap(
-                        "SELECT author_email, message, author_erased FROM git_commit WHERE id = ?", later))
+                        "SELECT author_email, message, author_erased FROM git.commit WHERE id = ?", later))
                 .containsEntry("author_email", null)
                 .containsEntry("message", "")
                 .containsEntry("author_erased", true);
-        assertThat(fixtureRows.queryForObject("SELECT author_email FROM git_commit WHERE id = ?", String.class, other))
+        assertThat(fixtureRows.queryForObject("SELECT author_email FROM git.commit WHERE id = ?", String.class, other))
                 .isEqualTo("other@example.com");
     }
 
@@ -1873,7 +1873,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     void shouldEndTheQuestionWhenErasureRemovedTheEmail() throws Exception {
         long commit = commit(repository(), null, null, EMAIL);
         seed();
-        fixtureRows.update("UPDATE git_commit SET author_email = NULL, committer_email = NULL WHERE id = ?", commit);
+        fixtureRows.update("UPDATE git.commit SET author_email = NULL, committer_email = NULL WHERE id = ?", commit);
 
         run(50);
 
@@ -1932,7 +1932,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
         fixtureRows.update("DELETE FROM commit_contributor WHERE id = ?", contributor);
         assertThat(states()).hasSize(1);
-        fixtureRows.update("DELETE FROM git_repository WHERE id = ?", repository.id());
+        fixtureRows.update("DELETE FROM git.repository WHERE id = ?", repository.id());
 
         assertThat(states()).isEmpty();
     }
@@ -2056,15 +2056,15 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 FROM (
                   SELECT gc.repository_id, gc.author_email AS email, gc.id AS commit_id,
                          CAST(NULL AS bigint) AS contributor_id, 'AUTHOR' AS source
-                  FROM git_commit gc
+                  FROM git.commit gc
                   UNION ALL
                   SELECT gc.repository_id, gc.committer_email, gc.id, NULL, 'COMMITTER'
-                  FROM git_commit gc
+                  FROM git.commit gc
                   UNION ALL
                   SELECT gc.repository_id, cc.email, gc.id, cc.id, 'CONTRIBUTOR'
-                  FROM commit_contributor cc JOIN git_commit gc ON gc.id = cc.commit_id
+                  FROM commit_contributor cc JOIN git.commit gc ON gc.id = cc.commit_id
                 ) e
-                JOIN git_repository r ON r.id = e.repository_id
+                JOIN git.repository r ON r.id = e.repository_id
                 JOIN integration_server p ON p.id = r.server_id
                 WHERE p.type = 'GITHUB' AND e.email <> ''
                 ORDER BY e.repository_id, e.email, e.commit_id DESC
@@ -2080,11 +2080,11 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     }
 
     private @Nullable Long authorOf(long commit) {
-        return fixtureRows.queryForObject("SELECT author_id FROM git_commit WHERE id = ?", Long.class, commit);
+        return fixtureRows.queryForObject("SELECT author_id FROM git.commit WHERE id = ?", Long.class, commit);
     }
 
     private @Nullable Long committerOf(long commit) {
-        return fixtureRows.queryForObject("SELECT committer_id FROM git_commit WHERE id = ?", Long.class, commit);
+        return fixtureRows.queryForObject("SELECT committer_id FROM git.commit WHERE id = ?", Long.class, commit);
     }
 
     private @Nullable Long contributorUser(long contributor) {

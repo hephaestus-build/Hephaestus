@@ -465,7 +465,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
                 mockFallbackMrCommitsPage(501, List.of("unknown-sha-1"), new GitLabPageInfo(false, null));
         HttpGraphQlClient client = mockClient();
         mockSequentialExecute(client, outerPage, fallbackPage);
-        // Primary returns 0 (empty shas); fallback also returns 0 (SHAs not yet in git_commit).
+        // Primary returns 0 (empty shas); fallback also returns 0 (SHAs not yet in git.commit).
         when(mergeRequestCommits.link(eq(REPO_ID), eq(mergeRequestId(501)), any()))
                 .thenReturn(0);
 
@@ -555,7 +555,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
         user.setId(901L);
         when(userRepository.findByNativeIdAndServerId(eq(1L), eq(2L))).thenReturn(Optional.of(user));
         // Contributor row is backfilled but no commit_author row is actually updated
-        // (e.g. git_commit.author_id was already populated). The contributor update still succeeds.
+        // (e.g. git.commit.author_id was already populated). The contributor update still succeeds.
         when(commitContributorRepository.backfillUserIdByEmail(anyString(), anyLong(), eq(901L)))
                 .thenReturn(1);
         when(commitRepository.bulkUpdateAuthorIdByEmail(anyString(), anyLong(), anyLong()))

@@ -240,7 +240,7 @@ class CommitMirrorWritesIntegrationTest extends BaseIntegrationTest {
 
     private void assertCounts(String sha, int additions, int deletions, int files) {
         assertThat(jdbc.queryForMap(
-                        "SELECT additions, deletions, changed_files FROM git_commit WHERE repository_id = ? AND sha = ?",
+                        "SELECT additions, deletions, changed_files FROM git.commit WHERE repository_id = ? AND sha = ?",
                         repository.getId(),
                         sha))
                 .containsEntry("additions", additions)
@@ -262,7 +262,7 @@ class CommitMirrorWritesIntegrationTest extends BaseIntegrationTest {
 
     private void assertActors(String sha, long author, long committer) {
         assertThat(jdbc.queryForMap(
-                        "SELECT author_id, committer_id FROM git_commit WHERE repository_id = ? AND sha = ?",
+                        "SELECT author_id, committer_id FROM git.commit WHERE repository_id = ? AND sha = ?",
                         repository.getId(),
                         sha))
                 .containsEntry("author_id", author)
@@ -277,7 +277,7 @@ class CommitMirrorWritesIntegrationTest extends BaseIntegrationTest {
         assertThat(commits.bulkUpdateAuthorIdByEmail(email, repository.getId(), userId))
                 .isEqualTo(1);
 
-        assertThat(jdbc.queryForObject("SELECT author_id FROM git_commit WHERE id = ?", Long.class, commitId))
+        assertThat(jdbc.queryForObject("SELECT author_id FROM git.commit WHERE id = ?", Long.class, commitId))
                 .isEqualTo(userId);
     }
 
@@ -289,7 +289,7 @@ class CommitMirrorWritesIntegrationTest extends BaseIntegrationTest {
         assertThat(commits.bulkUpdateCommitterIdByEmail(email, repository.getId(), userId))
                 .isEqualTo(1);
 
-        assertThat(jdbc.queryForObject("SELECT committer_id FROM git_commit WHERE id = ?", Long.class, commitId))
+        assertThat(jdbc.queryForObject("SELECT committer_id FROM git.commit WHERE id = ?", Long.class, commitId))
                 .isEqualTo(userId);
     }
 
@@ -298,10 +298,17 @@ class CommitMirrorWritesIntegrationTest extends BaseIntegrationTest {
         String sha = sha();
         long commitId = commit(sha);
 
-        assertThat(commits.updateParentMetadataBySha(repository.getId(), sha, 2, "a,b"))
-                .isEqualTo(1);
+        String first = "a".repeat(40);
+        String second = "b".repeat(40);
+        commits.storeParents(commitId, new String[] {first});
+        commits.storeParentsBySha(repository.getId(), sha, new String[] {first, second});
+        assertThat(jdbc.queryForList(
+                        "SELECT sha FROM git.commit_parent WHERE commit_id = ? ORDER BY ordinal",
+                        String.class,
+                        commitId))
+                .containsExactly(first, second);
 
-        assertThat(jdbc.queryForObject("SELECT parent_count FROM git_commit WHERE id = ?", Integer.class, commitId))
+        assertThat(jdbc.queryForObject("SELECT parent_count FROM git.commit WHERE id = ?", Integer.class, commitId))
                 .isEqualTo(2);
     }
 

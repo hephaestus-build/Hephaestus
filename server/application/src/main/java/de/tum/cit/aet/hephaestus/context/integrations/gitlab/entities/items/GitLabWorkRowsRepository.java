@@ -165,7 +165,7 @@ interface GitLabWorkRowsRepository extends Repository<MergeRequest, Long> {
     @NativeQuery("""
         SELECT c.sha, c.authored_text_erased OR c.author_erased, a.id, a.login, a.name, a.avatar_url, a.html_url
         FROM gitlab.merge_request w
-        JOIN git_commit c ON c.repository_id = w.project_id AND c.sha IN (:shas)
+        JOIN git.commit c ON c.repository_id = w.project_id AND c.sha IN (:shas)
         LEFT JOIN provider_user a ON a.id = c.author_id AND a.server_id = w.server_id AND a.login IS NOT NULL
           AND NOT c.author_erased
           AND NOT public.person_identity_erased(a.server_id, a.provider_user_key, '')

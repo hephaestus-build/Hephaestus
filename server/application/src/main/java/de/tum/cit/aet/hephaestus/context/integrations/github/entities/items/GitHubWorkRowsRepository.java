@@ -221,7 +221,7 @@ interface GitHubWorkRowsRepository extends Repository<PullRequest, Long> {
 
     @WorkspaceAgnostic("ToolWorkRows is asked only for work that the reader may open")
     @NativeQuery("SELECT c.sha,c.authored_text_erased OR c.author_erased AS erased," + ACCOUNT + """
-        FROM github.pull_request w JOIN git_commit c ON c.repository_id=w.repository_id AND c.sha IN (:shas)
+        FROM github.pull_request w JOIN git.commit c ON c.repository_id=w.repository_id AND c.sha IN (:shas)
         LEFT JOIN provider_user a ON a.id=c.author_id AND a.server_id=w.server_id AND a.login IS NOT NULL
           AND NOT c.author_erased AND
         """ + KNOWN

@@ -7,10 +7,10 @@ INSERT INTO public.integration_server (id, type, server_url, created_at, outline
 INSERT INTO public.integration_server (id, type, server_url, created_at, outline_origin) VALUES (3, 'SLACK', 'https://slack.com', '2027-01-01 01:38:24.142756+00', NULL) ON CONFLICT DO NOTHING;
 INSERT INTO public.integration_server (id, type, server_url, created_at, outline_origin) VALUES (992102, 'GITHUB', 'https://practice-v1.example', '2026-11-02 23:56:59.557776+00', NULL) ON CONFLICT DO NOTHING;
 INSERT INTO public.integration_server (id, type, server_url, created_at, outline_origin) VALUES (992702, 'GITLAB', 'https://gitlab.cutover.example', '2026-11-02 23:56:59.557776+00', NULL) ON CONFLICT DO NOTHING;
-INSERT INTO public.git_repository (id, server_id, native_id) VALUES (992108, 992102, 108) ON CONFLICT DO NOTHING;
-INSERT INTO public.git_repository (id, server_id, native_id) VALUES (992703, 992702, 703) ON CONFLICT DO NOTHING;
-INSERT INTO public.git_repository (id, server_id, native_id) VALUES (992704, 992702, 704) ON CONFLICT DO NOTHING;
-INSERT INTO public.git_repository (id, server_id, native_id) VALUES (992705, 992702, 705) ON CONFLICT DO NOTHING;
+INSERT INTO git.repository (id, server_id, native_id) VALUES (992108, 992102, 108) ON CONFLICT DO NOTHING;
+INSERT INTO git.repository (id, server_id, native_id) VALUES (992703, 992702, 703) ON CONFLICT DO NOTHING;
+INSERT INTO git.repository (id, server_id, native_id) VALUES (992704, 992702, 704) ON CONFLICT DO NOTHING;
+INSERT INTO git.repository (id, server_id, native_id) VALUES (992705, 992702, 705) ON CONFLICT DO NOTHING;
 INSERT INTO github.repository (id, created_at, updated_at, default_branch, description, html_url, is_archived, is_disabled, is_private, name, name_with_owner, visibility, organization_id, last_sync_at, native_id, server_id, metadata_observed_at, readers_listed_at, readers_generation) VALUES (992108, NULL, NULL, NULL, NULL, NULL, false, false, false, 'project', 'cutover/project', NULL, NULL, NULL, 108, 992102, NULL, NULL, 0) ON CONFLICT DO NOTHING;
 INSERT INTO public.provider_user (id, created_at, updated_at, avatar_url, email, html_url, login, name, type, provider_user_key, server_id) VALUES (992103, NULL, NULL, NULL, NULL, NULL, 'developer', NULL, 'USER', 103, 992102) ON CONFLICT DO NOTHING;
 INSERT INTO public.provider_user (id, created_at, updated_at, avatar_url, email, html_url, login, name, type, provider_user_key, server_id) VALUES (992104, NULL, NULL, NULL, NULL, NULL, 'reviewer', NULL, 'USER', 104, 992102) ON CONFLICT DO NOTHING;

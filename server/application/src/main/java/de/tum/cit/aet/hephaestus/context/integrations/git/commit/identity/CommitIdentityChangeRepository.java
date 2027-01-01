@@ -19,17 +19,17 @@ public interface CommitIdentityChangeRepository extends JpaRepository<CommitIden
     @Transactional
     @Query(value = """
         WITH target AS (
-          SELECT id, author_id FROM git_commit
+          SELECT id, author_id FROM git.commit
           WHERE repository_id = :repositoryId
             AND author_email = :email
             AND author_id IS DISTINCT FROM NULLIF(CAST(:newUserId AS bigint), 0)
           FOR NO KEY UPDATE),
         moved AS (
-          UPDATE git_commit c SET author_id = NULLIF(CAST(:newUserId AS bigint), 0)
+          UPDATE git.commit c SET author_id = NULLIF(CAST(:newUserId AS bigint), 0)
           FROM target t WHERE c.id = t.id
           RETURNING c.id, t.author_id AS old_user_id)
         INSERT INTO commit_identity_change (target, row_id, old_user_id, new_user_id, outcome, changed_at)
-        SELECT 'git_commit.author_id', id, old_user_id, NULLIF(CAST(:newUserId AS bigint), 0), :outcome, :changedAt
+        SELECT 'git.commit.author_id', id, old_user_id, NULLIF(CAST(:newUserId AS bigint), 0), :outcome, :changedAt
         FROM moved
         """, nativeQuery = true)
     int changeAuthors(
@@ -45,17 +45,17 @@ public interface CommitIdentityChangeRepository extends JpaRepository<CommitIden
     @Transactional
     @Query(value = """
         WITH target AS (
-          SELECT id, committer_id FROM git_commit
+          SELECT id, committer_id FROM git.commit
           WHERE repository_id = :repositoryId
             AND committer_email = :email
             AND committer_id IS DISTINCT FROM NULLIF(CAST(:newUserId AS bigint), 0)
           FOR NO KEY UPDATE),
         moved AS (
-          UPDATE git_commit c SET committer_id = NULLIF(CAST(:newUserId AS bigint), 0)
+          UPDATE git.commit c SET committer_id = NULLIF(CAST(:newUserId AS bigint), 0)
           FROM target t WHERE c.id = t.id
           RETURNING c.id, t.committer_id AS old_user_id)
         INSERT INTO commit_identity_change (target, row_id, old_user_id, new_user_id, outcome, changed_at)
-        SELECT 'git_commit.committer_id', id, old_user_id, NULLIF(CAST(:newUserId AS bigint), 0), :outcome, :changedAt
+        SELECT 'git.commit.committer_id', id, old_user_id, NULLIF(CAST(:newUserId AS bigint), 0), :outcome, :changedAt
         FROM moved
         """, nativeQuery = true)
     int changeCommitters(
@@ -72,7 +72,7 @@ public interface CommitIdentityChangeRepository extends JpaRepository<CommitIden
     @Query(value = """
         WITH target AS (
           SELECT cc.id, cc.user_id FROM commit_contributor cc
-          JOIN git_commit gc ON gc.id = cc.commit_id
+          JOIN git.commit gc ON gc.id = cc.commit_id
           WHERE gc.repository_id = :repositoryId
             AND cc.email = :email
             AND cc.user_id IS DISTINCT FROM NULLIF(CAST(:newUserId AS bigint), 0)
@@ -100,7 +100,7 @@ public interface CommitIdentityChangeRepository extends JpaRepository<CommitIden
     @Modifying
     @Transactional
     @Query(value = """
-        DELETE FROM commit_contributor cc USING git_commit gc
+        DELETE FROM commit_contributor cc USING git.commit gc
         WHERE gc.id = cc.commit_id AND gc.repository_id = :repositoryId AND cc.email = :email AND cc.user_id IS NULL
           AND ((cc.role = 'AUTHOR' AND gc.author_erased) OR (cc.role = 'COMMITTER' AND gc.committer_erased))
         """, nativeQuery = true)

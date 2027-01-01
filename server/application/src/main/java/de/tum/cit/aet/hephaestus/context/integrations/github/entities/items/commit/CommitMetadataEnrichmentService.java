@@ -822,24 +822,21 @@ public class CommitMetadataEnrichmentService {
 
         // R3: Parent count and parent SHAs
         Integer parentCount = null;
-        String parentShas = null;
+        List<String> parentShas = new ArrayList<>();
         Object parentsObj = commitData.get("parents");
         if (parentsObj instanceof Map<?, ?> parentsMap) {
             parentCount = extractInteger(parentsMap.get("totalCount"));
             Object nodesObj = parentsMap.get("nodes");
             if (nodesObj instanceof List<?> nodes && !nodes.isEmpty()) {
-                List<String> oids = new ArrayList<>();
                 for (Object nodeObj : nodes) {
                     if (nodeObj instanceof Map<?, ?> nodeMap) {
                         String oid = normalizeString(nodeMap.get("oid"));
                         if (oid != null) {
-                            oids.add(oid);
+                            parentShas.add(oid);
                         }
                     }
                 }
-                if (!oids.isEmpty()) {
-                    parentShas = String.join(",", oids);
-                }
+                if (parentShas.size() != nodes.size()) parentShas.clear();
             }
         }
 
@@ -853,8 +850,8 @@ public class CommitMetadataEnrichmentService {
                 committedAt,
                 text == null ? null : text.headline(),
                 text == null ? null : text.body(),
-                parentCount,
-                parentShas);
+                parentCount);
+        if (!parentShas.isEmpty()) commitRepository.storeParents(commitId, parentShas.toArray(String[]::new));
     }
 
     /**
@@ -867,16 +864,7 @@ public class CommitMetadataEnrichmentService {
             sourceWrites.write(grant, () -> {
                 if (erasedActors.holdNoneErased(overflow.commitId(), overflow.actors().subjects)) {
                     commitRepository.updateEnrichmentMetadata(
-                            overflow.commitId(),
-                            null,
-                            null,
-                            null,
-                            null,
-                            null,
-                            text.headline(),
-                            text.body(),
-                            null,
-                            null);
+                            overflow.commitId(), null, null, null, null, null, text.headline(), text.body(), null);
                 }
                 return null;
             });

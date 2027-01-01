@@ -212,7 +212,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             verify(erasure).removeEmail(1L, "erased@example.com");
             verify(commitRepository)
                     .updateEnrichmentMetadata(
-                            eq(commit.getId()), any(), any(), any(), any(), any(), isNull(), isNull(), any(), any());
+                            eq(commit.getId()), any(), any(), any(), any(), any(), isNull(), isNull(), any());
         }
 
         /** A removal reads every commit of the provider, so many commits of one person must not repeat it. */
@@ -694,7 +694,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
         private void verifyTextWrites(Long commitId, int writes, @Nullable String headline, @Nullable String body) {
             verify(commitRepository, times(writes))
                     .updateEnrichmentMetadata(
-                            eq(commitId), any(), any(), any(), any(), any(), text(headline), text(body), any(), any());
+                            eq(commitId), any(), any(), any(), any(), any(), text(headline), text(body), any());
         }
 
         private static @Nullable String text(@Nullable String value) {
@@ -881,9 +881,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                             eq(Instant.parse("2025-01-15T11:00:00Z")),
                             eq("feat: add feature"),
                             eq("Detailed description here"),
-                            eq(1),
-                            eq(null) // parentShas (parents has no nodes)
-                            );
+                            eq(1));
 
             // Verify contributor was upserted (primary author)
             verify(contributorRepository)
@@ -958,9 +956,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                             eq(Instant.parse("2025-01-15T10:30:00Z")),
                             eq("initial commit"),
                             eq(null),
-                            eq(0),
-                            eq(null) // parentShas
-                            );
+                            eq(0));
         }
     }
 }

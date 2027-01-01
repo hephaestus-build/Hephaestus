@@ -49,14 +49,14 @@ class GitLabWorkPeople implements ToolWorkPeople {
             Part.COMMIT_AUTHOR,
             """
             SELECT mc.merge_request_id AS item_id,c.author_id AS user_id FROM gitlab.merge_request_commit mc
-            JOIN git_commit c ON c.id=mc.commit_id
+            JOIN git.commit c ON c.id=mc.commit_id
             UNION ALL SELECT mc.merge_request_id,c.user_id FROM gitlab.merge_request_commit mc
             JOIN commit_contributor c ON c.commit_id=mc.commit_id WHERE c.role<>'COMMITTER'
             """,
             Part.COMMITTER,
             """
             SELECT mc.merge_request_id AS item_id,c.committer_id AS user_id FROM gitlab.merge_request_commit mc
-            JOIN git_commit c ON c.id=mc.commit_id
+            JOIN git.commit c ON c.id=mc.commit_id
             UNION ALL SELECT mc.merge_request_id,c.user_id FROM gitlab.merge_request_commit mc
             JOIN commit_contributor c ON c.commit_id=mc.commit_id WHERE c.role='COMMITTER'
             """,
@@ -139,8 +139,8 @@ class GitLabWorkPeople implements ToolWorkPeople {
         return ids("""
                 SELECT DISTINCT link.merge_request_id FROM provider_user u
                 JOIN (
-                    SELECT id AS commit_id,author_id AS user_id FROM git_commit
-                    UNION ALL SELECT id,committer_id FROM git_commit WHERE author_id IS NULL
+                    SELECT id AS commit_id,author_id AS user_id FROM git.commit
+                    UNION ALL SELECT id,committer_id FROM git.commit WHERE author_id IS NULL
                         AND author_email<>'' AND lower(author_email)=lower(committer_email)
                     UNION ALL SELECT commit_id,user_id FROM commit_contributor WHERE role IN ('AUTHOR','CO_AUTHOR')
                 ) written ON written.user_id=u.id
@@ -154,7 +154,7 @@ class GitLabWorkPeople implements ToolWorkPeople {
         return ids("""
                 SELECT DISTINCT w.id FROM gitlab.merge_request w
                 JOIN gitlab.merge_request_commit mc ON mc.merge_request_id=w.id
-                JOIN git_commit c ON c.id=mc.commit_id WHERE w.id=ANY(?) AND c.authored_text_erased
+                JOIN git.commit c ON c.id=mc.commit_id WHERE w.id=ANY(?) AND c.authored_text_erased
                 """, changeIds);
     }
 
@@ -163,7 +163,7 @@ class GitLabWorkPeople implements ToolWorkPeople {
         return ids("""
                 SELECT DISTINCT w.id FROM gitlab.merge_request w
                 JOIN gitlab.merge_request_commit mc ON mc.merge_request_id=w.id
-                JOIN git_commit c ON c.id=mc.commit_id WHERE w.id=ANY(?) AND
+                JOIN git.commit c ON c.id=mc.commit_id WHERE w.id=ANY(?) AND
                 """ + UNLINKED_COMMIT, changeIds);
     }
 

@@ -141,10 +141,11 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     private static final Set<String> GIT = Set.of(
-            "git_repository",
-            "git_commit",
+            "git.repository",
+            "git.commit",
             "commit_contributor",
-            "commit_file_change",
+            "git.commit_file",
+            "git.commit_parent",
             "commit_identity_resolution",
             "item_connection",
             "item_event");
@@ -488,7 +489,7 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
     private long seedCommit(long repository, long author) {
         long commit = nextId++;
         insert(
-                "git_commit",
+                "git.commit",
                 Map.of(
                         "id",
                         commit,
@@ -500,6 +501,7 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                         "0123456789abcdef0123456789abcdef01234567",
                         "message",
                         WORDS));
+        insert("git.commit_parent", Map.of("commit_id", commit, "ordinal", 0, "sha", "a".repeat(40)));
         return commit;
     }
 

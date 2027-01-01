@@ -23,7 +23,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -211,26 +210,13 @@ public class GitLabCommitSyncService {
                 new CommitObservation.Actor(committerId, committerEmail));
         observation.storeEmailResolvedCommit(commitRepository);
 
-        // Persist parent metadata when the REST payload includes parent_ids.
-        // Matches GitHub's CommitMetadataEnrichmentService which backfills the
-        // same columns via GraphQL Commit.parents.
-        Integer parentCount = null;
-        String parentShas = null;
-        Object parentIdsField = commitData.get("parent_ids");
-        if (parentIdsField instanceof List<?> parentIdsList) {
-            List<String> parentShasList = new ArrayList<>(parentIdsList.size());
-            for (Object pid : parentIdsList) {
-                if (pid instanceof String s && !s.isBlank()) {
-                    parentShasList.add(s);
-                }
-            }
-            parentCount = parentShasList.size();
-            if (!parentShasList.isEmpty()) {
-                parentShas = String.join(",", parentShasList);
-            }
-        }
-        if (parentCount != null) {
-            commitRepository.updateParentMetadataBySha(project.getId(), sha, parentCount, parentShas);
+        if (commitData.get("parent_ids") instanceof List<?> parents) {
+            var shas = parents.stream()
+                    .filter(String.class::isInstance)
+                    .map(String.class::cast)
+                    .filter(parent -> !parent.isBlank())
+                    .toArray(String[]::new);
+            if (shas.length == parents.size()) commitRepository.storeParentsBySha(project.getId(), sha, shas);
         }
 
         // Upsert primary author contributor

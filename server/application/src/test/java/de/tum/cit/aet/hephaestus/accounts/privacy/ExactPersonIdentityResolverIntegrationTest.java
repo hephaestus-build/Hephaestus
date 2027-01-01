@@ -331,7 +331,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         jdbc.update(
                 "INSERT INTO github.requested_reviewer(pull_request_id,user_id) VALUES (?,?)", 995203L, target.getId());
         seed.insert(
-                "git_commit",
+                "git.commit",
                 Map.of(
                         "id",
                         995206L,

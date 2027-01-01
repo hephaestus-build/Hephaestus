@@ -73,7 +73,7 @@ final class TableUses {
             "connection_audit",
             "event_publication",
             "first_admin",
-            "git_repository",
+            "git.repository",
             "github.connected_repository",
             "github.organization",
             "github.repository",

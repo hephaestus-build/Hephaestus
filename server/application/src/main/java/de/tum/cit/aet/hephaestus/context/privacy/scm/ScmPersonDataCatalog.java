@@ -24,14 +24,14 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @PersonDataStores({
-    "git_repository_history",
+    "git.repository_history",
     "provider_user",
-    "git_commit",
+    "git.commit",
     "commit_contributor",
     "commit_identity_change",
-    "commit_file_change",
-    "git_commit_authored_content",
-    "git_commit_committer"
+    "git.commit_file",
+    "git.commit_authored_content",
+    "git.commit_committer"
 })
 public class ScmPersonDataCatalog implements PersonDataCatalog.WorkStores {
     /** Starts the stand-in for the login of an erased person. No provider login holds a colon. */
@@ -40,7 +40,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog.WorkStores {
     private static final String GIT_COMMIT_COLUMNS =
             "id,sha,message,message_body,authored_at,committed_at,additions,deletions,changed_files,"
                     + "author_email,parent_count,last_sync_at,created_at,updated_at,repository_id,author_id,"
-                    + "parent_shas,git_details_captured_at";
+                    + "git_details_captured_at";
 
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
@@ -71,8 +71,8 @@ public class ScmPersonDataCatalog implements PersonDataCatalog.WorkStores {
                         commitEmails,
                         jdbc,
                         mapper,
-                        "git_commit",
-                        "git_commit",
+                        "git.commit",
+                        "git.commit",
                         "t.author_id = ANY(:users) OR (t.author_id IS NULL AND "
                                 + contributorRow("AUTHOR", "author_email") + ")",
                         GIT_COMMIT_COLUMNS,
@@ -109,21 +109,21 @@ public class ScmPersonDataCatalog implements PersonDataCatalog.WorkStores {
                         commitEmails,
                         jdbc,
                         mapper,
-                        "commit_file_change",
-                        "commit_file_change",
-                        "t.commit_id IN (SELECT id FROM git_commit WHERE author_id = ANY(:users)) OR t.commit_id IN (SELECT commit_id FROM commit_contributor WHERE user_id = ANY(:users) AND role IN ('AUTHOR','CO_AUTHOR'))",
+                        "git.commit_file",
+                        "git.commit_file",
+                        "t.commit_id IN (SELECT id FROM git.commit WHERE author_id = ANY(:users)) OR t.commit_id IN (SELECT commit_id FROM commit_contributor WHERE user_id = ANY(:users) AND role IN ('AUTHOR','CO_AUTHOR'))",
                         "id,filename,change_type,additions,deletions,changes,previous_filename,commit_id",
                         "id",
                         "",
                         // The step before this one decided whose text it is. A link that changed since then must not
                         // take the list of a commit that keeps its message.
-                        "t.commit_id IN (SELECT c.id FROM git_commit c WHERE c.authored_text_erased)"),
+                        "t.commit_id IN (SELECT c.id FROM git.commit c WHERE c.authored_text_erased)"),
                 new CommitPersonDataStore(
                         commitEmails,
                         jdbc,
                         mapper,
-                        "git_commit_authored_content",
-                        "git_commit",
+                        "git.commit_authored_content",
+                        "git.commit",
                         "t.author_id = ANY(:users) OR t.id IN (SELECT commit_id FROM commit_contributor WHERE user_id = ANY(:users) AND role IN ('AUTHOR','CO_AUTHOR'))",
                         "id,sha,repository_id,message,message_body,authored_at,committed_at",
                         "id",
@@ -139,7 +139,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog.WorkStores {
                                                 + "'message',CASE WHEN " + authored + " THEN t.message END,"
                                                 + "'message_body',CASE WHEN " + authored + " THEN t.message_body END,"
                                                 + "'authored_at',t.authored_at,'committed_at',t.committed_at)::text",
-                                        "git_commit t",
+                                        "git.commit t",
                                         selection)
                                 .stream()
                                 .sorted(Comparator.comparing(
@@ -151,8 +151,8 @@ public class ScmPersonDataCatalog implements PersonDataCatalog.WorkStores {
                         commitEmails,
                         jdbc,
                         mapper,
-                        "git_commit_committer",
-                        "git_commit",
+                        "git.commit_committer",
+                        "git.commit",
                         "t.committer_id = ANY(:users) OR (t.committer_id IS NULL AND "
                                 + contributorRow("COMMITTER", "committer_email") + ")",
                         "id,sha,repository_id,committer_id,committer_email,committed_at",
@@ -220,7 +220,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog.WorkStores {
         /** The mark of a commit can remove a selected row before its own step does, and the receipt counts that row. */
         @Override
         public long erase(PersonDataSelection selection, PersonScope frozenScope) {
-            String commitId = table.equals("git_commit") ? "t.id" : "t.commit_id";
+            String commitId = table.equals("git.commit") ? "t.id" : "t.commit_id";
             commits.lock(querySelected("DISTINCT " + commitId, table + " t", selection).stream()
                     .map(JsonNode::asLong)
                     .toList());

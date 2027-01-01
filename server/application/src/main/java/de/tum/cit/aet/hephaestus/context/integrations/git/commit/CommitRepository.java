@@ -15,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Commits are shared mirror rows: a repository
- * can be monitored by several workspaces, and {@code git_commit} has no {@code workspace_id} column. Reads key on
+ * can be monitored by several workspaces, and {@code git.commit} has no {@code workspace_id} column. Reads key on
  * {@code repository_id}, which the tenancy check accepts. A write that it refuses names its reason with
  * {@code @WorkspaceAgnostic}.
  */
@@ -56,32 +56,32 @@ public interface CommitRepository extends JpaRepository<Commit, Long>, CommitAdm
         WITH named AS MATERIALIZED (
             SELECT :author AND NOT EXISTS (
                 SELECT 1 FROM provider_user u
-                WHERE lower(btrim(u.email)) = lower(btrim(git_commit.author_email)) AND btrim(u.email) <> ''
+                WHERE lower(btrim(u.email)) = lower(btrim(git.commit.author_email)) AND btrim(u.email) <> ''
                   AND NOT public.person_identity_erased(u.server_id, u.provider_user_key, '')
-                  AND (u.id = git_commit.author_id
-                    OR (u.id = git_commit.committer_id
-                        AND lower(git_commit.committer_email) = lower(git_commit.author_email))
+                  AND (u.id = git.commit.author_id
+                    OR (u.id = git.commit.committer_id
+                        AND lower(git.commit.committer_email) = lower(git.commit.author_email))
                     OR EXISTS (
                       SELECT 1 FROM commit_contributor cc
-                      WHERE cc.commit_id = git_commit.id AND cc.user_id = u.id
-                        AND lower(cc.email) = lower(git_commit.author_email)))) AS author,
+                      WHERE cc.commit_id = git.commit.id AND cc.user_id = u.id
+                        AND lower(cc.email) = lower(git.commit.author_email)))) AS author,
               :committer AND NOT EXISTS (
                 SELECT 1 FROM provider_user u
-                WHERE lower(btrim(u.email)) = lower(btrim(git_commit.committer_email)) AND btrim(u.email) <> ''
+                WHERE lower(btrim(u.email)) = lower(btrim(git.commit.committer_email)) AND btrim(u.email) <> ''
                   AND NOT public.person_identity_erased(u.server_id, u.provider_user_key, '')
-                  AND ((u.id = git_commit.author_id
-                        AND lower(git_commit.author_email) = lower(git_commit.committer_email))
-                    OR u.id = git_commit.committer_id
+                  AND ((u.id = git.commit.author_id
+                        AND lower(git.commit.author_email) = lower(git.commit.committer_email))
+                    OR u.id = git.commit.committer_id
                     OR EXISTS (
                       SELECT 1 FROM commit_contributor cc
-                      WHERE cc.commit_id = git_commit.id AND cc.user_id = u.id
-                        AND lower(cc.email) = lower(git_commit.committer_email)))) AS committer
-            FROM git_commit WHERE git_commit.id = :commitId)
-        UPDATE git_commit SET
+                      WHERE cc.commit_id = git.commit.id AND cc.user_id = u.id
+                        AND lower(cc.email) = lower(git.commit.committer_email)))) AS committer
+            FROM git.commit WHERE git.commit.id = :commitId)
+        UPDATE git.commit SET
             authored_text_erased = authored_text_erased OR named.author OR :coAuthor,
             author_erased = author_erased OR named.author,
             committer_erased = committer_erased OR named.committer
-        FROM named WHERE git_commit.id = :commitId
+        FROM named WHERE git.commit.id = :commitId
         """, nativeQuery = true)
     void markErased(
             @Param("commitId") long commitId,
@@ -101,7 +101,7 @@ public interface CommitRepository extends JpaRepository<Commit, Long>, CommitAdm
     @WorkspaceAgnostic("The commit mirror checks its contributor within the provider of its stored repository")
     @Query(value = """
         SELECT public.person_identity_erased(r.server_id, CAST(:nativeUserId AS text), '')
-        FROM git_commit c JOIN git_repository r ON r.id = c.repository_id
+        FROM git.commit c JOIN git.repository r ON r.id = c.repository_id
         WHERE c.id = :commitId
         """, nativeQuery = true)
     @Nullable
@@ -110,7 +110,7 @@ public interface CommitRepository extends JpaRepository<Commit, Long>, CommitAdm
     /** The provider of a stored commit's repository; null when the commit is gone. */
     @WorkspaceAgnostic("The commit mirror reads the provider of one stored commit's repository")
     @Query(value = """
-        SELECT r.server_id FROM git_commit c JOIN git_repository r ON r.id = c.repository_id WHERE c.id = :commitId
+        SELECT r.server_id FROM git.commit c JOIN git.repository r ON r.id = c.repository_id WHERE c.id = :commitId
         """, nativeQuery = true)
     @Nullable
     Long serverIdOfCommit(@Param("commitId") long commitId);
@@ -120,7 +120,7 @@ public interface CommitRepository extends JpaRepository<Commit, Long>, CommitAdm
     @Modifying
     @Transactional
     @Query(value = """
-        UPDATE git_commit SET author_id = :authorId, updated_at = NOW()
+        UPDATE git.commit SET author_id = :authorId, updated_at = NOW()
         WHERE repository_id = :repositoryId AND author_id IS NULL AND author_email = :email
           AND NOT public.scm_user_erased(CAST(:authorId AS bigint))
         """, nativeQuery = true)
@@ -134,7 +134,7 @@ public interface CommitRepository extends JpaRepository<Commit, Long>, CommitAdm
     @Modifying
     @Transactional
     @Query(value = """
-        UPDATE git_commit SET committer_id = :committerId, updated_at = NOW()
+        UPDATE git.commit SET committer_id = :committerId, updated_at = NOW()
         WHERE repository_id = :repositoryId AND committer_id IS NULL AND committer_email = :email
           AND NOT public.scm_user_erased(CAST(:committerId AS bigint))
         """, nativeQuery = true)
@@ -201,7 +201,7 @@ public interface CommitRepository extends JpaRepository<Commit, Long>, CommitAdm
     @Modifying
     @Transactional
     @Query(value = """
-        INSERT INTO git_commit (author_erased, committer_erased, authored_text_erased, sha, message, message_body, authored_at, committed_at,
+        INSERT INTO git.commit AS stored (author_erased, committer_erased, authored_text_erased, sha, message, message_body, authored_at, committed_at,
             additions, deletions, changed_files, last_sync_at, created_at, updated_at,
             repository_id, author_id, committer_id, author_email, committer_email, git_details_captured_at)
         VALUES (:#{#marks.author()}, :#{#marks.committer()}, :#{#marks.coAuthor()},
@@ -210,33 +210,33 @@ public interface CommitRepository extends JpaRepository<Commit, Long>, CommitAdm
             :lastSyncAt, NOW(), NOW(),
             :repositoryId, :authorId, :committerId, :authorEmail, :committerEmail, :gitDetailsCapturedAt)
         ON CONFLICT (sha, repository_id) DO UPDATE SET
-            authored_text_erased = git_commit.authored_text_erased OR :#{#marks.coAuthor()},
-            message = CASE WHEN git_commit.git_details_captured_at IS NOT NULL THEN git_commit.message
+            authored_text_erased = stored.authored_text_erased OR :#{#marks.coAuthor()},
+            message = CASE WHEN stored.git_details_captured_at IS NOT NULL THEN stored.message
                 ELSE :message END,
-            message_body = COALESCE(:messageBody, git_commit.message_body),
-            authored_at = CASE WHEN git_commit.git_details_captured_at IS NOT NULL THEN git_commit.authored_at
+            message_body = COALESCE(:messageBody, stored.message_body),
+            authored_at = CASE WHEN stored.git_details_captured_at IS NOT NULL THEN stored.authored_at
                 ELSE EXCLUDED.authored_at END,
-            committed_at = CASE WHEN git_commit.git_details_captured_at IS NOT NULL THEN git_commit.committed_at
+            committed_at = CASE WHEN stored.git_details_captured_at IS NOT NULL THEN stored.committed_at
                 ELSE EXCLUDED.committed_at END,
-            additions = CASE WHEN git_commit.git_details_captured_at IS NOT NULL THEN git_commit.additions
-                ELSE COALESCE(:additions, git_commit.additions) END,
-            deletions = CASE WHEN git_commit.git_details_captured_at IS NOT NULL THEN git_commit.deletions
-                ELSE COALESCE(:deletions, git_commit.deletions) END,
-            changed_files = CASE WHEN git_commit.git_details_captured_at IS NOT NULL THEN git_commit.changed_files
-                ELSE COALESCE(:changedFiles, git_commit.changed_files) END,
+            additions = CASE WHEN stored.git_details_captured_at IS NOT NULL THEN stored.additions
+                ELSE COALESCE(:additions, stored.additions) END,
+            deletions = CASE WHEN stored.git_details_captured_at IS NOT NULL THEN stored.deletions
+                ELSE COALESCE(:deletions, stored.deletions) END,
+            changed_files = CASE WHEN stored.git_details_captured_at IS NOT NULL THEN stored.changed_files
+                ELSE COALESCE(:changedFiles, stored.changed_files) END,
             last_sync_at = EXCLUDED.last_sync_at,
             updated_at = NOW(),
-            author_id = CASE WHEN :fromStoredEmail THEN COALESCE(git_commit.author_id, EXCLUDED.author_id)
-                ELSE COALESCE(EXCLUDED.author_id, git_commit.author_id) END,
-            committer_id = CASE WHEN :fromStoredEmail THEN COALESCE(git_commit.committer_id, EXCLUDED.committer_id)
-                ELSE COALESCE(EXCLUDED.committer_id, git_commit.committer_id) END,
-            author_email = COALESCE(EXCLUDED.author_email, git_commit.author_email),
-            committer_email = COALESCE(EXCLUDED.committer_email, git_commit.committer_email),
-            git_details_captured_at = COALESCE(EXCLUDED.git_details_captured_at, git_commit.git_details_captured_at),
-            author_erased = git_commit.author_erased OR (EXCLUDED.author_erased
-                AND (NOT :fromStoredEmail OR git_commit.author_id IS NULL)),
-            committer_erased = git_commit.committer_erased OR (EXCLUDED.committer_erased
-                AND (NOT :fromStoredEmail OR git_commit.committer_id IS NULL))
+            author_id = CASE WHEN :fromStoredEmail THEN COALESCE(stored.author_id, EXCLUDED.author_id)
+                ELSE COALESCE(EXCLUDED.author_id, stored.author_id) END,
+            committer_id = CASE WHEN :fromStoredEmail THEN COALESCE(stored.committer_id, EXCLUDED.committer_id)
+                ELSE COALESCE(EXCLUDED.committer_id, stored.committer_id) END,
+            author_email = COALESCE(EXCLUDED.author_email, stored.author_email),
+            committer_email = COALESCE(EXCLUDED.committer_email, stored.committer_email),
+            git_details_captured_at = COALESCE(EXCLUDED.git_details_captured_at, stored.git_details_captured_at),
+            author_erased = stored.author_erased OR (EXCLUDED.author_erased
+                AND (NOT :fromStoredEmail OR stored.author_id IS NULL)),
+            committer_erased = stored.committer_erased OR (EXCLUDED.committer_erased
+                AND (NOT :fromStoredEmail OR stored.committer_id IS NULL))
         """, nativeQuery = true)
     void writeCommit(
             @Param("sha") String sha,
@@ -279,7 +279,7 @@ public interface CommitRepository extends JpaRepository<Commit, Long>, CommitAdm
     @Modifying
     @Transactional
     @Query(value = """
-        INSERT INTO git_commit (author_erased, committer_erased, authored_text_erased, sha, message, message_body, authored_at, committed_at,
+        INSERT INTO git.commit AS stored (author_erased, committer_erased, authored_text_erased, sha, message, message_body, authored_at, committed_at,
             additions, deletions, changed_files, last_sync_at, created_at, updated_at,
             repository_id, author_id, committer_id, author_email, committer_email)
         VALUES (:#{#marks.author()}, :#{#marks.committer()}, :#{#marks.coAuthor()},
@@ -290,20 +290,20 @@ public interface CommitRepository extends JpaRepository<Commit, Long>, CommitAdm
             CAST(:#{#commit.author().userId()} AS bigint), CAST(:#{#commit.committer().userId()} AS bigint),
             CAST(:#{#commit.author().email()} AS text), CAST(:#{#commit.committer().email()} AS text))
         ON CONFLICT (sha, repository_id) DO UPDATE SET
-            authored_text_erased = git_commit.authored_text_erased OR :#{#marks.coAuthor()},
-            message = CASE WHEN git_commit.message = '' AND git_commit.git_details_captured_at IS NULL
-                THEN EXCLUDED.message ELSE git_commit.message END,
-            message_body = COALESCE(git_commit.message_body, EXCLUDED.message_body),
-            changed_files = CASE WHEN git_commit.changed_files = 0 AND git_commit.git_details_captured_at IS NULL
-                THEN EXCLUDED.changed_files ELSE git_commit.changed_files END,
+            authored_text_erased = stored.authored_text_erased OR :#{#marks.coAuthor()},
+            message = CASE WHEN stored.message = '' AND stored.git_details_captured_at IS NULL
+                THEN EXCLUDED.message ELSE stored.message END,
+            message_body = COALESCE(stored.message_body, EXCLUDED.message_body),
+            changed_files = CASE WHEN stored.changed_files = 0 AND stored.git_details_captured_at IS NULL
+                THEN EXCLUDED.changed_files ELSE stored.changed_files END,
             last_sync_at = EXCLUDED.last_sync_at,
             updated_at = NOW(),
-            author_id = COALESCE(EXCLUDED.author_id, git_commit.author_id),
-            committer_id = COALESCE(EXCLUDED.committer_id, git_commit.committer_id),
-            author_email = COALESCE(git_commit.author_email, EXCLUDED.author_email),
-            committer_email = COALESCE(git_commit.committer_email, EXCLUDED.committer_email),
-            author_erased = git_commit.author_erased OR EXCLUDED.author_erased,
-            committer_erased = git_commit.committer_erased OR EXCLUDED.committer_erased
+            author_id = COALESCE(EXCLUDED.author_id, stored.author_id),
+            committer_id = COALESCE(EXCLUDED.committer_id, stored.committer_id),
+            author_email = COALESCE(stored.author_email, EXCLUDED.author_email),
+            committer_email = COALESCE(stored.committer_email, EXCLUDED.committer_email),
+            author_erased = stored.author_erased OR EXCLUDED.author_erased,
+            committer_erased = stored.committer_erased OR EXCLUDED.committer_erased
         """, nativeQuery = true)
     void writePushedCommit(
             @Param("commit") CommitObservation commit,
@@ -322,18 +322,17 @@ public interface CommitRepository extends JpaRepository<Commit, Long>, CommitAdm
     @Modifying
     @Transactional
     @Query(value = """
-        UPDATE git_commit SET
-            additions = COALESCE(:additions, git_commit.additions),
-            deletions = COALESCE(:deletions, git_commit.deletions),
-            changed_files = COALESCE(:changedFiles, git_commit.changed_files),
-            authored_at = COALESCE(:authoredAt, git_commit.authored_at),
-            committed_at = COALESCE(:committedAt, git_commit.committed_at),
-            message = COALESCE(:message, git_commit.message),
-            message_body = COALESCE(:messageBody, git_commit.message_body),
-            parent_count = COALESCE(:parentCount, git_commit.parent_count),
-            parent_shas = COALESCE(:parentShas, git_commit.parent_shas),
+        UPDATE git.commit SET
+            additions = COALESCE(:additions, git.commit.additions),
+            deletions = COALESCE(:deletions, git.commit.deletions),
+            changed_files = COALESCE(:changedFiles, git.commit.changed_files),
+            authored_at = COALESCE(:authoredAt, git.commit.authored_at),
+            committed_at = COALESCE(:committedAt, git.commit.committed_at),
+            message = COALESCE(:message, git.commit.message),
+            message_body = COALESCE(:messageBody, git.commit.message_body),
+            parent_count = COALESCE(:parentCount, git.commit.parent_count),
             updated_at = NOW()
-        WHERE git_commit.id = :commitId
+        WHERE git.commit.id = :commitId
         """, nativeQuery = true)
     void updateEnrichmentMetadata(
             @Param("commitId") Long commitId,
@@ -344,37 +343,32 @@ public interface CommitRepository extends JpaRepository<Commit, Long>, CommitAdm
             @Param("committedAt") @Nullable Instant committedAt,
             @Param("message") @Nullable String message,
             @Param("messageBody") @Nullable String messageBody,
-            @Param("parentCount") @Nullable Integer parentCount,
-            @Param("parentShas") @Nullable String parentShas);
+            @Param("parentCount") @Nullable Integer parentCount);
 
-    /**
-     * Populate parent metadata ({@code parent_count}, {@code parent_shas}) for a
-     * single commit.
-     * <p>
-     * Uses {@code COALESCE} for {@code parent_shas} so a null parameter preserves
-     * an existing value. {@code parent_count} is always written when non-null,
-     * allowing the enrichment to recompute when the GitLab API reports a different
-     * parent list (rare, but possible with force pushes).
-     * <p>
-     * This complements {@link #upsertCommit}, which does not accept parent fields
-     * — the GitLab REST commit list endpoint exposes {@code parent_ids}, so we
-     * backfill immediately after the upsert to keep the commit path atomic-enough
-     * from a single caller's point of view while keeping {@code upsertCommit}'s
-     * parameter surface small.
-     */
-    @WorkspaceAgnostic("GitLab commit sync writes parent shas to one shared commit of a repository from the sync")
+    /** A host can supply a prefix. A later capture supplies every parent in Git order. */
     @Modifying
     @Transactional
     @Query(value = """
-        UPDATE git_commit SET
-            parent_count = COALESCE(:parentCount, git_commit.parent_count),
-            parent_shas = COALESCE(:parentShas, git_commit.parent_shas),
-            updated_at = NOW()
-        WHERE repository_id = :repositoryId AND sha = :sha
+        INSERT INTO git.commit_parent (commit_id, ordinal, sha)
+        SELECT :commitId, p.position - 1, p.sha
+        FROM unnest(CAST(:parents AS text[])) WITH ORDINALITY AS p(sha, position)
+        ON CONFLICT (commit_id, ordinal) DO NOTHING
         """, nativeQuery = true)
-    int updateParentMetadataBySha(
-            @Param("repositoryId") Long repositoryId,
-            @Param("sha") String sha,
-            @Param("parentCount") @Nullable Integer parentCount,
-            @Param("parentShas") @Nullable String parentShas);
+    void storeParents(@Param("commitId") long commitId, @Param("parents") String[] parents);
+
+    @Modifying
+    @Transactional
+    @Query(value = """
+        WITH captured AS (
+            UPDATE git.commit SET parent_count = cardinality(CAST(:parents AS text[])), updated_at = NOW()
+            WHERE repository_id = :repositoryId AND sha = :sha
+            RETURNING id
+        )
+        INSERT INTO git.commit_parent (commit_id, ordinal, sha)
+        SELECT c.id, p.position - 1, p.sha FROM captured c
+        CROSS JOIN unnest(CAST(:parents AS text[])) WITH ORDINALITY AS p(sha, position)
+        ON CONFLICT (commit_id, ordinal) DO NOTHING
+        """, nativeQuery = true)
+    void storeParentsBySha(
+            @Param("repositoryId") long repositoryId, @Param("sha") String sha, @Param("parents") String[] parents);
 }

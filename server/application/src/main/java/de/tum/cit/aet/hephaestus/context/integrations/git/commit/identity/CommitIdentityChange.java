@@ -32,7 +32,7 @@ public class CommitIdentityChange {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    /** The changed column, for example {@code git_commit.author_id}. */
+    /** The changed column, for example {@code git.commit.author_id}. */
     @Column(name = "target", nullable = false, length = 64)
     private String target;
 

@@ -36,7 +36,7 @@ interface RecordedWorkRepository extends Repository<Item, Long> {
                  AND v.pull_request_id=ANY(CAST(:changes AS bigint[]))))
         UNION ALL SELECT i.id, true, i.created_at FROM item i
         WHERE i.workspace_id=:workspaceId AND EXISTS(SELECT FROM\s""" + ScmItemQueryRepository.PLACES + """
-             place JOIN git_commit c ON c.repository_id=place.id
+             place JOIN git.commit c ON c.repository_id=place.id
              WHERE place.server_id=i.server_id AND place.native_id=i.native_number AND place.kind=i.kind
                AND (c.author_id=ANY(CAST(:users AS bigint[])) OR c.committer_id=ANY(CAST(:users AS bigint[]))
                   OR EXISTS(SELECT FROM commit_contributor p WHERE p.commit_id=c.id AND p.user_id=ANY(CAST(:users AS bigint[])))))
@@ -58,13 +58,13 @@ interface RecordedWorkRepository extends Repository<Item, Long> {
     @WorkspaceAgnostic(
             "SCM mirror rows are shared across workspaces; callers pass the ids that one workspace read or recorded")
     @Query(value = """
-            SELECT stored.id FROM git_repository stored WHERE stored.id=ANY(:ids)
+            SELECT stored.id FROM git.repository stored WHERE stored.id=ANY(:ids)
             """, nativeQuery = true)
     Set<Long> findStoredRepositories(@Param("ids") Long[] ids);
 
     @WorkspaceAgnostic("The repository keys come from the stored selection")
     @Query(value = """
-            SELECT DISTINCT c.repository_id FROM git_commit c WHERE c.repository_id=ANY(:ids) AND
+            SELECT DISTINCT c.repository_id FROM git.commit c WHERE c.repository_id=ANY(:ids) AND
             """ + ToolWorkPeople.UNLINKED_COMMIT, nativeQuery = true)
     Set<Long> findUnlinkedRepositories(@Param("ids") Long[] ids);
 
@@ -73,9 +73,9 @@ interface RecordedWorkRepository extends Repository<Item, Long> {
                     + " only its own records")
     @Query(value = """
             SELECT DISTINCT linked.repository_id FROM provider_user u JOIN (
-                SELECT repository_id,author_id AS user_id FROM git_commit
-                UNION ALL SELECT repository_id,committer_id FROM git_commit
-                UNION ALL SELECT c.repository_id,p.user_id FROM commit_contributor p JOIN git_commit c ON c.id=p.commit_id
+                SELECT repository_id,author_id AS user_id FROM git.commit
+                UNION ALL SELECT repository_id,committer_id FROM git.commit
+                UNION ALL SELECT c.repository_id,p.user_id FROM commit_contributor p JOIN git.commit c ON c.id=p.commit_id
             ) linked ON linked.user_id=u.id WHERE u.id=ANY(:users)
             """, nativeQuery = true)
     Set<Long> findCommitRepositories(@Param("users") Long[] users);

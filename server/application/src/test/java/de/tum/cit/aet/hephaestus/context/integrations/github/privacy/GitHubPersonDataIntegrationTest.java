@@ -75,7 +75,7 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
                 "SELECT repository_id FROM github.pull_request t WHERE t.id=?", Long.class, authoredChange));
         long commit = id();
         jdbc.update("""
-                INSERT INTO git_commit (id,repository_id,sha,message,authored_at,committed_at,additions,deletions,
+                INSERT INTO git.commit (id,repository_id,sha,message,authored_at,committed_at,additions,deletions,
                     changed_files,author_id) VALUES (?,?,?,'Patch',now(),now(),1,0,1,?)
                 """, commit, repository, "a".repeat(40), other);
         jdbc.update(
