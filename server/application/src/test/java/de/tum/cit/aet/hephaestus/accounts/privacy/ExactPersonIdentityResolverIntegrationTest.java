@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
@@ -24,6 +25,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SourcePeople;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -290,11 +292,14 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         var root = WorkFixtures.supply(
                 workspaceId, 995207L, new ItemKind(ItemKind.GITHUB_REPOSITORY), Long.toString(repositoryId), null);
         var pull = new ItemKind(ItemKind.GITHUB_PULL_REQUEST);
-        var items = new HashMap<Long, Long>();
-        for (long nativeId : List.of(995202L, 995203L, 995204L, 995205L, 995208L, 995210L, 995211L)) {
+        long committer = 995204L;
+        long unrelated = 995205L;
+        var items = new HashMap<Long, ItemRef>();
+        for (long rowId : List.of(995202L, 995203L, committer, unrelated, 995208L, 995210L, 995211L)) {
+            long nativeId = 1_000_000L + rowId;
             var source = new HashMap<String, Object>(Map.of(
                     "id",
-                    nativeId,
+                    rowId,
                     "server_id",
                     provider.getId(),
                     "native_id",
@@ -310,10 +315,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
             source.putAll(Map.of(
                     "draft", false, "merged", false, "commits", 0, "additions", 0, "deletions", 0, "changed_files", 0));
             seed.insert("github.pull_request", source);
-            items.put(
-                    nativeId,
-                    WorkFixtures.supply(workspaceId, 995207L, pull, Long.toString(nativeId), root.itemId())
-                            .itemId());
+            items.put(rowId, WorkFixtures.supply(workspaceId, 995207L, pull, Long.toString(nativeId), root.itemId()));
         }
         jdbc.update(
                 "INSERT INTO github.pull_request_assignee(pull_request_id,user_id) VALUES (?,?)",
@@ -334,7 +336,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
                         other.getId(),
                         "committer_id",
                         target.getId()));
-        jdbc.update("INSERT INTO github.pull_request_commit(commit_id,pull_request_id) VALUES (?,?)", 995206L, 995204L);
+        jdbc.update("INSERT INTO github.pull_request_commit(commit_id,pull_request_id) VALUES (?,?)", 995206L, committer);
         for (var contributor : Map.of("COMMITTER", target, "AUTHOR", other).entrySet())
             jdbc.update(
                     "INSERT INTO commit_contributor(commit_id,user_id,role,name,email,ordinal) VALUES (?,?,?,?,?,0)",
@@ -395,16 +397,8 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         assertThat(scope.names())
                 .as("a review also reads the name that Git records")
                 .containsExactlyInAnyOrder(target.getLogin(), "COMMITTER In Git");
-        long committer = Objects.requireNonNull(items.get(995204L));
-        long unrelated = Objects.requireNonNull(items.get(995205L));
         assertThat(scope.scmArtifactIds())
-                .containsExactlyInAnyOrder(
-                        items.get(995202L),
-                        items.get(995203L),
-                        committer,
-                        items.get(995208L),
-                        items.get(995210L),
-                        items.get(995211L))
+                .containsExactlyInAnyOrder(995202L, 995203L, committer, 995208L, 995210L, 995211L)
                 .doesNotContain(unrelated);
         assertThat(resolver.resolve(null, List.of(identity(provider, "84", null)))
                         .scmArtifactIds())
@@ -414,19 +408,22 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
                 .findFirst()
                 .orElseThrow();
         var requested = List.of(committer, unrelated);
-        var visible = owner.identitiesForSources(workspaceId, pull.value(), requested);
-        assertThat(visible).containsOnlyKeys(committer, unrelated);
-        assertThat(visible.get(committer))
-                .containsExactlyInAnyOrder(identity(provider, "42", null), identity(provider, "84", null));
-        assertThat(visible.get(unrelated)).containsExactly(identity(provider, "84", null));
+        inWorkspace(workspaceId, () -> {
+            var visible = owner.identitiesForSources(workspaceId, pull.value(), requested);
+            assertThat(visible).containsOnlyKeys(committer, unrelated);
+            assertThat(visible.get(committer))
+                    .containsExactlyInAnyOrder(identity(provider, "42", null), identity(provider, "84", null));
+            assertThat(visible.get(unrelated)).containsExactly(identity(provider, "84", null));
+        });
 
         var retained = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("retained-source-privacy"));
         long retainedId = Objects.requireNonNull(retained.getId());
-        var retainedItem = WorkFixtures.supply(retainedId, WorkFixtures.active(retainedId, pull), pull, "995204", null);
-        assertThat(retainedItem.itemId()).isNotEqualTo(committer);
-        assertThat(owner.identitiesForSources(retainedId, pull.value(), requested))
+        var retainedItem = WorkFixtures.supply(
+                retainedId, WorkFixtures.active(retainedId, pull), pull, Long.toString(1_000_000L + committer), null);
+        assertThat(retainedItem.itemId()).isNotEqualTo(Objects.requireNonNull(items.get(committer)).itemId());
+        inWorkspace(retainedId, () -> assertThat(owner.identitiesForSources(retainedId, pull.value(), requested))
                 .containsOnlyKeys(committer, unrelated)
-                .allSatisfy((id, people) -> assertThat(people).isEmpty());
+                .allSatisfy((id, people) -> assertThat(people).isEmpty()));
 
         Account administrator = new Account("Administrator");
         administrator.setOrganizationAdmin(true);
@@ -434,15 +431,30 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         var request = personData.preview(administratorId, null, List.of(identity(provider, "42", null)));
         personData.requestErasure(request.request().getId(), administratorId, true, false);
-        for (long itemId : scope.scmArtifactIds()) {
-            assertThat(sources.isSuppressed(workspaceId, pull.value(), itemId)).isTrue();
-            assertThat(sources.isSuppressed(-1, pull.value(), itemId)).isFalse();
-        }
-        assertThat(sources.isSuppressed(workspaceId, pull.value(), unrelated)).isFalse();
+        inWorkspace(workspaceId, () -> {
+            for (long rowId : scope.scmArtifactIds()) {
+                assertThat(sources.isSuppressed(workspaceId, pull.value(), rowId)).isTrue();
+            }
+            assertThat(sources.isSuppressed(workspaceId, pull.value(), unrelated)).isFalse();
+            assertThat(sources.suppressedItems(workspaceId, pull, items.values()))
+                    .containsExactlyInAnyOrderElementsOf(scope.scmArtifactIds().stream()
+                            .map(id -> Objects.requireNonNull(items.get(id)).itemId())
+                            .toList());
+        });
+        inWorkspace(retainedId, () -> {
+            for (long rowId : scope.scmArtifactIds()) {
+                assertThat(sources.isSuppressed(retainedId, pull.value(), rowId)).isFalse();
+            }
+        });
         personData.run(request.request().getId());
         assertThat(personData.get(request.request().getId()).request().getState())
                 .isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(users.findById(other.getId()).orElseThrow().getLogin()).doesNotStartWith("erased:");
+    }
+
+    private void inWorkspace(long workspaceId, Runnable read) {
+        OrganizationJobs.workspace(workspaceId)
+                .run(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> read.run()));
     }
 
     @Test
