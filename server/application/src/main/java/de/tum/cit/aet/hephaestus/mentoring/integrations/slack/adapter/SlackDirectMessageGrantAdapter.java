@@ -99,7 +99,7 @@ class SlackDirectMessageGrantAdapter implements DirectMessagePermission {
                             .noneMatch(link -> grant.slackUserId().equals(link.providerUserKey())
                                     && active.orElseThrow().teamId().equals(link.providerTeamId())
                                     && provider.filter(link.serverId()::equals).isPresent())) {
-                grants.revokeMember(grant.workspaceId(), event.accountId());
+                grants.revokeUnlinked(event.accountId(), grant);
             }
         }
     }

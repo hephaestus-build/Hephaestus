@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -80,6 +81,21 @@ public class SlackDirectMessageGrants {
                         .param(workspace)
                         .param(account)
                         .update());
+    }
+
+    /** Unlink runs as the account that owns the grant, including when its memberships span workspaces. */
+    public void revokeUnlinked(long account, Grant grant) {
+        owners.ofJob(account);
+        jdbc.sql("""
+                DELETE FROM slack.direct_message_grant
+                WHERE workspace_id=? AND account_id=? AND connection_id=? AND slack_user_id=? AND granted_at=?
+                """)
+                .param(grant.workspaceId())
+                .param(account)
+                .param(grant.connectionId())
+                .param(grant.slackUserId())
+                .param(Timestamp.from(grant.grantedAt()))
+                .update();
     }
 
     public void disconnect(long workspace, long connection) {

@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.AccountService;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExport;
@@ -113,9 +112,6 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
 
     @Autowired
     private MembershipService memberships;
-
-    @Autowired
-    private AccountService accounts;
 
     @Autowired
     private SlackDirectMessageErasureAdapter export;
@@ -375,9 +371,48 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
     void shouldRevokeWhenTheOwnerUnlinksThatSlackAccount() {
         put().expectStatus().isOk().expectBody(Void.class);
 
-        accounts.unlinkIdentity(account, link);
+        User other = persistUser("grant-neighbor-" + System.nanoTime());
+        TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identities, other);
+        ensureMembership(workspace, other, Membership.WorkspaceRole.MEMBER);
+        long neighbor = accountId(other);
+        link("UNEIGHBOR", neighbor);
+        directMessage.grant(
+                workspace.getId(),
+                neighbor,
+                preferences.forWorkspace(neighbor, workspace.getWorkspaceSlug()).bindingRevision());
+        var neighborGrant = grants.find(workspace.getId(), neighbor).orElseThrow();
 
-        assertThat(rows()).isZero();
+        var second = createWorkspace("second-" + System.nanoTime(), "Second", "second-org", AccountType.ORG, other);
+        memberships.createMembership(second, account, Membership.WorkspaceRole.MEMBER);
+        String otherTeam = "TGRANT" + TEAMS.incrementAndGet();
+        var slack = ConnectionFixtures.slack(second.getId(), new SlackConfig(otherTeam, "UBOT", null, "Slack", null));
+        ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
+        connections.saveAndFlush(slack);
+        link("UELSEWHERE", account, otherTeam);
+        directMessage.grant(
+                second.getId(),
+                account,
+                preferences.forWorkspace(account, second.getWorkspaceSlug()).bindingRevision());
+        var otherGrant = grants.find(second.getId(), account).orElseThrow();
+
+        for (var expected : List.of(HttpStatus.NO_CONTENT, HttpStatus.NOT_FOUND)) {
+            http.delete()
+                    .uri("/user/identities/{id}", link)
+                    .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + account))
+                    .exchange()
+                    .expectStatus()
+                    .isEqualTo(expected);
+            assertThat(rows()).isZero();
+            assertThat(grants.find(workspace.getId(), neighbor)).contains(neighborGrant);
+            assertThat(grants.find(second.getId(), account)).contains(otherGrant);
+        }
+
+        delivery.startMessage(workspace.getId(), account, UUID.randomUUID(), "Review the example.", Instant.now());
+        assertThat(count("""
+                SELECT count(*) FROM agent_action
+                WHERE subject_account_id=? AND workspace_id=? AND kind='INTEGRATION'
+                  AND payload->'source'->>'action'='slack.direct'
+                """)).isZero();
     }
 
     @Test
@@ -650,6 +685,10 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     private long link(String slackUserId, long owner) {
+        return link(slackUserId, owner, team);
+    }
+
+    private long link(String slackUserId, long owner, String slackTeam) {
         var provider = providers
                 .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
                 .orElseGet(() ->
@@ -657,7 +696,7 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
         var identity = new Identity();
         identity.setAccount(accountRepository.findById(owner).orElseThrow());
         identity.setServerId(Objects.requireNonNull(provider.getId()));
-        identity.setProviderTeamId(team);
+        identity.setProviderTeamId(slackTeam);
         identity.setProviderUserKey(slackUserId);
         return Objects.requireNonNull(identities.saveAndFlush(identity).getId());
     }
