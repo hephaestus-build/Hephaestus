@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
@@ -68,6 +69,10 @@ public class ReviewDue {
 
     /** Both the publication and the timer use the same claim. No source read holds the claim transaction open. */
     public void run(long workspace, long item, UUID id, Instant now, boolean enabled, Instant retired) {
+        OrganizationJobs.workspace(workspace).run(() -> offer(workspace, item, id, now, enabled, retired));
+    }
+
+    private void offer(long workspace, long item, UUID id, Instant now, boolean enabled, Instant retired) {
         UUID token = UUID.randomUUID();
         var claim = transactions.write(() -> acquire(workspace, item, id, token, now, enabled, retired));
         if (claim == null) return;
