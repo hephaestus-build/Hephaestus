@@ -304,7 +304,7 @@ export function FigmaConnection({
 							problem={entry.problem}
 							notEnabled={entry.noActionReason === "NOT_ENABLED"}
 						/>
-						{active && connectionId !== undefined && (
+						{active && entry.noActionReason !== "APP_UNAVAILABLE" && connectionId !== undefined && (
 							<Selections
 								key={connectionId}
 								workspaceSlug={workspaceSlug}
@@ -322,7 +322,11 @@ export function FigmaConnection({
 								id={id}
 								variant={active ? "outline" : "default"}
 								pending={connect.isPending}
-								disabled={entry.noActionReason === "NOT_ENABLED" || disconnect.isPending}
+								disabled={
+									entry.noActionReason === "NOT_ENABLED" ||
+									entry.noActionReason === "APP_UNAVAILABLE" ||
+									disconnect.isPending
+								}
 								onClick={() => connect.mutate({ path: { workspaceSlug }, body: { kind: "FIGMA" } })}
 							>
 								{active ? "Reconnect Figma" : "Connect Figma"}

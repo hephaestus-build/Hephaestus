@@ -6,7 +6,16 @@ import {
 	useQueryClient,
 } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { ArchiveRestore, Building2, ChartColumn, Gauge, Globe, KeyRound, Mail } from "lucide-react";
+import {
+	ArchiveRestore,
+	Blocks,
+	Building2,
+	ChartColumn,
+	Gauge,
+	Globe,
+	KeyRound,
+	Mail,
+} from "lucide-react";
 import { useState } from "react";
 import { OrganizationsCard } from "@/areas/accounts/admin/instance/OrganizationsCard";
 import { useOrganizationSettings } from "@/areas/accounts/hooks/use-organization-settings";
@@ -15,6 +24,7 @@ import { SettingsSections } from "@/components/patterns/page/SettingsSections";
 import { filedUnder } from "@/hooks/use-pending-mutation-ids";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { toast } from "@/lib/toast";
+import { IntegrationApps } from "./-IntegrationApps";
 
 import {
 	adminConfirmPublicAddressMutation,
@@ -569,6 +579,12 @@ function WorkspaceSettingsPage() {
 						label: "Organizations",
 						icon: <Building2 aria-hidden />,
 						content: <OrganizationsCard {...organizations} />,
+					},
+					{
+						id: "integration-apps",
+						label: "Integration apps",
+						icon: <Blocks aria-hidden />,
+						content: <IntegrationApps scope="instance" />,
 					},
 					{
 						id: "public-address",

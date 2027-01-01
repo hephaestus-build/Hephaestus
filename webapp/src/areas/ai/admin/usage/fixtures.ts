@@ -15,6 +15,7 @@ export function adminUsageReport(month: string, workspaces: AdminWorkspaceLlmUsa
 	return {
 		month,
 		workspaces,
+		organizations: [],
 		installation: {
 			monthlyBudgetUsd: 25,
 			choice: "ADMIN",

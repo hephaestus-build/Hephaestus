@@ -117,13 +117,18 @@ export function OutlineConnectCard({
 	const [serverUrl, setServerUrl] = useState(initialServerUrl);
 	const [token, setToken] = useState("");
 	const notEnabled = noActionReason === "NOT_ENABLED";
+	const unavailable = noActionReason === "APP_UNAVAILABLE";
 	const connected = connection !== undefined;
 	const connectionState = connection?.state;
 	const connectionLabel = isVisibleReference(connection?.reference)
 		? connection.displayName
 		: undefined;
-	const isConnectionActive = connectionState === "ACTIVE" && !notEnabled;
-	const stateLabel = connectionState === "ACTIVE" ? "connected" : "status unknown";
+	const isConnectionActive = connectionState === "ACTIVE" && !notEnabled && !unavailable;
+	const stateLabel = unavailable
+		? "paused"
+		: connectionState === "ACTIVE"
+			? "connected"
+			: "status unknown";
 	const [confirming, setConfirming] = useState<DisconnectTarget | null>(null);
 	const keepFocusOnPage = useFocusOnLeave(OUTLINE_HEADING_ID);
 
@@ -163,10 +168,12 @@ export function OutlineConnectCard({
 								</span>
 							</div>
 
-							<OutlineTokenPanel
-								apiKeyStatus={apiKeyStatus}
-								loading={tokenState?.status === "loading"}
-							/>
+							{!unavailable && (
+								<OutlineTokenPanel
+									apiKeyStatus={apiKeyStatus}
+									loading={tokenState?.status === "loading"}
+								/>
+							)}
 
 							{isConnectionActive && (
 								<ReplaceOutlineKeyForm
@@ -187,7 +194,7 @@ export function OutlineConnectCard({
 									to an hour.
 								</p>
 							)}
-							{!isConnectionActive && !notEnabled && (
+							{!isConnectionActive && !notEnabled && !unavailable && (
 								// The server stores a key only on an active connection.
 								<p className="text-sm text-muted-foreground">
 									You can replace the API key only while the Outline connection is active.

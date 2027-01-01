@@ -95,7 +95,7 @@ export function OutlineConnection({
 							/>
 						)}
 
-						{hasConnection && (
+						{hasConnection && outline.entry?.noActionReason !== "APP_UNAVAILABLE" && (
 							<WorkspaceSyncStatusHeader
 								label={name}
 								notEnabled={notEnabled}
