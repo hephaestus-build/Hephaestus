@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.platform.telemetry.logging;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.ai.usage.metrics.AgentMetrics;
-import de.tum.cit.aet.hephaestus.platform.backup.BackupSchedules;
+import de.tum.cit.aet.hephaestus.operations.health.backup.BackupSchedules;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;

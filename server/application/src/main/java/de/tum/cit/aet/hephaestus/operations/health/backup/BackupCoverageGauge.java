@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.platform.backup;
+package de.tum.cit.aet.hephaestus.operations.health.backup;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.CoreMetrics;

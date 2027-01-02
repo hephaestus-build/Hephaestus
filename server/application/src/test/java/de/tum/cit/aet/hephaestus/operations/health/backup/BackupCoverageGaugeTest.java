@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.platform.backup;
+package de.tum.cit.aet.hephaestus.operations.health.backup;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

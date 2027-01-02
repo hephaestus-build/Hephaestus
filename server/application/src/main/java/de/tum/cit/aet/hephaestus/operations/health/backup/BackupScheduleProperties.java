@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.platform.backup;
+package de.tum.cit.aet.hephaestus.operations.health.backup;
 
 import jakarta.validation.constraints.Pattern;
 import java.util.List;

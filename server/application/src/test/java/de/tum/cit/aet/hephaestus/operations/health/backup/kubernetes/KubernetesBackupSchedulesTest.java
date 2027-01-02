@@ -1,9 +1,9 @@
-package de.tum.cit.aet.hephaestus.platform.backup.kubernetes;
+package de.tum.cit.aet.hephaestus.operations.health.backup.kubernetes;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.platform.backup.BackupSchedules;
+import de.tum.cit.aet.hephaestus.operations.health.backup.BackupSchedules;
 import de.tum.cit.aet.hephaestus.testconfig.NoRequestRetries;
 import io.fabric8.kubernetes.api.model.batch.v1.CronJob;
 import io.fabric8.kubernetes.api.model.batch.v1.CronJobBuilder;

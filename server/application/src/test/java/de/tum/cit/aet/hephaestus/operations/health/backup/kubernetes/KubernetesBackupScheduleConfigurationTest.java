@@ -1,10 +1,10 @@
-package de.tum.cit.aet.hephaestus.platform.backup.kubernetes;
+package de.tum.cit.aet.hephaestus.operations.health.backup.kubernetes;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.platform.backup.BackupScheduleMonitor;
-import de.tum.cit.aet.hephaestus.platform.backup.BackupScheduleProperties;
-import de.tum.cit.aet.hephaestus.platform.backup.BackupSchedules;
+import de.tum.cit.aet.hephaestus.operations.health.backup.BackupScheduleMonitor;
+import de.tum.cit.aet.hephaestus.operations.health.backup.BackupScheduleProperties;
+import de.tum.cit.aet.hephaestus.operations.health.backup.BackupSchedules;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;

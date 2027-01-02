@@ -1,6 +1,6 @@
-package de.tum.cit.aet.hephaestus.platform.backup.kubernetes;
+package de.tum.cit.aet.hephaestus.operations.health.backup.kubernetes;
 
-import de.tum.cit.aet.hephaestus.platform.backup.BackupScheduleProperties;
+import de.tum.cit.aet.hephaestus.operations.health.backup.BackupScheduleProperties;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.fabric8.kubernetes.client.Config;
 import io.fabric8.kubernetes.client.ConfigBuilder;

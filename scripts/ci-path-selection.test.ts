@@ -279,7 +279,7 @@ void test("a change to runtime deployment runs the lowest minor and Calico", asy
 		// The `small` profile, the external PostgreSQL or Calico's host name gives these classes another value.
 		`${java}/accounts/signin/auth/AuthProperties.java`,
 		`${java}/operations/releases/ReleaseProperties.java`,
-		`${java}/platform/backup/BackupScheduleProperties.java`,
+		`${java}/operations/health/backup/BackupScheduleProperties.java`,
 		`${java}/platform/persistence/DatabaseVolumeProperties.java`,
 		`${java}/platform/web/ApplicationProperties.java`,
 		`${java}/platform/web/CorsProperties.java`,
