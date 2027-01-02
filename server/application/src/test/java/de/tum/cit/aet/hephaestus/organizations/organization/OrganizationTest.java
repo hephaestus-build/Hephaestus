@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import tools.jackson.databind.json.JsonMapper;
@@ -96,6 +97,25 @@ class OrganizationTest {
             })
     void refusesInvalidHosts(String host) {
         assertThatThrownBy(() -> new Organization("School", host, false)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void shouldReturnServiceUnavailableBeforeAuthenticationWhenTheHostLookupFails() throws Exception {
+        var directory = mock(OrganizationDirectory.class);
+        when(directory.forRequest(SECOND.host())).thenThrow(new DataAccessResourceFailureException("database details"));
+        var request = new MockHttpServletRequest("GET", "/api/user");
+        request.setServerName(SECOND.host());
+        var response = new MockHttpServletResponse();
+        var mapper = JsonMapper.builder().build();
+        new OrganizationFilter(directory, mapper, webhook -> false).doFilter(request, response, (req, res) -> {
+            throw new AssertionError("Unexpected authentication");
+        });
+        assertThat(response.getStatus()).isEqualTo(503);
+        assertThat(response.getContentType()).startsWith("application/problem+json");
+        assertThat(mapper.readTree(response.getContentAsString()).path("status").asInt())
+                .isEqualTo(503);
+        assertThat(response.getContentAsString()).doesNotContain("database details", SECOND.host());
+        assertThat(OrganizationContext.current()).isEmpty();
     }
 
     @Test
