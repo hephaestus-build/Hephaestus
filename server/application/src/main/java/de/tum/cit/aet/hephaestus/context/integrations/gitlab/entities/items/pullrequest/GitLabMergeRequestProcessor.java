@@ -307,7 +307,13 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
             eventPublisher.publishEvent(
                     new ScmDomainEvent.PullRequestReviewRequested(data, person.getId(), at, acted.withSourceKey(key)));
         }
-        for (ProviderUser person : people(removed, serverId)) {
+        for (GitLabWebhookUser named : removed) {
+            Long id = named.id();
+            if (id == null || gitLabUserService.erased(serverId, id)) continue;
+            // A delivery reads from GitLab only the people who are listed now, so this person has the stored row.
+            ProviderUser person =
+                    userRepository.findByNativeIdAndServerId(id, serverId).orElse(null);
+            if (person == null) continue;
             var key = ScmEventIdentity.request(mergeRequest.getId(), "request_removed", false, person.getId(), at);
             eventPublisher.publishEvent(
                     new ScmDomainEvent.PullRequestReviewRequestRemoved(data, person.getId(), acted.withSourceKey(key)));

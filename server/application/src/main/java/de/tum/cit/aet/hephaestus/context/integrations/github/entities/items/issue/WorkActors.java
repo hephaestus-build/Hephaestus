@@ -47,6 +47,7 @@ public interface WorkActors extends Repository<Issue, Long> {
     int closedPullRequest(long pullRequestId, Instant closedAt, long closedBy);
 
     /** Whether the request of this person still stands and nobody has dated it. */
+    @WorkspaceAgnostic("Sync reads who was asked on one shared mirror row that it just wrote")
     @Query(value = """
         SELECT EXISTS (SELECT 1 FROM github.requested_reviewer
           WHERE pull_request_id = :workId AND user_id = :reviewer AND requested_at IS NULL)
@@ -54,6 +55,7 @@ public interface WorkActors extends Repository<Issue, Long> {
     boolean personUndated(long workId, long reviewer);
 
     /** As {@link #personUndated}, for a team by the provider's own id. */
+    @WorkspaceAgnostic("Sync reads who was asked on one shared mirror row that it just wrote")
     @Query(value = """
         SELECT EXISTS (SELECT 1 FROM github.requested_team r JOIN github.team t ON t.id = r.team_id
           WHERE r.pull_request_id = :workId AND t.server_id = :serverId AND t.native_id = :team
