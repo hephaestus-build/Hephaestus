@@ -16,6 +16,8 @@ import {
 } from "./check-architecture-debt.ts";
 import { debtBase } from "./lib/debt-ratchet.ts";
 import { environmentForGitFixture } from "./lib/git-environment.ts";
+import { javaChanges, MODULE_MAP } from "./lib/java-imports.ts";
+import { moduleGraph } from "./lib/module-graph.ts";
 
 // CI sets the base of the pull request, which no fixture has.
 process.env.PR_BASE_SHA = "";
@@ -34,6 +36,7 @@ function gateOn(cwd: string) {
 
 for (const name of [
 	"moved-mentoring-packages.txt",
+	"foreign-uses.txt",
 	"server-parts.txt",
 	"review-cases.txt",
 	"learning-workflows.txt",
@@ -56,11 +59,54 @@ for (const name of [
 
 void test("each server exception keeps its owner", () => {
 	const listed = `${DEBT_MARKER}\nfolder learning/adapter | Learning`;
+	assert.match(
+		baselineCount(
+			"server-parts.txt",
+			listed.replace("Learning", "Reviews"),
+			listed,
+		)[0]?.problems.join(",") ?? "",
+		/owner/u,
+	);
+	assert.deepEqual(baselineCount("server-parts.txt", listed, listed)[0]?.problems, []);
 	const withoutOwner = `${DEBT_MARKER}\nfolder learning/adapter`;
 	assert.match(
 		baselineCount("server-parts.txt", withoutOwner, listed)[0]?.problems.join(",") ?? "",
 		/owner/u,
 	);
+});
+
+void test("new classes and test imports respect the same part boundary as production", () => {
+	const graph = moduleGraph(
+		"notifications\t-\tNotices\nnotifications/subscriptions\tnotifications\tOptions\nnotifications/delivery\tnotifications notifications/subscriptions\tSend",
+	);
+	const folders = new Set(["folder learning/adapter"]);
+	for (const tree of ["main", "test"]) {
+		const root = `server/application/src/${tree}/java/de/tum/cit/aet/hephaestus`;
+		const subscriptions = `${root}/notifications/subscriptions/nested/Options.java`;
+		const type = "de.tum.cit.aet.hephaestus.notifications.delivery.Email";
+		for (const code of [
+			`import ${type};`,
+			`import static ${type}.SENDER;`,
+			`String s = ${type}.SENDER;`,
+			`record Nested(List<${type}> messages) {}`,
+		]) {
+			assert.equal(javaChanges(graph, subscriptions, code, undefined, folders).length, 1);
+			assert.deepEqual(
+				javaChanges(
+					graph,
+					subscriptions,
+					code.replace(".delivery.", ".subscriptions."),
+					undefined,
+					folders,
+				),
+				[],
+			);
+			assert.deepEqual(javaChanges(graph, subscriptions, `// ${code}`, undefined, folders), []);
+		}
+		const file = `${root}/learning/adapter/Extra.java`;
+		assert.equal(javaChanges(graph, file, "class Extra {}", undefined, folders).length, 1);
+		assert.deepEqual(javaChanges(graph, file, "class Extra {}", "class Extra {}", folders), []);
+	}
 });
 
 void test("only the listed callers can follow a Git type to its new package", () => {
@@ -72,6 +118,12 @@ void test("only the listed callers can follow a Git type to its new package", ()
 			"server-parts.txt",
 			[DEBT_MARKER, ...rows].join("\n"),
 			`${DEBT_MARKER}\n${old}`,
+			new Map([
+				[
+					"context.integrations.git.sync.GitCloneUrl",
+					"context.integrations.git.workdir.GitCloneUrl",
+				],
+			]),
 		)[0]?.problems;
 	assert.deepEqual(problems(moved), []);
 	assert.equal(problems(old, moved)?.length, 1);
@@ -87,20 +139,92 @@ void test("moving a review tool dependency does not grant another tool access", 
 			"server-parts.txt",
 			[DEBT_MARKER, entry].join("\n"),
 			[DEBT_MARKER, before].join("\n"),
+			new Map([["reviews.runs.WorkReadAccess", "reviews.review.WorkReadAccess"]]),
 		)[0]?.problems;
 	assert.deepEqual(problems(moved), []);
 	assert.equal(problems(moved.replace("GetReviewCallTool", "ListReviewCallsTool"))?.length, 1);
 });
 
+const javaRoot = "server/application/src/main/java/de/tum/cit/aet/hephaestus";
+
+void test("a moved Java test keeps its old import but cannot add another refused use", (t) => {
+	const { gate, git, write } = listGate(t, { "foreign-uses.txt": "# No uses remain." });
+	const root = javaRoot.replace("/main/", "/test/");
+	const old = `${root}/notifications/subscriptions/OptionsTest.java`;
+	const moved = `${root}/notifications/subscriptions/email/OptionsTest.java`;
+	const source = `package de.tum.cit.aet.hephaestus.notifications.subscriptions;
+import de.tum.cit.aet.hephaestus.notifications.delivery.Email;
+class OptionsTest {
+    private final Email email = new Email();
+    String address() {
+        return email.address();
+    }
+}
+`;
+	write(
+		MODULE_MAP,
+		"notifications\t-\tNotices\nnotifications/subscriptions\tnotifications\tOptions\nnotifications/delivery\tnotifications notifications/subscriptions\tSend",
+	);
+	write(old, source);
+	git("add", "--all");
+	git("commit", "--quiet", "-m", "record imports");
+	git("rm", old);
+	const changed = source.replace("subscriptions;", "subscriptions.email;");
+	write(moved, changed);
+	git("add", moved);
+	assert.ok(gate().passed);
+	write(
+		moved,
+		changed.replace(
+			"class OptionsTest",
+			"import de.tum.cit.aet.hephaestus.notifications.delivery.Sender;\nclass OptionsTest",
+		),
+	);
+	const result = gate();
+	assert.match(result.output, /cannot use notifications\.delivery\.Sender/u);
+	assert.doesNotMatch(result.output, /cannot use notifications\.delivery\.Email/u);
+});
+
+void test("a hidden type can move only with the same caller and without its old entry", (t) => {
+	const name = "foreign-uses.txt";
+	const old = "mentoring -> de.tum.cit.aet.hephaestus.reviews.checks.Check";
+	const moved = old.replace(".Check", ".Result");
+	const { gate, git, write, list } = listGate(t, { [name]: old });
+	const file = `${javaRoot}/reviews/checks/Check.java`;
+	write(file, "package de.tum.cit.aet.hephaestus.reviews.checks;\nclass Check {}\n");
+	git("add", "--all");
+	git("commit", "--quiet", "-m", "record hidden type");
+	git("update-ref", "refs/remotes/origin/main", "HEAD");
+	list(name, moved);
+	assert.match(gate().output, /cannot take/u);
+	git("mv", file, file.replace("Check.java", "Result.java"));
+	write(
+		file.replace("Check.java", "Result.java"),
+		"package de.tum.cit.aet.hephaestus.reviews.checks;\nclass Result {}\n",
+	);
+	assert.ok(gate().passed);
+	list(name, moved, old);
+	assert.match(gate().output, /grew from 1 to 2/u);
+	list(name, moved, moved.replace("mentoring", "profile"));
+	assert.match(gate().output, /grew from 1 to 2/u);
+	list(name, moved.replace("mentoring", "profile"));
+	assert.match(gate().output, /cannot take/u);
+});
+
 void test("a renamed Git dependency must have existed throughout the pull request", (t) => {
-	const { gate, list, git } = listGate(t, { "foreign-uses.txt": "# No uses remain." });
+	const { gate, list, git, write } = listGate(t, { "foreign-uses.txt": "# No uses remain." });
 	const name = "server-parts.txt";
 	const old =
 		"context.entities.items.integrations.scm.git.GitCommits -> context.integrations.git.commit.CommitDetails | Context";
 	const moved = old.replace(".commit.", ".entities.");
+	const file = `${javaRoot}/context/integrations/git/commit/CommitDetails.java`;
+	write(file, "class CommitDetails {}");
 	list(name, old);
 	git("add", "--all");
 	git("commit", "--quiet", "-m", "record Git calls");
+	git("rm", file);
+	write(file.replace("/commit/", "/entities/"), "class CommitDetails {}");
+	git("add", "--all");
 	list(name, moved);
 	assert.ok(gate().passed);
 	git("commit", "--quiet", "-am", "move commit details");
@@ -248,7 +372,7 @@ void test("a branch answers for its own entries, not for the ones that main remo
 		foreign("A -> B", "A -> integration.slack.B");
 		assert.match(gate().output, /foreign-uses\.txt grew from 1 to 2/u);
 		foreign("A -> integration.slack.B");
-		assert.ok(gate().passed, "a renamed use");
+		assert.match(gate().output, /cannot take A -> integration.slack.B/u);
 		foreign();
 		assert.ok(gate().passed, "a shorter list");
 
@@ -283,7 +407,7 @@ function listGate(t: TestContext, lists: Record<string, string>) {
 	git("update-ref", "refs/remotes/origin/main", "HEAD");
 	const gate = () => gateOn(cwd);
 	const removeList = (name: string) => rmSync(path.join(cwd, BASELINE_DIRECTORY, name));
-	return { gate, removeList, list, git };
+	return { gate, removeList, list, git, write };
 }
 
 void test("a list with only a header and comments can be deleted", (t) => {

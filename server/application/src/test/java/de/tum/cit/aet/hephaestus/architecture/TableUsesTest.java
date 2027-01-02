@@ -113,6 +113,42 @@ class TableUsesTest {
                         read("after_identifier"));
     }
 
+    private static final class Queries {
+        private static final String PREFERENCE = "feedback_preference";
+
+        static List<String> reads() {
+            return List.of(
+                    "SELECT * FROM learning_goal",
+                    "select * from own_note",
+                    "select * FrOm \"public\".\"" + PREFERENCE + "\"",
+                    "select * from notification_subscription");
+        }
+    }
+
+    @Test
+    void shouldCheckFoldedStatementsAndQuotedNamesInTheCallingModule() throws IOException {
+        var statements = TableUses.compiledStatements(
+                HephaestusArchitectureTest.classesWithTests.get(Queries.class), TableUses.STATEMENT);
+        assertThat(statements).containsAll(Queries.reads());
+        var schema = new Schema(
+                Map.of(
+                        "learning_goal",
+                        name("profile"),
+                        "own_note",
+                        name("profile"),
+                        "feedback_preference",
+                        name("profile"),
+                        "notification_subscription",
+                        name("notifications")),
+                Map.of());
+        var uses = TableUses.inSource(Map.of(name("notifications.subscriptions.Reader"), statements), schema);
+        assertThat(TableUses.violations(TableUses.refused(uses, ServerParts.read(), schema)))
+                .containsExactlyInAnyOrder(
+                        "notifications.subscriptions.Reader -> profile learning_goal reads",
+                        "notifications.subscriptions.Reader -> profile own_note reads",
+                        "notifications.subscriptions.Reader -> profile feedback_preference reads");
+    }
+
     @Test
     void shouldFindAnEntityInEveryFormOfJpql() {
         var entities = Map.of("Review", "review", "Result", "result", "Feedback", "feedback");

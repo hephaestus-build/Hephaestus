@@ -93,6 +93,16 @@ record ServerParts(Map<String, Set<String>> edges, Map<String, Set<String>> allo
                 throw new IllegalStateException("Class at module root: " + path);
             }
             if (!allowed.containsKey(module)) throw new IllegalStateException("Unknown module: " + path);
+            for (int i = 1; i < path.getNameCount() - 1; i++) {
+                if (Set.of("util", "utils", "hooks", "lib", "admin")
+                        .contains(path.getName(i).toString()))
+                    throw new IllegalStateException("Folder by implementation type: " + path);
+            }
+            if (module.equals("context")
+                    && part.equals("integrations")
+                    && path.getNameCount() > 3
+                    && !edges.containsKey("context/integrations/" + path.getName(2)))
+                throw new IllegalStateException("Unknown tool: " + path);
             if (!edges.containsKey(module + "/" + part)) misplaced.add("folder " + module + "/" + part);
         }
         if (!missing.isEmpty()) throw new IllegalStateException("Remove missing module entries: " + missing);
