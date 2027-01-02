@@ -41,10 +41,12 @@ export function problemCount(count: number): string {
 }
 
 export function trialSummary({ summary, detailWithheldReason }: TrialOutcome): string {
-	if (detailWithheldReason === "SOURCE_REMOVED")
+	if (detailWithheldReason === "SOURCE_REMOVED") {
 		return "The work was removed, so the details are hidden.";
-	if (detailWithheldReason === "ACCESS_REQUIRED")
+	}
+	if (detailWithheldReason === "ACCESS_REQUIRED") {
 		return "You need access to the work to see the details.";
+	}
 	return summary || "Details are not available right now.";
 }
 
