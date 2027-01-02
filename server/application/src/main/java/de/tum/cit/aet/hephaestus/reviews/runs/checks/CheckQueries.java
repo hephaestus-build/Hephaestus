@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.reviews.findings;
+package de.tum.cit.aet.hephaestus.reviews.runs.checks;
 
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckQueryFilter;
 import de.tum.cit.aet.hephaestus.reviews.checks.ProblemQueryFilter;

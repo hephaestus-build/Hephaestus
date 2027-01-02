@@ -22,7 +22,7 @@ import de.tum.cit.aet.hephaestus.reviews.checks.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
-import de.tum.cit.aet.hephaestus.reviews.findings.CheckQueries;
+import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckQueries;
 import de.tum.cit.aet.hephaestus.reviews.findings.dto.CheckListDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewTestData;

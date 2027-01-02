@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckSort;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewListSort;
-import de.tum.cit.aet.hephaestus.reviews.findings.CheckQueries;
 import de.tum.cit.aet.hephaestus.reviews.findings.model.Finding;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewPracticeFilters;
 import jakarta.persistence.EntityManager;
