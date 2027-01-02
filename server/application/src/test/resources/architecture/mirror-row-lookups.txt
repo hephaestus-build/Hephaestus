@@ -65,7 +65,6 @@ context.entities.items.scm.domain.item.ScmItemRows#join -> StoredWorkReader#repo
 context.entities.items.scm.domain.item.ScmItemRows#join -> StoredWorkReader#sources | HELD the ids come from items of the workspace
 context.access.scm.ScmRepositoryAccess#claim -> StoredWorkReader#claimForIndex | CHECKED the method first checks that the workspace monitors the repository
 context.integrations.git.privacy.GitRepositoryHistoryPersonDataStore#export -> StoredWorkReader#repositories | NO_REQUEST an export of a person names the repositories of their own commits
-context.entities.items.scm.workspace.ExcludedRepositoryWithdrawalService#withdrawHoldings -> StoredWorkReader#repositoryId | NO_REQUEST an instance admin excluded the repository from every workspace
 context.entities.items.scm.workspace.adapter.ItemReadersAdapter#undivided -> StoredWorkReader#repositories | HELD the ids are the sources of repository items of the workspace
 context.entities.items.scm.workspace.adapter.RepositoryRemovalRecoveryAdapter#removeStoppedProjectAgain -> StoredWorkReader#repository | NO_REQUEST the recovery after a restore names a recorded removal
 context.integrations.git.sync.CommitDetailsPersister#capture -> CommitRepository#deleteFileChanges | NO_REQUEST a sync or webhook writes the row that the provider named
