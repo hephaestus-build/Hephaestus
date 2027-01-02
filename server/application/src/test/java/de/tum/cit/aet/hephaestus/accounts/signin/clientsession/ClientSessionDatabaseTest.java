@@ -15,6 +15,8 @@ import de.tum.cit.aet.hephaestus.accounts.signin.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.context.queries.ItemImports;
 import de.tum.cit.aet.hephaestus.learning.practice.ReviewPracticeFilterConfiguration;
 import de.tum.cit.aet.hephaestus.platform.privacy.AccountErasure;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorPlaces;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.InPlaceActorPlaces;
 import de.tum.cit.aet.hephaestus.testconfig.NativeOrganization;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
@@ -324,6 +326,11 @@ class ClientSessionDatabaseTest {
         @Bean
         AccountErasure accountErasure() {
             return mock(AccountErasure.class);
+        }
+
+        @Bean
+        ActorPlaces actorPlaces(JdbcTemplate jdbc) {
+            return new InPlaceActorPlaces(jdbc);
         }
 
         @Bean
