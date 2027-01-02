@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemEventService;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
-import de.tum.cit.aet.hephaestus.context.queries.ItemEventService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;

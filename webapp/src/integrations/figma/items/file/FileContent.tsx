@@ -2,20 +2,19 @@ import type { ReactElement } from "react";
 import type { FigmaFilePage } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
+import { formatDateTime } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
+import { hasText } from "@/lib/text";
+
+import { depths, opensAlone, partText } from "./file-parts";
 
 interface Props {
-	state: PanelState<Pick<FigmaFilePage, "parts" | "gap" | "image">>;
-	partLink?: (anchor: string) => ReactElement;
-	history?: {
-		before: string[];
-		onEarlier: (id: string) => void;
-		onNewer: () => void;
-	};
+	state: PanelState<Pick<FigmaFilePage, "parts" | "versions" | "gap" | "image">>;
+	/** Links a frame by its node. Without it, the frames are plain text. */
+	partLink?: (node: string) => ReactElement;
 }
 
 function gapText(reason: string) {
@@ -35,7 +34,7 @@ function gapText(reason: string) {
 	}
 }
 
-export function FileContent({ state, partLink, history }: Props) {
+export function FileContent({ state, partLink }: Props) {
 	if (state.status === "loading") {
 		return (
 			<LoadingRegion label="Opening Figma…">
@@ -46,62 +45,49 @@ export function FileContent({ state, partLink, history }: Props) {
 	if (state.status === "error") {
 		return <QueryErrorAlert title="Couldn’t open this part of the design" {...state} />;
 	}
-	const last = state.parts.at(-1)?.place;
-	const earlier =
-		history !== undefined &&
-		state.gap === "INCOMPLETE" &&
-		last !== undefined &&
-		/^\d{1,30}$/u.test(last) &&
-		!history.before.includes(last);
 	const picture = state.image;
-	const text = state.parts.filter((part) => part.kind !== "IMAGE");
+	const text = state.parts.filter((part) => part.format !== "IMAGE");
+	const depth = depths(text);
+	const title = text[0]?.content.trim();
+	const versions = state.versions ?? [];
+	const empty = text.length === 0 && versions.length === 0;
 	return (
 		<div className="grid min-w-0 gap-4" data-agent-hidden>
 			{picture && (picture.mimeType === "image/png" || picture.mimeType === "image/jpeg") && (
 				<img
 					className="mx-auto max-h-[60vh] max-w-full rounded-lg border object-contain"
 					src={`data:${picture.mimeType};base64,${picture.data}`}
-					alt={text[0]?.content.trim() ?? "Figma frame"}
+					alt={hasText(title) ? title : "Figma frame"}
 				/>
 			)}
-			{state.gap && !earlier && (
+			{state.gap && (
 				<Alert variant="warning">
 					<AlertTitle>
-						{text.length === 0 ? "Couldn’t open this part" : "Some details are unavailable"}
+						{empty ? "Couldn’t open this part" : "Some details are unavailable"}
 					</AlertTitle>
 					<AlertDescription>{gapText(state.gap)}</AlertDescription>
 				</Alert>
 			)}
-			{!state.gap && state.parts.length === 0 && (
-				<p className="text-sm text-muted-foreground">
-					{(history?.before.length ?? 0) > 0 ? "No earlier versions." : "Nothing here yet."}
-				</p>
-			)}
+			{!state.gap && empty && <p className="text-sm text-muted-foreground">Nothing here yet.</p>}
 			<ul className="grid min-w-0 gap-2 text-sm">
 				{text.map((part) => (
-					<li className="wrap-anywhere whitespace-pre-wrap" key={part.place}>
-						{partLink && part.kind === "FRAME" ? (
-							<InlineLink render={partLink(part.place)}>{part.content}</InlineLink>
+					<li className="wrap-anywhere whitespace-pre-wrap" key={part.partKey}>
+						{"  ".repeat(depth.get(part.partKey) ?? 0)}
+						{partLink && opensAlone(part) ? (
+							<InlineLink render={partLink(part.partKey)}>{partText(part)}</InlineLink>
 						) : (
-							part.content
+							partText(part)
 						)}
 					</li>
 				))}
+				{versions.map((version) => (
+					<li className="wrap-anywhere" key={version.id}>
+						{[version.name, version.savedBy, version.time && formatDateTime(version.time)]
+							.filter(hasText)
+							.join(" · ") || version.id}
+					</li>
+				))}
 			</ul>
-			{history && (earlier || history.before.length > 0) && (
-				<div className="flex flex-wrap gap-2">
-					{history.before.length > 0 && (
-						<Button variant="outline" size="sm" onClick={history.onNewer}>
-							Show newer versions
-						</Button>
-					)}
-					{earlier && (
-						<Button variant="outline" size="sm" onClick={() => history.onEarlier(last)}>
-							Show earlier versions
-						</Button>
-					)}
-				</div>
-			)}
 		</div>
 	);
 }

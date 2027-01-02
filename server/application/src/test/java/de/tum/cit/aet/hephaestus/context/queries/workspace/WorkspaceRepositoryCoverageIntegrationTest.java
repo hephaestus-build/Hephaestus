@@ -35,8 +35,10 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.Repository
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.RepositorySelectionChangedException;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.MonitoredRepositoriesConfirmedEvent;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitoringChangedEvent;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncTarget;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.AppInstallations;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubApp;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubCalls;
@@ -60,6 +62,7 @@ import de.tum.cit.aet.hephaestus.context.sync.SyncJobStatus;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRuns;
+import de.tum.cit.aet.hephaestus.context.sync.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
@@ -868,7 +871,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
 
     private List<Long> repositorySyncTargets(Workspace workspace) {
         return workspaceSyncTargetProvider.getSyncTargetsForScope(workspace.getId(), IntegrationKind.GITHUB).stream()
-                .map(SyncTargetProvider.SyncTarget::id)
+                .map(SyncTarget::id)
                 .toList();
     }
 

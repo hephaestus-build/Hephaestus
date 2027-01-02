@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProble
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.context.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.sync.webhooks.ingress.OutlineSubjectParser;

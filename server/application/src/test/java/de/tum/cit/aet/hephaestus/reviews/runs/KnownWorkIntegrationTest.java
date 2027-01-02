@@ -5,8 +5,8 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.context.evidence.EvidenceWriters;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.context.evidence.pin.adapter.ArtifactErasure;
 import de.tum.cit.aet.hephaestus.learning.version.RuntimePackages;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;

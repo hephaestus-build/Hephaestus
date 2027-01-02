@@ -17,6 +17,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.context.entities.events.ItemEventLedgerProperties;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
@@ -25,7 +26,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.OccasionKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
-import de.tum.cit.aet.hephaestus.context.queries.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.evidence.spi.ReviewFreshness;

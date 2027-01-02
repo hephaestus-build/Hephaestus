@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.entities.items;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.context.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import java.time.Instant;
 import java.util.List;

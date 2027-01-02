@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.iss
 
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.ProviderStateVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmEventIdentity;
@@ -23,7 +24,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.mile
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.GitLabDeletedItem;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.GitLabDeletedItems;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.Project;
-import de.tum.cit.aet.hephaestus.context.sync.ProviderStateVersion;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;

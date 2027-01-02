@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.context.sync;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.ProviderStateVersion;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;

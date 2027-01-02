@@ -57,14 +57,14 @@ let remembered = false;
 const waiting = fault === "early" || fault === "wait" || fault === "timeout" || fault === "expired";
 const nested = fault?.startsWith("child") ?? false;
 const childSource = `export default async ({agent,answer,open})=>{
- const page=await open({item:"work",part:"record"},"read")
+ const page=await open({item:"work",partType:"text"},"read")
  return agent("judge","Check.",{schema:answer,role:"independent",label:"Judge",evidence:[page]})
 }`;
 const dependency = { id: "child", workflow: "sub", digest: digest(childSource) };
 function workflow() {
 	if (parts) {
 		return `export default async ({targets,each,open,agent,answer})=>each("targets",targets,async target=>{
- const page=await open({item:"work",part:"record"},"read")
+ const page=await open({item:"work",partType:"text"},"read")
  const parts=Array.from({length:${requested}},(_,n)=>({id:String(n)}))
  const results=await each("parts",parts,part=>agent("judge","Check "+part.id,{schema:answer,role:"judge",label:"Judge",target,evidence:[page]}))
  if(!results.every(result=>result.ok))throw new Error("Missing part")
@@ -101,12 +101,12 @@ function workflow() {
 		: `export default async ({targets,each,open,agent,answer})=>each("targets",targets,async target=>{
  if(target.id==="b")throw new Error("branch")
  let round=0
- const page=await open({item:"work",part:"record"},"read")
+ const page=await open({item:"work",partType:"text"},"read")
  ${image ? 'if(!page.result.image?.sha256 || "data" in page.result.image) throw new Error("Image reference expected")' : ""}
  ${
 		fault === undefined
-			? `await open({part:"record",item:"work"},"repeat")
- await open({item:"work",part:"record",cursor:"other"},"next")`
+			? `await open({partType:"text",item:"work"},"repeat")
+ await open({item:"work",partType:"text",cursor:"other"},"next")`
 			: ""
  }
  return agent("judge","Check.",{schema:answer,role:"judge",label:"Judge",target,evidence:[page],
@@ -224,7 +224,7 @@ function earlierStep() {
 		output: "EARLIER-ANSWER",
 		round: 1,
 		target: "old-a",
-		tools: [{ op: "open", item: "work", part: "record" }],
+		tools: [{ op: "open", item: "work", partType: "text" }],
 		turns: [],
 	});
 	return { state: "available", value: { text } };
@@ -358,12 +358,12 @@ function page(query: unknown) {
 			state: "opened",
 			...(image ? { image: png } : {}),
 			item: "work",
-			part: "record",
+			partType: "text",
 			kind: "change",
 			common: "change",
 			instructions: "",
 			filterHelp: "",
-			parts: {},
+			partTypes: {},
 			relations: {},
 			version: "revision",
 			evidence: "receipt",
@@ -373,7 +373,7 @@ function page(query: unknown) {
 			id: "receipt",
 			pin,
 			query,
-			scope: "record",
+			scope: "text",
 			status: "complete",
 			omitted: [],
 			matches: 0,
@@ -384,6 +384,9 @@ function page(query: unknown) {
 			{
 				id: "p",
 				path: "page",
+				partType: "text",
+				partKey: "page",
+				version: "revision",
 				source: "s",
 				revision: "r",
 				receipt: "receipt",
@@ -917,11 +920,11 @@ async function compileDraft() {
 		'export const meta={name:"Check",inputs:[],roles:{}}; throw Error("must not execute"); export default async ({log}) => log("one","ok")';
 	assert.deepEqual(await compile(draft, "system"), { ok: false, reason: "denied" });
 	assert.match(JSON.stringify(await compile("!")), /"diagnostic":"workflow.ts:1:/u);
-	const declarations = { inputs: [], roles: [], kinds: [], parts: ["discussion"], relations: [] };
-	const read = draft.replace('log("one","ok")', 'kit.open({item,part:"comment"})');
+	const declarations = { inputs: [], roles: [], kinds: [], partTypes: ["comment"], relations: [] };
+	const read = draft.replace('log("one","ok")', 'kit.open({item,partType:"ci_job"})');
 	assert.match(
 		JSON.stringify(await compile(read, "account:7", declarations)),
-		/workflow.ts:1: .*comment.*discussion/u,
+		/workflow.ts:1: .*ci_job.*comment/u,
 	);
 	const result = await compile(draft);
 	assert.match(JSON.stringify(result), /"nodes":\["one"\]/u);
@@ -1094,8 +1097,8 @@ function assertFinishedSteps() {
 		assert.ok(!entry.includes("One."));
 	}
 	assert.deepEqual(queries, [
-		{ op: "open", item: "work", part: "record" },
-		{ op: "open", item: "work", part: "record", cursor: "other" },
+		{ op: "open", item: "work", partType: "text" },
+		{ op: "open", item: "work", partType: "text", cursor: "other" },
 	]);
 }
 function assertModelCalls() {

@@ -43,6 +43,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.oauth.OAuthState
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectRefusedException;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ScmRestrictedIdentitySweep;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
@@ -57,7 +58,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.connections.install
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.installation.VerifiedInstallation;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
-import de.tum.cit.aet.hephaestus.context.privacy.scm.ScmRestrictedIdentitySweep;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackDestination;

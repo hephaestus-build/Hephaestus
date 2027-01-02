@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.context.integrations.outline.sync.webhooks.ing
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSignatureVerifier;
+import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.webhook.OutlineSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.nio.charset.StandardCharsets;
 import java.security.InvalidKeyException;

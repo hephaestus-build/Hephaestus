@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemEventTiming;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
-import de.tum.cit.aet.hephaestus.context.queries.ItemEventTiming;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewOccasions.Open;
 import java.time.Clock;
 import java.time.Duration;

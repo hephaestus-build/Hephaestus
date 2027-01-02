@@ -12,12 +12,12 @@ import type {
 
 export const meta = {
 	name: "Keep each commit to one change",
-	inputs: ["description", "commits", "change", "targets"],
+	inputs: ["text", "commit", "changed_file", "targets"],
 	roles: { judge: { kind: "language", required: true } },
 } satisfies Meta;
 
 export default (async (kit) => {
-	const scopes = ["description", "commits", "change"] as const;
+	const scopes = ["text", "commit", "changed_file"] as const;
 	const evidence: Read[] = [];
 	const missing: Read["receipt"]["omitted"][number][] = [];
 	for (const scope of scopes) {
@@ -26,7 +26,7 @@ export default (async (kit) => {
 		for (;;) {
 			const part = await kit.open({
 				item: kit.pin.work,
-				part: scope,
+				partType: scope,
 				...(cursor === undefined ? {} : { cursor }),
 			});
 			evidence.push(part);
@@ -52,12 +52,12 @@ export default (async (kit) => {
 			return { kind: "partial", missing: [first, ...rest] };
 		}
 
-		const record = evidence.find((r) => r.receipt.scope === "description")?.pages[0];
+		const record = evidence.find((r) => r.receipt.scope === "text")?.pages[0];
 		if (!record) {
 			return { kind: "partial", missing: [{ reason: "INCOMPLETE" }] };
 		}
 		const commits = [];
-		const series = evidence.filter((r) => r.receipt.scope === "commits");
+		const series = evidence.filter((r) => r.receipt.scope === "commit");
 		const groups = Map.groupBy(
 			series.flatMap((r) => r.pages),
 			(p) => p.path.split(":")[0],
@@ -117,7 +117,7 @@ export default (async (kit) => {
 				`Assess this commit’s own subject, body and files. Keep previous names and counts. Use the final paths only for context. ${JSON.stringify(
 					{
 						paths: evidence
-							.filter((r) => r.receipt.scope === "change")
+							.filter((r) => r.receipt.scope === "changed_file")
 							.flatMap((r) => r.pages.map((p) => p.path)),
 					},
 				)}`,

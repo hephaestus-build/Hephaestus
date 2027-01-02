@@ -18,10 +18,11 @@ import org.springframework.context.annotation.Configuration;
 class FigmaIntegration implements Integration.Connect, Integration.Listen<FigmaEvent> {
     @Bean
     Integration<File, Listing, FigmaEvent, FigmaFileRepository.Access> figma(
-            FigmaRead read, FigmaFileRepository files) {
+            FigmaRead read, FigmaSync sync, FigmaFileRepository files) {
         return new Integration<>(
                 this,
                 read,
+                sync,
                 FigmaFileRepository.Access::new,
                 this,
                 FigmaActions.declarations(

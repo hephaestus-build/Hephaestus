@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.context.queries.activity.overview;
 
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess.Source;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.place.ScmPlaces;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.PlaceReader.Person;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess.Source;
 import de.tum.cit.aet.hephaestus.context.queries.activity.overview.WorkItemRowRepository.Admitted;
 import de.tum.cit.aet.hephaestus.context.queries.activity.overview.dto.WorkItemRowDTO.PersonRefDTO;
 import de.tum.cit.aet.hephaestus.context.queries.people.PersonKeys;

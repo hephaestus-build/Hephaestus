@@ -13,11 +13,17 @@ import org.springframework.modulith.NamedInterface;
 /** Provider code supplies native operations. The core supplies the receiving connection and the reader. */
 @NamedInterface(name = "integrations", propagate = false)
 public record Integration<T, P, E, A extends AccessParameters>(
-        Connect connect, Read<T, P, A> read, AccessRule<A> access, Listen<E> listen, List<Act<?>> actions)
+        Connect connect,
+        Read<A> read,
+        IntegrationSync<T, P> sync,
+        AccessRule<A> access,
+        Listen<E> listen,
+        List<Act<?>> actions)
         implements ActionDispatcher.Provider {
     public Integration {
         Objects.requireNonNull(connect);
         Objects.requireNonNull(read);
+        Objects.requireNonNull(sync);
         Objects.requireNonNull(access, "An integration must supply its access rule");
         Objects.requireNonNull(listen);
         actions = List.copyOf(actions);
@@ -61,8 +67,8 @@ public record Integration<T, P, E, A extends AccessParameters>(
     }
 
     @NamedInterface(name = "spi", propagate = false)
-    public interface Read<T, P, A extends AccessParameters>
-            extends IntegrationSync<T, P>, ItemReads.Source<ItemContent, ItemContent, A>, ItemContent.Links<A> {
+    public interface Read<A extends AccessParameters>
+            extends ItemReads.Source<ItemContent, ItemContent, A>, ItemContent.Links<A> {
         ItemParts<A> parts();
 
         /** Empty when access or the item is gone. Check the native audience and conversation before sending. */

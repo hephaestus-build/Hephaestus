@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.reviews.runs;
 import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.require;
 import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.text;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.context.evidence.EvidenceWriters;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.learning.version.Criteria;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.checks.CriterionChecks;

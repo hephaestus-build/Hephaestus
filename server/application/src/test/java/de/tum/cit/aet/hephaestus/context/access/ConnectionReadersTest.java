@@ -12,10 +12,12 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.AccessRule.Reader;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Declared;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Kind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartReads;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.notebook.NotebookProvider;
 import java.util.Map;
 import java.util.Optional;
@@ -29,8 +31,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 class ConnectionReadersTest {
     @Test
     void requiresTheSameProjectionForEveryReaderAndRepeatsTheCheckAtDelivery() {
-        var destination = new Address("thread", "1", "messages", Optional.empty(), Optional.empty());
-        var target = new Address("document", "2", "body", Optional.empty(), Optional.of("v1"));
+        var destination = Address.item("thread", "1").parts(PartType.COMMENT);
+        var target = Address.item("document", "2").at("v1").part(PartType.TEXT, "text");
         PartReads<?> origin = mock(PartReads.class);
         var readers = mock(ItemReaders.class);
         PartReads<?> one = mock(PartReads.class);
@@ -63,20 +65,23 @@ class ConnectionReadersTest {
     @ValueSource(strings = {"SHARED", "REVIEW"})
     void anUnlinkedGuestReadsOnlyOrdinaryPartsOfTheSelectedItemAtThatVersion(String purpose) {
         var provider = spy(new NotebookProvider(Map.of()));
-        var revision = Optional.of("v1");
-        var thread = new Address("note", "1", "comments", Optional.of("question"), revision);
-        var body = new Address("note", "1", "body", Optional.empty(), revision);
-        var internal = new Address("note", "1", "comments", Optional.of("internal"), revision);
-        var other = new Address("note", "2", "body", Optional.empty(), revision);
+        var note = Address.item("note", "1").at("v1");
+        var thread = note.part(PartType.COMMENT, "question");
+        var body = note.part(PartType.TEXT, "text");
+        var internal = note.part(PartType.COMMENT, "internal");
+        var other = Address.item("note", "2").at("v1").part(PartType.TEXT, "text");
         doReturn(Map.of(
                         "note",
                         new Kind(
                                 "document",
                                 "Read the note.",
                                 "Filter by ID.",
-                                Map.of("body", "Read the text.", "comments", "Read the discussion."),
-                                Map.of(),
-                                Set.of("comments"))))
+                                Map.of(
+                                        PartType.TEXT,
+                                        Declared.text("Read the text."),
+                                        PartType.COMMENT,
+                                        Declared.text("Read the discussion.").own()),
+                                Map.of())))
                 .when(provider)
                 .kinds();
         doReturn(Optional.of("same")).when(provider).visibility(any(), any());
@@ -87,13 +92,13 @@ class ConnectionReadersTest {
                 .thenReturn(new Reader(1, 2, 0, "origin", new ConnectionVersion(1, 1), Set.of("author")));
         var origin = new PartReads<>(provider.integration(), grants, purpose, mock());
         if (purpose.equals("REVIEW"))
-            assertThat(origin.reviewDestination("note", "1", "v1")).isEqualTo(body);
+            assertThat(origin.reviewDestination("note", "1", "v1")).isEqualTo(note);
         var audience = ConnectionReaders.sharing(origin, thread, mock(ItemReaders.class));
         var reader = new PartReads<>(provider.integration(), grants, purpose, mock(), Optional.of(audience));
-        var comments = new Address("note", "1", "comments", Optional.empty(), Optional.empty());
+        var comments = note.now().parts(PartType.COMMENT);
         var atDigest = comments.at("comments-digest");
         doReturn(Optional.empty()).when(provider).visibility(any(), eq(comments.at("v1")));
-        assertThat(reader.describe(body).orElseThrow().parts()).containsKey("comments");
+        assertThat(reader.describe(body).orElseThrow().parts()).containsKey(PartType.COMMENT);
         assertThat(reader.covers(comments)).isTrue();
         assertThat(reader.covers(atDigest)).isTrue();
         assertThat(audience.covers(2, atDigest, "different-projection", false, false))

@@ -23,16 +23,15 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionReposi
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.StartedReviews;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitDetails;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitErasure;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitObservation;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActors;
-import de.tum.cit.aet.hephaestus.context.integrations.git.privacy.CommitErasure;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.CommitDetailsPersister;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.commit.CommitMetadataEnrichmentService;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.commit.ErasedCommitActors;
@@ -49,6 +48,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pull
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWrites;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.resource.SyncSchedulerProperties;

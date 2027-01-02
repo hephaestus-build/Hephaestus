@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.context.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.WorkspaceRepositoryMonitorService;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReaders.Credential;
@@ -16,7 +17,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReaders.Re
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryObservationStore.Observation;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;

@@ -38,7 +38,6 @@ context/evidence	context context/connections context/entities context/sync conte
 context/queries	context context/connections context/entities context/sync context/access context/evidence	Read work
 context/commands	context context/connections context/entities context/sync context/access context/evidence context/queries	Change work
 context/integrations	context context/connections context/entities context/sync context/access context/evidence context/queries context/commands	Tool adapters
-context/privacy	context context/connections context/entities context/sync context/access context/evidence context/queries context/commands context/integrations	Personal data export and erasure
 context/integrations/git	context/integrations	Shared Git data
 context/integrations/github	context/integrations context/integrations/git	Connect to GitHub
 context/integrations/gitlab	context/integrations context/integrations/git	Connect to GitLab

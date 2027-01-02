@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.context.commands.action.AgentActions;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceErased;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackDependencies;

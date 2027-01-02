@@ -26,12 +26,14 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionVers
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads.ItemAccess;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ReadingContract;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemText;
 import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadProjection;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ThreadDiscussion;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackCalls;
-import de.tum.cit.aet.hephaestus.context.queries.ItemText;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackAccess;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackAccess.Selection;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageDetails;
@@ -89,18 +91,20 @@ class SlackPartsTest extends BaseUnitTest {
                 .thenReturn(Optional.of(new SlackMessageService.HistoryPage(
                         List.of(message), null, new SlackMessageDetails.Scopes(false, true))));
         var files = new SlackFiles(requests, slack, mock(SlackCalls.class));
-        var address = new ItemParts.Address("slack.thread", "5", "files", Optional.empty(), Optional.empty());
+        var address = ItemParts.Address.item("slack.thread", "5").parts(PartType.ATTACHMENT);
         var opened = (ItemParts.Content) files.open(view, address);
         var writer = new PersonIdentity(9, "UHIDDEN", "T1");
         assertThat(opened.writers()).containsExactly(writer);
         var part = opened.value().parts().getFirst();
         assertThat(part.content()).isEqualTo("diagram for @someone.png");
-        assertThat(part.byline()).isEqualTo(new ItemContent.Byline(writer, "Ari", sent, view.version()));
+        assertThat(part.ref()).isEqualTo(ItemContent.PartRef.of(PartType.ATTACHMENT, ts + "/F1"));
+        assertThat(part.by()).isEqualTo(new ItemContent.Written(writer, "Ari", sent));
+        assertThat(part.parent()).isEqualTo(ItemContent.PartRef.of(PartType.COMMENT, ts));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"SHARED", "PERSONAL"})
-    void shouldKeepTheWriterInTheBylineWhenSlackHasNoDisplayName(String purpose) {
+    void shouldKeepTheWriterOfThePartWhenSlackHasNoDisplayName(String purpose) {
         var reader = new AccessRule.Reader(
                 7,
                 21,
@@ -109,7 +113,8 @@ class SlackPartsTest extends BaseUnitTest {
                 new ConnectionVersion(1, 1),
                 purpose.equals("SHARED") ? Set.of() : Set.of("UREADER"));
         when(access.parameters())
-                .thenReturn(new SlackAccess.Scope(reader, new AccessRule.Request(purpose, Set.of("messages"))));
+                .thenReturn(new SlackAccess.Scope(
+                        reader, new AccessRule.Request(purpose, Set.of(PartType.COMMENT.wire()))));
         var selections = mock(SlackAccess.class);
         String ts = "1700000000.000000";
         var selection = new SlackAccess.Selection(5, 9, "T1", "C1", ts, ts, true, true);
@@ -138,18 +143,23 @@ class SlackPartsTest extends BaseUnitTest {
                 Clock.fixed(sent.plusSeconds(5), ZoneOffset.UTC),
                 mock(SlackFiles.class),
                 index);
-        var address = new ItemParts.Address("slack.thread", "5", "messages", Optional.empty(), Optional.empty());
-        var opened = (ItemParts.Content) parts.open(access, address);
+        var address = ItemParts.Address.item("slack.thread", "5").parts(PartType.COMMENT);
+        var opened = ReadingContract.open(parts, access, address);
         var writer = new PersonIdentity(9, "UHIDDEN", "T1");
         assertThat(opened.writers()).containsExactly(writer);
         var part = opened.value().parts().getFirst();
         assertThat(part.content()).isEqualTo("Ask @someone about the deadline.");
-        assertThat(part.byline())
-                .isEqualTo(new ItemContent.Byline(
-                        writer, null, sent, opened.value().version()));
+        assertThat(part.ref()).isEqualTo(ItemContent.PartRef.of(PartType.COMMENT, ts));
+        assertThat(part.by()).isEqualTo(new ItemContent.Written(writer, null, sent));
+        assertThat(part.version()).isEqualTo(opened.value().version());
         parts.changed(new SlackThreadMessages.Changed(7, 21, selection));
         verify(index)
-                .stored(any(), eq("messages"), eq(opened.value().version()), anyList(), eq(Map.of(ts, part.content())));
+                .stored(
+                        any(),
+                        eq(PartType.COMMENT),
+                        eq(opened.value().version()),
+                        anyList(),
+                        eq(Map.of(ts, part.content())));
     }
 
     private static final String ROOT = "1790000000.000001";
@@ -195,9 +205,8 @@ class SlackPartsTest extends BaseUnitTest {
                         new SlackAccess.Own(42, EVERYBODY, EVERYBODY, true, "The release is out"),
                         new SlackAccess.Own(42, ANSWER, OTHER, false, "It took a minute")));
 
-        var address = new ItemParts.Address(
-                ThreadEvents.THREAD.value(), "41", "messages", Optional.empty(), Optional.empty());
-        assertThat(parts.discussion(access, address).orElseThrow().messages())
+        var address = ItemParts.Address.item(ThreadEvents.THREAD.value(), "41").parts(PartType.COMMENT);
+        assertThat(parts.messages(access, address).orElseThrow().messages())
                 .extracting(
                         ItemParts.Posted::item,
                         ItemParts.Posted::thread,
@@ -210,18 +219,57 @@ class SlackPartsTest extends BaseUnitTest {
                         tuple("42", OTHER, OTHER, true, "Deploy is done"),
                         tuple("42", EVERYBODY, EVERYBODY, true, "The release is out"),
                         tuple("42", OTHER, ANSWER, false, "It took a minute"));
-        assertThat(parts.discussion(access, address).orElseThrow().messages())
+        assertThat(parts.messages(access, address).orElseThrow().messages())
                 .filteredOn(message -> message.writer().subject().equals("UBOT"))
                 .extracting(ItemParts.Posted::id)
                 .containsExactly(EVERYBODY, ANSWER);
 
         when(teams.findUse(7, 21)).thenReturn(unknownBot);
-        assertThat(parts.discussion(access, address).orElseThrow().messages())
+        assertThat(parts.messages(access, address).orElseThrow().messages())
                 .extracting(ItemParts.Posted::id)
                 .containsExactly(ROOT, REPLY, OTHER);
 
         when(selections.list(any(), eq(41L), anyInt(), anyInt())).thenReturn(List.of());
-        assertThat(parts.discussion(access, address)).isEmpty();
+        assertThat(parts.messages(access, address)).isEmpty();
+    }
+
+    @Test
+    void aThreadWithAMessageLeftOutIsNotWhole() {
+        ItemAccess<SlackAccess.Scope> access = mock();
+        var reader = new AccessRule.Reader(7, 21, 0, "https://slack.com", new ConnectionVersion(3, 4), Set.of());
+        when(access.parameters()).thenReturn(new SlackAccess.Scope(reader, new AccessRule.Request("SHARED", Set.of())));
+        when(teams.findUse(7, 21))
+                .thenReturn(messageUse(new WorkspaceConnectionRef(IntegrationKind.SLACK, 7, "T1", 21)));
+        var own = thread(41, ROOT, "Which limit?");
+        when(selections.list(access, 41, 0, 1)).thenReturn(List.of(own));
+        when(selections.channel(eq(access), eq("C1"), anyInt())).thenReturn(List.of(own));
+        var comments = ItemParts.Address.item(ThreadEvents.THREAD.value(), "41").parts(PartType.COMMENT);
+        var listing = new ItemParts.Search(comments, "", new ItemParts.Page(0, 10));
+
+        var whole = (ItemParts.Content) parts.open(access, comments);
+        assertThat(whole.gap()).isEmpty();
+        assertThat(parts.query(access, listing).completeAt())
+                .contains(whole.value().version());
+        assertThat(parts.messages(access, comments).orElseThrow().complete()).containsExactly("41");
+
+        // The stored thread keeps such a message as a marker without its time and without its author.
+        var stored = json.createObjectNode().put("truncated", false);
+        var messages = stored.putArray("messages");
+        messages.addObject().put("ts", ROOT).put("author", "U1").put("text", "Which limit?");
+        messages.addObject().put("text", "A message is left out.");
+        when(projection.threadPayload(7, "T1", "C1", ROOT)).thenReturn(stored);
+        var rest = (ItemParts.Content) parts.open(access, comments);
+        assertThat(rest.gap()).contains(ItemParts.Gap.INCOMPLETE);
+        assertThat(rest.missing()).as("the gap says neither who nor why").isEmpty();
+        assertThat(rest.value().parts()).extracting(ItemContent.Part::content).containsExactly("Which limit?");
+        assertThat(rest.writers()).containsExactly(new PersonIdentity(3, "U1", "T1"));
+        var listed = parts.query(access, listing);
+        assertThat(listed.completeAt()).isEmpty();
+        assertThat(listed.gap()).contains(ItemParts.Gap.INCOMPLETE);
+        assertThat(listed.items()).hasSize(1);
+        var told = parts.messages(access, comments).orElseThrow();
+        assertThat(told.complete()).isEmpty();
+        assertThat(told.messages()).extracting(ItemParts.Posted::id).containsExactly(ROOT);
     }
 
     private Selection thread(long item, String root, String text, String... replies) {

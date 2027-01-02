@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.findings;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.context.evidence.EvidenceWriters.Writers;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Collection;

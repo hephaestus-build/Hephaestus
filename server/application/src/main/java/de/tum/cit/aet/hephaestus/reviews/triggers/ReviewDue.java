@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.reviews.triggers;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemEventRecorded;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemEventService;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemEventTiming;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
-import de.tum.cit.aet.hephaestus.context.queries.ItemEventRecorded;
-import de.tum.cit.aet.hephaestus.context.queries.ItemEventService;
-import de.tum.cit.aet.hephaestus.context.queries.ItemEventTiming;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.StoredGauges;

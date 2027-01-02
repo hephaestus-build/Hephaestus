@@ -11,10 +11,10 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.context.connections.contract.RepositorySelection;
 import de.tum.cit.aet.hephaestus.context.connections.contract.SelectedRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkspaceSyncStates;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.resource.SyncSchedulerProperties.FilterProperties;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceSummaryQuery;

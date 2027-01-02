@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
@@ -20,6 +19,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.Stored
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.PartlyWrittenItems;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewCommand;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
@@ -46,7 +46,7 @@ public class ChangeDiscussion {
     private final StoredWorkReader stored;
     private final DeliveredPullRequestCommentLookup deliveries;
     private final ScmItemQueryRepository selected;
-    private final ScmItemSourceAccess access;
+    private final PartlyWrittenItems access;
     private final ScmCaptureConsent consent;
     private final ItemDescriptorRegistry descriptors;
 

@@ -46,7 +46,7 @@ class GitHubWorkRows implements ToolWorkRows {
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Work> work(ItemKind kind, long sourceId) {
+    public Optional<Work> work(long workspaceId, ItemKind kind, long sourceId) {
         if (!rows.isShown(type(kind), sourceId)) return Optional.empty();
         return isChange(kind)
                 ? pullRequests
@@ -54,7 +54,9 @@ class GitHubWorkRows implements ToolWorkRows {
                         .map(pull -> work(
                                 pull,
                                 pull,
-                                pullRequests.findHeadCheckRuns(sourceId).orElse(null)))
+                                pullRequests
+                                        .findHeadCheckRuns(workspaceId, sourceId)
+                                        .orElse(null)))
                 : issues.findStored(sourceId).map(issue -> work(issue, null, null));
     }
 

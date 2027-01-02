@@ -12,6 +12,8 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncProgress;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncRun;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncRun.Saved;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemImports;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemText;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaCatalog.File;
@@ -20,8 +22,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaRec
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaScopes;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items.FigmaSelectionRepository.Included;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items.FigmaSelectionRepository.Selection;
-import de.tum.cit.aet.hephaestus.context.queries.ItemImports;
-import de.tum.cit.aet.hephaestus.context.queries.ItemText;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
@@ -147,10 +147,11 @@ class FigmaSync implements FigmaScopes, IntegrationSync<File, Listing> {
                         new InvalidInputException("This file is already included. Remove the other selection first."));
         if (result == Saved.STORED) {
             var self = new FigmaFileLink(file.key(), Optional.empty(), Optional.empty()).uri(file.editor());
-            var places = FigmaFileRepository.folder(file.scope())
-                    ? Map.of("name", file.name(), "scope", file.scope().substring("folder:".length()))
-                    : Map.of("name", file.name());
-            itemText.stored(item, "metadata", file.version(), List.of(self), places);
+            // The name and the folder are fields of the file. They are what find looks for.
+            var words = FigmaFileRepository.folder(file.scope())
+                    ? List.of(file.name(), file.scope().substring("folder:".length()))
+                    : List.of(file.name());
+            itemText.stored(item, file.version(), List.of(self), words);
         }
         return result;
     }

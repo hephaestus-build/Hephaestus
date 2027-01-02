@@ -24,13 +24,12 @@ public class CapturedBoardDescriptor implements ItemDescriptor {
     public static final ItemKind BOARD = new ItemKind(ItemKind.CAPTURED_BOARD);
     public static final ReviewPart CONTENT = new ReviewPart(
             SourceKind.DESIGN_CONTENT,
-            "content",
+            "node",
             "Design in reading order",
             false,
             ReviewPart.TEXT,
             Set.of(SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY),
-            Optional.empty(),
-            false);
+            Optional.empty());
 
     @Override
     public ItemKind kind() {
@@ -92,7 +91,6 @@ public class CapturedBoardDescriptor implements ItemDescriptor {
                         false,
                         ReviewPart.TEXT,
                         Set.of(SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY),
-                        Optional.empty(),
-                        false));
+                        Optional.empty()));
     }
 }

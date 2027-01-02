@@ -18,7 +18,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResult;
@@ -52,6 +51,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pull
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.math.BigInteger;

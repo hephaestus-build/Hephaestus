@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnecti
 import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnections.StoredTeam;
 import de.tum.cit.aet.hephaestus.context.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.context.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemErasure;
@@ -42,7 +43,6 @@ import de.tum.cit.aet.hephaestus.context.sync.SyncRequests;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRunRepository;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRuns;
 import de.tum.cit.aet.hephaestus.context.sync.SyncTestSchedules;
-import de.tum.cit.aet.hephaestus.context.sync.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelConsentService;

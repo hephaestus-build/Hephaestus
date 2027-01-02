@@ -6,8 +6,10 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedE
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecentSyncResult;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecentWindow;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.BackfillBatchResult;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabGraphQlResponseHandler;
@@ -26,8 +28,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.mile
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.Project;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabReadProgress;
-import de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.jobs.backfill.BackfillBatchResult;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.RecentWindow;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRunLostException;
 import java.time.Instant;
 import java.time.OffsetDateTime;

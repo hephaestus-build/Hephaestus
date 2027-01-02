@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository;
 
-import de.tum.cit.aet.hephaestus.context.queries.workspace.MonitoredReadersProof;
+import de.tum.cit.aet.hephaestus.context.access.spi.MonitoredReadersProof;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.MonitoredRepositoryScope;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;

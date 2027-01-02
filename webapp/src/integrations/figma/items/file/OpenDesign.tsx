@@ -27,15 +27,15 @@ export default function OpenDesign({
 			});
 			if (
 				target.kind !== "figma.file" ||
-				target.part !== "frame" ||
-				target.place === undefined ||
-				target.place.length === 0 ||
+				target.partType !== "node" ||
+				target.partKey === undefined ||
+				target.partKey.length === 0 ||
 				target.version === undefined ||
 				target.version.length === 0
 			) {
 				throw new Error("Missing frame");
 			}
-			return { ...target, place: target.place, version: target.version };
+			return { ...target, partKey: target.partKey, version: target.version };
 		},
 	});
 	return (
@@ -50,7 +50,7 @@ export default function OpenDesign({
 							to: "/w/$workspaceSlug/work/items/$itemId",
 							params: { workspaceSlug, itemId: target.itemId },
 							search: { type: target.kind },
-							hash: `frame:${target.place}@${target.version}`,
+							hash: `frame:${target.partKey}@${target.version}`,
 						});
 					},
 				})

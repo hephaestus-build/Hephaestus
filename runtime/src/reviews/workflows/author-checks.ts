@@ -68,8 +68,8 @@ export function checksOf({ criteria, reads, names, earlier, item, call, named }:
 		const found: PinnedRead[] = [];
 		for (const { result } of index) {
 			for (const one of result.state === "candidates" ? result.items : []) {
-				const { part, member, version } = one;
-				found.push(...(await all(site, "open", { item: one.item, part, member, version })));
+				const { partType, partKey, version } = one;
+				found.push(...(await all(site, "open", { item: one.item, partType, partKey, version })));
 			}
 		}
 		return found;
@@ -79,17 +79,17 @@ export function checksOf({ criteria, reads, names, earlier, item, call, named }:
 		for (const source of reads) {
 			if ("relation" in source) {
 				const { relation } = source;
-				const linked = await all(site, "follow", { item, part: names.text, relation });
+				const linked = await all(site, "follow", { item, partType: names.text, relation });
 				found.push(...linked, ...(await members(site, linked)));
 				continue;
 			}
-			const part = names[source.partType];
+			const partType = names[source.partType];
 			if (source.partType === "changed_file") {
 				// A diff is read file by file, because the whole of it can be too large for one answer.
-				const listed = await all(site, "search", { item, part, text: "" });
+				const listed = await all(site, "search", { item, partType, text: "" });
 				found.push(...listed, ...(await members(site, listed)));
 			} else {
-				found.push(...(await all(site, "open", { item, part })));
+				found.push(...(await all(site, "open", { item, partType })));
 			}
 		}
 		return found;

@@ -12,13 +12,13 @@ import type {
 
 export const meta = {
 	name: "Write informative commit subjects",
-	inputs: ["description", "commits", "targets"],
+	inputs: ["text", "commit", "targets"],
 	roles: { judge: { kind: "language", required: true } },
 } satisfies Meta;
 
 export default (async (kit) => {
 	const { targets, each, answer, parallel } = kit;
-	const scopes = ["description", "commits"] as const;
+	const scopes = ["text", "commit"] as const;
 	const evidence: Read[] = [];
 	const missing: Read["receipt"]["omitted"][number][] = [];
 	for (const scope of scopes) {
@@ -27,7 +27,7 @@ export default (async (kit) => {
 		for (;;) {
 			const part = await kit.open({
 				item: kit.pin.work,
-				part: scope,
+				partType: scope,
 				...(cursor === undefined ? {} : { cursor }),
 			});
 			evidence.push(part);
@@ -51,12 +51,12 @@ export default (async (kit) => {
 			return { kind: "partial", missing: [first, ...rest] };
 		}
 
-		const record = evidence.find((r) => r.receipt.scope === "description")?.pages[0];
+		const record = evidence.find((r) => r.receipt.scope === "text")?.pages[0];
 		if (!record) {
 			return { kind: "partial", missing: [{ reason: "INCOMPLETE" }] };
 		}
 		const commits = [];
-		const series = evidence.filter((r) => r.receipt.scope === "commits");
+		const series = evidence.filter((r) => r.receipt.scope === "commit");
 		const groups = Map.groupBy(
 			series.flatMap((r) => r.pages),
 			(p) => p.path.split(":")[0],

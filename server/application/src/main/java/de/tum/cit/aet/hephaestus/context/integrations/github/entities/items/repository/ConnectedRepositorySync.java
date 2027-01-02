@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecentWindow;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReaders.ReadersRead;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReaders.RepositoryReads;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncCursorKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncPass;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncTarget;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncType;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolSyncTargets;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.RecentWindow;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.SyncPass;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.SyncTarget;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.SyncType;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceContext;

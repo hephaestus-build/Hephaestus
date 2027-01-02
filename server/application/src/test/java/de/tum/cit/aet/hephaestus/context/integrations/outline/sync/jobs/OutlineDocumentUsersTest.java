@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contra
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineContent;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineContent.DocumentUser;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineContent.Mode;
+import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.item.OutlineDocumentUsers;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.ArrayList;
 import java.util.HashMap;

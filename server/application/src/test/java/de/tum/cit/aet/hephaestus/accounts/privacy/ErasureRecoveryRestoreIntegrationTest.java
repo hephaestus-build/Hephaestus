@@ -73,13 +73,13 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.dom
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocumentErasure;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.StoredEventHandling;
+import de.tum.cit.aet.hephaestus.context.sync.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;

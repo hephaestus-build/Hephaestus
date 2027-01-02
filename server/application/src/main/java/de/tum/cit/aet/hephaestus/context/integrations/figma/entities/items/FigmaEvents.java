@@ -19,12 +19,12 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersio
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncRun;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemImports;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaCatalog.File;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaCatalog.Listing;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaNotice;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items.FigmaSelectionRepository.Before;
-import de.tum.cit.aet.hephaestus.context.queries.ItemImports;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.IntegrationEvents;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
@@ -175,14 +175,12 @@ final class FigmaEvents implements EventHandler {
                 Optional.of(subject),
                 Optional.of(notice.at()),
                 address,
-                Optional.of(new ItemParts.Address(
-                        FigmaSync.KIND,
-                        item,
-                        "comments",
-                        notice.comment(),
-                        Optional.of(comments.discussion(item, required(message, "id"))
-                                .value()
-                                .version()))));
+                comments.parts(ItemParts.Address.item(FigmaSync.KIND, item)).parts().stream()
+                        .filter(part -> part.partKey().equals(required(message, "id")))
+                        .findFirst()
+                        .map(part -> ItemParts.Address.item(FigmaSync.KIND, item)
+                                .part(part.ref())
+                                .at(part.version())));
         return Optional.of(new FigmaEvent(notice, List.of(added)));
     }
 }

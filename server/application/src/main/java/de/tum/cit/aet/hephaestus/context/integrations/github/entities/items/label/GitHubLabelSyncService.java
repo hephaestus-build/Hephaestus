@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.lab
 import static de.tum.cit.aet.hephaestus.platform.telemetry.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ListRead.Incomplete;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ListRead.Whole;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResult;
@@ -15,6 +13,8 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.comm
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.graphql.model.GHLabel;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.label.dto.GitHubLabelDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWrites;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWrites.SourceGrant;
 import java.util.HashSet;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;

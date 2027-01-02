@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedE
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.context.connections.contract.Connection.Grant;
 import de.tum.cit.aet.hephaestus.context.connections.contract.RepositorySources;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ListRead;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ListRead.Incomplete;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ListRead.Stop;
@@ -33,6 +32,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.grap
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.context.sync.WorkReadTarget;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWrites.SourceGrant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;

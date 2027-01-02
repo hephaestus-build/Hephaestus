@@ -67,7 +67,9 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contra
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineContent.Failed;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineContent.Part;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineContent.Text;
+import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineWebhookClient;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineWebhookEvents;
+import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.webhook.OutlineSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineCollection.MirrorState;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineCollection.SyncStatus;
@@ -79,11 +81,10 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.dom
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineWorkRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineWorkRepository.Occurrence;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineWorkRepository.Stored;
+import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.item.OutlineDocumentOpened;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.sync.jobs.OutlineMirrorRetentionService.Cleanup;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.sync.webhooks.OutlineWebhookEventHandler;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.sync.webhooks.ingress.OutlineDeliveryFixture;
-import de.tum.cit.aet.hephaestus.context.integrations.outline.sync.webhooks.ingress.OutlineSubjectKeyDeriver;
-import de.tum.cit.aet.hephaestus.context.integrations.outline.sync.webhooks.ingress.OutlineWebhookClient;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.sync.webhooks.ingress.OutlineWebhookTestFixtures;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJobRepository;
@@ -1998,7 +1999,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
         assertThat(wholeLists(limited)).isEqualTo(new Stored(null, null));
         assertThat(listsWait()).isTrue();
 
-        events.publishEvent(new OutlineOpenedDocuments.Opened(
+        events.publishEvent(new OutlineDocumentOpened(
                 workspaceId, connectionId, documentById(opened).getId()));
 
         assertThat(asked.subList(first, first + 2)).containsExactlyInAnyOrder(limited, opened);
@@ -2006,13 +2007,13 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
         assertThat(ids).allSatisfy(id -> assertThat(wholeLists(id)).as(id).isEqualTo(new Stored(0L, 0L)));
         assertThat(listsWait()).isFalse();
 
-        events.publishEvent(new OutlineOpenedDocuments.Opened(
+        events.publishEvent(new OutlineDocumentOpened(
                 workspaceId, connectionId, documentById(opened).getId()));
         assertThat(asked).as("whole lists are not asked for again").hasSize(ids.size() + 1);
     }
 
     private boolean listsWait() {
-        return outline.read().sourcesWait(new Receiver(workspaceId, connectionId));
+        return outline.sync().sourcesWait(new Receiver(workspaceId, connectionId));
     }
 
     @Test
@@ -2104,7 +2105,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
 
     @Test
     void shouldReadACollectionWhoseReadFailedOnlyInAJobThatAnotherCauseStarts() {
-        assertThat(outline.read().sourcesWait(new Receiver(workspaceId, connectionId)))
+        assertThat(outline.sync().sourcesWait(new Receiver(workspaceId, connectionId)))
                 .isTrue();
         when(outlineApiClient.text(any(), eq(Part.DOCUMENTS), eq(COLLECTION_ID), any()))
                 .thenReturn(new Failed("Outline /api/documents.list failed (HTTP 500)", true));
@@ -2112,7 +2113,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
         runSync();
 
         assertThat(onlyCollection().getSyncStatus()).isEqualTo(SyncStatus.PENDING);
-        assertThat(outline.read().sourcesWait(new Receiver(workspaceId, connectionId)))
+        assertThat(outline.sync().sourcesWait(new Receiver(workspaceId, connectionId)))
                 .isFalse();
 
         doReturn(new OutlineContent.Listing(List.of()))
@@ -2520,7 +2521,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
                             syncRequests,
                             transactions,
                             new TaskExecutorAdapter(Runnable::run),
-                            SyncTestSchedules.of(syncConnections, Map.of(IntegrationKind.OUTLINE, outline.read())))
+                            SyncTestSchedules.of(syncConnections, Map.of(IntegrationKind.OUTLINE, outline.sync())))
                     .request(fullSync(), null));
             assertThat(fixture(OutlineDocumentSyncIntegrationTest.this::jobs))
                     .singleElement()

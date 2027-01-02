@@ -18,7 +18,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabC
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.ConnectedProject;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.ConnectedProjectRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.Project;
-import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabInitializationService;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.jobs.GitLabInitializationService;
 import de.tum.cit.aet.hephaestus.context.sync.CronSchedules;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.resource.SyncSchedulerProperties;
 import java.time.Clock;

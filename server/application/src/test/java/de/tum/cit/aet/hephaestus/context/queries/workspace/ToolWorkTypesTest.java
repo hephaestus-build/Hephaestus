@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup.
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentItemDescriptor;
@@ -26,6 +25,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.BoardReviewChoices;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkType;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabManifest;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabMergeRequestDescriptor;

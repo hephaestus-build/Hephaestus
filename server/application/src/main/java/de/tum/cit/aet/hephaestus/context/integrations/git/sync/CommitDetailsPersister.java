@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.context.integrations.git.sync;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.RepositoryRef;
@@ -14,6 +12,8 @@ import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitDetails
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitFileChange;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitObservation;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRepository;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWrites;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWrites.SourceGrant;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;

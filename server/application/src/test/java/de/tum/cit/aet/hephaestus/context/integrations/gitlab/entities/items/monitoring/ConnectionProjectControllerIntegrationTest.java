@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.proj
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.ConnectedProjects;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.Project;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.ProjectRepository;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.context.sync.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;

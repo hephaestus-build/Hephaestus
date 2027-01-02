@@ -46,8 +46,8 @@ class QuillroomDocumentsTest extends BaseUnitTest {
         var unbound = new ItemRef(7L, 44L, DocumentEvents.DOCUMENT, null);
         deliver(DRAFT, "Plan");
         var installed = mock(ItemReaders.class);
-        WorkRead<?, ?, ?> wiki = mock();
-        WorkRead<?, ?, ?> draft = mock();
+        WorkRead<?> wiki = mock();
+        WorkRead<?> draft = mock();
         when(wiki.pins()).thenReturn(outline);
         when(wiki.permissions()).thenReturn(outline);
         when(draft.pins()).thenReturn(source);

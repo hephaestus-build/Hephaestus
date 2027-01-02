@@ -95,7 +95,7 @@ public class SyncRuns implements SyncSourceRequests {
         this.transactions = transactions;
         this.executor = executor;
         this.schedules = schedules;
-        for (var kind : schedules.readers().keySet()) {
+        for (var kind : schedules.runners().keySet()) {
             slots.put(kind, new Semaphore(RUNS_PER_TOOL));
             String cron = runner(kind).schedule();
             // An invalid schedule stops the start, as Spring does for a scheduled method.
@@ -106,7 +106,7 @@ public class SyncRuns implements SyncSourceRequests {
     @Autowired
     void registerWaiting(StoredGauges gauges) {
         var waiting = gauges.rows(SyncMetrics.INTEGRATION_SYNC_OLDEST_WAITING_SECONDS, this::waiting);
-        for (var kind : schedules.readers().keySet()) {
+        for (var kind : schedules.runners().keySet()) {
             waiting.gauge(
                     SyncMetrics.INTEGRATION_SYNC_OLDEST_WAITING_SECONDS,
                     "Seconds that the oldest eligible sync of this tool has waited. Zero when none waits.",
@@ -124,7 +124,7 @@ public class SyncRuns implements SyncSourceRequests {
 
     /** Whether the jobs of this tool are started here. */
     public boolean continues(IntegrationKind kind) {
-        return schedules.readers().containsKey(kind);
+        return schedules.runners().containsKey(kind);
     }
 
     public SyncJobType resumeType(IntegrationKind kind) {
@@ -137,9 +137,6 @@ public class SyncRuns implements SyncSourceRequests {
         job.ifPresent(created -> wake(created.getKind()));
         return job;
     }
-
-    /** A repository can be added inside a transaction, before the next worker can see it. */
-    public record SourceAdded(long workspaceId, long connectionId, IntegrationKind kind) {}
 
     @TransactionalEventListener(fallbackExecution = true)
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -180,15 +177,15 @@ public class SyncRuns implements SyncSourceRequests {
         if (!jobs.isRunning()) return;
         if (!Boolean.TRUE.equals(transactions.execute(status -> jobRows.maintenanceBarrierLifted()))) return;
         takeFromLostServers();
-        if (schedules.readers().isEmpty()) return;
+        if (schedules.runners().isEmpty()) return;
         Instant now = rows.databaseNow();
-        for (var connection : connections.findActive(schedules.readers().keySet())) askIfDue(connection, now);
-        schedules.readers().keySet().forEach(this::wake);
+        for (var connection : connections.findActive(schedules.runners().keySet())) askIfDue(connection, now);
+        schedules.runners().keySet().forEach(this::wake);
     }
 
     /** The jobs that wait and that a server may take. */
     private List<SyncRunRepository.Waiting> waiting() {
-        if (schedules.readers().isEmpty()) return List.of();
+        if (schedules.runners().isEmpty()) return List.of();
         return rows.findWaiting(kinds()).stream()
                 .filter(job -> requests.canStart(job.getWorkspaceId(), job.getConnectionId()))
                 .toList();
@@ -335,10 +332,10 @@ public class SyncRuns implements SyncSourceRequests {
     }
 
     private IntegrationSync<?, ?> runner(IntegrationKind kind) {
-        return Objects.requireNonNull(schedules.readers().get(kind));
+        return Objects.requireNonNull(schedules.runners().get(kind));
     }
 
     private List<String> kinds() {
-        return schedules.readers().keySet().stream().map(IntegrationKind::name).toList();
+        return schedules.runners().keySet().stream().map(IntegrationKind::name).toList();
     }
 }

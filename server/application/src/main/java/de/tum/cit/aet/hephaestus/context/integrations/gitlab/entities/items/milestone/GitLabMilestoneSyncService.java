@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.context.connections.contract.RepositorySources;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ListRead.Stop;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabListReader;
@@ -17,6 +16,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.proj
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabProjectAdmission.ConnectionRead;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabProjectAdmission.ProjectRead;
+import de.tum.cit.aet.hephaestus.context.sync.scm.ScmReadTarget;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.Map;

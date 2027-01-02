@@ -146,7 +146,7 @@ class PersonalMessagePlacesIntegrationTest extends AbstractWorkspaceIntegrationT
         Integration.Connect connect = mock();
         when(connect.provider()).thenReturn("slack");
         Integration<Void, Void, SlackMessageEvents.Delivery, SlackAccess.Scope> provider =
-                new Integration<>(connect, mock(), SlackAccess.Scope::new, events, List.of());
+                new Integration<>(connect, mock(), mock(), SlackAccess.Scope::new, events, List.of());
         ObjectProvider<Integration<?, ?, ?, ?>> providers = mock();
         when(providers.stream()).thenAnswer(call -> Stream.of(provider));
         ConnectionClients clients = mock();

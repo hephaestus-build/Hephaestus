@@ -35,7 +35,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.connec
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.connection.OutlineHeldResources;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.Outline.Access;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineApiException;
-import de.tum.cit.aet.hephaestus.context.integrations.outline.sync.webhooks.ingress.OutlineWebhookClient.Subscription;
+import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineWebhookClient.Subscription;
 import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture;

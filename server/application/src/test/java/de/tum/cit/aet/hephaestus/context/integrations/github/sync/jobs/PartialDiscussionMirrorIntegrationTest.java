@@ -27,12 +27,12 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ScmDiscussionRead;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ScmDiscussionSource.Outcome;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncTarget;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncTargetTestBuilder;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.client.GitHubCallsFixture;
@@ -88,7 +88,8 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repo
 import de.tum.cit.aet.hephaestus.context.integrations.github.sync.jobs.backfill.BackfillPageObserver;
 import de.tum.cit.aet.hephaestus.context.integrations.github.sync.jobs.backfill.GitHubBackfillRepair;
 import de.tum.cit.aet.hephaestus.context.integrations.github.sync.jobs.backfill.GitHubHistoricalBackfillService;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWritesFixture;
+import de.tum.cit.aet.hephaestus.context.sync.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
@@ -1476,7 +1477,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest impleme
         assertThat(backfill.runBackfillCycle().repositoriesProcessed()).isEqualTo(processed);
     }
 
-    private SyncTargetProvider.SyncTarget storedTarget() {
+    private SyncTarget storedTarget() {
         return context.getBean(SyncTargetProvider.class)
                 .getSyncTargetsForScope(workspaceId, IntegrationKind.GITHUB)
                 .getFirst();

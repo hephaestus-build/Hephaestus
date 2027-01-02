@@ -7,7 +7,7 @@ const declarations = z.strictObject({
 	inputs: names,
 	roles: names,
 	kinds: names,
-	parts: names,
+	partTypes: names,
 	relations: names,
 });
 export type Declarations = z.infer<typeof declarations>;

@@ -4,7 +4,7 @@ import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CU
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.ai.models.spi.HistoryCustody;
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;

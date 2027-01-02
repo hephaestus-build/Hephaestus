@@ -28,14 +28,14 @@ class StoredWorkReadsTest extends BaseUnitTest {
 
     @Test
     void rejectsAnotherProviderEvenIfItCouldReadTheSameKind() {
-        WorkRead<?, ?, ?> other = mock();
+        WorkRead<?> other = mock();
         when(connections.installed()).thenReturn(Map.of("gitlab", other));
         assertThatThrownBy(() -> stored.require(ITEM)).isInstanceOf(ItemCaptureException.class);
     }
 
     @Test
     void selectsOnlyTheReaderOfTheExactWork() {
-        WorkRead<?, ?, ?> github = mock();
+        WorkRead<?> github = mock();
         WorkPins pins = mock();
         when(connections.installed()).thenReturn(Map.of("github", github));
         when(github.pins()).thenReturn(pins);

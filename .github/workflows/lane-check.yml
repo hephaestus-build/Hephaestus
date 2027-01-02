@@ -1,0 +1,22 @@
+# Written by a lane's check. It exists on this temporary branch only.
+name: Lane check
+run-name: Lane check (compile)
+on:
+  push:
+    branches: ["tmp/**"]
+permissions: {}
+jobs:
+  strict:
+    name: Strict compile
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-caches
+      - name: Compile with Error Prone and NullAway
+        working-directory: server
+        run: ./gradlew :application:compileTestJava -x :application:processResources --continue

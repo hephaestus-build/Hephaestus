@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contra
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocumentSnapshot;
+import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.item.OutlineDocumentUsers;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,7 +36,7 @@ public final class OutlineListingFixture {
                 .thenReturn(readers);
         var now = beans.getBean(OutlineCollectionRepository.class).databaseNow();
         var groups = new HashMap<String, Optional<List<String>>>();
-        var access = OutlineMembershipSync.list(client, grant, collection.getCollectionId(), Mode.JOB, groups)
+        var access = OutlineDocumentUsers.collection(client, grant, collection.getCollectionId(), Mode.JOB, groups)
                 .orElseThrow();
         var users = OutlineDocumentUsers.list(
                         client,

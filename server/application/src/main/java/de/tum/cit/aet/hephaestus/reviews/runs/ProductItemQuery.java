@@ -26,9 +26,9 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -219,26 +219,19 @@ public class ProductItemQuery {
     }
 
     private Optional<ItemRef> stored(long workspaceId, URI link, @Nullable String sourceKey) {
-        // Each connection that reads the address, in the order of their ids.
+        // Each connection that has the work, in the order of their ids.
         var found = new ArrayList<ItemRef>();
-        var active = readers.active(workspaceId);
-        for (long connection : active.keySet().stream().sorted().toList()) {
-            if (!named(connection, sourceKey) || !readsWork(Objects.requireNonNull(active.get(connection)))) continue;
-            try {
-                var reader = readers.bind(workspaceId, connection, 0, ItemReaders.Purpose.WORK);
-                var match = reader.match(link).orElse(null);
-                if (match == null) continue;
-                var address = match.address();
-                var kind = new ItemKind(address.kind());
-                if (!kind.isRepositoryWork()) continue;
-                long id = Long.parseLong(address.item());
-                if (!found.isEmpty()
-                        && (id != found.getFirst().itemId()
-                                || !kind.equals(found.getFirst().kind()))) return Optional.empty();
-                found.add(new ItemRef(workspaceId, id, kind, connection));
-            } catch (SecurityException unavailable) {
-                // A revoked connection contributes no address.
-            }
+        for (var match : new TreeMap<>(readers.matches(workspaceId, link)).entrySet()) {
+            long connection = match.getKey();
+            if (!named(connection, sourceKey)) continue;
+            var address = match.getValue();
+            var kind = new ItemKind(address.kind());
+            if (!kind.isRepositoryWork()) continue;
+            long id = Long.parseLong(address.item());
+            if (!found.isEmpty()
+                    && (id != found.getFirst().itemId()
+                            || !kind.equals(found.getFirst().kind()))) return Optional.empty();
+            found.add(new ItemRef(workspaceId, id, kind, connection));
         }
         for (var item : found) {
             try {

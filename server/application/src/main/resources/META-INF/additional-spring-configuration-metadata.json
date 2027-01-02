@@ -125,14 +125,14 @@
       "name": "hephaestus.integration.outline.sync.cron",
       "type": "java.lang.String",
       "description": "Cron expression for the full reconcile of each workspace's Outline document mirror. Uses six fields: second, minute, hour, day of month, month and day of week.",
-      "sourceType": "de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.item.OutlineIntegration"
+      "sourceType": "de.tum.cit.aet.hephaestus.context.integrations.outline.declaration.OutlineIntegration"
     },
     {
       "name": "hephaestus.privacy.restricted-sweep.cron",
       "type": "java.lang.String",
       "description": "Cron expression for the sweep that removes the GitHub or GitLab profile, memberships and item links that a provider sync stored again for an erased person. Uses six fields: second, minute, hour, day of month, month and day of week.",
       "defaultValue": "0 */15 * * * *",
-      "sourceType": "de.tum.cit.aet.hephaestus.context.privacy.scm.ScmRestrictedIdentitySweep"
+      "sourceType": "de.tum.cit.aet.hephaestus.context.entities.actors.scm.ScmRestrictedIdentitySweep"
     },
     {
       "name": "hephaestus.integration.slack.channel-messages.enabled",

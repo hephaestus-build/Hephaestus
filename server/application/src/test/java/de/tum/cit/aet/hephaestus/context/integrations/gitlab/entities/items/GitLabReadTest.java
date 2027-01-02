@@ -11,9 +11,11 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartList;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ReadingContract;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests;
-import de.tum.cit.aet.hephaestus.context.entities.items.ItemMembers;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.context.evidence.capture.CapturedReferences;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabNotes;
@@ -30,6 +32,7 @@ import java.net.URI;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -63,7 +66,7 @@ class GitLabReadTest extends BaseUnitTest {
     private final Requests.Transport transport = mock();
     private final GitLabSelection selection = mock();
     private final GitLabRead read =
-            new GitLabRead(mock(), mock(), selection, mock(), mock(), mock(), mock(), mock(), mock(), mock(), mock());
+            new GitLabRead(mock(), mock(), selection, mock(), mock(), mock(), mock(), mock(), mock(), mock());
 
     @BeforeEach
     void select() {
@@ -72,13 +75,7 @@ class GitLabReadTest extends BaseUnitTest {
     }
 
     private Optional<Integration.State> current(Optional<String> thread) {
-        var integration = new GitLabIntegration()
-                .gitLabWork(read, selection, new GitLabObservations(), new GitLabActions(selection));
-        return integration.current(
-                new Requests.ConnectionClient(
-                        OWNER, transport, integration.connect().reads()),
-                "4",
-                thread);
+        return read.current(new Requests.ConnectionClient(OWNER, transport, GitLabWorkRequests.READS), "4", thread);
     }
 
     @Test
@@ -89,29 +86,29 @@ class GitLabReadTest extends BaseUnitTest {
         var firstHost = reviewReader(original);
         var restored = reviewReader(original.clone());
         var replaced = reviewReader(replacement);
-        var citation = new ItemParts.Address(
-                WORK.kind(),
-                WORK.id(),
-                "reviews",
-                Optional.of(firstHost.reviewKeys(WORK).apply("17")),
-                Optional.empty());
-        var approval = new ItemContent.Part("state", ItemContent.Kind.TEXT, "APPROVED", List.of());
+        var item = ItemParts.Address.item(WORK.kind(), WORK.id());
+        var citation = item.part(PartType.REVIEW, firstHost.reviewKeys(WORK).apply("17"));
         var writer = new PersonIdentity(3, "17", null);
         var keys = restored.reviewKeys(WORK);
-        var current = new ItemMembers(
-                List.of(new ItemMembers.Member(keys.apply("17"), List.of(approval), Set.of(writer))), Optional.empty());
+        var current = new PartList(List.of(approval(keys.apply("17"), writer)), Optional.empty()).digested(item);
         var opened = (ItemParts.Content) current.open(citation);
         var pinned = citation.at(opened.value().version());
         assertThat(current.open(pinned)).isEqualTo(opened);
         var changed = replaced.reviewKeys(WORK);
-        var rotated = new ItemMembers(
-                List.of(
-                        new ItemMembers.Member(changed.apply("17"), List.of(approval), Set.of(writer)),
-                        new ItemMembers.Member(
-                                changed.apply("18"), List.of(approval), Set.of(new PersonIdentity(3, "18", null)))),
-                Optional.empty());
+        var rotated = new PartList(
+                        List.of(
+                                approval(changed.apply("17"), writer),
+                                approval(changed.apply("18"), new PersonIdentity(3, "18", null))),
+                        Optional.empty())
+                .digested(item);
         assertThat(rotated.open(citation)).isEqualTo(ItemParts.Gap.UNAVAILABLE);
         assertThat(rotated.open(pinned)).isEqualTo(ItemParts.Gap.UNAVAILABLE);
+    }
+
+    private static ItemContent.Part approval(String key, PersonIdentity writer) {
+        return new ItemContent.Part(PartType.REVIEW, key, "-", ItemContent.Format.TEXT, "")
+                .fields(Map.of("state", "APPROVED"))
+                .by(writer, null, Instant.EPOCH);
     }
 
     private static GitLabSelection reviewReader(byte[] key) {
@@ -179,18 +176,16 @@ class GitLabReadTest extends BaseUnitTest {
         var clients = mock(ConnectionClients.class);
         var removals = mock(Removals.class);
         var discussions = new GitLabDiscussionReads(clients, removals, selection);
-        var provider = new GitLabRead(
-                mock(), mock(), selection, mock(), mock(), discussions, mock(), mock(), mock(), mock(), mock());
-        assertThat(provider.sharedPart(WORK.kind())).contains("change");
-        ItemReads.ItemAccess<GitLabSelection.Scope> access = mock();
-        var client = new Requests.ConnectionClient(OWNER, transport, new GitLabIntegration().reads());
+        var provider =
+                new GitLabRead(mock(), mock(), selection, mock(), mock(), discussions, mock(), mock(), mock(), mock());
+        ItemReads.ItemAccess<GitLabScope> access = mock();
+        var client = new Requests.ConnectionClient(OWNER, transport, GitLabWorkRequests.READS);
         when(clients.open(OWNER)).thenReturn(client);
         when(selection.one(access, WORK.id(), false)).thenReturn(Optional.of(WORK));
         when(selection.times(WORK)).thenReturn(Map.of());
-        var description = (ItemParts.Content) provider.open(access, WORK.address());
-        assertThat(description.value().parts())
-                .extracting(part -> part.place())
-                .containsExactly("title", "body", "state", "createdAt");
+        var description = ReadingContract.open(provider, access, WORK.address());
+        assertThat(description.value().fields()).containsOnlyKeys("title", "state", "createdAt", "head", "base");
+        assertThat(description.value().parts()).isEmpty();
         assertThat(provider.open(access, WORK.address().at("before"))).isEqualTo(ItemParts.Gap.UNAVAILABLE);
         when(transport.read(GitLabWorkRequests.REVISION, WORK.subject())).thenReturn(revision(44, false));
         var author = new Author(8, false);
@@ -199,17 +194,18 @@ class GitLabReadTest extends BaseUnitTest {
         when(transport.read(GitLabNotes.DISCUSSIONS, WORK.subject()))
                 .thenReturn(
                         List.of(new Discussion("thread", List.of(reply)), new Discussion("internal", List.of(hidden))));
-        var root = new ItemParts.Address(WORK.kind(), WORK.id(), "discussion", Optional.empty(), Optional.empty());
+        var root = ItemParts.Address.item(WORK.kind(), WORK.id()).parts(PartType.COMMENT);
         var references = new CapturedReferences();
-        var whole = (ItemParts.Content) references.during(() -> provider.open(access, root));
+        var whole = references.during(() -> ReadingContract.open(provider, access, root));
         assertThat(references.entries())
                 .containsExactlyInAnyOrder(new DiscussionEntries.Entry(DiscussionEntries.Kind.ISSUE_COMMENT, 6));
-        assertThat(whole.value().parts())
-                .extracting(part -> part.place())
-                .containsExactly("note:6:thread", "note:6:createdAt", "note:6:body");
-        assertThat(whole.value().parts()).allMatch(field -> field.byline() != null);
+        assertThat(whole.value().parts()).singleElement().satisfies(comment -> {
+            assertThat(comment.ref()).isEqualTo(ItemContent.PartRef.of(PartType.COMMENT, "note:6"));
+            assertThat(comment.fields()).containsEntry(PartList.THREAD, "thread");
+            assertThat(Objects.requireNonNull(comment.by()).time()).isEqualTo(Instant.EPOCH);
+        });
         assertThat(whole.gap()).isEmpty();
-        assertThat(provider.discussion(access, root).orElseThrow().messages())
+        assertThat(provider.messages(access, root).orElseThrow().messages())
                 .singleElement()
                 .satisfies(said -> {
                     assertThat(said.thread()).isEqualTo("thread");
@@ -219,8 +215,9 @@ class GitLabReadTest extends BaseUnitTest {
         var matches = provider.query(access, new ItemParts.Search(root, "description", new ItemParts.Page(0, 10)));
         assertThat(matches.completeAt()).contains(whole.value().version());
         assertThat(matches.items()).hasSize(1);
-        var member = matches.items().getFirst();
-        assertThat(member.member()).contains("note:6");
+        assertThat(matches.items().getFirst().location()).isPresent();
+        var member = matches.items().getFirst().whole();
+        assertThat(member.partKey()).contains("note:6");
         var thread = new Discussion("thread", List.of(reply));
         when(selection.times(WORK))
                 .thenReturn(Map.of("note:6", new GitLabSelection.Times(Instant.EPOCH.plusSeconds(1), null, false)));
@@ -237,17 +234,25 @@ class GitLabReadTest extends BaseUnitTest {
                         .orElseThrow()
                         .version())
                 .isNotEqualTo(member.version());
-        var content = (ItemParts.Content) provider.open(access, member);
+        var content = ReadingContract.open(provider, access, member);
         assertThat(content.writers()).containsExactly(new PersonIdentity(3, "8", null));
-        assertThat(content.value().parts())
-                .extracting(part -> part.place())
-                .containsExactly("thread", "createdAt", "body");
-        assertThat(content.value().parts().getLast().content()).isEqualTo(reply.body());
+        assertThat(content.value().parts()).isEqualTo(whole.value().parts());
+        assertThat(content.value().parts().getFirst().content()).isEqualTo(reply.body());
         when(transport.read(GitLabNotes.DISCUSSIONS, WORK.subject()))
                 .thenReturn(List.of(new Discussion("thread", List.of(reply)), new Discussion("missing", List.of())));
-        var partial = (ItemParts.Content) provider.open(access, root);
+        var partial = ReadingContract.open(provider, access, root);
         assertThat(partial.gap()).contains(ItemParts.Gap.INCOMPLETE);
         assertThat(partial.value().parts()).isEqualTo(whole.value().parts());
+        // GitLab names the author and no time, and the mirror has no row yet.
+        when(selection.times(WORK)).thenReturn(Map.of());
+        when(transport.read(GitLabNotes.DISCUSSIONS, WORK.subject()))
+                .thenReturn(List.of(new Discussion("thread", List.of(undated))));
+        var early = ReadingContract.open(provider, access, root);
+        assertThat(early.authorsOf(ItemContent.PartRef.of(PartType.COMMENT, "note:6")))
+                .containsExactly(new PersonIdentity(3, "8", null));
+        assertThat(provider.messages(access, root).orElseThrow().complete()).isEmpty();
+        when(transport.read(GitLabNotes.DISCUSSIONS, WORK.subject()))
+                .thenReturn(List.of(new Discussion("thread", List.of(reply))));
         // Another note arrives during the read. The first one is still there.
         when(transport.read(GitLabWorkRequests.REVISION, WORK.subject()))
                 .thenReturn(revision(44, "head"), revision(44, "next"), revision(44, "next"));

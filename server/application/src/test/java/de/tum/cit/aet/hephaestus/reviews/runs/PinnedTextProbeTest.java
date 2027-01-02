@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations.Entry;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations.Section;
-import de.tum.cit.aet.hephaestus.context.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.CapturedTextProbe.Presence;
 import java.util.List;

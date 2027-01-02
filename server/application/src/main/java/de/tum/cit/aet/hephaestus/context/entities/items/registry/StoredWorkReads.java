@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.registry;
 
-import de.tum.cit.aet.hephaestus.context.access.spi.ItemSourceAccess;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSourceAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.PartlyWrittenItems;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SubmissionPins;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkPins;
@@ -27,14 +27,14 @@ public class StoredWorkReads {
     private final ItemReaders connections;
     private final ObjectProvider<SubmissionPins> submissions;
 
-    public Optional<WorkRead<?, ?, ?>> reader(ItemKind kind) {
+    public Optional<WorkRead<?>> reader(ItemKind kind) {
         var tool = kind.sourceTool();
         if (tool == null) return Optional.empty();
         var read = connections.installed().get(tool.toLowerCase(Locale.ROOT));
-        return read instanceof WorkRead<?, ?, ?> work ? Optional.of(work) : Optional.empty();
+        return read instanceof WorkRead<?> work ? Optional.of(work) : Optional.empty();
     }
 
-    public Optional<WorkRead<?, ?, ?>> reader(ItemRef item) {
+    public Optional<WorkRead<?>> reader(ItemRef item) {
         return reader(item.kind()).filter(read -> read.pins().supports(item));
     }
 
@@ -59,8 +59,8 @@ public class StoredWorkReads {
 
     public Set<PartlyWrittenItems> contributors() {
         return connections.installed().values().stream()
-                .filter(read -> read instanceof WorkRead<?, ?, ?>)
-                .map(read -> ((WorkRead<?, ?, ?>) read).permissions())
+                .filter(read -> read instanceof WorkRead<?>)
+                .map(read -> ((WorkRead<?>) read).permissions())
                 .filter(PartlyWrittenItems.class::isInstance)
                 .map(PartlyWrittenItems.class::cast)
                 .collect(Collectors.toUnmodifiableSet());

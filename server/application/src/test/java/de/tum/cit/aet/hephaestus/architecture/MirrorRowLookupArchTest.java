@@ -63,7 +63,7 @@ class MirrorRowLookupArchTest extends HephaestusArchitectureTest {
      */
     private static final Pattern ADAPTERS = Pattern.compile(
             Pattern.quote(BASE)
-                    + "context\\.integrations\\.git(?:hub|lab)\\.(?:entities\\.items\\.(?!monitoring\\.)[a-z]+|entities\\.actors|sync\\.(?:jobs|webhooks(?!\\.ingress))|privacy|declaration)\\..+");
+                    + "context\\.integrations\\.git(?:hub|lab)\\.(?:entities\\.items\\.(?!monitoring\\.)[a-z]+|entities\\.actors|sync\\.(?:jobs|webhooks(?!\\.ingress))|declaration)\\..+");
 
     private static final Set<String> ENTITY_WRITES = Set.of(
             "save", "saveAll", "saveAndFlush", "saveAllAndFlush", "delete", "deleteAll", "deleteAllInBatch", "flush");

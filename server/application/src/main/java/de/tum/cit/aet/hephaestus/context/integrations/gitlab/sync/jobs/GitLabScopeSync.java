@@ -5,7 +5,9 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedE
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncPhase;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncContextProvider;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncPass;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncTarget;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.group.GitLabGroupSyncService;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.group.GitLabSelectedMembershipProjection;
@@ -16,12 +18,10 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.proj
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabRepositoryMonitors;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.SyncPass;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.SyncSession;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRunLostException;
+import de.tum.cit.aet.hephaestus.context.sync.workspace.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.context.sync.workspace.SyncTargetProvider.SyncSession;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLookup;
 import java.time.Instant;
 import java.util.HashMap;

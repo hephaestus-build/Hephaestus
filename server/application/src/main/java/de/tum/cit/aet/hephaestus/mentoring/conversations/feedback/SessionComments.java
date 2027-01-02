@@ -92,7 +92,7 @@ class SessionComments implements PersonalFeedback.Delivery {
         var account = clients.open(new Receiver(workspace, connection.get()))
                 .principal()
                 .account();
-        return tools.discussion(workspace, item)
+        return tools.messages(workspace, item)
                 .map(found -> PlaceNews.of(
                         found.messages(), account, thread, items.onItem(workspace, item, thread), question, since));
     }

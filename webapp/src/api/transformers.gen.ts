@@ -6393,7 +6393,17 @@ export const listFigmaFilesResponseTransformer = async (
 	return data;
 };
 
+const figmaVersionSchemaResponseTransformer = (data: any) => {
+	if (data.time) {
+		data.time = new Date(data.time);
+	}
+	return data;
+};
+
 const figmaFilePageSchemaResponseTransformer = (data: any) => {
+	if (data.versions) {
+		data.versions = data.versions.map((item: any) => figmaVersionSchemaResponseTransformer(item));
+	}
 	data.work = workItemPageSchemaResponseTransformer(data.work);
 	return data;
 };

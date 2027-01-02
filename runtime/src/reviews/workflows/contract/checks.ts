@@ -11,7 +11,7 @@ import type {
 	Severity,
 	Some,
 } from "./review.ts";
-import type { Byline } from "./work.ts";
+import type { Writer } from "./work.ts";
 
 /** How an answer stands to what the question expects. */
 export type Interpretation = "MET" | "PARTLY_MET" | "NOT_MET";
@@ -94,7 +94,7 @@ export interface Subject<K extends SubjectType = SubjectType> {
 	partKey?: string;
 	version: string;
 	/** Who made it, and when. Compare people by server, team and subject. */
-	byline?: Byline;
+	writer?: Writer;
 	/** Empty when it is too large to hand over. Open it then. */
 	pages: readonly Page[];
 }
@@ -214,7 +214,7 @@ export type Conclusion = {
 } & ({ kind: "POSITIVE" } | { kind: "NEGATIVE"; severity: FindingSeverity });
 export type FindingSeverity = Exclude<Severity, "TRIVIAL">;
 
-export type SubjectRef = Omit<Subject, "pages" | "byline">;
+export type SubjectRef = Omit<Subject, "pages" | "writer">;
 /** What one evaluator returned. The answer of the Check says which one Hephaestus stands behind. */
 export interface EvaluatorOutput {
 	step: string;

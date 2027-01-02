@@ -4723,6 +4723,10 @@ export type FigmaFilePage = {
 	gap?: ItemPartsGap;
 	image?: FigmaImage;
 	parts: Array<FigmaPart>;
+	/**
+	 * the saved versions from the newest. Absent when the request did not ask for them
+	 */
+	versions?: Array<FigmaVersion>;
 	work: WorkItemPage;
 };
 
@@ -4734,8 +4738,19 @@ export type FigmaImage = {
 
 export type FigmaPart = {
 	content: string;
-	kind: ItemContentKind;
-	place: string;
+	/**
+	 * what Figma says about the part besides its words, such as the type of a node
+	 */
+	fields: {
+		[key: string]: string;
+	};
+	format: ItemContentFormat;
+	/**
+	 * the key of the part that this part is inside
+	 */
+	parent?: string;
+	partKey: string;
+	partType: string;
 };
 
 export type FigmaReturn = {
@@ -4749,6 +4764,16 @@ export type FigmaSelection = {
 	name: string;
 	scope: string;
 	workspaceVisible?: boolean;
+};
+
+/**
+ * One saved version of the file. <code>name</code> is the name that a person gave it, <code>savedBy</code> who saved it.
+ */
+export type FigmaVersion = {
+	id: string;
+	name?: string;
+	savedBy?: string;
+	time?: string;
 };
 
 export type FileNote = {
@@ -6186,7 +6211,7 @@ export type IntroducedBasis = Omit<ClaimBasis, "type"> & {
 
 export type IssueState = "OPEN" | "CLOSED" | "MERGED";
 
-export type ItemContentKind = "TEXT" | "CODE" | "TABLE" | "IMAGE" | "FILE" | "FRAME" | "UNREADABLE";
+export type ItemContentFormat = "TEXT" | "CODE" | "TABLE" | "IMAGE" | "FILE" | "UNREADABLE";
 
 export type ItemEvent = {
 	decidedAt: string | null;
@@ -14395,8 +14420,8 @@ export type WorkLatest = {
 export type WorkLinkTarget = {
 	itemId: string;
 	kind: string;
-	part: string;
-	place?: string;
+	partKey?: string;
+	partType?: string;
 	version?: string;
 };
 
@@ -38508,9 +38533,10 @@ export type GetFigmaFileData = {
 		itemId: string;
 	};
 	query?: {
-		part?: string;
-		member?: string;
+		partType?: string;
+		partKey?: string;
 		version?: string;
+		versions?: boolean;
 	};
 	url: "/workspaces/{workspaceSlug}/work/figma/files/{itemId}";
 };
@@ -40047,7 +40073,7 @@ export type ResolveWorkLinkError = ResolveWorkLinkErrors[keyof ResolveWorkLinkEr
 
 export type ResolveWorkLinkResponses = {
 	/**
-	 * The accessible item and place
+	 * The accessible item or the part of it that the link names
 	 */
 	200: WorkLinkTarget;
 };

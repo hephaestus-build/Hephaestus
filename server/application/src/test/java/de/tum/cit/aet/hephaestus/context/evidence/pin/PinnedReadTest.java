@@ -34,14 +34,14 @@ class PinnedReadTest {
     }
 
     @Test
-    void aFrameCaptionKeepsItsNativePlaceWithoutClaimingToHaveOpenedTheImage() {
+    void aFrameCaptionKeepsItsKeyWithoutClaimingToHaveOpenedTheImage() {
         var query = PartReceipt.query("open", JSON.readTree("""
-                {"item":"1","part":"pages"}
+                {"item":"1","partType":"node"}
                 """));
         var opened = JSON.readTree("""
                 {"state":"opened","version":"head","content":[
-                {"place":"6:7","kind":"frame","content":"FRAME Checkout"},
-                {"place":"6:8","kind":"image","content":"No picture"}]}
+                {"partType":"node","partKey":"6:7","version":"head","format":"text","content":"FRAME Checkout"},
+                {"partType":"node","partKey":"6:8","version":"head","format":"image","content":"No picture"}]}
                 """);
         var answer = PartReceipt.answer(fixture(), query, opened);
         assertThat(answer.path("pages").size()).isOne();
@@ -65,8 +65,10 @@ class PinnedReadTest {
     @Test
     void onlyAnExhaustiveFirstPageCanProveAbsenceAndADiscoveryCannotQuote() {
         var work = fixture();
-        var input =
-                JSON.createObjectNode().put("item", "1").put("part", "record").put("text", "needle");
+        var input = JSON.createObjectNode()
+                .put("item", "1")
+                .put("partType", "record")
+                .put("text", "needle");
         var query = PartReceipt.query("search", input);
         var absent = JSON.createObjectNode().put("state", "candidates").put("completeAt", "head");
         absent.putArray("items");
@@ -128,12 +130,12 @@ class PinnedReadTest {
     @Test
     void requiresTheSameQuestionAndTheOriginalReadBeforeAContinuation() {
         var work = fixture();
-        var input = JSON.createObjectNode().put("item", "1").put("part", "record");
+        var input = JSON.createObjectNode().put("item", "1").put("partType", "record");
         var first = JSON.readTree("""
-            {"state":"opened","version":"head","content":[{"kind":"text","place":"body","content":"one"}],"cursor":"1","gap":"incomplete"}
+            {"state":"opened","version":"head","content":[{"partType":"record","partKey":"body","version":"head","format":"text","content":"one"}],"cursor":"1","gap":"incomplete"}
             """);
         var last = JSON.readTree("""
-            {"state":"opened","version":"head","content":[{"kind":"text","place":"body","content":"two"}]}
+            {"state":"opened","version":"head","content":[{"partType":"record","partKey":"body","version":"head","format":"text","content":"two"}]}
             """);
         var start = PartReceipt.answer(work, PartReceipt.query("open", input), first)
                 .required("receipt");
@@ -146,7 +148,7 @@ class PinnedReadTest {
         closure.putArray("coverage").add(step);
         var next = input.deepCopy().put("cursor", "1");
         for (var args : List.of(
-                next, next.deepCopy().put("part", "other"), next.deepCopy().put("cursor", "2"))) {
+                next, next.deepCopy().put("partType", "other"), next.deepCopy().put("cursor", "2"))) {
             var receipt = PartReceipt.answer(work, PartReceipt.query("open", args), last)
                     .required("receipt");
             step.putArray("receipts").add(receipt);
@@ -185,14 +187,14 @@ class PinnedReadTest {
     void replaysTheAuthorizedBytesAndRequiresTheExactRelationForAnAbsence() {
         var work = fixture();
         var opened = JSON.readTree("""
-                {"state":"opened","item":"1","part":"description","version":"head",
-                "content":[{"kind":"text","place":"body","content":"the exact text"}]}
+                {"state":"opened","item":"1","partType":"text","version":"head",
+                "content":[{"partType":"text","partKey":"text","version":"head","format":"text","content":"the exact text"}]}
                 """);
         var absent = JSON.readTree("""
                 {"state":"candidates","items":[],"completeAt":"head"}
                 """);
         var open = PartReceipt.query(
-                "open", JSON.createObjectNode().put("item", "1").put("part", "description"));
+                "open", JSON.createObjectNode().put("item", "1").put("partType", "text"));
         var result = PartReceipt.answer(work, open, opened);
         var step = JSON.createObjectNode().put("step", "verify");
         var page = result.at("/pages/0");
@@ -214,14 +216,12 @@ class PinnedReadTest {
                 .put("scope", "closes")
                 .put("expected", "closes");
         claim.putArray("quotes").add(quote);
-        var input = JSON.createObjectNode()
-                .put("item", "1")
-                .put("part", "description")
-                .put("relation", "closes");
+        var input =
+                JSON.createObjectNode().put("item", "1").put("partType", "text").put("relation", "closes");
         for (var args : List.of(
                 input.deepCopy().put("item", "2"),
                 input.deepCopy().put("incoming", true),
-                input.deepCopy().put("member", "subpart"),
+                input.deepCopy().put("partKey", "subpart"),
                 input.deepCopy().put("relation", "mentions"),
                 input)) {
             var follow = PartReceipt.query("follow", args);

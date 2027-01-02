@@ -9,13 +9,15 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Matches;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Search;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceDependencies;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkReads;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkReads.Opened;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkReads.Read;
 import de.tum.cit.aet.hephaestus.context.evidence.capture.CapturedReferences;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -79,27 +81,36 @@ record CaseParts(WorkReads work, ItemReaders readers, SharedParts receipts) {
         return result;
     }
 
+    /** The item with its fields, then each part of each type that this reader may open. */
     private List<Address> parts(Read read, String kind, String item, Optional<String> revision) {
         var declaration = read.reader().kinds().get(kind);
         if (declaration == null) throw new SecurityException();
         var opened = new ArrayList<Address>();
-        for (var part : new TreeSet<>(declaration.parts().keySet())) {
-            var version = declaration.independentVersions().contains(part) ? Optional.<String>empty() : revision;
-            var requested = new Address(kind, item, part, Optional.empty(), version);
+        var whole = Address.item(kind, item);
+        var types = new ArrayList<Optional<PartType>>();
+        types.add(Optional.empty());
+        declaration.parts().keySet().stream()
+                .sorted(Comparator.comparing(PartType::wire))
+                .forEach(type -> types.add(Optional.of(type)));
+        for (var type : types) {
+            var list = type.map(whole::parts).orElse(whole);
+            boolean own = type.filter(declaration::ownVersion).isPresent();
+            var requested = own || revision.isEmpty() ? list : list.at(revision.orElseThrow());
             if (!read.reader().covers(requested)) continue;
             var prior = work.previous(read, requested);
             var answer = prior.isPresent() ? work.open(read, prior.get()) : work.open(read, requested);
-            if (!(answer instanceof Opened saved)) continue;
-            var root = saved.reference().address();
-            opened.add(root);
+            // A type whose parts cannot be opened together, such as the files of a repository, is still listed.
+            var root = answer instanceof Opened saved ? saved.reference().address() : requested;
+            if (answer instanceof Opened) opened.add(root);
+            if (type.isEmpty()) continue;
             var page = FIRST;
             while (true) {
-                var listing = work.search(read, new Search(root, "", page));
+                var listing = work.search(read, new Search(root.whole(), "", page));
                 for (var candidate : listing.items()) {
-                    if (candidate.member().isPresent()
+                    if (candidate.partKey().isPresent()
                             && candidate.item().equals(item)
                             && candidate.kind().equals(kind)
-                            && candidate.part().equals(part)
+                            && candidate.partType().equals(type)
                             && work.previous(read, candidate).isEmpty()) work.open(read, candidate);
                 }
                 if (listing.next().isEmpty()) break;
@@ -183,11 +194,13 @@ record CaseParts(WorkReads work, ItemReaders readers, SharedParts receipts) {
             var address = ref.address();
             if (!address.item().equals(root.item())
                     || !address.kind().equals(root.kind())
-                    || !address.part().equals(root.part())
-                    || (root.member().isPresent() && !root.member().equals(address.member()))) continue;
+                    || address.partKey().isEmpty()
+                    || (root.partType().isPresent() && !root.partType().equals(address.partType()))
+                    || (root.partKey().isPresent() && !root.partKey().equals(address.partKey()))
+                    || address.field().isPresent()) continue;
             if (work.open(read, ref) instanceof Opened opened
                     && (term.isEmpty()
-                            || address.member()
+                            || address.partKey()
                                     .orElse("")
                                     .toLowerCase(Locale.ROOT)
                                     .contains(term)

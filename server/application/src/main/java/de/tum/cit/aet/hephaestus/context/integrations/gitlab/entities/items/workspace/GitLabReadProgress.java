@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace;
 
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecentWindow;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.ProjectObservationStore;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabProjectAdmission.ProjectRead;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.RecentWindow;
+import de.tum.cit.aet.hephaestus.context.sync.workspace.SyncTargetProvider;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.context.evidence;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.entities.items.ReviewPart;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
@@ -47,7 +48,12 @@ public class WorkDeclarations {
         }
 
         public boolean permits(Collection<String> parts, CopyCapability destination) {
-            return !parts.isEmpty() && read.parts().keySet().containsAll(parts) && destinations.contains(destination);
+            return !parts.isEmpty()
+                    && parts.stream()
+                            .allMatch(part -> PartType.find(part)
+                                    .filter(read.parts()::containsKey)
+                                    .isPresent())
+                    && destinations.contains(destination);
         }
     }
 
@@ -84,14 +90,12 @@ public class WorkDeclarations {
                         destinations.add(destination);
                 var sources = descriptor.get().reviewParts().stream()
                         .filter(part -> part.followFrom()
-                                .map(root -> read.parts().containsKey(root)
-                                        && read.relations().containsKey(part.part()))
-                                .orElseGet(() -> read.parts().containsKey(part.part())))
+                                .map(root -> has(read, root) && read.relations().containsKey(part.part()))
+                                .orElseGet(() -> has(read, part.part())))
                         .map(ReviewPart::kind)
                         .collect(Collectors.toSet());
                 var rest = descriptor.get().rest();
                 var complete = sources.stream()
-                        .filter(source -> !descriptors.requireSource(source).memberOnly())
                         .filter(source -> {
                             var extra = rest.get(source);
                             return extra == null
@@ -100,7 +104,7 @@ public class WorkDeclarations {
                                                     .followFrom()
                                                     .isPresent()
                                             ? read.relations().containsKey(extra)
-                                            : read.parts().containsKey(extra));
+                                            : has(read, extra));
                         })
                         .collect(Collectors.toSet());
                 if (result.putIfAbsent(kind, new Declaration(tool.path(), kind, read, destinations, sources, complete))
@@ -108,6 +112,16 @@ public class WorkDeclarations {
             }
         }
         return List.copyOf(result.values());
+    }
+
+    /**
+     * A source is read as the parts of one type. Its name is the name of that type. No name is the item, and
+     * {@link ReviewPart#VERSIONS} is the list of its versions.
+     */
+    private static boolean has(ItemParts.Kind read, String part) {
+        return part.isEmpty()
+                || part.equals(ReviewPart.VERSIONS)
+                || PartType.find(part).filter(read.parts()::containsKey).isPresent();
     }
 
     /** Recheck the selected connection at delivery. Another live connection to the same provider cannot replace it. */

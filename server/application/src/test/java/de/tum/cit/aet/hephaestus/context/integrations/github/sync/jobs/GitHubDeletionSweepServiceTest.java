@@ -22,8 +22,8 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncPhase;
 import de.tum.cit.aet.hephaestus.context.entities.items.conformance.ListingContract;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.metrics.ScmMetrics;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncTarget;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.contract.GitHubContent;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.contract.GitHubContent.Data;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.contract.GitHubContent.Failed;
@@ -37,7 +37,8 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issu
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWritesFixture;
+import de.tum.cit.aet.hephaestus.context.sync.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -839,7 +840,7 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
 
         @Test
         void shouldNotReadARepositoryThatGitHubNoLongerFinds() {
-            var target = mock(SyncTargetProvider.SyncTarget.class);
+            var target = mock(SyncTarget.class);
             when(target.id()).thenReturn(5L);
             when(target.nativeId()).thenReturn(NATIVE_ID);
             when(syncTargets.getSyncTargetsForScope(SCOPE_ID, IntegrationKind.GITHUB))
@@ -907,9 +908,9 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
     }
 
     private void stubSynced(long... nativeIds) {
-        List<SyncTargetProvider.SyncTarget> targets = LongStream.of(nativeIds)
+        List<SyncTarget> targets = LongStream.of(nativeIds)
                 .mapToObj(nativeId -> {
-                    var target = mock(SyncTargetProvider.SyncTarget.class);
+                    var target = mock(SyncTarget.class);
                     when(target.nativeId()).thenReturn(nativeId);
                     return target;
                 })

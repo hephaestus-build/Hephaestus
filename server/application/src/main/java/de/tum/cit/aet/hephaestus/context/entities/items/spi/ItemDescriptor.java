@@ -1,10 +1,9 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.spi;
 
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.ReviewPart;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceSections;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceSections;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
 import java.util.List;
 import java.util.Map;

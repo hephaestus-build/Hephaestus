@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.triggers;
 
-import de.tum.cit.aet.hephaestus.context.queries.ItemEventTiming;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemEventTiming;
 import de.tum.cit.aet.hephaestus.platform.testmode.ConditionalOnEvaluation;
 import de.tum.cit.aet.hephaestus.platform.testmode.EvaluationClockStep;
 import de.tum.cit.aet.hephaestus.platform.testmode.EvaluationWork;

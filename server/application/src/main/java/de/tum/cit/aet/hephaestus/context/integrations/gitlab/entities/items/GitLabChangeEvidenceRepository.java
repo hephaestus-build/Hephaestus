@@ -38,15 +38,15 @@ interface GitLabChangeEvidenceRepository extends Repository<MergeRequest, Long> 
             SELECT DISTINCT v.owner_id FROM (
                 SELECT DISTINCT owner_id,workspace_id,connection_id,item_id,address->'address'->>'version' AS sha
                 FROM artifact_reference WHERE workspace_id=:workspaceId AND owner_kind='WORK'
-                  AND address->'address'->>'part'='change'
+                  AND address->'address'->>'partType'='changed_file'
             ) v
             JOIN item i ON i.workspace_id=v.workspace_id AND i.id=v.item_id AND i.kind=:change
             JOIN gitlab.merge_request w ON w.server_id=i.server_id AND w.native_id=i.native_number
             WHERE w.head_sha<>v.sha AND w.discussions_read_whole
               AND EXISTS (SELECT FROM artifact_reference head
                   WHERE head.workspace_id=v.workspace_id AND head.item_id=v.item_id AND head.connection_id=v.connection_id
-                    AND head.owner_kind='WORK' AND head.address->'address'->>'part'='change'
-                    AND head.address->'address'->>'member' IS NULL AND head.address->'address'->>'version'=w.head_sha)
+                    AND head.owner_kind='WORK' AND head.address->'address'->>'partType'='changed_file'
+                    AND head.address->'address'->>'partKey' IS NULL AND head.address->'address'->>'version'=w.head_sha)
               AND NOT EXISTS (SELECT FROM gitlab.note n WHERE n.merge_request_id=w.id
                      AND (n.discussion_id IS NOT NULL OR n.new_path IS NOT NULL OR n.old_path IS NOT NULL)
                      AND (n.commit_sha=v.sha OR n.commit_sha IS NULL AND (n.new_path IS NOT NULL OR n.old_path IS NOT NULL)))

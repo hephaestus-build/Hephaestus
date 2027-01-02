@@ -61,7 +61,7 @@ public final class ScmVersion {
     public record Parsed(String base, String head, @Nullable String reviewCommit, String digest) {}
 
     /** The event ledger stores the version value without the separate base used for a pin. */
-    static Optional<Parsed> parseStored(String value) {
+    public static Optional<Parsed> parseStored(String value) {
         String[] parts = value.split(":", 4);
         if (parts.length != 4 || !isObjectId(parts[2])) return Optional.empty();
         return parse(new ItemVersion(value, parts[2]));

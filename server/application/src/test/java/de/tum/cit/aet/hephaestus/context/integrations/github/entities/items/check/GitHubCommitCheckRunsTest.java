@@ -9,8 +9,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubApp;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.InstallationNotFoundException;
@@ -20,6 +18,8 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.grap
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.graphql.model.GHCheckSuiteConnection;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.graphql.model.GHStatusCheckRollup;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.RejectedInboxWrite;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWrites;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import java.io.IOException;

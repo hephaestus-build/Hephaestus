@@ -44,10 +44,10 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.client.
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.client.GitLabClient;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.jobs.GitLabScopeSync;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.SyncSession;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.metrics.MonitoredRepositoryMetrics;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.context.sync.workspace.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.context.sync.workspace.SyncTargetProvider.SyncSession;
+import de.tum.cit.aet.hephaestus.context.sync.workspace.metrics.MonitoredRepositoryMetrics;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item;
 
-import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.IssueMentions;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.LinkedWorkItemContentSource;

@@ -10,11 +10,14 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartList;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ReadingContract;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests;
-import de.tum.cit.aet.hephaestus.context.entities.items.ItemMembers;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.DiscussionEntries;
@@ -47,9 +50,8 @@ class GitHubReadTest extends BaseUnitTest {
     private static final Requests.Receiver OWNER = new Requests.Receiver(1, 2);
     private final Requests.Transport transport = mock();
     private final GitHubSubjects subjects = mock();
-    private final GitHubIntegration configuration = new GitHubIntegration();
-    private final GitHubRead read = new GitHubRead(
-            mock(), mock(), mock(), subjects, mock(), mock(), mock(), mock(), mock(), mock(), mock(), mock());
+    private final GitHubRead read =
+            new GitHubRead(mock(), mock(), mock(), subjects, mock(), mock(), mock(), mock(), mock(), mock(), mock());
 
     @BeforeEach
     void select() {
@@ -64,36 +66,51 @@ class GitHubReadTest extends BaseUnitTest {
         var pull = new PullRequest();
         String head = "b".repeat(40);
         pull.setHeadRefOid(head);
-        var root =
-                new ItemParts.Address(ItemKind.GITHUB_PULL_REQUEST, "44", "checks", Optional.empty(), Optional.empty());
+        var item = ItemParts.Address.item(ItemKind.GITHUB_PULL_REQUEST, "44");
+        var root = item.parts(PartType.CI_JOB);
         var first = check("run1", 1L, "success");
         var second = check("run2", 2L, "failure");
-        var runs = GitHubSelection.checks(
-                pull, new HeadCheckRuns(head, List.of(first, second), false, Instant.EPOCH, null));
+        var observed = new HeadCheckRuns(head, List.of(first, second), false, Instant.EPOCH, null);
+        // A job has no version from GitHub, so the reader gives each one a digest of what it shows.
+        var runs = GitHubSelection.checks(pull, observed).digested(item);
         var hits = runs.search(new ItemParts.Search(root, "Build", new ItemParts.Page(0, 10)));
         assertThat(hits.items())
-                .extracting(address -> address.member().orElseThrow())
-                .containsExactly("run1", "run2");
+                .extracting(address -> address.partKey().orElseThrow())
+                .containsExactly("CI/Build", "CI/Build #2");
         assertThat(hits.gap()).contains(ItemParts.Gap.INCOMPLETE);
-        var failure = hits.items().getLast();
+        var failure = hits.items().getLast().whole();
         var report = (ItemParts.Content) runs.open(failure);
-        assertThat(report.value().parts()).extracting(part -> part.content()).contains("failure", "2", head);
+        assertThat(report.value().parts()).singleElement().satisfies(job -> {
+            assertThat(job.content()).isEqualTo("Build: failure");
+            assertThat(job.fields())
+                    .containsEntry("conclusion", "failure")
+                    .containsEntry("appId", "2")
+                    .containsEntry("commit", head);
+        });
 
         var retry = check("run3", 2L, "success");
         var later = new HeadCheckRuns(head, List.of(first, retry), true, Instant.EPOCH, null);
         pull.setHeadCheckSha(head);
         pull.setHeadCheckState(CheckState.SUCCESS);
-        var passing = GitHubSelection.checks(pull, later);
-        assertThat(passing.open(failure)).isEqualTo(ItemParts.Gap.UNAVAILABLE);
+        var passing = GitHubSelection.checks(pull, later).digested(item);
+        assertThat(passing.open(failure))
+                .as("a rerun is the same job in another version")
+                .isEqualTo(ItemParts.Gap.UNAVAILABLE);
+        assertThat(passing.open(failure.now()))
+                .isInstanceOfSatisfying(
+                        ItemParts.Content.class,
+                        rerun -> assertThat(rerun.value().parts().getFirst().fields())
+                                .containsEntry("conclusion", "success"));
         var passed = (ItemParts.Content) passing.open(root);
         assertThat(passed.gap()).isEmpty();
-        assertThat(passed.value().parts()).extracting(part -> part.content()).contains("SUCCESS");
+        assertThat(passed.value().fields()).containsEntry("state", "SUCCESS");
         pull.setHeadRefOid("c".repeat(40));
-        var changed = GitHubSelection.checks(pull, later);
+        var changed = GitHubSelection.checks(pull, later).digested(item);
         assertThat(changed.open(root.at(passed.value().version()))).isEqualTo(ItemParts.Gap.UNAVAILABLE);
         var pending = (ItemParts.Content) changed.open(root);
         assertThat(pending.gap()).contains(ItemParts.Gap.INCOMPLETE);
-        assertThat(pending.value().parts()).extracting(part -> part.content()).doesNotContain("SUCCESS", "Build");
+        assertThat(pending.value().fields()).doesNotContainKey("state");
+        assertThat(pending.value().parts()).isEmpty();
     }
 
     private static HeadCheckRuns.Run check(String id, long app, String conclusion) {
@@ -109,10 +126,7 @@ class GitHubReadTest extends BaseUnitTest {
     }
 
     private Optional<Integration.State> current(Optional<String> thread) {
-        var integration = configuration.gitHubWork(read, mock(), new GitHubObservations(), new GitHubActions(subjects));
-        var client = new Requests.ConnectionClient(
-                OWNER, transport, integration.connect().reads());
-        return integration.current(client, "44", thread);
+        return read.current(new Requests.ConnectionClient(OWNER, transport, GitHubWorkRequests.READS), "44", thread);
     }
 
     private static Revision revision(String node, String head) {
@@ -155,7 +169,7 @@ class GitHubReadTest extends BaseUnitTest {
         var clients = mock(ConnectionClients.class);
         var removals = mock(Removals.class);
         var selection = mock(GitHubSelection.class);
-        ItemReads.ItemAccess<GitHubSelection.Scope> access = mock();
+        ItemReads.ItemAccess<GitHubScope> access = mock();
         var provider = new GitHubRead(
                 mock(),
                 mock(),
@@ -167,12 +181,11 @@ class GitHubReadTest extends BaseUnitTest {
                 mock(),
                 mock(),
                 mock(),
-                mock(),
                 mock());
         assertThat(Objects.requireNonNull(provider.kinds().get(ItemKind.GITHUB_PULL_REQUEST))
-                        .independentVersions())
-                .contains("discussion");
-        var client = new Requests.ConnectionClient(OWNER, transport, configuration.reads());
+                        .ownVersion(PartType.COMMENT))
+                .isTrue();
+        var client = new Requests.ConnectionClient(OWNER, transport, GitHubWorkRequests.READS);
         when(clients.open(OWNER)).thenReturn(client);
         var work = new GitHubSelection.Work(
                 OWNER,
@@ -197,18 +210,16 @@ class GitHubReadTest extends BaseUnitTest {
         when(selection.one(access, "44", true)).thenReturn(Optional.of(work));
         when(selection.one(access, "44", false)).thenReturn(Optional.of(work));
         when(selection.times(work)).thenReturn(Map.of("review:6", new GitHubSelection.Times(Instant.EPOCH, null)));
-        var description = (ItemParts.Content) provider.open(access, work.address());
-        assertThat(description.value().parts())
-                .extracting(part -> part.place())
-                .containsExactly("title", "body", "state", "createdAt");
+        var description = ReadingContract.open(provider, access, work.address());
+        assertThat(description.value().fields()).containsOnlyKeys("title", "state", "createdAt", "head", "base");
+        assertThat(description.value().parts()).isEmpty();
         assertThat(provider.open(access, work.address().at("before"))).isEqualTo(ItemParts.Gap.UNAVAILABLE);
         when(transport.read(GitHubWorkRequests.REVISION, PULL)).thenReturn(revision("node", "head"));
         var issue = new Conversation(PULL.repository(), PULL.number(), false, Optional.empty());
         when(transport.read(GitHubRequests.MESSAGES, issue)).thenReturn(List.of());
         when(transport.read(GitHubRequests.MESSAGES, PULL)).thenReturn(List.of());
-        var discussion =
-                new ItemParts.Address(work.kind(), work.id(), "discussion", Optional.empty(), Optional.empty());
-        var empty = (ItemParts.Content) provider.open(access, discussion);
+        var discussion = ItemParts.Address.item(work.kind(), work.id()).parts(PartType.COMMENT);
+        var empty = ReadingContract.open(provider, access, discussion);
         assertThat(empty.gap()).isEmpty();
         assertThat(empty.value().parts()).isEmpty();
         var root = new Message(5, new Author(42), "Check the test", null, null, Instant.EPOCH, null);
@@ -221,39 +232,45 @@ class GitHubReadTest extends BaseUnitTest {
                 .thenReturn(List.of(root, reply))
                 .thenReturn(List.of(root, edit));
         var references = new CapturedReferences();
-        var whole = (ItemParts.Content) references.during(() -> provider.open(access, discussion));
+        var whole = references.during(() -> ReadingContract.open(provider, access, discussion));
         assertThat(references.entries())
                 .containsExactlyInAnyOrder(
                         new DiscussionEntries.Entry(DiscussionEntries.Kind.INLINE_COMMENT, 5),
                         new DiscussionEntries.Entry(DiscussionEntries.Kind.INLINE_COMMENT, 6));
         assertThat(whole.gap()).isEmpty();
-        assertThat(whole.value().parts()).allMatch(field -> field.byline() != null);
-        assertThat(whole.value().parts()).extracting(part -> part.place()).contains("review:5:body", "review:6:body");
+        assertThat(whole.value().parts()).allMatch(comment -> comment.by() != null);
+        assertThat(whole.value().parts()).extracting(ItemContent.Part::partKey).containsExactly("review:5", "review:6");
         // The names are those of the events, or a question would not find itself.
-        assertThat(provider.discussion(access, discussion).orElseThrow().messages())
+        assertThat(provider.messages(access, discussion).orElseThrow().messages())
                 .extracting(
                         ItemParts.Posted::thread, ItemParts.Posted::id, ItemParts.Posted::top, ItemParts.Posted::text)
                 .containsExactlyInAnyOrder(
                         tuple("5", "review:5", false, root.body()), tuple("5", "review:6", false, reply.body()));
-        var member = new ItemParts.Address(
-                ItemKind.GITHUB_PULL_REQUEST, "44", "discussion", Optional.of("review:6"), Optional.empty());
-        var answer = (ItemParts.Content) provider.open(access, member);
-        assertThat(answer.value().parts())
-                .extracting(part -> part.place())
-                .containsExactly("thread", "createdAt", "body");
-        assertThat(answer.value().parts().getLast().content()).isEqualTo(reply.body());
-        assertThat(answer.value().parts()).allMatch(field -> field.byline() != null);
+        var member = discussion.part(PartType.COMMENT, "review:6");
+        var answer = ReadingContract.open(provider, access, member);
+        assertThat(answer.value().parts()).singleElement().satisfies(comment -> {
+            assertThat(comment.ref()).isEqualTo(ItemContent.PartRef.of(PartType.COMMENT, "review:6"));
+            assertThat(comment.content()).isEqualTo(reply.body());
+            assertThat(comment.fields()).containsEntry(PartList.THREAD, "review:5");
+            assertThat(Objects.requireNonNull(comment.by()).time()).isEqualTo(Instant.EPOCH);
+        });
         assertThat(answer.writers()).containsExactly(new PersonIdentity(3, "7", null));
         var pinned = member.at(answer.value().version());
         assertThat(provider.query(access, new ItemParts.Search(member, "limit", new ItemParts.Page(0, 10)))
                         .items())
-                .containsExactly(pinned);
+                .singleElement()
+                .satisfies(hit -> {
+                    assertThat(hit.whole()).isEqualTo(pinned);
+                    assertThat(hit.location()).isPresent();
+                });
         assertThat(provider.open(access, pinned)).isEqualTo(ItemParts.Gap.UNAVAILABLE);
         when(transport.read(GitHubRequests.MESSAGES, issue))
                 .thenReturn(List.of(new Message(9, new Author(42), null, null, null, null, null)));
-        var partial = (ItemParts.Content) provider.open(access, discussion);
+        var partial = ReadingContract.open(provider, access, discussion);
         assertThat(partial.gap()).contains(ItemParts.Gap.INCOMPLETE);
-        assertThat(partial.value().parts()).extracting(part -> part.place()).contains("review:5:body");
+        assertThat(partial.value().parts())
+                .extracting(ItemContent.Part::partKey)
+                .contains("review:5");
         var review = new GitHubSelection.Submission(
                 2,
                 8,
@@ -262,26 +279,35 @@ class GitHubReadTest extends BaseUnitTest {
                 "51",
                 "44",
                 work.version(),
-                new ItemMembers.Member("17", List.of(), Set.of()));
+                new ItemContent.Part(PartType.REVIEW, "17", "17", ItemContent.Format.TEXT, ""));
         when(selection.submission(access, "51")).thenReturn(Optional.of(review));
-        var reviewComments = new ItemParts.Address(
-                ItemKind.GITHUB_PULL_REQUEST_REVIEW, "51", "discussion", Optional.empty(), Optional.empty());
+        var reviewComments = ItemParts.Address.item(ItemKind.GITHUB_PULL_REQUEST_REVIEW, "51")
+                .parts(PartType.COMMENT);
         var own = new Message(10, new Author(7), "On this review", null, null, Instant.EPOCH, 17L);
         var other = new Message(11, new Author(7), "Another review", null, null, Instant.EPOCH, 18L);
         when(transport.read(GitHubRequests.MESSAGES, PULL)).thenReturn(List.of(own, other, reply));
-        var selected = (ItemParts.Content) provider.open(access, reviewComments);
+        var selected = ReadingContract.open(provider, access, reviewComments);
         assertThat(selected.value().parts())
                 .extracting(part -> part.content())
                 .contains("On this review")
                 .doesNotContain("Another review", "The description explains the limit.");
         assertThat(selected.gap()).contains(ItemParts.Gap.INCOMPLETE);
+        var decision = ReadingContract.open(
+                provider,
+                access,
+                ItemParts.Address.item(ItemKind.GITHUB_PULL_REQUEST_REVIEW, "51")
+                        .parts(PartType.REVIEW));
+        assertThat(decision.value().parts())
+                .as("a review that is read as an item has its own decision as its one review")
+                .extracting(ItemContent.Part::partKey)
+                .containsExactly("17");
         var query = new ItemParts.Search(reviewComments, "review", new ItemParts.Page(0, 10));
         var matches = provider.query(access, query).items();
-        assertThat(matches).extracting(item -> item.member().orElseThrow()).containsExactly("review:10");
+        assertThat(matches).extracting(item -> item.partKey().orElseThrow()).containsExactly("review:10");
+        var match = matches.getFirst().whole();
 
-        assertThat(provider.open(access, matches.getFirst())).isInstanceOf(ItemParts.Content.class);
-        var unrelated = new ItemParts.Address(
-                ItemKind.GITHUB_PULL_REQUEST_REVIEW, "51", "discussion", Optional.of("review:11"), Optional.empty());
+        assertThat(provider.open(access, match)).isInstanceOf(ItemParts.Content.class);
+        var unrelated = reviewComments.part(PartType.COMMENT, "review:11");
         assertThat(provider.open(access, unrelated)).isEqualTo(ItemParts.Gap.UNAVAILABLE);
         // The head moved since the review. Its comments are still those of the pull request, where somebody can delete
         // one.
@@ -289,7 +315,7 @@ class GitHubReadTest extends BaseUnitTest {
                 .thenReturn(Optional.of(new GitHubSelection.Submission(
                         2, 8, work.repository(), work.number(), "51", "44", "older", review.review())));
         when(transport.read(GitHubRequests.MESSAGES, issue)).thenReturn(List.of());
-        assertThat(provider.discussion(access, reviewComments)).hasValueSatisfying(talk -> {
+        assertThat(provider.messages(access, reviewComments)).hasValueSatisfying(talk -> {
             assertThat(talk.messages())
                     .extracting(ItemParts.Posted::item, ItemParts.Posted::id)
                     .containsExactlyInAnyOrder(
@@ -297,9 +323,18 @@ class GitHubReadTest extends BaseUnitTest {
             assertThat(talk.complete()).containsExactly("44");
         });
         when(transport.read(GitHubRequests.MESSAGES, PULL)).thenReturn(List.of(other, reply));
-        assertThat(provider.discussion(access, reviewComments).orElseThrow().messages())
+        assertThat(provider.messages(access, reviewComments).orElseThrow().messages())
                 .extracting(ItemParts.Posted::id)
                 .doesNotContain("review:10");
+        // GitHub names the author and no time, and the mirror has no row yet.
+        var early = new Message(12, new Author(7), "Too early", null, null, null, null);
+        when(transport.read(GitHubRequests.MESSAGES, PULL)).thenReturn(List.of(early));
+        assertThat(ReadingContract.open(provider, access, discussion)
+                        .authorsOf(ItemContent.PartRef.of(PartType.COMMENT, "review:12")))
+                .containsExactly(new PersonIdentity(3, "7", null));
+        assertThat(provider.messages(access, discussion).orElseThrow().complete())
+                .isEmpty();
+        when(transport.read(GitHubRequests.MESSAGES, PULL)).thenReturn(List.of(other, reply));
         // Another comment arrives during the read. The first one is still there.
         when(transport.read(GitHubWorkRequests.REVISION, PULL))
                 .thenReturn(revision("node", "head"), revision("node", "next"), revision("node", "next"));
@@ -308,22 +343,22 @@ class GitHubReadTest extends BaseUnitTest {
         when(transport.read(GitHubWorkRequests.REVISION, PULL))
                 .thenAnswer(_ -> revision("node", "head" + heads.incrementAndGet()));
         assertThatThrownBy(() -> provider.open(access, member)).isInstanceOf(ItemParts.AwayException.class);
-        assertThatThrownBy(() -> provider.discussion(access, discussion)).isInstanceOf(ItemParts.AwayException.class);
+        assertThatThrownBy(() -> provider.messages(access, discussion)).isInstanceOf(ItemParts.AwayException.class);
         when(transport.read(GitHubWorkRequests.REVISION, PULL)).thenReturn(revision("node", "head"));
         // A limit of GitHub is no answer about the comments.
         var limit = Instant.parse("2026-04-04T12:00:00Z");
         when(transport.read(GitHubRequests.MESSAGES, PULL)).thenThrow(new ProviderReply.ThrottleException(limit));
-        assertThatThrownBy(() -> provider.discussion(access, discussion))
+        assertThatThrownBy(() -> provider.messages(access, discussion))
                 .isInstanceOfSatisfying(
                         ItemParts.AwayException.class,
                         away -> assertThat(away.until()).isEqualTo(limit));
         assertThatThrownBy(() -> provider.open(access, member)).isInstanceOf(ItemParts.AwayException.class);
         doThrow(new SecurityException()).when(transport).read(GitHubRequests.MESSAGES, PULL);
-        assertThat(provider.discussion(access, discussion)).isEmpty();
+        assertThat(provider.messages(access, discussion)).isEmpty();
         assertThat(provider.open(access, member)).isEqualTo(ItemParts.Gap.REFUSED);
         doReturn(List.of(own, other, reply)).when(transport).read(GitHubRequests.MESSAGES, PULL);
         when(removals.isRemoved(3, "7", null)).thenReturn(true);
-        assertThat(provider.open(access, matches.getFirst())).isEqualTo(ItemParts.Gap.UNAVAILABLE);
+        assertThat(provider.open(access, match)).isEqualTo(ItemParts.Gap.UNAVAILABLE);
         when(transport.read(GitHubRequests.MESSAGES, PULL)).thenReturn(List.of(root, reply));
         assertThat(provider.open(access, member)).isEqualTo(ItemParts.Gap.UNAVAILABLE);
     }

@@ -13,16 +13,17 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWritesFixture;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmWorkItemIndex;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncTarget;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.contract.GitHubContent;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.listing.GitHubRepositoryPagesFixture;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.SyncMetadata;
+import de.tum.cit.aet.hephaestus.context.sync.scm.ScmWorkItemIndex;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWritesFixture;
+import de.tum.cit.aet.hephaestus.context.sync.workspace.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.context.sync.workspace.SyncTargetProvider.SyncMetadata;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonSourceNamespace;
 import java.util.List;
@@ -43,8 +44,7 @@ class GitHubIssueDependencySyncServiceTest {
         var content = mock(GitHubContent.class);
         when(targets.getSyncMetadata(eq(1L), any()))
                 .thenReturn(Optional.of(new SyncMetadata(1L, "Workspace", "owner", null, null, null)));
-        when(targets.getSyncTargetsForScope(1L, IntegrationKind.GITHUB))
-                .thenReturn(List.of(mock(SyncTargetProvider.SyncTarget.class)));
+        when(targets.getSyncTargetsForScope(1L, IntegrationKind.GITHUB)).thenReturn(List.of(mock(SyncTarget.class)));
         when(providers.findId(IdentityProviderType.GITHUB, PersonSourceNamespace.GITHUB_DEFAULT_URL))
                 .thenReturn(Optional.empty());
         var service = new GitHubIssueDependencySyncService(

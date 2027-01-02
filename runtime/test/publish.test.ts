@@ -85,38 +85,38 @@ void test("a binding checks the literal inputs, roles and reads against the curr
 		inputs: ["work"],
 		roles: ["judge"],
 		kinds: ["change"],
-		parts: ["discussion"],
+		partTypes: ["comment"],
 		relations: ["issues"],
 	};
 	const bind = (body: string, choices = declarations) =>
 		publish("check.ts", `${header}\nexport default async (kit) => {\n${body}\n}`, choices);
-	const read = 'kit.open({item:kit.pin.work,part:"checks"})';
-	assert.throws(() => bind(read), /check.ts:3: .*checks.*discussion/u);
+	const read = 'kit.open({item:kit.pin.work,partType:"ci_job"})';
+	assert.throws(() => bind(read), /check.ts:3: .*ci_job.*comment/u);
 	const added = {
 		...declarations,
-		parts: ["discussion", "checks"],
+		partTypes: ["comment", "ci_job"],
 		kinds: ["change", "book"],
 		relations: ["issues", "chapters"],
 	};
-	const source = `${read}; kit.find({kind:"book",filter:""}); kit.follow({item,part:"discussion",relation:"chapters"})`;
+	const source = `${read}; kit.find({kind:"book",filter:""}); kit.follow({item,partType:"comment",relation:"chapters"})`;
 	assert.equal(bind(source, added).nodes.length, 3);
-	assert.throws(() => bind(source), /checks.*discussion/u);
+	assert.throws(() => bind(source), /ci_job.*comment/u);
 	assert.throws(() => bind('kit.find({kind:"book",filter:""})'), /book.*change/u);
-	assert.throws(() => bind('kit.follow({item,part,relation:"chapters"})'), /chapters.*issues/u);
+	assert.throws(() => bind('kit.follow({item,partType,relation:"chapters"})'), /chapters.*issues/u);
 	assert.throws(() => bind(read, { ...added, roles: [] }), /check.ts:1: .*judge/u);
 	assert.throws(() => bind(read, { ...added, inputs: [] }), /check.ts:1: .*work/u);
-	assert.equal(bind("kit.search({item, part, text}); labels.find(x=>x)").nodes.length, 1);
+	assert.equal(bind("kit.search({item, partType, text}); labels.find(x=>x)").nodes.length, 1);
 });
 void test("a literal read must supply each required field from the Pi schema", () => {
 	for (const call of [
-		'open({part:"text"})',
-		"kit.search({item,part})",
+		'open({partType:"text"})',
+		"kit.search({item,partType})",
 		"kit.find({kind})",
-		"kit.follow({part,item})",
-		"kit.open({item,part,path})",
-		"open({item,item,part})",
+		"kit.follow({partType,item})",
+		"kit.open({item,partType,path})",
+		"open({item,item,partType})",
 	]) {
 		assert.throws(() => compile(call), /workflow.ts:3:/u, call);
 	}
-	assert.equal(compile("kit.open({...query,member})").nodes.length, 1);
+	assert.equal(compile("kit.open({...query,partKey})").nodes.length, 1);
 });

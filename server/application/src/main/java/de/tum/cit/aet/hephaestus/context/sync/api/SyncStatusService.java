@@ -103,7 +103,7 @@ public class SyncStatusService implements ConnectionProgress {
         WorkspaceConnectionRef ref = connection.toRef();
         // Same predicate triggerSync guards BACKFILL with, so the UI offers the action exactly when the
         // request would be accepted. No runner registered for this kind → no backfill.
-        var runner = schedules.readers().get(connection.kind());
+        var runner = schedules.runners().get(connection.kind());
         boolean backfillSupported = runner != null && runner.supportsBackfill();
         ConnectionSyncDetails providerDetails =
                 provider == null ? ConnectionSyncDetails.empty() : provider.describe(ref, connectionId);
@@ -311,7 +311,7 @@ public class SyncStatusService implements ConnectionProgress {
                     "Cannot trigger a " + type + " sync. A client can trigger only RECONCILIATION and BACKFILL syncs.");
         }
 
-        var runner = schedules.readers().get(connection.kind());
+        var runner = schedules.runners().get(connection.kind());
         if (runner == null || (type == SyncJobType.BACKFILL && !runner.supportsBackfill())) {
             throw new SyncNotSupportedException(connection.kind());
         }
@@ -346,7 +346,7 @@ public class SyncStatusService implements ConnectionProgress {
     void syncAfterConnection(ConnectionAccessRestoredEvent event) {
         if (event.readAfter() == null) return;
         // A replay carries only the key. The installed declaration supplies its family.
-        var kind = schedules.readers().keySet().stream()
+        var kind = schedules.runners().keySet().stream()
                 .filter(event.kind()::equals)
                 .findFirst()
                 .orElse(null);

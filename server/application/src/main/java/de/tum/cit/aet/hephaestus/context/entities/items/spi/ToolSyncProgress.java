@@ -1,8 +1,5 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.spi;
 
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.RecentWindow;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.SyncPass;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.SyncType;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 

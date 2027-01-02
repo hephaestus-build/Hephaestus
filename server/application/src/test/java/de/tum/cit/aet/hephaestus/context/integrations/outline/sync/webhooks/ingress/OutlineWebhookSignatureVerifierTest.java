@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.VerifiedEvent.
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookRoutingProperties;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSignatureVerifier.VerificationResult;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSignatureVerifier.WebhookRequest;
+import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.webhook.OutlineSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
 import java.security.NoSuchAlgorithmException;

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.monitoring;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnection;
@@ -12,6 +11,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.Repository
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.SharedRepositories;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.SharedRepositories.SharedRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.WorkspaceRepositoryMonitorService;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.monitoring.AvailableRepositoriesDTO.AvailableRepositoryDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.monitoring.ConnectionRepositoryDetailDTO.RepositoryEndingDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.monitoring.IncludeRepositoriesRequestDTO.RepositoryToIncludeDTO;

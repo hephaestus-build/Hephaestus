@@ -9,8 +9,8 @@ import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 /** What an event says of stored work, for a test that must hold for both tools. */
-record StoredPayloads(StoredWorkReader stored) {
-    ScmEventPayload.IssueData issue(long id) {
+public record StoredPayloads(StoredWorkReader stored) {
+    public ScmEventPayload.IssueData issue(long id) {
         var issue = stored.issue(id).orElseThrow();
         var work = issue.work();
         return new ScmEventPayload.IssueData(
@@ -32,7 +32,7 @@ record StoredPayloads(StoredWorkReader stored) {
                 work.closedAt());
     }
 
-    ScmEventPayload.PullRequestData change(long id) {
+    public ScmEventPayload.PullRequestData change(long id) {
         var change = stored.change(id).orElseThrow();
         var work = change.work();
         return new ScmEventPayload.PullRequestData(
@@ -57,7 +57,7 @@ record StoredPayloads(StoredWorkReader stored) {
                 change.head());
     }
 
-    ScmEventPayload.ReviewData review(long id) {
+    public ScmEventPayload.ReviewData review(long id) {
         var review = stored.review(id).orElseThrow();
         return new ScmEventPayload.ReviewData(
                 id,

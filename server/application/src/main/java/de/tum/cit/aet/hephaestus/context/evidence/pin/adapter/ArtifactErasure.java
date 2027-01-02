@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.evidence.pin.adapter;
 
-import de.tum.cit.aet.hephaestus.context.evidence.SourceDependencies;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceErased;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceDependencies;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.context.evidence.pin.ArtifactRecords;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceBoundPurge;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspacePurgeContributor;

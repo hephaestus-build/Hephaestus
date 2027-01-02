@@ -147,7 +147,7 @@ public final class StoredWorkFixtures {
                 jdbc -> jdbc.update("""
                 INSERT INTO item_relation(workspace_id,connection_id,from_item_id,kind,to_item_id,from_part,
                         from_place,version,to_part)
-                VALUES (?,?,?,'blocks',?,'description','blocks','fixture','description')
+                VALUES (?,?,?,'blocks',?,'','blocks','fixture','')
                 """, workspace, source.connectionId(), source.itemId(), target.itemId()));
     }
 
@@ -179,7 +179,7 @@ public final class StoredWorkFixtures {
                 jdbc.update("""
                         INSERT INTO item_relation(workspace_id,connection_id,from_item_id,kind,to_item_id,from_part,
                                 from_place,version,to_part)
-                        VALUES (?,?,?,'parent',?,'description','parent','fixture','description')
+                        VALUES (?,?,?,'parent',?,'','parent','fixture','')
                         """, workspace, child.connectionId(), child.itemId(), parent.itemId());
             }
         });
@@ -210,7 +210,7 @@ public final class StoredWorkFixtures {
                         """
                 INSERT INTO item_relation(workspace_id,connection_id,from_item_id,kind,to_item_id,from_part,
                         from_place,version,to_part)
-                VALUES (?,?,?,'closes',?,'description',?,'fixture','description')
+                VALUES (?,?,?,'closes',?,'',?,'fixture','')
                 """,
                         workspace,
                         change.connectionId(),

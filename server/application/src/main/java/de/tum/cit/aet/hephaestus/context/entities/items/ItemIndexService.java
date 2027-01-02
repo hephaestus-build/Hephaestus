@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ProviderOccasion;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RetainedOccasions;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkPins;
-import de.tum.cit.aet.hephaestus.context.queries.ItemEventService;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;

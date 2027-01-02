@@ -43,7 +43,7 @@ class GitLabCommentActionsTest implements Requests.Transport {
     private final ActionDispatcher dispatcher =
             new ActionDispatcher(new GitLabActions(subjects).actions(), key -> Optional.ofNullable(receipts.get(key)));
     private final Requests.ConnectionClient client =
-            new Requests.ConnectionClient(new Requests.Receiver(1, 2), this, new GitLabIntegration().reads());
+            new Requests.ConnectionClient(new Requests.Receiver(1, 2), this, GitLabWorkRequests.READS);
     private final Integration.State current =
             new Integration.State(new ProviderVersion("head"), "readers", "review:7", "open");
     private final ActionInput.Address thread = new ActionInput.Address("4", Optional.of("7"));

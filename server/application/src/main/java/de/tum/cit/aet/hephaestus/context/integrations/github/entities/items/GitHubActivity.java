@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemSourceAccess;
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.ChangeDiscussion;
@@ -23,6 +22,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceOperationManifest.Standing;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.GitHubWork;
@@ -282,7 +282,8 @@ public class GitHubActivity {
             writers.addAll(named.writers());
             related.addAll(named.related());
         }
-        var checks = pulls.findHeadCheckRuns(pull.getId()).orElse(null);
+        var checks =
+                pulls.findHeadCheckRuns(pin.item().workspaceId(), pull.getId()).orElse(null);
         return new Pull(
                 ticket(pull),
                 Objects.requireNonNull(pull.getBaseRefOid()),

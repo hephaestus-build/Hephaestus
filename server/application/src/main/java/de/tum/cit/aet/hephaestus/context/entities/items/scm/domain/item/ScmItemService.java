@@ -4,8 +4,6 @@ import static de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.S
 import static de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmVersion.title;
 import static de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmVersion.versionUnavailable;
 
-import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemAccess;
-import de.tum.cit.aet.hephaestus.context.access.scm.ScmRepositoryAccess;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.IssueMentions;

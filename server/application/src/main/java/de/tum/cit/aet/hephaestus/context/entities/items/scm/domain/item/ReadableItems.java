@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item;
 
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess.Feature;
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess.Source;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess.Feature;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess.Source;
 import java.util.Map;
 import java.util.Set;
 

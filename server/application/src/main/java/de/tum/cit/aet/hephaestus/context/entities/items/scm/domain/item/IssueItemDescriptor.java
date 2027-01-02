@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item;
 
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.context.entities.items.ReviewPart;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ScmCapturedWork;
@@ -9,6 +8,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventDefinition;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEvidence;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewCapabilities;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewLimitation;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewStateDimension;
@@ -100,7 +100,7 @@ public class IssueItemDescriptor implements ItemDescriptor, ItemDescriptor.Repos
     @Override
     public List<ReviewPart> reviewParts() {
         return List.of(
-                new ReviewPart(IssueContentSource.CORE, "description", "Issue details", false),
-                new ReviewPart(IssueContentSource.COMMENTS, "discussion", "Issue comments", true));
+                new ReviewPart(IssueContentSource.CORE, "text", "Issue details", false),
+                new ReviewPart(IssueContentSource.COMMENTS, "comment", "Issue comments", true));
     }
 }

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.context.evidence.pin;
 
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.security.HiddenCharacters;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
@@ -10,6 +11,8 @@ import tools.jackson.databind.node.ObjectNode;
 
 /** Only an opened passage gives the caller bytes to cite. Discovery and searches give no passages. */
 final class PartReceipt {
+    private static final List<String> FACTS = List.of("fields", "writer", "parent", "about", "aboutNow");
+
     private PartReceipt() {}
 
     static boolean accepts(JsonNode query) {
@@ -41,31 +44,33 @@ final class PartReceipt {
         var opened = result.path("state").asString().equals("opened");
         var candidates = result.path("state").asString().equals("candidates");
         var id = hash.add(result.toString()).hex();
-        var scope = query.path("op").asString().equals("follow") ? query.path("relation") : query.path("part");
+        var scope = query.path("op").asString().equals("follow") ? query.path("relation") : query.path("partType");
         receipt.put("id", id).put("scope", scope.asString("items"));
         receipt.set("query", query);
         receipt.set("pin", work.pin());
         if (opened) {
             for (var section : result.required("content")) {
-                var kind = section.path("kind").asString();
+                var format = section.path("format").asString();
                 // The receipt binds the caption to the exact image digest and bytes. A placeholder proves nothing.
-                if (!Set.of("text", "code", "table", "frame").contains(kind)
-                        && !(kind.equals("image") && result.hasNonNull("image"))) continue;
+                if (!Set.of("text", "code", "table").contains(format)
+                        && !(format.equals("image") && result.hasNonNull("image"))) continue;
                 String text = section.required("content").asString();
                 if (text.isEmpty()) continue;
                 String page = id + "." + pages.size();
+                // The path is what a person reads: the key of the part.
                 var place = pages.addObject()
                         .put("id", page)
                         .put("receipt", id)
-                        .put("path", section.required("place").asString())
-                        .put("revision", result.required("version").asString())
+                        .put("path", section.required("partKey").asString());
+                for (var name : List.of("partType", "partKey", "version")) place.set(name, section.required(name));
+                place.put("revision", result.required("version").asString())
                         .put("source", "part:" + page)
                         .put("text", text)
                         .put("plain", HiddenCharacters.mark(text))
                         .put("from", 1)
                         .put("to", 1 + (int) text.chars().filter(c -> c == '\n').count());
-                var byline = section.path("byline");
-                if (byline.isObject()) place.set("byline", byline);
+                // What the tool says about the part comes with its first passage.
+                for (var fact : FACTS) if (section.has(fact)) place.set(fact, section.required(fact));
             }
         }
         int count = candidates ? result.required("items").size() : pages.size();

@@ -7,6 +7,7 @@ import type { ItemParts } from "@/domain/integrations/contract/define-integratio
 import { panelState } from "@/lib/panel-state";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 import { FileContent } from "./FileContent";
+import { nodeTitle } from "./node-title";
 
 interface Props extends ItemParts {
 	path: { workspaceSlug: string; itemId: string };
@@ -28,33 +29,27 @@ export function FilePage({
 	level,
 }: Props) {
 	const [tab, setTab] = useState<"design" | "comments" | "versions">("design");
-	const [before, setBefore] = useState<string[]>([]);
-	const design = node === undefined ? "pages" : "frame";
-	const part = tab === "design" ? design : tab;
 	const labels = {
 		design: node === undefined ? "Pages" : "Frame",
 		comments: "File comments",
 		versions: "Versions",
 	};
-	const initial = part === "pages";
-	const cursor = part === "versions" ? before.at(-1) : undefined;
+	// The page already holds the nodes of the current version.
+	const initial = tab === "design" && node === undefined;
 	const options = getFigmaFileOptions({
 		path,
 		query: {
-			part,
-			member: part === "frame" ? node : cursor,
-			version: part === "frame" ? (version ?? file.work.revision) : undefined,
-		},
+			design: { partType: "node", partKey: node, version: version ?? file.work.revision },
+			comments: { partType: "comment" },
+			versions: { versions: true },
+		}[tab],
 	});
 	const query = useQuery({ ...options, enabled: !initial, gcTime: 0, staleTime: 0 });
 	useQueryReadRefusal(options.queryKey, query.isError, query.error);
 	const Heading = level === 2 ? "h1" : "h2";
 	const parts =
 		version !== undefined && version !== file.work.revision ? query.data?.parts : file.parts;
-	const label =
-		node === undefined
-			? reference.title
-			: (parts?.find((entry) => entry.place === node)?.content.trim() ?? `Frame ${node}`);
+	const label = node === undefined ? reference.title : nodeTitle(parts, node);
 	const suffix = version === undefined ? "" : `@${version}`;
 	return (
 		<article className="grid min-w-0 gap-5">
@@ -75,22 +70,14 @@ export function FilePage({
 				))}
 			</div>
 			<FileContent
-				history={
-					part === "versions"
-						? {
-								before,
-								onEarlier: (id) => setBefore([...before, id]),
-								onNewer: () => setBefore(before.slice(0, -1)),
-							}
-						: undefined
-				}
-				partLink={partLink && ((place) => partLink(`frame:${place}${suffix}`))}
+				partLink={partLink && ((key) => partLink(`frame:${key}${suffix}`))}
 				state={
 					initial
 						? { status: "ready", parts: file.parts, gap: file.gap }
 						: panelState(query, (page) => ({
 								status: "ready" as const,
 								parts: page.parts,
+								versions: page.versions,
 								image: page.image,
 								gap: page.gap,
 							}))

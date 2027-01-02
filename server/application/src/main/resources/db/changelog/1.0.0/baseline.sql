@@ -14432,6 +14432,7 @@ CREATE POLICY item_event_change_owner ON public.item_event_change TO hephaestus_
 
 -- Shared native rows can disappear in a different workspace or during erasure outside any workspace.
 -- A trigger can invalidate only the imports of the row that changed, and returns no workspace data.
+-- It removes each mention of the item and names no part type: the index writes the mentions of all parts together.
 CREATE FUNCTION public.clear_work_description() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
@@ -14446,7 +14447,7 @@ BEGIN
     )
     DELETE FROM public.item_relation r USING copies c
     WHERE r.workspace_id = c.workspace_id AND r.connection_id = c.connection_id
-      AND r.from_item_id = c.item_id AND r.kind = 'mentions' AND r.from_part = 'description';
+      AND r.from_item_id = c.item_id AND r.kind = 'mentions';
     RETURN NULL;
 END
 $$;

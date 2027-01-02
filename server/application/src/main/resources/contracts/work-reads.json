@@ -39,16 +39,16 @@
 					"maxLength": 1024,
 					"pattern": "\\S"
 				},
-				"part": {
+				"partType": {
 					"type": "string",
-					"description": "Choose one of the parts declared for this item.",
+					"description": "Choose one of the part types declared for this item. Omit it for the item itself.",
 					"minLength": 1,
 					"maxLength": 1024,
 					"pattern": "\\S"
 				},
-				"member": {
+				"partKey": {
 					"type": "string",
-					"description": "Use the returned identifier of a file, comment or other member.",
+					"description": "Use the returned key of one part of this type.",
 					"minLength": 1,
 					"maxLength": 1024,
 					"pattern": "\\S"
@@ -60,6 +60,86 @@
 					"maxLength": 1024,
 					"pattern": "\\S"
 				},
+				"field": {
+					"type": "string",
+					"description": "Read one named field of the item or of the part.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				},
+				"location": {
+					"type": "object",
+					"properties": {
+						"side": {
+							"enum": [
+								"OLD",
+								"NEW"
+							]
+						},
+						"startLine": {
+							"type": "integer",
+							"minimum": 1
+						},
+						"endLine": {
+							"type": "integer",
+							"minimum": 1
+						},
+						"quote": {
+							"type": "string",
+							"description": "Words of the part, exactly as they are.",
+							"minLength": 1,
+							"maxLength": 1024,
+							"pattern": "\\S"
+						},
+						"quoteBefore": {
+							"type": "string",
+							"description": "Words directly before the quote, if the quote occurs more than once.",
+							"minLength": 1,
+							"maxLength": 1024,
+							"pattern": "\\S"
+						},
+						"quoteAfter": {
+							"type": "string",
+							"description": "Words directly after the quote.",
+							"minLength": 1,
+							"maxLength": 1024,
+							"pattern": "\\S"
+						},
+						"x": {
+							"type": "number"
+						},
+						"y": {
+							"type": "number"
+						},
+						"width": {
+							"type": "number",
+							"minimum": 0
+						},
+						"height": {
+							"type": "number",
+							"minimum": 0
+						},
+						"row": {
+							"type": "integer",
+							"minimum": 1
+						},
+						"column": {
+							"type": "integer",
+							"minimum": 1
+						}
+					},
+					"additionalProperties": false
+				},
+				"as": {
+					"enum": [
+						"picture"
+					],
+					"description": "Ask for the picture of a part that has one."
+				},
+				"versions": {
+					"type": "boolean",
+					"description": "Also list the saved versions of the item."
+				},
 				"cursor": {
 					"type": "string",
 					"description": "Continue the same query with its returned cursor.",
@@ -69,8 +149,7 @@
 				}
 			},
 			"required": [
-				"item",
-				"part"
+				"item"
 			],
 			"additionalProperties": false
 		},
@@ -84,16 +163,16 @@
 					"maxLength": 1024,
 					"pattern": "\\S"
 				},
-				"part": {
+				"partType": {
 					"type": "string",
-					"description": "Choose one of the parts declared for this item.",
+					"description": "Choose one of the part types declared for this item. Omit it for the item itself.",
 					"minLength": 1,
 					"maxLength": 1024,
 					"pattern": "\\S"
 				},
-				"member": {
+				"partKey": {
 					"type": "string",
-					"description": "Use the returned identifier of a file, comment or other member.",
+					"description": "Use the returned key of one part of this type.",
 					"minLength": 1,
 					"maxLength": 1024,
 					"pattern": "\\S"
@@ -107,7 +186,7 @@
 				},
 				"text": {
 					"type": "string",
-					"description": "Search the part. Empty text lists members of a pinned revision.",
+					"description": "Search the parts. Empty text lists the keys of a part type at a fixed version.",
 					"maxLength": 1024
 				},
 				"cursor": {
@@ -120,7 +199,6 @@
 			},
 			"required": [
 				"item",
-				"part",
 				"text"
 			],
 			"additionalProperties": false
@@ -135,16 +213,16 @@
 					"maxLength": 1024,
 					"pattern": "\\S"
 				},
-				"part": {
+				"partType": {
 					"type": "string",
-					"description": "Choose one of the parts declared for this item.",
+					"description": "Choose one of the part types declared for this item. Omit it for the item itself.",
 					"minLength": 1,
 					"maxLength": 1024,
 					"pattern": "\\S"
 				},
-				"member": {
+				"partKey": {
 					"type": "string",
-					"description": "Use the returned identifier of a file, comment or other member.",
+					"description": "Use the returned key of one part of this type.",
 					"minLength": 1,
 					"maxLength": 1024,
 					"pattern": "\\S"
@@ -177,7 +255,6 @@
 			},
 			"required": [
 				"item",
-				"part",
 				"relation"
 			],
 			"additionalProperties": false
@@ -223,7 +300,7 @@
 								"filterHelp": {
 									"type": "string"
 								},
-								"parts": {
+								"partTypes": {
 									"type": "object",
 									"additionalProperties": {
 										"type": "string"
@@ -235,24 +312,103 @@
 										"type": "string"
 									}
 								},
-								"part": {
+								"partType": {
 									"type": "string"
 								},
-								"member": {
+								"partKey": {
 									"type": "string"
 								},
-								"place": {
+								"field": {
 									"type": "string"
 								},
-								"placeName": {
-									"type": "string"
+								"location": {
+									"type": "object",
+									"properties": {
+										"side": {
+											"enum": [
+												"OLD",
+												"NEW"
+											]
+										},
+										"startLine": {
+											"type": "integer",
+											"minimum": 1
+										},
+										"endLine": {
+											"type": "integer",
+											"minimum": 1
+										},
+										"quote": {
+											"type": "string",
+											"description": "Words of the part, exactly as they are.",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										},
+										"quoteBefore": {
+											"type": "string",
+											"description": "Words directly before the quote, if the quote occurs more than once.",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										},
+										"quoteAfter": {
+											"type": "string",
+											"description": "Words directly after the quote.",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										},
+										"x": {
+											"type": "number"
+										},
+										"y": {
+											"type": "number"
+										},
+										"width": {
+											"type": "number",
+											"minimum": 0
+										},
+										"height": {
+											"type": "number",
+											"minimum": 0
+										},
+										"row": {
+											"type": "integer",
+											"minimum": 1
+										},
+										"column": {
+											"type": "integer",
+											"minimum": 1
+										}
+									},
+									"additionalProperties": false
 								},
 								"version": {
 									"type": "string"
 								},
-								"sourcePlaces": {
+								"from": {
 									"type": "array",
 									"items": {
+										"type": "object",
+										"properties": {
+											"partType": {
+												"type": "string"
+											},
+											"partKey": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"partType",
+											"partKey"
+										],
+										"additionalProperties": false
+									}
+								},
+								"fields": {
+									"type": "object",
+									"additionalProperties": {
 										"type": "string"
 									}
 								}
@@ -263,9 +419,8 @@
 								"common",
 								"instructions",
 								"filterHelp",
-								"parts",
-								"relations",
-								"part"
+								"partTypes",
+								"relations"
 							],
 							"additionalProperties": false
 						},
@@ -340,7 +495,7 @@
 					"field": {
 						"enum": [
 							"kind",
-							"part",
+							"partType",
 							"relation"
 						]
 					},
@@ -394,7 +549,7 @@
 					"filterHelp": {
 						"type": "string"
 					},
-					"parts": {
+					"partTypes": {
 						"type": "object",
 						"additionalProperties": {
 							"type": "string"
@@ -406,17 +561,77 @@
 							"type": "string"
 						}
 					},
-					"part": {
+					"partType": {
 						"type": "string"
 					},
-					"member": {
+					"partKey": {
 						"type": "string"
 					},
-					"place": {
+					"field": {
 						"type": "string"
 					},
-					"placeName": {
-						"type": "string"
+					"location": {
+						"type": "object",
+						"properties": {
+							"side": {
+								"enum": [
+									"OLD",
+									"NEW"
+								]
+							},
+							"startLine": {
+								"type": "integer",
+								"minimum": 1
+							},
+							"endLine": {
+								"type": "integer",
+								"minimum": 1
+							},
+							"quote": {
+								"type": "string",
+								"description": "Words of the part, exactly as they are.",
+								"minLength": 1,
+								"maxLength": 1024,
+								"pattern": "\\S"
+							},
+							"quoteBefore": {
+								"type": "string",
+								"description": "Words directly before the quote, if the quote occurs more than once.",
+								"minLength": 1,
+								"maxLength": 1024,
+								"pattern": "\\S"
+							},
+							"quoteAfter": {
+								"type": "string",
+								"description": "Words directly after the quote.",
+								"minLength": 1,
+								"maxLength": 1024,
+								"pattern": "\\S"
+							},
+							"x": {
+								"type": "number"
+							},
+							"y": {
+								"type": "number"
+							},
+							"width": {
+								"type": "number",
+								"minimum": 0
+							},
+							"height": {
+								"type": "number",
+								"minimum": 0
+							},
+							"row": {
+								"type": "integer",
+								"minimum": 1
+							},
+							"column": {
+								"type": "integer",
+								"minimum": 1
+							}
+						},
+						"additionalProperties": false
 					},
 					"version": {
 						"type": "string"
@@ -447,18 +662,81 @@
 					"cursor": {
 						"type": "string"
 					},
-					"content": {
+					"fields": {
+						"type": "object",
+						"additionalProperties": {
+							"type": "string"
+						}
+					},
+					"people": {
 						"type": "array",
 						"items": {
 							"type": "object",
 							"properties": {
-								"place": {
+								"role": {
 									"type": "string"
 								},
-								"placeName": {
+								"serverId": {
+									"type": "string",
+									"minLength": 1,
+									"maxLength": 1024,
+									"pattern": "\\S"
+								},
+								"subject": {
+									"type": "string",
+									"minLength": 1,
+									"maxLength": 1024,
+									"pattern": "\\S"
+								},
+								"teamId": {
+									"type": "string",
+									"minLength": 1,
+									"maxLength": 1024,
+									"pattern": "\\S"
+								},
+								"name": {
+									"type": "string",
+									"minLength": 1,
+									"maxLength": 1024,
+									"pattern": "\\S"
+								},
+								"accountId": {
+									"type": "string",
+									"minLength": 1,
+									"maxLength": 1024,
+									"pattern": "\\S"
+								}
+							},
+							"required": [
+								"role",
+								"serverId",
+								"subject"
+							],
+							"additionalProperties": false
+						}
+					},
+					"counts": {
+						"type": "object",
+						"additionalProperties": {
+							"type": "integer"
+						}
+					},
+					"versions": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"id": {
 									"type": "string"
 								},
-								"byline": {
+								"time": {
+									"type": "string",
+									"pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$"
+								},
+								"name": {
+									"type": "string"
+								},
+								"author": {
 									"type": "object",
 									"properties": {
 										"serverId": {
@@ -485,11 +763,81 @@
 											"maxLength": 1024,
 											"pattern": "\\S"
 										},
-										"time": {
+										"accountId": {
 											"type": "string",
-											"pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$"
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										}
+									},
+									"required": [
+										"serverId",
+										"subject"
+									],
+									"additionalProperties": false
+								}
+							},
+							"required": [
+								"id"
+							],
+							"additionalProperties": false
+						}
+					},
+					"content": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"partType": {
+									"type": "string"
+								},
+								"partKey": {
+									"type": "string"
+								},
+								"version": {
+									"type": "string"
+								},
+								"format": {
+									"enum": [
+										"text",
+										"code",
+										"table",
+										"image",
+										"file",
+										"unreadable"
+									]
+								},
+								"content": {
+									"type": "string"
+								},
+								"fields": {
+									"type": "object",
+									"additionalProperties": {
+										"type": "string"
+									}
+								},
+								"writer": {
+									"type": "object",
+									"properties": {
+										"serverId": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
 										},
-										"version": {
+										"subject": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										},
+										"teamId": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										},
+										"name": {
 											"type": "string",
 											"minLength": 1,
 											"maxLength": 1024,
@@ -500,34 +848,223 @@
 											"minLength": 1,
 											"maxLength": 1024,
 											"pattern": "\\S"
+										},
+										"time": {
+											"type": "string",
+											"pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$"
 										}
 									},
 									"required": [
 										"serverId",
 										"subject",
-										"time",
-										"version"
+										"time"
 									],
 									"additionalProperties": false
 								},
-								"kind": {
-									"enum": [
-										"text",
-										"code",
-										"table",
-										"image",
-										"file",
-										"frame",
-										"unreadable"
-									]
+								"parent": {
+									"type": "object",
+									"properties": {
+										"partType": {
+											"type": "string"
+										},
+										"partKey": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"partType",
+										"partKey"
+									],
+									"additionalProperties": false
 								},
-								"content": {
-									"type": "string"
+								"about": {
+									"type": "object",
+									"properties": {
+										"part": {
+											"type": "object",
+											"properties": {
+												"partType": {
+													"type": "string"
+												},
+												"partKey": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"partType",
+												"partKey"
+											],
+											"additionalProperties": false
+										},
+										"location": {
+											"type": "object",
+											"properties": {
+												"side": {
+													"enum": [
+														"OLD",
+														"NEW"
+													]
+												},
+												"startLine": {
+													"type": "integer",
+													"minimum": 1
+												},
+												"endLine": {
+													"type": "integer",
+													"minimum": 1
+												},
+												"quote": {
+													"type": "string",
+													"description": "Words of the part, exactly as they are.",
+													"minLength": 1,
+													"maxLength": 1024,
+													"pattern": "\\S"
+												},
+												"quoteBefore": {
+													"type": "string",
+													"description": "Words directly before the quote, if the quote occurs more than once.",
+													"minLength": 1,
+													"maxLength": 1024,
+													"pattern": "\\S"
+												},
+												"quoteAfter": {
+													"type": "string",
+													"description": "Words directly after the quote.",
+													"minLength": 1,
+													"maxLength": 1024,
+													"pattern": "\\S"
+												},
+												"x": {
+													"type": "number"
+												},
+												"y": {
+													"type": "number"
+												},
+												"width": {
+													"type": "number",
+													"minimum": 0
+												},
+												"height": {
+													"type": "number",
+													"minimum": 0
+												},
+												"row": {
+													"type": "integer",
+													"minimum": 1
+												},
+												"column": {
+													"type": "integer",
+													"minimum": 1
+												}
+											},
+											"additionalProperties": false
+										},
+										"version": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"part"
+									],
+									"additionalProperties": false
+								},
+								"aboutNow": {
+									"type": "object",
+									"properties": {
+										"part": {
+											"type": "object",
+											"properties": {
+												"partType": {
+													"type": "string"
+												},
+												"partKey": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"partType",
+												"partKey"
+											],
+											"additionalProperties": false
+										},
+										"location": {
+											"type": "object",
+											"properties": {
+												"side": {
+													"enum": [
+														"OLD",
+														"NEW"
+													]
+												},
+												"startLine": {
+													"type": "integer",
+													"minimum": 1
+												},
+												"endLine": {
+													"type": "integer",
+													"minimum": 1
+												},
+												"quote": {
+													"type": "string",
+													"description": "Words of the part, exactly as they are.",
+													"minLength": 1,
+													"maxLength": 1024,
+													"pattern": "\\S"
+												},
+												"quoteBefore": {
+													"type": "string",
+													"description": "Words directly before the quote, if the quote occurs more than once.",
+													"minLength": 1,
+													"maxLength": 1024,
+													"pattern": "\\S"
+												},
+												"quoteAfter": {
+													"type": "string",
+													"description": "Words directly after the quote.",
+													"minLength": 1,
+													"maxLength": 1024,
+													"pattern": "\\S"
+												},
+												"x": {
+													"type": "number"
+												},
+												"y": {
+													"type": "number"
+												},
+												"width": {
+													"type": "number",
+													"minimum": 0
+												},
+												"height": {
+													"type": "number",
+													"minimum": 0
+												},
+												"row": {
+													"type": "integer",
+													"minimum": 1
+												},
+												"column": {
+													"type": "integer",
+													"minimum": 1
+												}
+											},
+											"additionalProperties": false
+										},
+										"version": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"part"
+									],
+									"additionalProperties": false
 								}
 							},
 							"required": [
-								"place",
-								"kind",
+								"partType",
+								"partKey",
+								"version",
+								"format",
 								"content"
 							],
 							"additionalProperties": false
@@ -578,9 +1115,8 @@
 					"common",
 					"instructions",
 					"filterHelp",
-					"parts",
+					"partTypes",
 					"relations",
-					"part",
 					"version",
 					"evidence",
 					"content"
@@ -621,7 +1157,7 @@
 					"field": {
 						"enum": [
 							"kind",
-							"part",
+							"partType",
 							"relation"
 						]
 					},

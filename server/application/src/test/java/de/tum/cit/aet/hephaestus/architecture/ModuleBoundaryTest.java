@@ -11,6 +11,8 @@ import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.P
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.lang.ArchRule;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWrites;
+import de.tum.cit.aet.hephaestus.context.sync.scm.WorkspaceSyncStarter;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.RoleHolder;
 import org.junit.jupiter.api.DisplayName;
@@ -24,7 +26,7 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
     class SpiPatternTests {
 
         /**
-         * Adapters in organizations.workspaces.adapter and context.queries.workspace.adapter should implement SPI interfaces.
+         * Adapters in organizations.workspaces.adapter, context.commands.adapter and context.queries.workspace.adapter should implement SPI interfaces.
          *
          * <p>The workspace module bridges workspace-specific data (tokens, targets)
          * to the source-control sync engine via adapter implementations.
@@ -34,6 +36,7 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
             ArchRule rule = classes()
                     .that()
                     .resideInAnyPackage(
+                            "de.tum.cit.aet.hephaestus.context.commands.adapter..",
                             "de.tum.cit.aet.hephaestus.context.queries.workspace.adapter..",
                             "de.tum.cit.aet.hephaestus.organizations.workspaces.adapter..")
                     .and()
@@ -94,10 +97,15 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
         void scmDoesNotDependOnWorkspace() {
             ArchRule rule = noClasses()
                     .that()
-                    .resideInAPackage("..scm.domain..")
+                    .resideInAnyPackage("..scm.domain..", "..context.queries.scm..", "..context.sync.scm..")
+                    // Their work is the state of the workspace: one locks it for a write, one starts its sync.
+                    .and()
+                    .doNotBelongToAnyOf(SourceWrites.class, WorkspaceSyncStarter.class)
                     .should()
                     .dependOnClassesThat(resideInAnyPackage(
-                                    BASE_PACKAGE + ".context.queries.workspace..", BASE_PACKAGE + ".organizations..")
+                                    BASE_PACKAGE + ".context.queries.workspace..",
+                                    BASE_PACKAGE + ".context.sync.workspace..",
+                                    BASE_PACKAGE + ".organizations..")
                             .and(not(resideInAPackage(BASE_PACKAGE + ".organizations.workspaces.event")))
                             .and(not(belongToAnyOf(AboutRole.class, RoleHolder.class))))
                     .because(
@@ -124,7 +132,10 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
         void scmDoesNotDependOnFeatureModules() {
             ArchRule rule = noClasses()
                     .that()
-                    .resideInAnyPackage("..scm..", "..context.integrations.gitlab.entities.items.monitoring..")
+                    .resideInAnyPackage(
+                            "..scm..",
+                            "..context.integrations.git..",
+                            "..context.integrations.gitlab.entities.items.monitoring..")
                     .should()
                     .dependOnClassesThat()
                     .resideInAnyPackage(

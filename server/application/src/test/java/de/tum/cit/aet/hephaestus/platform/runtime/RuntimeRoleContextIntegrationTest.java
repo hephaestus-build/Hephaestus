@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.EventAdmission;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.quillroom.QuillroomConnection;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.quillroom.QuillroomWork;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmRepositoryItemLifecycle;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.MonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.lifecycle.GitHubInstallationLifecycle;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
@@ -33,6 +32,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.connecti
 import de.tum.cit.aet.hephaestus.context.integrations.slack.sync.webhooks.ingress.SlackEventsApiSignatureVerifier;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventHandlerResolver;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventReceiver;
+import de.tum.cit.aet.hephaestus.context.sync.scm.ScmRepositoryItemLifecycle;
 import de.tum.cit.aet.hephaestus.context.sync.webhook.WebhookPayloadSizeFilter;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackParticipantConsent;

@@ -5,11 +5,11 @@ import static de.tum.cit.aet.hephaestus.context.queries.spi.WorkDetailReader.FIR
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference.Visible;
-import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.ReviewedDiff;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemReferences;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemTransactions;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmLinks;
@@ -176,7 +176,7 @@ public class ScmWorkDetail {
                 || revision == null
                 || source == null
                 || !item.kind().isChange()) return null;
-        var row = rows(item).work(item.kind(), source).orElse(null);
+        var row = rows(item).work(item.workspaceId(), item.kind(), source).orElse(null);
         if (row == null || !revision.equals(row.sha())) return null;
         var current = diffs.current(item, accountId, reference, row.repositoryId(), row.baseSha(), revision);
         return current == null ? null : new Mirror(row.baseSha(), current);
@@ -205,7 +205,7 @@ public class ScmWorkDetail {
                 || !reference.equals(current.reference())
                 || !Objects.equals(revision, current.revision())) throw unavailable();
         var rows = rows(item);
-        var row = rows.work(item.kind(), source).orElseThrow(ScmWorkDetail::unavailable);
+        var row = rows.work(item.workspaceId(), item.kind(), source).orElseThrow(ScmWorkDetail::unavailable);
         var page = references.page(item.workspaceId()).onConnection(connection);
         var place = page.repository(row.serverId(), row.repositoryId(), row.path(), row.url());
         if (!(place instanceof Visible repo) || !repo.asPlace().equals(reference.place())) throw unavailable();

@@ -12,8 +12,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.ai.models.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.OpenWork;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.learning.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
@@ -77,16 +77,16 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
 
     // A fixed answer about the stored description. No model reads it.
     private static final String WORKFLOW = """
-        export const meta = {name: "Check the change", inputs: ["description"], roles: {}};
+        export const meta = {name: "Check the change", inputs: ["text"], roles: {}};
         export default async ({targets, each, open, pin, log}) => each("check", targets, async target => {
           if (target.practice.key === "second-check") {
             log("failure", "The second check stopped before it could read the change.");
             throw new Error("failed branch");
           }
-          const {receipt, pages} = await open({item: pin.work, part: "description"});
+          const {receipt, pages} = await open({item: pin.work, partType: "text"});
           if (receipt.status !== "complete") throw new Error("The description is not complete");
           log("status", "Read the description of the change.");
-          const body = pages.find(page => page.path === "body");
+          const body = pages.find(page => page.path === "text");
           const quotes = body.text.split("\\n").map((quote, row) =>
             ({source: body.source, revision: body.revision, from: row + 1, to: row + 1, quote}));
           return {kind: "check", judgment: {
@@ -475,7 +475,7 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
 
     private JsonNode publish(long workspace, long author) {
         var compiled = runtimeClient.compile(workspace, author, "default", WORKFLOW, null, json.readTree("""
-                {"inputs":["description"],"roles":[],"kinds":["github.pull_request"],"parts":["description"],"relations":[]}
+                {"inputs":["text"],"roles":[],"kinds":["github.pull_request"],"parts":["text"],"relations":[]}
                 """));
         var digest = CanonicalDigest.sha256Hex(compiled.required("source").asString());
         transactions.writeOfWorkspace(

@@ -9401,6 +9401,14 @@ export const FigmaFilePageSchema = {
 				$ref: "#/components/schemas/FigmaPart",
 			},
 		},
+		versions: {
+			type: "array",
+			description:
+				"the saved versions from the newest. Absent when the request did not ask for them",
+			items: {
+				$ref: "#/components/schemas/FigmaVersion",
+			},
+		},
 		work: {
 			$ref: "#/components/schemas/WorkItemPage",
 		},
@@ -9430,14 +9438,28 @@ export const FigmaPartSchema = {
 		content: {
 			type: "string",
 		},
-		kind: {
-			$ref: "#/components/schemas/ItemContentKind",
+		fields: {
+			type: "object",
+			additionalProperties: {
+				type: "string",
+			},
+			description: "what Figma says about the part besides its words, such as the type of a node",
 		},
-		place: {
+		format: {
+			$ref: "#/components/schemas/ItemContentFormat",
+		},
+		parent: {
+			type: "string",
+			description: "the key of the part that this part is inside",
+		},
+		partKey: {
+			type: "string",
+		},
+		partType: {
 			type: "string",
 		},
 	},
-	required: ["content", "kind", "place"],
+	required: ["content", "fields", "format", "partKey", "partType"],
 } as const;
 
 export const FigmaReturnSchema = {
@@ -9479,6 +9501,28 @@ export const FigmaSelectionSchema = {
 		},
 	},
 	required: ["id", "name", "scope"],
+} as const;
+
+export const FigmaVersionSchema = {
+	type: "object",
+	description:
+		"One saved version of the file. <code>name</code> is the name that a person gave it, <code>savedBy</code> who saved it.",
+	properties: {
+		id: {
+			type: "string",
+		},
+		name: {
+			type: "string",
+		},
+		savedBy: {
+			type: "string",
+		},
+		time: {
+			type: "string",
+			format: "date-time",
+		},
+	},
+	required: ["id"],
 } as const;
 
 export const FileNoteSchema = {
@@ -12086,9 +12130,9 @@ export const IssueStateSchema = {
 	enum: ["OPEN", "CLOSED", "MERGED"],
 } as const;
 
-export const ItemContentKindSchema = {
+export const ItemContentFormatSchema = {
 	type: "string",
-	enum: ["TEXT", "CODE", "TABLE", "IMAGE", "FILE", "FRAME", "UNREADABLE"],
+	enum: ["TEXT", "CODE", "TABLE", "IMAGE", "FILE", "UNREADABLE"],
 } as const;
 
 export const ItemEventSchema = {
@@ -30444,17 +30488,17 @@ export const WorkLinkTargetSchema = {
 		kind: {
 			type: "string",
 		},
-		part: {
+		partKey: {
 			type: "string",
 		},
-		place: {
+		partType: {
 			type: "string",
 		},
 		version: {
 			type: "string",
 		},
 	},
-	required: ["itemId", "kind", "part"],
+	required: ["itemId", "kind"],
 } as const;
 
 export const WorkMessageSchema = {

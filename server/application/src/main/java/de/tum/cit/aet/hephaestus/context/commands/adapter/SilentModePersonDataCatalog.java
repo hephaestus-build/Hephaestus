@@ -20,7 +20,7 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @PersonDataStores({"silent_mode"})
-public class SilentModePersonDataCatalog implements PersonDataCatalog {
+class SilentModePersonDataCatalog implements PersonDataCatalog {
     private static final String CHANGED_BY_PERSON =
             "t.organization_id = current_organization() AND t.changed_by_account_id = :account";
     private static final String REDACTION = "changed_by_account_id=NULL,reason=NULL";

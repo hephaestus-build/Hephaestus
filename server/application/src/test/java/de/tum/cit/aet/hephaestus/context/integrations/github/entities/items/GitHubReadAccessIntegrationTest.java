@@ -7,17 +7,19 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.UserInfoDTO;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemText;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemReferences;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReaders.ReaderListing;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceOccurrenceDTO;
 import de.tum.cit.aet.hephaestus.context.entities.relations.ItemRelations;
@@ -30,10 +32,9 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repo
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.collaborator.GitHubReaderRemovals;
-import de.tum.cit.aet.hephaestus.context.queries.ItemText;
 import de.tum.cit.aet.hephaestus.context.queries.activity.overview.ScmWorkDetail;
 import de.tum.cit.aet.hephaestus.context.queries.activity.overview.dto.TeamRefDTO;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.context.sync.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
@@ -56,7 +57,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
@@ -154,14 +154,14 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
         var page = new ItemParts.Page(0, 10);
         long decision = review(pull, "CHANGES_REQUESTED");
         fixtureRows.update("UPDATE github.review SET submitted_at=? WHERE id=?", Timestamp.from(MERGED), decision);
-        var decisions = new ItemParts.Address(
-                change.kind().value(), Long.toString(change.itemId()), "reviews", Optional.empty(), Optional.empty());
+        var decisions = ItemParts.Address.item(change.kind().value(), Long.toString(change.itemId()))
+                .parts(PartType.REVIEW);
         var inPull = new ItemParts.Search(decisions, "CHANGES_REQUESTED", page);
         var members = view.search(inPull).items();
         assertThat(members).hasSize(1);
-        var member = members.getFirst();
+        var member = members.getFirst().whole();
         String account = Long.toString(reader.getNativeId());
-        assertThat(member.member().orElseThrow()).isNotEqualTo(account);
+        assertThat(member.partKey().orElseThrow()).isNotEqualTo(account);
         assertThat(view.search(new ItemParts.Search(decisions, account, page)).items())
                 .isEmpty();
         var references = new CapturedReferences();
@@ -169,21 +169,25 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
         assertThat(references.entries())
                 .containsExactly(new DiscussionEntries.Entry(
                         DiscussionEntries.Kind.REVIEW_DECISION,
-                        Long.parseLong(member.member().orElseThrow())));
-        assertThat(cited.value().parts()).extracting(ItemContent.Part::place).doesNotContain("author");
-        assertThat(cited.value().parts()).allMatch(field -> field.byline() != null);
-        var parentPage =
-                new ItemParts.Address(member.kind(), member.item(), "description", Optional.empty(), Optional.empty());
-        var pageLink =
-                view.link(new ItemContent.Target(parentPage, Optional.empty())).orElseThrow();
-        assertThat(view.resolve(pageLink).orElseThrow().address().item()).isEqualTo(member.item());
+                        Long.parseLong(member.partKey().orElseThrow())));
+        assertThat(cited.value().parts()).singleElement().satisfies(decided -> {
+            assertThat(decided.partType()).isEqualTo(PartType.REVIEW);
+            assertThat(decided.fields())
+                    .containsEntry("state", "CHANGES_REQUESTED")
+                    .doesNotContainKey("author")
+                    .doesNotContainValue(account);
+            assertThat(decided.by()).isNotNull();
+        });
+        var parentPage = ItemParts.Address.item(member.kind(), member.item());
+        var pageLink = view.link(parentPage).orElseThrow();
+        assertThat(view.resolve(pageLink).orElseThrow().item()).isEqualTo(member.item());
         assertThat(pageLink.getPath()).contains("/pull/");
         var find = new ItemParts.Find(change.kind().value(), "restore", page);
         var body = new ItemParts.Find(change.kind().value(), "URL", page);
         assertThat(view.find(body).items()).isEmpty();
-        var places = Map.of("title", "Restore the route", "body", "Read the route from the URL.");
+        var places = Map.of("text", "Restore the route\n\nRead the route from the URL.");
         transactions.executeWithoutResult(
-                status -> text.stored(change, "description", MERGED.toString(), List.of(), places));
+                status -> text.stored(change, PartType.TEXT, MERGED.toString(), List.of(), places));
         var candidates = view.find(find);
         assertThat(candidates.items()).hasSize(1);
         var description = candidates.items().getFirst();
@@ -192,37 +196,32 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
         assertThat(view.find(body).items()).isEmpty();
         StoredWorkFixtures.change(fixtureRows, pull, Map.of("body", "Read the route from the URL."));
         transactions.executeWithoutResult(
-                status -> text.stored(change, "description", MERGED.toString(), List.of(), places));
+                status -> text.stored(change, PartType.TEXT, MERGED.toString(), List.of(), places));
         assertThat(view.find(body).items()).containsExactly(description);
         assertThat(description.item()).isEqualTo(Long.toString(change.itemId()));
-        var checks = new ItemParts.Address(
-                description.kind(), description.item(), "checks", Optional.empty(), Optional.empty());
+        var checks =
+                ItemParts.Address.item(description.kind(), description.item()).parts(PartType.CI_JOB);
         var previousHead = (ItemParts.Content) view.open(checks);
         assertThat(previousHead.gap()).contains(ItemParts.Gap.INCOMPLETE);
-        assertThat(previousHead.value().parts())
-                .extracting(part -> part.content())
-                .doesNotContain("SUCCESS");
+        assertThat(previousHead.value().fields()).doesNotContainKey("state");
         StoredWorkFixtures.change(fixtureRows, pull, Map.of("checks_sha", HEAD, "checks_state", "FAILURE"));
         assertThat(view.open(checks.at(previousHead.value().version()))).isEqualTo(ItemParts.Gap.UNAVAILABLE);
+        // The state of all jobs together is a field of the answer for the jobs. It is not a job.
+        var failed = (ItemParts.Content) view.open(checks);
+        assertThat(failed.value().fields()).containsEntry("state", "FAILURE");
+        assertThat(failed.gap()).contains(ItemParts.Gap.INCOMPLETE);
         var failure = view.search(new ItemParts.Search(checks, "FAILURE", page));
-        assertThat(failure.items()).hasSize(1);
+        assertThat(failure.items()).isEmpty();
         assertThat(failure.gap()).contains(ItemParts.Gap.INCOMPLETE);
-        assertThat(view.open(failure.items().getFirst())).isInstanceOf(ItemParts.Content.class);
         assertThat(view.open(description)).isInstanceOf(ItemParts.Content.class);
-        var search = new ItemParts.Search(description, "URL", page);
-        assertThat(view.search(search).items()).containsExactly(description);
-        var target = new ItemParts.Address(
-                linked.kind().value(),
-                Long.toString(linked.itemId()),
-                "description",
-                Optional.empty(),
-                Optional.empty());
-        relations.replace(
-                space,
-                source,
-                description,
-                "closes",
-                List.of(new ItemRelations.Target(target, Optional.empty(), "body")));
+        var search = new ItemParts.Search(description.parts(PartType.TEXT), "URL", page);
+        assertThat(view.search(search).items()).singleElement().satisfies(hit -> {
+            assertThat(hit.item()).isEqualTo(description.item());
+            assertThat(hit.part()).contains(ItemContent.PartRef.of(PartType.TEXT, "text"));
+            assertThat(hit.location()).isPresent();
+        });
+        var target = ItemParts.Address.item(linked.kind().value(), Long.toString(linked.itemId()));
+        relations.replace(space, source, description, "closes", List.of(new ItemRelations.Target(target, "body")));
         var follow = new ItemParts.Follow(description, "closes", false, page);
         assertThat(relations.follow(view, follow).items())
                 .extracting(item -> item.address().item())
@@ -246,12 +245,8 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
         StoredWorkFixtures.change(fixtureRows, privateChange, Map.of("node_id", "PR_other"));
         var otherRoot = StoredWorkFixtures.selectPlace(space, source, id(other));
         var privateItem = StoredWorkFixtures.selectWork(space, otherRoot.itemId(), privateChange.id());
-        var privateText = new ItemParts.Address(
-                privateItem.kind().value(),
-                Long.toString(privateItem.itemId()),
-                "description",
-                Optional.empty(),
-                Optional.empty());
+        var privateText = ItemParts.Address.item(privateItem.kind().value(), Long.toString(privateItem.itemId()))
+                .part(PartType.TEXT, "text");
         assertThat(view.open(privateText)).isInstanceOf(ItemParts.Content.class);
         assertThat(review.reader().open(privateText)).isEqualTo(ItemParts.Gap.REFUSED);
         listed(workspace, other);
@@ -292,8 +287,8 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
         var page = new ItemParts.Page(0, 10);
         var find = new ItemParts.Find(review.kind().value(), "coverage", page);
         assertThat(view.find(find).items()).isEmpty();
-        var decisions = new ItemParts.Address(
-                change.kind().value(), Long.toString(change.itemId()), "reviews", Optional.empty(), Optional.empty());
+        var decisions = ItemParts.Address.item(change.kind().value(), Long.toString(change.itemId()))
+                .parts(PartType.REVIEW);
         var inPull = new ItemParts.Search(decisions, "coverage", page);
         fixtureRows.update("UPDATE github.review SET state=? WHERE id=?", "CHANGES_REQUESTED", decision);
         assertThat(view.search(inPull).items()).isEmpty();
@@ -302,9 +297,9 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
         publishReview(space, decision);
         var members = view.search(inPull).items();
         assertThat(members).hasSize(1);
-        var member = members.getFirst();
+        var member = members.getFirst().whole();
         String account = Long.toString(reader.getNativeId());
-        assertThat(member.member().orElseThrow()).isNotEqualTo(account);
+        assertThat(member.partKey().orElseThrow()).isNotEqualTo(account);
         assertThat(view.search(new ItemParts.Search(decisions, account, page)).items())
                 .isEmpty();
         var references = new CapturedReferences();
@@ -312,25 +307,24 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
         assertThat(references.entries())
                 .containsExactly(new DiscussionEntries.Entry(
                         DiscussionEntries.Kind.REVIEW_DECISION,
-                        Long.parseLong(member.member().orElseThrow())));
-        assertThat(cited.value().parts()).extracting(ItemContent.Part::place).doesNotContain("author");
-        assertThat(cited.value().parts()).allMatch(field -> field.byline() != null);
-        var parentPage =
-                new ItemParts.Address(member.kind(), member.item(), "description", Optional.empty(), Optional.empty());
-        var pageLink =
-                view.link(new ItemContent.Target(parentPage, Optional.empty())).orElseThrow();
-        assertThat(view.resolve(pageLink).orElseThrow().address().item()).isEqualTo(member.item());
+                        Long.parseLong(member.partKey().orElseThrow())));
+        assertThat(cited.value().parts()).singleElement().satisfies(decided -> {
+            assertThat(decided.partType()).isEqualTo(PartType.REVIEW);
+            assertThat(decided.fields())
+                    .containsEntry("state", "CHANGES_REQUESTED")
+                    .doesNotContainKey("author")
+                    .doesNotContainValue(account);
+            assertThat(decided.by()).isNotNull();
+        });
+        var parentPage = ItemParts.Address.item(member.kind(), member.item());
+        var pageLink = view.link(parentPage).orElseThrow();
+        assertThat(view.resolve(pageLink).orElseThrow().item()).isEqualTo(member.item());
         assertThat(pageLink.getPath()).contains("/pull/");
         var matches = view.find(find).items();
         assertThat(matches).hasSize(1);
         var address = matches.getFirst();
         assertThat(address.item()).isEqualTo(Long.toString(review.itemId()));
-        var pullAddress = new ItemParts.Address(
-                change.kind().value(),
-                Long.toString(change.itemId()),
-                "description",
-                Optional.empty(),
-                Optional.empty());
+        var pullAddress = ItemParts.Address.item(change.kind().value(), Long.toString(change.itemId()));
         var submissions = new ItemParts.Follow(pullAddress, "reviewOf", true, page);
         var parent = new ItemParts.Follow(address, "reviewOf", false, page);
         assertThat(relations.follow(view, submissions).items())
@@ -339,35 +333,40 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
         assertThat(relations.follow(view, parent).items())
                 .extracting(item -> item.address())
                 .containsExactly(pullAddress);
-        var target = new ItemContent.Target(address, Optional.empty());
-        var link = view.link(target).orElseThrow();
+        var reviewedHead = new ItemParts.Follow(pullAddress.at(HEAD), "reviewOf", true, page);
+        assertThat(relations.follow(view, reviewedHead).items())
+                .as("a pull request is also read at its head commit")
+                .extracting(item -> item.address())
+                .containsExactly(address);
+        var otherHead = new ItemParts.Follow(pullAddress.at("c".repeat(40)), "reviewOf", true, page);
+        assertThat(relations.follow(view, otherHead)).isEqualTo(ItemParts.Matches.gap(ItemParts.Gap.UNAVAILABLE));
+        var link = view.link(address).orElseThrow();
         assertThat(link.getFragment()).startsWith("pullrequestreview-");
-        assertThat(view.match(link)).contains(target);
+        assertThat(view.match(link)).contains(address);
         var opened = (ItemParts.Content) view.open(address);
-        assertThat(opened.value().parts())
+        assertThat(opened.value().fields())
+                .containsEntry("state", "CHANGES_REQUESTED")
+                .containsEntry("commit", HEAD)
+                .containsEntry("submittedAt", MERGED.toString())
+                .containsEntry("byAuthor", "true");
+        var words = address.part(PartType.TEXT, "text");
+        assertThat(((ItemParts.Content) view.open(words)).value().parts())
                 .extracting(part -> part.content())
-                .contains("Add coverage", "CHANGES_REQUESTED", HEAD, MERGED.toString());
-        assertThat(opened.value().parts()).anySatisfy(part -> {
-            assertThat(part.place()).isEqualTo("byAuthor");
-            assertThat(part.content()).isEqualTo("true");
-        });
-        var diff = new ItemParts.Address(address.kind(), address.item(), "change", Optional.empty(), Optional.empty());
-        assertThat(((ItemParts.Content) view.open(diff)).value().version()).isEqualTo(HEAD);
-        var decisionPart =
-                new ItemParts.Address(address.kind(), address.item(), "reviews", Optional.empty(), Optional.empty());
-        assertThat(view.search(new ItemParts.Search(decisionPart, "coverage", page))
-                        .items())
-                .extracting(item -> item.member())
-                .containsExactly(member.member());
+                .containsExactly("Add coverage");
+        // The files of a review are those of the reviewed commit. They end when the head is another commit.
+        var diff = address.now().parts(PartType.CHANGED_FILE);
         fixtureRows.update("UPDATE github.review SET commit_id=? WHERE id=?", "c".repeat(40), decision);
         assertThat(view.open(diff)).isEqualTo(ItemParts.Gap.REFUSED);
         fixtureRows.update("UPDATE github.review SET commit_id=? WHERE id=?", HEAD, decision);
-        var search = new ItemParts.Search(address, "coverage", page);
-        assertThat(view.search(search).items()).containsExactly(address);
+        var search = new ItemParts.Search(address.parts(PartType.TEXT), "coverage", page);
+        assertThat(view.search(search).items()).singleElement().satisfies(hit -> {
+            assertThat(hit.whole()).isEqualTo(words);
+            assertThat(hit.location()).isPresent();
+        });
         fixtureRows.update("UPDATE github.review SET is_dismissed=? WHERE id=?", true, decision);
         publishReview(space, decision);
         assertThat(view.open(address)).isEqualTo(ItemParts.Gap.UNAVAILABLE);
-        assertThat(relations.follow(view, parent).items()).isEmpty();
+        assertThat(relations.follow(view, parent)).isEqualTo(ItemParts.Matches.gap(ItemParts.Gap.UNAVAILABLE));
         var dismissed = view.find(find).items().getFirst();
         assertThat(view.open(dismissed)).isInstanceOf(ItemParts.Content.class);
         assertThat(relations.follow(view, submissions).items())

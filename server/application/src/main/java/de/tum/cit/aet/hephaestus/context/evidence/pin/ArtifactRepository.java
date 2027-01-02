@@ -483,9 +483,9 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
     int removed(@Param("workspaceId") long workspaceId, @Param("id") UUID id);
 
     @NativeQuery(FIELDS + """
-              ,ARRAY(SELECT DISTINCT r.address->'address'->>'member' FROM artifact_reference r
+              ,ARRAY(SELECT DISTINCT r.address->'address'->>'partKey' FROM artifact_reference r
                      WHERE r.workspace_id=a.workspace_id AND r.artifact_id=a.id
-                       AND r.address->'address'->>'member' IS NOT NULL) AS members
+                       AND r.address->'address'->>'partKey' IS NOT NULL) AS members
             """ + FROM_WORKSPACE + """
               AND a.id>CAST(:after AS uuid) AND a.state='ready'
               AND (a.expires_at IS NULL OR a.expires_at>clock_timestamp())

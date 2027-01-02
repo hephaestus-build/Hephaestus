@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.client.OutlineLimits;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.Outline;
-import de.tum.cit.aet.hephaestus.context.integrations.outline.sync.webhooks.ingress.OutlineDeliveryProof;
+import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.webhook.OutlineDeliveryProof;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;

@@ -880,6 +880,9 @@ val joinedFloors =
                 "context/integrations/outline/connections/client/*",
                 "context/integrations/outline/connections/connection/*",
                 "context/integrations/outline/connections/credential/*",
+                "context/integrations/outline/connections/contract/OutlineWebhookClient*",
+                "context/integrations/outline/connections/contract/OutlineWebhookUrl*",
+                "context/integrations/outline/connections/webhook/*",
                 "context/integrations/outline/sync/webhooks/ingress/*",
             ),
         ),
@@ -898,6 +901,19 @@ val joinedFloors =
             "webhookReceiverCoverage",
             "0.70",
             listOf("context/sync/webhook/*", "context/sync/inbox/ProviderEventReceiver*"),
+        ),
+        joinedCoverage(
+            "slackDeliveryCoverage",
+            "0.60",
+            listOf(
+                "context/integrations/slack/connections/SlackSubjectKeyDeriver*",
+                "context/integrations/slack/sync/webhooks/ingress/*",
+            ),
+        ),
+        joinedCoverage(
+            "evidenceCoverage",
+            "0.60",
+            listOf("context/evidence/*", "context/entities/items/evidence/*"),
         ),
     )
 
@@ -944,8 +960,6 @@ tasks.jacocoTestCoverageVerification {
             includes =
                 listOf(
                     "de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook",
-                    "de.tum.cit.aet.hephaestus.context.integrations.slack.sync.webhooks.ingress",
-                    "de.tum.cit.aet.hephaestus.context.evidence",
                 )
             limit {
                 counter = "BRANCH"

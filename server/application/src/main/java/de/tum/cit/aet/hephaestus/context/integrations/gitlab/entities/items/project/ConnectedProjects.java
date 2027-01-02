@@ -2,11 +2,11 @@ package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.pro
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLocks.RepositorySourceLocks;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.MonitoredRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.MonitoredRepository.FeatureLevels;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitor;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolRepositories;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.EnumSet;

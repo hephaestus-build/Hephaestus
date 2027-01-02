@@ -83,22 +83,23 @@ const always = new Map<string, object>([
 			item: "pr1",
 			kind: "pull_request",
 			common: "change",
-			part: "discussion",
+			partType: "comment",
 			instructions: "Read the thread.",
 			filterHelp: "",
-			parts: { discussion: "Threads." },
+			partTypes: { comment: "Threads." },
 			relations: {},
 			version: "A",
 			evidence: "e1",
 			content: [
 				{
-					place: "comment",
-					kind: "text",
+					partType: "comment",
+					partKey: "11",
+					version: "message-v2",
+					format: "text",
 					content: "Please add a test.",
-					byline: {
+					writer: {
 						name: "Pat",
 						time: "2026-01-01T00:00:00Z",
-						version: "message-v2",
 						serverId: "hidden-provider",
 						subject: "hidden-subject",
 						teamId: "hidden-team",
@@ -269,7 +270,8 @@ export class World extends AsyncDisposableStack {
 	private other(op: string, owner: string, body: Record<string, unknown>) {
 		const same = always.get(op);
 		if (op === "open" && this.image) {
-			return { ...same, image: this.image };
+			// Only one part has a picture: the answer names it.
+			return { ...same, partType: "attachment", partKey: "shot", image: this.image };
 		}
 		if (same) {
 			return same;

@@ -28,7 +28,7 @@ import de.tum.cit.aet.hephaestus.context.commands.spi.InlineCommentWriter;
 import de.tum.cit.aet.hephaestus.context.commands.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.context.connections.TestTool;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.context.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackSendQueue;

@@ -4,10 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventHandler;
+import de.tum.cit.aet.hephaestus.context.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.connection.SlackAppUninstalledEventHandler;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.connection.SlackBotTokenRevocationService;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.connection.SlackTokensRevokedEventHandler;
-import de.tum.cit.aet.hephaestus.context.sync.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelJoinNoticeHandler;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelLifecycleService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelMemberService;

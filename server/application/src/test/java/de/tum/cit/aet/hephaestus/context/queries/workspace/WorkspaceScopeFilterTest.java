@@ -4,7 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.context.queries.workspace.WorkspaceScopeFilter.Discovery;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.WorkspaceScopeFilter;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.WorkspaceScopeFilter.Discovery;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.resource.SyncSchedulerProperties;
 import java.util.Set;
 import org.junit.jupiter.api.Tag;

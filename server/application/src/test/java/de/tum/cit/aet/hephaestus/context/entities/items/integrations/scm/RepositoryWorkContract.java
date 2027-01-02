@@ -7,13 +7,14 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.conformance.ToolWorkContract;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReaders.ReaderListing;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.context.sync.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -26,7 +27,6 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -114,7 +114,9 @@ public abstract class RepositoryWorkContract extends ToolWorkContract {
         var client = new Requests.ConnectionClient(receiver, tool, operations());
         when(clients.open(receiver)).thenReturn(client);
         var item = Objects.requireNonNull(work.items().get(type));
-        return new Said(work, source, new Address(type, item, "discussion", Optional.empty(), Optional.empty()), words);
+        // The type of the lists is not always the kind of the item: a GitLab issue is a work item.
+        var kind = commented.place().gitHub() ? ItemKind.GITHUB_ISSUE : ItemKind.GITLAB_WORK_ITEM;
+        return new Said(work, source, Address.item(kind, item).parts(PartType.COMMENT), words);
     }
 
     private ProviderUser person(IdentityProvider provider, long nativeId, String login) {

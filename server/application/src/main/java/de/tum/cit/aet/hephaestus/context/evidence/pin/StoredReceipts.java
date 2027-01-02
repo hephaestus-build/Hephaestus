@@ -38,10 +38,9 @@ record StoredReceipts(
     /** Labels help people navigate. They are neither evidence nor another stored copy of an author's title. */
     private static ObjectNode evidence(ObjectNode value) {
         var result = value.deepCopy();
-        var names = List.of("title", "nativeKey", "link", "placeName");
+        var names = List.of("title", "nativeKey", "link");
         result.remove(names);
         for (var item : result.path("items")) ((ObjectNode) item).remove(names);
-        for (var section : result.path("content")) ((ObjectNode) section).remove("placeName");
         return result;
     }
 
@@ -65,9 +64,15 @@ record StoredReceipts(
                 dependencies = metadata.dependencies();
                 people = metadata.accounts();
             }
+            // The order is that of WorkTools.page, which asks for one account for each person that it names.
+            for (var person : result.path("people"))
+                accounts.add(person.path("accountId").asString(""));
+            for (var version : result.path("versions"))
+                if (version.has("author"))
+                    accounts.add(version.at("/author/accountId").asString(""));
             for (var entry : result.required("content"))
-                if (entry.has("byline"))
-                    accounts.add(entry.at("/byline/accountId").asString(""));
+                if (entry.has("writer"))
+                    accounts.add(entry.at("/writer/accountId").asString(""));
             // Preserve field order for the receipt digest when replacing these fields.
             shape.putNull("content");
             if (shape.has("image")) shape.putNull("image");

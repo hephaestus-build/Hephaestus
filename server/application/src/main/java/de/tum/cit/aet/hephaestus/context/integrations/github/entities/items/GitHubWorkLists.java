@@ -65,7 +65,7 @@ class GitHubWorkLists {
         var found = stored.findListedChanges(workspaceId, new ItemKind(ItemKind.GITHUB_PULL_REQUEST), ids).stream()
                 .collect(Collectors.toMap(change -> Objects.requireNonNull(change.getId()), Function.identity()));
         var labels = facts.labels(ScmItemEvents.PULL_REQUEST, ids);
-        var runs = pullRequests.findHeadCheckRuns(ids);
+        var runs = pullRequests.findHeadCheckRuns(workspaceId, ids);
         return new CursorPageDTO<>(
                 page.rows().stream()
                         .map(row -> {

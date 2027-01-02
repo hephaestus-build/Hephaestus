@@ -8,8 +8,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
-import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.ReviewedDiff;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemTransactions;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ToolWorkRows;
@@ -35,7 +35,7 @@ class ScmWorkDetailTest extends BaseUnitTest {
         when(row.baseSha()).thenReturn(base);
         when(row.repositoryId()).thenReturn(51L);
         when(rows.tool()).thenReturn(IntegrationKind.GITHUB);
-        when(rows.work(ScmItemEvents.PULL_REQUEST, 61)).thenReturn(Optional.of(row));
+        when(rows.work(item.workspaceId(), ScmItemEvents.PULL_REQUEST, 61)).thenReturn(Optional.of(row));
         when(diffs.isEnabled()).thenReturn(true);
         when(transactions.snapshot(any())).thenReturn(Optional.empty());
         var selections = mock(ScmItemAccess.class);

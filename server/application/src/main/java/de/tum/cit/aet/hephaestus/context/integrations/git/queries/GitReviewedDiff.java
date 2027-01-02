@@ -3,11 +3,8 @@ package de.tum.cit.aet.hephaestus.context.integrations.git.queries;
 import static de.tum.cit.aet.hephaestus.context.entities.items.spi.EvidenceReader.plain;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
-import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemSourceAccess;
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess;
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess.Feature;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.ReviewedDiff;
-import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.git.CommitMessages;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmLinks;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmVersion;
@@ -16,10 +13,12 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.EvidenceReader;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.GitOperationException;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.PartlyWrittenItems;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryKey;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkChangesDTO;
-import de.tum.cit.aet.hephaestus.context.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.RepositoryDiff;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -61,7 +60,7 @@ public class GitReviewedDiff implements ReviewedDiff {
     private static final Pattern HEADER =
             Pattern.compile("(?m)^@@ -([0-9]+)(?:,([0-9]+))? [+]([0-9]+)(?:,([0-9]+))? @@");
     private final GitRepositoryManager git;
-    private final ScmItemSourceAccess authors;
+    private final PartlyWrittenItems authors;
     private final GitCommitAuthors commitAuthors;
     private final RepositoryReadAccess access;
     private final ScmLinks links;

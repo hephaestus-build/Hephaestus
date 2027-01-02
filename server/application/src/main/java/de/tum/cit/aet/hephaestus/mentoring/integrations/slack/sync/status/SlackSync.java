@@ -42,6 +42,11 @@ public class SlackSync implements IntegrationSync<Void, Void> {
     }
 
     @Override
+    public boolean initialOnResume() {
+        return true;
+    }
+
+    @Override
     public boolean sourcesWait(Receiver receiver) {
         long workspaceId = receiver.workspaceId();
         long connectionId = receiver.connectionId();

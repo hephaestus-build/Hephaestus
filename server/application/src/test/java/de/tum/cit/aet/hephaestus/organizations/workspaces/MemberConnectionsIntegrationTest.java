@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.organizations.workspaces;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.commands.scm.ConnectionMembersDTO;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ProviderUninstalls;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.ConnectionMembersDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.RoleSource;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberConnections;

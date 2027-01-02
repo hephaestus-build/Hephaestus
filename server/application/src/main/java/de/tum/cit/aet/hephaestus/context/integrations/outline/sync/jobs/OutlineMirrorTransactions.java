@@ -4,9 +4,14 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.context.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemImports;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemText;
+import de.tum.cit.aet.hephaestus.context.entities.items.ProviderStateVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventInput.ProviderTime;
@@ -29,11 +34,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.dom
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineMembershipRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.identity.OutlineAuthors;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.sync.jobs.OutlineMirrorRetentionService.Cleanup;
-import de.tum.cit.aet.hephaestus.context.queries.ItemImports;
-import de.tum.cit.aet.hephaestus.context.queries.ItemText;
-import de.tum.cit.aet.hephaestus.context.sync.ProviderStateVersion;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRunFence;
-import de.tum.cit.aet.hephaestus.context.sync.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -173,16 +174,16 @@ public class OutlineMirrorTransactions {
                     : List.of();
             itemText.stored(
                     new ItemRef(workspaceId, item, DocumentEvents.DOCUMENT, connectionId),
-                    "body",
+                    PartType.TEXT,
                     revision.toString(),
                     links,
+                    // The title is a field of the document. Its words are found with the words of the text.
                     Map.of(
-                            "title",
-                            Objects.requireNonNullElse(saved.getTitle(), ""),
                             "text",
-                            Objects.requireNonNullElse(saved.getBodyMarkdown(), "")));
+                            Objects.requireNonNullElse(saved.getTitle(), "") + "\n\n"
+                                    + Objects.requireNonNullElse(saved.getBodyMarkdown(), "")));
         } else if (item != null) {
-            itemText.clear(new ItemRef(workspaceId, item, DocumentEvents.DOCUMENT, connectionId), "body");
+            itemText.clear(new ItemRef(workspaceId, item, DocumentEvents.DOCUMENT, connectionId), PartType.TEXT);
         }
         if (item != null) parents(workspaceId, connectionId, documentId);
         return OutlineDocumentSnapshot.of(saved);
@@ -288,18 +289,21 @@ public class OutlineMirrorTransactions {
         return true;
     }
 
-    private static Address body(long item) {
-        return new Address(
-                DocumentEvents.DOCUMENT.value(), Long.toString(item), "body", Optional.empty(), Optional.empty());
+    private static Address document(long item) {
+        return Address.item(DocumentEvents.DOCUMENT.value(), Long.toString(item));
     }
 
     private void parents(long workspace, long connection, String document) {
         for (var edge : documentRepository.parents(workspace, connection, document)) {
             var targets = Optional.ofNullable(edge.parent()).stream()
-                    .map(id -> new ItemRelations.Target(body(id), Optional.empty(), "parentDocumentId"))
+                    .map(id -> new ItemRelations.Target(document(id), "parentDocumentId"))
                     .toList();
             relations.replace(
-                    workspace, connection, body(edge.child()).at(Long.toString(edge.revision())), "parent", targets);
+                    workspace,
+                    connection,
+                    document(edge.child()).at(Long.toString(edge.revision())),
+                    "parent",
+                    targets);
         }
     }
 
@@ -325,7 +329,8 @@ public class OutlineMirrorTransactions {
                     var item = written.getItemId();
                     // An archive removes the revision, so nobody can open the text. Then no search may find it.
                     if (live && item != null && (written.isDeleted() || written.getOutlineRevision() == null)) {
-                        itemText.clear(new ItemRef(workspaceId, item, DocumentEvents.DOCUMENT, connectionId), "body");
+                        itemText.clear(
+                                new ItemRef(workspaceId, item, DocumentEvents.DOCUMENT, connectionId), PartType.TEXT);
                         parents(workspaceId, connectionId, documentId);
                     }
                     if (live && written.isDeleted()) erasure.deletedInOutline(workspaceId, written.getId());

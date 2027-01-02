@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.webhooks.ingress;
 
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookRoutingProperties;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.client.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;

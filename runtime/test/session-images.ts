@@ -16,7 +16,10 @@ for (const imageTokens of [undefined, 4096]) {
 	world.image = png;
 	world.script = ({ results }) =>
 		results.length === 0
-			? { name: "open", arguments: { item: "pr1", part: "discussion" } }
+			? {
+					name: "open",
+					arguments: { item: "pr1", partType: "attachment", partKey: "shot", as: "picture" },
+				}
 			: { words: "Checked." };
 	await world.open();
 	const to = world.personal("5");

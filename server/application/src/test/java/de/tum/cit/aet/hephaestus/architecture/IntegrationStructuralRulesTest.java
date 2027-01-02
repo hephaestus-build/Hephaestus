@@ -119,7 +119,8 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
     void scmDomainDoesNotDependOnVendorAdapters() {
         ArchRule rule = noClasses()
                 .that()
-                .resideInAPackage("..scm.domain..")
+                .resideInAnyPackage(
+                        "..scm.domain..", "..context.commands.scm..", "..context.queries.scm..", "..context.sync.scm..")
                 .should()
                 .dependOnClassesThat()
                 .resideInAnyPackage(ArchitectureTestConstants.PROVIDER_ADAPTERS)
@@ -242,7 +243,8 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
     void shouldAskForTheConnectionsOfAnEventAndReadNone() {
         ArchRule rule = noClasses()
                 .that()
-                .resideInAnyPackage("..context.sync.inbox..", "..context.sync.webhook..")
+                .resideInAnyPackage(
+                        "..context.connections.inbox..", "..context.sync.inbox..", "..context.sync.webhook..")
                 .should()
                 .dependOnClassesThat(resideInAPackage("..context.connections.connection..")
                         .and(not(belongToAnyOf(

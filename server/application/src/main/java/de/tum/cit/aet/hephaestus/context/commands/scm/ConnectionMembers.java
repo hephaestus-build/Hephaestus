@@ -1,0 +1,126 @@
+package de.tum.cit.aet.hephaestus.context.commands.scm;
+
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationFamily;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection.GroupFacts;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.context.connections.connection.SyncConnections;
+import de.tum.cit.aet.hephaestus.context.connections.contract.RepositorySources;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.SelectedProjectMembers;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.ToolOrganizationRoster;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkspaceSyncStates;
+import de.tum.cit.aet.hephaestus.context.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.context.sync.WorkReadTarget;
+import de.tum.cit.aet.hephaestus.context.sync.api.SyncStatusService;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberConnections;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
+import java.util.Collection;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
+
+/** Whose people can join a workspace: the choice for one connection to a code host, and how many people it reaches. */
+@Service
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+class ConnectionMembers {
+    private static final Logger log = LoggerFactory.getLogger(ConnectionMembers.class);
+
+    private final MemberConnections memberConnections;
+    private final SyncConnections connections;
+    private final ActiveConnections active;
+    private final RepositorySources repositorySources;
+    private final List<ToolOrganizationRoster> rosters;
+    private final GitProviderRegistry providers;
+    private final WorkspaceSyncStates states;
+    private final List<SelectedProjectMembers> selectedProjects;
+    private final SyncStatusService syncs;
+    private final TransactionTemplate transactions;
+
+    ConnectionMembersDTO read(long workspaceId, long connectionId) {
+        requireCodeHost(workspaceId, connectionId);
+        // Asks the provider for a workspace that follows selected projects, so no transaction is open here.
+        var preview = active.findActive(workspaceId, connectionId)
+                .flatMap(source -> listed(workspaceId, source))
+                .map(people -> memberConnections.preview(workspaceId, people))
+                .orElse(null);
+        var setting = memberConnections.read(workspaceId, connectionId);
+        return new ConnectionMembersDTO(
+                setting.enabled(),
+                setting.setsRoles(),
+                preview == null ? null : preview.listed(),
+                preview == null ? null : preview.joining(),
+                setting.onlyThroughThis());
+    }
+
+    ConnectionMembersDTO change(long workspaceId, long connectionId, boolean enabled, long adminAccountId) {
+        requireCodeHost(workspaceId, connectionId);
+        boolean changed = Objects.requireNonNull(transactions.execute(status -> {
+            boolean stored = memberConnections.change(workspaceId, connectionId, enabled, adminAccountId);
+            // Under the workspace row that a disconnect also locks first. A connection that ended can only be turned
+            // off.
+            if (stored && enabled && requireCodeHost(workspaceId, connectionId).state() != ConnectionState.ACTIVE)
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT, "This connection ended. Reconnect it before you let its people join.");
+            return stored;
+        }));
+        if (changed && enabled) startSync(workspaceId, connectionId, adminAccountId);
+        return read(workspaceId, connectionId);
+    }
+
+    /** The choice is stored, so a sync that cannot start now does not undo it: the next one lets the people join. */
+    private void startSync(long workspaceId, long connectionId, long adminAccountId) {
+        try {
+            syncs.triggerSync(workspaceId, connectionId, SyncJobType.RECONCILIATION, adminAccountId);
+        } catch (RuntimeException e) {
+            log.info(
+                    "Did not start a sync after people from a connection can join: workspaceId={}, connectionId={}, error={}",
+                    workspaceId,
+                    connectionId,
+                    e.getClass().getSimpleName());
+        }
+    }
+
+    private SyncConnections.Source requireCodeHost(long workspaceId, long connectionId) {
+        return connections
+                .findForSync(workspaceId, connectionId)
+                .filter(source -> source.kind().family() == IntegrationFamily.SCM)
+                .orElseThrow(() -> new EntityNotFoundException("Connection", connectionId));
+    }
+
+    /** The people whom a sync of the connection lets join, or empty while Hephaestus does not know them. */
+    private Optional<Collection<PersonIdentity>> listed(long workspaceId, ActiveConnection source) {
+        if (states.followsSelectedOnly(workspaceId, source.connectionId())) {
+            return selectedProjects.stream()
+                    .filter(members -> members.kind().equals(source.kind()))
+                    .findFirst()
+                    .flatMap(members -> WorkReadTarget.withConnection(
+                            workspaceId, source.connectionId(), () -> members.listed(workspaceId)));
+        }
+        Long account = source.accountId() == null ? GroupFacts.groupOf(source).orElse(null) : source.accountId();
+        Long provider = repositorySources.serverIds(workspaceId).get(source.connectionId());
+        if (account == null || provider == null) return Optional.empty();
+        Set<Long> users = rosters.stream()
+                .flatMap(tool -> tool.people(source.connectionId(), provider, account).stream())
+                .collect(Collectors.toSet());
+        List<PersonIdentity> people = providers.actors(users).values().stream()
+                .filter(GitProviderRegistry.ActorProfile::human)
+                .map(actor -> new PersonIdentity(actor.serverId(), actor.providerUserKey(), null))
+                .toList();
+        // An organization has at least the member who connected it, so an empty list was never read.
+        return people.isEmpty() ? Optional.empty() : Optional.of(people);
+    }
+}

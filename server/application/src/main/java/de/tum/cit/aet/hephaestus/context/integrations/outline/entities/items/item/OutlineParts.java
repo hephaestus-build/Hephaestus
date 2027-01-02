@@ -1,10 +1,11 @@
 package de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.item;
 
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionClients;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.AccessRule;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent.Target;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads.ItemAccess;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineRequests;
@@ -16,21 +17,21 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.dom
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineWorkRepository.Selection;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineWorkRepository.Stored;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.item.OutlineAccess.Access;
-import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.item.OutlineIntegration.Scope;
-import de.tum.cit.aet.hephaestus.context.integrations.outline.sync.jobs.OutlineOpenedDocuments;
+import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.item.OutlineParts.Scope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.net.URI;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -50,34 +51,48 @@ import org.springframework.transaction.support.TransactionOperations;
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true")
 @RequiredArgsConstructor
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-class OutlineParts implements ItemParts<Scope> {
+public class OutlineParts implements ItemParts<Scope> {
+    public record Scope(AccessRule.Reader reader, AccessRule.Request request) implements AccessRule.AccessParameters {
+        @Override
+        public long workspaceId() {
+            return reader.workspaceId();
+        }
+
+        @Override
+        public long connectionId() {
+            return reader.connectionId();
+        }
+    }
+
     private static final String DOCUMENT = DocumentEvents.DOCUMENT.value();
-    private static final Set<String> INDEPENDENT = Set.of("comments", "collection", "revisions");
+    /** A comment changes while the document stays in its revision. */
+    private static final Set<PartType> OWN_VERSION = Set.of(PartType.COMMENT);
+
     private static final Map<String, Kind> KINDS = Map.of(
             DOCUMENT,
             new Kind(
                     "document",
-                    "An Outline collection contains documents. Read the current text and check the discussion before answering. A revision records a saved change.",
+                    "An Outline collection contains documents. Read the current text and check the comments before answering. A saved revision is a version of the document.",
                     "Find words in the title or text, or part of a collection name you can see. Leave the filter empty to list documents.",
                     Map.of(
-                            "body",
-                            "Read the title and Markdown text at this revision.",
-                            "collection",
-                            "Read the collection name when the reader can open the collection.",
-                            "comments",
-                            "Read comments and replies. The anchorText is the passage the author chose.",
-                            "revisions",
-                            "List saved revisions by ID and time.",
-                            "attachments",
-                            "List image and file references. Open an image by its ID at this revision."),
+                            PartType.TEXT,
+                            Declared.text("The Markdown text at this revision."),
+                            PartType.COMMENT,
+                            Declared.text(
+                                            "One comment or reply. A comment on a passage is about those words of the text.")
+                                    .own()
+                                    .written(),
+                            PartType.ATTACHMENT,
+                            new Declared(
+                                    "One image or file that the text refers to, by its ID at this revision.",
+                                    Set.of(),
+                                    false,
+                                    false)),
                     Map.of(
                             "links",
                             "Follow document links. In the other direction, find documents that link here.",
                             "parent",
                             "Find the parent document, or child documents in the other direction."),
-                    INDEPENDENT,
-                    Set.of("comments", "revisions"),
-                    Set.of(),
                     List.of("Comments", "Previous revisions", "Attachments")));
 
     private final OutlineAccess reading;
@@ -91,17 +106,18 @@ class OutlineParts implements ItemParts<Scope> {
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public ImageRead image(ItemAccess<Scope> access, Address address) {
-        if (!"attachments".equals(address.part())
+        if (!address.is(PartType.ATTACHMENT)
                 || address.version().isEmpty()
-                || address.member().isEmpty()) return Gap.REFUSED;
+                || address.partKey().isEmpty()) return Gap.REFUSED;
         var before = transactions.execute(status -> open(access, address));
         if (!(before instanceof Content selected) || selected.value().parts().size() != 1) return Gap.REFUSED;
         var part = selected.value().parts().getFirst();
-        if (part.kind() != ItemContent.Kind.IMAGE) return Gap.UNSUPPORTED;
+        if (part.format() != ItemContent.Format.IMAGE) return Gap.UNSUPPORTED;
         var reader = access.parameters().reader();
         var client = clients.getObject().open(new Receiver(reader.workspaceId(), reader.connectionId()));
         return client.send(
-                OutlineRequests.IMAGE, new OutlineRequests.Attachment(UUID.fromString(part.place()), reader.version()));
+                OutlineRequests.IMAGE,
+                new OutlineRequests.Attachment(UUID.fromString(part.partKey()), reader.version()));
     }
 
     @Override
@@ -110,18 +126,8 @@ class OutlineParts implements ItemParts<Scope> {
     }
 
     @Override
-    public Optional<String> sharedPart(String kind) {
-        return DOCUMENT.equals(kind) ? Optional.of("body") : Optional.empty();
-    }
-
-    @Override
     public boolean shareWithMembers() {
         return true;
-    }
-
-    @Override
-    public boolean restricted(ItemAccess<Scope> access, Address address) {
-        return "collection".equals(address.part());
     }
 
     private Optional<Access> grant(ItemAccess<Scope> access) {
@@ -134,8 +140,7 @@ class OutlineParts implements ItemParts<Scope> {
         if (reader.accountId() == 0) {
             if (!Set.of("SHARED", "REVIEW")
                             .contains(access.parameters().request().purpose())
-                    || address == null
-                    || restricted(access, address)) return Optional.empty();
+                    || address == null) return Optional.empty();
             candidates = reading.servers(reader.workspaceId())
                     .filter(server -> server.connectionId() == reader.connectionId())
                     .flatMap(server -> viewers
@@ -177,11 +182,7 @@ class OutlineParts implements ItemParts<Scope> {
         return rows.size() == 1 ? Optional.of(rows.getFirst()) : Optional.empty();
     }
 
-    private static Address body(long item) {
-        return new Address(DOCUMENT, Long.toString(item), "body", Optional.empty(), Optional.empty());
-    }
-
-    public Optional<Target> parse(ItemAccess<Scope> access, OutlineLinks.Destination destination) {
+    public Optional<Address> parse(ItemAccess<Scope> access, OutlineLinks.Destination destination) {
         return grant(access).flatMap(grant -> {
             var rows = entries(access, grant, 0, destination.slug());
             return rows.size() == 1
@@ -195,13 +196,17 @@ class OutlineParts implements ItemParts<Scope> {
         return grant(access).flatMap(g -> one(access, g, address)).map(Entry::slug);
     }
 
+    /** A digest of all that this reader sees at the address. So what another reader sees is another projection. */
     @Override
     public Optional<String> visibility(ItemAccess<Scope> access, Address address) {
         if (!(readable(access, address, false) instanceof Content result)) return Optional.empty();
-        var digest =
-                new CanonicalDigest().add(address.part()).add(result.value().version());
-        for (var part : result.value().parts())
-            digest.add(part.place()).add(part.kind().name()).add(part.content());
+        var value = result.value();
+        var digest = new CanonicalDigest()
+                .add(address.partType().map(PartType::wire).orElse("item"))
+                .add(value.version());
+        new TreeMap<>(value.fields()).forEach((name, field) -> digest.add(name).add(field));
+        for (var part : value.parts())
+            digest.add(part.partKey()).add(part.format().name()).add(part.content());
         return Optional.of(digest.hex());
     }
 
@@ -213,18 +218,13 @@ class OutlineParts implements ItemParts<Scope> {
     private Answer readable(ItemAccess<Scope> access, Address address, boolean opens) {
         if (access.parameters().reader().accountId() == 0
                 && address.version().isEmpty()
-                && !INDEPENDENT.contains(address.part())) return Gap.REFUSED;
-        return selected(access, address, opens);
-    }
-
-    @Override
-    public Optional<String> discussionPart(String kind) {
-        return Optional.of("comments");
+                && address.partType().filter(OWN_VERSION::contains).isEmpty()) return Gap.REFUSED;
+        return selected(access, address, opens, true, false);
     }
 
     /** A document has no comments outside its threads. The stored comments are all that a session can have read. */
     @Override
-    public Optional<Messages> discussion(ItemAccess<Scope> access, Address address) {
+    public Optional<Messages> messages(ItemAccess<Scope> access, Address address) {
         var grant = grant(access, address).orElse(null);
         if (grant == null) return Optional.empty();
         var entry = one(access, grant, address).orElse(null);
@@ -253,8 +253,19 @@ class OutlineParts implements ItemParts<Scope> {
                 Set.of(address.item())));
     }
 
-    /** @param opens whether somebody reads this part now. A list of documents only asks whether the part is visible. */
-    private Answer selected(ItemAccess<Scope> access, Address address, boolean opens) {
+    /** The revisions that Work holds. No call to Outline is made for them. */
+    @Override
+    public Answer versions(ItemAccess<Scope> access, Address item) {
+        return item.partType().isPresent() ? Gap.UNSUPPORTED : selected(access, item, true, true, true);
+    }
+
+    /**
+     * @param opens whether somebody reads this part now. A list of documents only asks whether the part is visible
+     * @param collection whether the answer for the document can name its collection
+     * @param versions whether the answer for the document lists its saved revisions
+     */
+    private Answer selected(
+            ItemAccess<Scope> access, Address address, boolean opens, boolean collection, boolean versions) {
         var grant = grant(access, address).orElse(null);
         if (grant == null) return Gap.REFUSED;
         var entry = one(access, grant, address).orElse(null);
@@ -278,27 +289,40 @@ class OutlineParts implements ItemParts<Scope> {
                 .orElse(new Stored(null, null));
         if (opens && (stored.comments() == null || stored.revisions() == null))
             events.publishEvent(
-                    new OutlineOpenedDocuments.Opened(server.workspaceId(), server.connectionId(), first.documentId()));
-        return switch (address.part()) {
-            case "collection" -> page.collection(address, entry.collection());
-            case "comments" -> page.comments(address, reading.comments(grant, first), stored.comments());
-            case "revisions" -> page.revisions(address, rows, stored.revisions());
-            case "body", "attachments" ->
+                    new OutlineDocumentOpened(server.workspaceId(), server.connectionId(), first.documentId()));
+        var type = address.partType().orElse(null);
+        if (type == null) {
+            var counts = new HashMap<PartType, Integer>();
+            if (stored.comments() != null) counts.put(PartType.COMMENT, Math.toIntExact(stored.comments()));
+            // Only a person who asks for themselves reads the name of a collection, and only if they can open it.
+            boolean personal = collection
+                    && access.parameters().reader().accountId() != 0
+                    && "PERSONAL".equals(access.parameters().request().purpose());
+            var document = page.document(address, entry.title(), personal ? entry.collection() : null, counts);
+            return versions && document instanceof Content content
+                    ? page.versions(content, rows, stored.revisions())
+                    : document;
+        }
+        return switch (type.common()) {
+            case COMMENT -> page.comments(address, reading.comments(grant, first), stored.comments());
+            case TEXT, ATTACHMENT ->
                 documents
                         .content(server.workspaceId(), server, grant.reader(), entry.item(), first)
-                        .map(c -> page.body(
-                                address, URI.create(access.parameters().reader().origin()), entry.title(), c.body()))
+                        .map(c -> page.text(
+                                address, URI.create(access.parameters().reader().origin()), c.body()))
                         .orElse(Gap.UNAVAILABLE);
-            default -> Gap.UNSUPPORTED;
+            case null, default -> Gap.UNSUPPORTED;
         };
     }
 
+    /** The document in the revision that is there now, for the destination of a shared session. */
     public Optional<ItemContent> document(ItemAccess<Scope> access, String id) {
-        var address = new Address(DOCUMENT, id, "body", Optional.empty(), Optional.empty());
+        var address = Address.item(DOCUMENT, id);
         // The shared destination binds this revision before PartReads can open any part of it.
         if (access.parameters().reader().accountId() == 0
-                && !access.parameters().request().fields().equals(Set.of("body"))) return Optional.empty();
-        return selected(access, address, false) instanceof Content content
+                && !access.parameters().request().fields().isEmpty()) return Optional.empty();
+        // Without the collection the version is the revision of the document.
+        return selected(access, address, false, false, false) instanceof Content content
                 ? Optional.of(content.value())
                 : Optional.empty();
     }
@@ -349,11 +373,6 @@ class OutlineParts implements ItemParts<Scope> {
         }
     }
 
-    private static boolean contains(@Nullable String value, String text) {
-        return text.isEmpty()
-                || (value != null && value.toLowerCase(Locale.ROOT).contains(text));
-    }
-
     @Override
     public Matches find(List<ItemAccess<Scope>> imports, Find find) {
         var page = find.page();
@@ -375,8 +394,8 @@ class OutlineParts implements ItemParts<Scope> {
                             hit.item(),
                             new Located(
                                     access.parameters().connectionId(),
-                                    body(hit.item()).at(Long.toString(hit.revision())),
-                                    Optional.empty()));
+                                    Address.item(DOCUMENT, Long.toString(hit.item()))
+                                            .at(Long.toString(hit.revision()))));
                 }
                 if (batch.size() < size) break;
                 start += size;
@@ -408,19 +427,21 @@ class OutlineParts implements ItemParts<Scope> {
         }
         if (!(query instanceof Search search)) return gap(Gap.UNSUPPORTED);
         var root = search.root();
+        // A search names the part type. Find looks into the text of all documents.
+        if (root.partType().isEmpty()) return gap(Gap.UNSUPPORTED);
         if (!(open(access, root) instanceof Content content)) return gap(Gap.REFUSED);
         var value = content.value();
         var passages = new HashMap<Address, List<Set<PersonIdentity>>>();
-        var text = search.text().toLowerCase(Locale.ROOT);
-        List<Address> items = value.parts().stream()
-                .filter(p -> contains(p.content(), text))
-                .map(p -> {
-                    var match = new Address(
-                            DOCUMENT, root.item(), root.part(), Optional.of(p.place()), Optional.of(value.version()));
-                    passages.put(match, List.of(content.authorsOf(p.place())));
-                    return match;
-                })
-                .toList();
+        var items = new ArrayList<Address>();
+        for (var part : value.parts()) {
+            var address = root.part(part.partType(), part.partKey()).at(part.version());
+            var match = search.text().isEmpty()
+                    ? Optional.of(address)
+                    : part.find(search.text()).map(address::at);
+            if (match.isEmpty()) continue;
+            items.add(match.get());
+            passages.put(match.get(), List.of(content.authorsOf(part.ref())));
+        }
         if (content.gap().isEmpty()
                 && (page.offset() == 0 || root.version().isPresent())
                 && page.offset() <= items.size()
@@ -441,6 +462,6 @@ class OutlineParts implements ItemParts<Scope> {
     }
 
     private static Candidates gap(Gap reason) {
-        return new Candidates(List.of(), Optional.of(reason), Optional.empty(), Optional.empty());
+        return Candidates.gap(reason);
     }
 }

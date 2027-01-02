@@ -14,12 +14,12 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.ai.budgets.runtime.RuntimePayments;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceDependencies;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceSections;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
-import de.tum.cit.aet.hephaestus.context.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedSources;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceDependencies;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceSections;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.learning.contract.ReadNeed;
@@ -244,7 +244,7 @@ class RunOutcomesTest {
         "record:complete commits:complete:outgoing, ''",
         "record:complete commits:complete:incoming, commits",
         "record:complete commits:complete:find, commits",
-        "record:complete commits:complete:member, commits",
+        "record:complete commits:complete:key, commits",
         "record:complete commits:complete:other, commits",
         "record:complete commits:complete:cursor, commits",
     })
@@ -274,18 +274,20 @@ class RunOutcomesTest {
             var query = receipt.putObject("query")
                     .put("op", "open")
                     .put("item", "7")
-                    .put("part", parts[0]);
+                    .put("partType", parts[0]);
             if (parts.length > 2) {
                 switch (parts[2]) {
-                    case "outgoing", "incoming" ->
+                    case "outgoing", "incoming" -> {
+                        // A relation starts at the item.
+                        query.remove("partType");
                         query.put("op", "follow")
-                                .put("part", "description")
                                 .put("relation", parts[0])
                                 .put("incoming", "incoming".equals(parts[2]));
+                    }
                     case "all" -> query.put("op", "search").put("text", "");
                     case "other" -> query.put("item", "8");
                     case "cursor" -> receipt.put("cursor", "next");
-                    case "member" -> query.put("member", "file");
+                    case "key" -> query.put("partKey", "file");
                     default -> query.put("op", parts[2]);
                 }
             }

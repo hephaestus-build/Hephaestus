@@ -294,7 +294,8 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 	"The version of the words that the caller has seen.": ["wordingVersion"],
 	"A place inside the item that the request names.": [
 		"part",
-		"GET /work/figma/files/{itemId} member",
+		"GET /work/figma/files/{itemId} partKey",
+		"GET /work/figma/files/{itemId} partType",
 	],
 	"The provider issues the code for one sign-in.": [
 		"POST /connections/{connectionId}/figma/access/return code",

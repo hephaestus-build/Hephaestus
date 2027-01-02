@@ -11,7 +11,7 @@ export const getFigmaFileQueryKey = (options: Options<GetFigmaFileData>) =>
 	createQueryKey("getFigmaFile", options, false, ["figma-file"]);
 
 /**
- * Open pages, a frame, comments or versions from Figma
+ * Open the nodes, one node, the comments or the saved versions of a Figma file
  */
 export const getFigmaFileOptions = (options: Options<GetFigmaFileData>) =>
 	queryOptions<

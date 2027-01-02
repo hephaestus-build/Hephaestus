@@ -19,8 +19,8 @@ import java.util.Set;
 import org.springframework.stereotype.Component;
 
 @Component
-class GitLabObservations implements Integration.Listen<GitLabObservations.Change> {
-    sealed interface Change permits Merge, Message {}
+public class GitLabObservations implements Integration.Listen<GitLabObservations.Change> {
+    public sealed interface Change permits Merge, Message {}
 
     record Merge(long item, Actor actor, StoredVersion version, GitLabMergeRequestEventDTO payload) implements Change {}
 

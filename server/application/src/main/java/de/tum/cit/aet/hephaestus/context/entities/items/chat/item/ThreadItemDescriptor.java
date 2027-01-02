@@ -104,7 +104,7 @@ public class ThreadItemDescriptor implements ItemDescriptor {
     @Override
     public List<ReviewPart> reviewParts() {
         return List.of(
-                new ReviewPart(RECORD_SOURCE, "messages", "Slack thread", true),
-                new ReviewPart(FILES, "files", "Shared files", false));
+                new ReviewPart(RECORD_SOURCE, "comment", "Slack thread", true),
+                new ReviewPart(FILES, "attachment", "Shared files", false));
     }
 }

@@ -2,12 +2,12 @@ import type { Workflow, Answer, Read, Meta } from "@hephaestus/workflow";
 
 export const meta = {
 	name: "Link the change to its issue",
-	inputs: ["description", "closes", "mentions", "commits", "targets"],
+	inputs: ["text", "closes", "mentions", "commit", "targets"],
 	roles: { judge: { kind: "language", required: true } },
 } satisfies Meta;
 
 export default (async (kit) => {
-	const scopes = ["description", "closes", "mentions", "commits"] as const;
+	const scopes = ["text", "closes", "mentions", "commit"] as const;
 	const evidence: Read[] = [];
 	const missing: Read["receipt"]["omitted"][number][] = [];
 	for (const scope of scopes) {
@@ -17,8 +17,8 @@ export default (async (kit) => {
 			const at = cursor === undefined ? {} : { cursor };
 			const part =
 				scope === "closes" || scope === "mentions"
-					? await kit.follow({ item: kit.pin.work, part: "description", relation: scope, ...at })
-					: await kit.open({ item: kit.pin.work, part: scope, ...at });
+					? await kit.follow({ item: kit.pin.work, relation: scope, ...at })
+					: await kit.open({ item: kit.pin.work, partType: scope, ...at });
 			evidence.push(part);
 			for (const link of part.result.state === "candidates" ? part.result.items : []) {
 				if (link.version === undefined || link.version === "") {
@@ -27,8 +27,9 @@ export default (async (kit) => {
 				}
 				const opened = await kit.open({
 					item: link.item,
-					part: link.part,
-					member: link.member,
+					// A relation ends at an item. Its text is what a person wrote there.
+					partType: link.partType ?? "text",
+					partKey: link.partKey,
 					version: link.version,
 				});
 				evidence.push(opened);

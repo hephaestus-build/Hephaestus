@@ -6,7 +6,6 @@ import {
 	FolderTreeIcon,
 	GitPullRequestIcon,
 	HistoryIcon,
-	ImageIcon,
 	Layers2Icon,
 	LibraryIcon,
 	LinkIcon,
@@ -64,35 +63,15 @@ const EVIDENCE_SOURCE_DEFS: Record<string, EvidenceSourceDef> = {
 		description: "The items the sender selected in FigJam.",
 		locator: "object",
 	},
-	"design.file.metadata": fileSource(
-		"File name and version",
-		"The file name and the latest version in Work.",
-		FileTextIcon,
-	),
-	"design.file.pages": fileSource(
+	"design.file.node": fileSource(
 		"Design pages and frames",
-		"The pages and their top-level frames or sections.",
+		"The pages and frames of the design, and what is on them.",
 		Layers2Icon,
 	),
-	"design.file.frame": fileSource(
-		"Frame contents",
-		"The text and components in one frame or section.",
-		Layers2Icon,
-	),
-	"design.file.image": fileSource(
-		"Frame image",
-		"A picture of one frame or section in the selected version.",
-		ImageIcon,
-	),
-	"design.file.comments": fileSource(
+	"design.file.comment": fileSource(
 		"File comments",
 		"Comments and replies with their locations in the design.",
 		MessagesSquareIcon,
-	),
-	"design.file.versions": fileSource(
-		"File versions",
-		"Earlier versions with their dates and authors.",
-		HistoryIcon,
 	),
 	"scm.pull-request.core": {
 		workKind: "change",

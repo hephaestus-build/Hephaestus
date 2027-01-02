@@ -1,17 +1,8 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.spi;
 
 /**
- * Filters which repositories should be processed during sync and webhook handling.
- * <p>
- * This interface abstracts the repository filtering logic from the context.entities.items.scm module,
- * allowing the workspace module (or other host applications) to provide the actual
- * filtering implementation based on their configuration.
- * <p>
- * <b>Design rationale:</b> The context.entities.items.scm module should not depend on workspace-specific
- * concepts. By using this SPI, the filtering decision is delegated to the host application
- * which knows its own configuration (e.g., {@code hephaestus.sync.filters.allowed-repositories}).
- *
- * @see de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.ProcessingContextFactory
+ * Which repositories a sync or a webhook may process, without the name of a tool. The list comes from
+ * {@code hephaestus.sync.filters}.
  */
 public interface RepositoryScopeFilter {
     /**

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.entities.events;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemEventView.Stop;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.FoundBy;
-import de.tum.cit.aet.hephaestus.context.queries.ItemEventView.Stop;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

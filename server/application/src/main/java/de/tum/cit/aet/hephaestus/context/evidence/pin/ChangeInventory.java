@@ -5,13 +5,16 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Cand
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Search;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Location;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.entities.items.ChangePage;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceDependencies;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkReads;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkReads.Opened;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkReads.Owner;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkReads.Read;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkReads.Reference;
+import de.tum.cit.aet.hephaestus.context.evidence.WorkReads.Result;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkReads.Unread;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.nio.charset.StandardCharsets;
@@ -27,7 +30,7 @@ import java.util.UUID;
 record ChangeInventory(WorkReads work, SharedParts store) {
     private record File(String path, UUID object) {
         Address address(Address root) {
-            return new Address(root.kind(), root.item(), root.part(), Optional.of(path), root.version());
+            return root.part(PartType.CHANGED_FILE, path);
         }
     }
 
@@ -84,12 +87,13 @@ record ChangeInventory(WorkReads work, SharedParts store) {
                 var response = reader.search(new Search(root, "", page));
                 if (response.gap().equals(Optional.of(Gap.REFUSED))) throw new SecurityException();
                 for (var address : response.items()) {
-                    var path = address.member();
+                    var path = address.partKey();
                     if (path.isEmpty()
                             || !paths.add(path.orElseThrow())
                             || !address.kind().equals(root.kind())
                             || !address.item().equals(root.item())
-                            || !address.part().equals(root.part())
+                            || !address.is(PartType.CHANGED_FILE)
+                            || address.location().isPresent()
                             || !address.version().equals(root.version()))
                         return new Listing(files, Optional.of(Gap.INCOMPLETE));
                     var answer = work.open(read, address);
@@ -143,12 +147,17 @@ record ChangeInventory(WorkReads work, SharedParts store) {
 
     Candidates search(Read read, Search query) {
         var requested = query.root();
-        var root = new Address(
-                requested.kind(), requested.item(), requested.part(), Optional.empty(), requested.version());
-        if (root.version().isEmpty()) {
-            var current = work.open(read, root);
-            if (current instanceof Unread missing) return gap(missing.reason());
-            root = ((Opened) current).reference().address();
+        var root = Address.item(requested.kind(), requested.item()).parts(PartType.CHANGED_FILE);
+        if (requested.version().isPresent()) root = root.at(requested.version().orElseThrow());
+        else {
+            // The list of the files names the two ends of the change as it is now.
+            var current = read.reader().search(new Search(root, "", new Page(0, 1)));
+            var version = current.items().stream()
+                    .findFirst()
+                    .flatMap(Address::version)
+                    .or(current::completeAt);
+            if (version.isEmpty()) return gap(current.gap().orElse(Gap.UNAVAILABLE));
+            root = root.at(version.orElseThrow());
         }
         var listing = load(read, root);
         var text = query.text().toLowerCase(Locale.ROOT);
@@ -156,22 +165,29 @@ record ChangeInventory(WorkReads work, SharedParts store) {
         int offset = query.page().offset();
         while (offset < listing.files().size() && matches.size() < query.page().limit()) {
             var file = listing.files().get(offset++);
-            if (requested.member().isPresent()
-                    && !requested.member().orElseThrow().equals(file.path())) continue;
+            if (requested.partKey().isPresent()
+                    && !requested.partKey().orElseThrow().equals(file.path())) continue;
             var address = file.address(root);
             if (read.reader().visibility(address).isEmpty()) return gap(Gap.REFUSED);
             boolean pathMatches = file.path().toLowerCase(Locale.ROOT).contains(text);
-            if (read.saving() || !pathMatches) {
-                var answer = work.open(read, new Reference(address, file.object()));
-                if (answer instanceof Unread missing) return gap(missing.reason());
+            Result opened = null;
+            if (read.saving() || !pathMatches || !text.isEmpty()) {
+                opened = work.open(read, new Reference(address, file.object()));
+                if (opened instanceof Unread missing) return gap(missing.reason());
                 if (!pathMatches
-                        && ((Opened) answer)
+                        && ((Opened) opened)
                                 .content().parts().stream()
                                         .noneMatch(part -> part.content()
                                                 .toLowerCase(Locale.ROOT)
                                                 .contains(text))) continue;
             }
-            matches.add(address);
+            // A match in the words of a file names its first location. A match in the path names the file.
+            var found = text.isEmpty() || !(opened instanceof Opened content)
+                    ? Optional.<Location>empty()
+                    : content.content().parts().stream()
+                            .flatMap(part -> part.find(query.text()).stream())
+                            .findFirst();
+            matches.add(found.map(address::at).orElse(address));
         }
         if (offset < listing.files().size())
             return new Candidates(

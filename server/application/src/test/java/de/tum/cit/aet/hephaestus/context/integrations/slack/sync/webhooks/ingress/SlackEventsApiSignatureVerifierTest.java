@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.VerifiedEvent.Team;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSignatureVerifier.VerificationResult;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSignatureVerifier.WebhookRequest;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;

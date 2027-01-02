@@ -40,6 +40,8 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.Stored
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryScopeProvider;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitDetails;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitErasure;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitIdentityChangeRetentionJob;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitIdentityProvider;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitIdentityProvider.Answer;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitIdentityProvider.Batch;
@@ -54,8 +56,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CredentialGen
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitAccountQuestionRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActorAccountRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActors;
-import de.tum.cit.aet.hephaestus.context.integrations.git.privacy.CommitErasure;
-import de.tum.cit.aet.hephaestus.context.integrations.git.privacy.CommitIdentityChangeRetentionJob;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubCalls;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubPatConfig;
