@@ -1,6 +1,7 @@
 import { CircleAlertIcon, CircleCheckIcon, CircleSlashIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { isVisibleReference, type Visible } from "@/domain/items/item-reference";
+import type { Visible } from "@/domain/items/item-reference";
+import { isVisibleReference } from "@/domain/navigation/reference-visibility";
 
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { Skeleton } from "@/components/ui/skeleton";
