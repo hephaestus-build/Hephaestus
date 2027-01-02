@@ -50,8 +50,8 @@ import { combineReadFailures, panelState } from "@/lib/panel-state";
 import { problemStatusOf } from "@/lib/problem-detail";
 import { firstNonBlank } from "@/lib/text";
 import { ACTIVE_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
-import { useReviewController } from "./-use-review-controller";
 import { useEvidenceRead } from "@/runtime/tanstack-query/use-evidence-read";
+import { useReviewController } from "./-use-review-controller";
 
 export interface PracticeReviewDrawerProps {
 	workspaceSlug: string;

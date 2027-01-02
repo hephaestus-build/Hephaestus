@@ -11,7 +11,11 @@ import { useInvalidateOnSettle } from "@/lib/hooks/use-invalidate-on-settle";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
-import { ACTIVE_POLL_MS, BACKGROUND_POLL_MS, retryQuery } from "@/runtime/tanstack-query/query-defaults";
+import {
+	ACTIVE_POLL_MS,
+	BACKGROUND_POLL_MS,
+	retryQuery,
+} from "@/runtime/tanstack-query/query-defaults";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 export function useReviewRecord(workspaceSlug: string, reviewId: string) {
