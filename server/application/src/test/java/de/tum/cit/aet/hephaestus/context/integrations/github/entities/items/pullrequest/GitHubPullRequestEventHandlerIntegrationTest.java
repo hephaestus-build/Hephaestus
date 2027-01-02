@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
@@ -27,6 +28,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -132,6 +134,9 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private SharedEventRecorder eventListener;
+
+    @Autowired
+    private ConnectionRepository connections;
 
     @Autowired
     @FixtureSql.Rows
@@ -534,6 +539,10 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldRecordWhoWaitsForWhomOnceForEachRequestAndItsRemoval() throws Exception {
+            // Only a workspace with a connection that reads the repository has events of it.
+            var workspace = workspaceRepository.findById(workspaceId).orElseThrow();
+            WorkspaceTestFixtures.connectGitHubApp(connections, workspace, FIXTURE_ORG_ID);
+            StoredWorkFixtures.connectRepository(workspaceId, testRepository);
             team(FIXTURE_TEAM_ID, "hephaetus");
             for (String payload : List.of(
                     "pull_request.review_requested",
@@ -544,8 +553,8 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
             assertThat(jdbc.queryForList("""
                             SELECT concat_ws('|', e.name, by.login, c.side, c.field, who.login)
                             FROM item_event e JOIN item_event_change c ON c.event_id = e.id
-                            LEFT JOIN provider_user by ON by.id = e.actor_user_id LEFT JOIN "user" who ON who.id = c.user_id
-                            WHERE e.workspace_id = ? AND e.name LIKE '%request%' ORDER BY e.recorded_at
+                            LEFT JOIN provider_user by ON by.id = e.actor_user_id LEFT JOIN provider_user who ON who.id = c.user_id
+                            WHERE e.workspace_id = ? AND e.name ~ 'request(ed|_removed)$' ORDER BY e.recorded_at
                             """, String.class, workspaceId))
                     .containsExactly(
                             "github.pull_request.review_requested|FelixTJDietrich|NEW|team",

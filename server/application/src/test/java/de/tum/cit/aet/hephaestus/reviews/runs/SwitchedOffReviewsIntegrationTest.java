@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
@@ -21,6 +22,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** What the Reviews switch of an organization ends, what it keeps, and what does not go on afterwards. */
 class SwitchedOffReviewsIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
@@ -41,6 +43,9 @@ class SwitchedOffReviewsIntegrationTest extends AbstractCheckAdmissionIntegratio
 
     @Autowired
     private ReviewRequestTransactions transactions;
+
+    @Autowired
+    private TransactionTemplate workspaceTransaction;
 
     @Autowired
     @FixtureSql.Rows
@@ -92,10 +97,15 @@ class SwitchedOffReviewsIntegrationTest extends AbstractCheckAdmissionIntegratio
         assertThatThrownBy(() -> admissions.admit(elsewhere, admissions.candidate(elsewhere, CheckOutcome.NOT_MET)))
                 .as("a late answer")
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThat(reviews.existsRequestSince(
-                        scenario.workspace().getId(), scenario.item().getId(), Instant.EPOCH))
-                .as("the person does not wait to ask again")
-                .isFalse();
+        long workspace = Objects.requireNonNull(scenario.workspace().getId());
+        boolean waits = fixtureSql
+                .first()
+                .bind()
+                .call(() -> OrganizationJobs.workspace(workspace)
+                        .call(() -> Objects.requireNonNull(
+                                workspaceTransaction.execute(status -> reviews.existsRequestSince(
+                                        workspace, scenario.item().getId(), Instant.EPOCH)))));
+        assertThat(waits).as("the person does not wait to ask again").isFalse();
     }
 
     /** An admin can turn Reviews on again before the reviews ended. */

@@ -637,7 +637,9 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
 
         var expired = decisions.find(work.workspaceId(), expiredId).orElseThrow();
         assertThat(expired.state()).isEqualTo(ItemEventState.EXPIRED);
-        assertThat(fixtureRows.queryForObject("SELECT reason FROM review_occasion WHERE id=?", String.class, expiredId))
+        assertThat(OrganizationJobs.workspace(work.workspaceId())
+                        .call(() -> fixtureRows.queryForObject(
+                                "SELECT reason FROM review_occasion WHERE id=?", String.class, expiredId)))
                 .isEqualTo(expiredReason.name());
         assertThat(expired.itemVersion()).isEqualTo(version);
         assertThat(expired.recordedAt()).isEqualTo(recordedAt);

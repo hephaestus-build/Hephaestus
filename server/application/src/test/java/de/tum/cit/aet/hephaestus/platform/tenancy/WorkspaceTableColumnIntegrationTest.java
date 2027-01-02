@@ -36,6 +36,9 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
             "organization_erasure",
             // What git knows of a repository, once for the instance: only the tool's ID of it, no name and no content.
             "git.repository",
+            // The switches of an organization for every workspace. Row security shows a row only to its organization.
+            "mentoring_organization",
+            "review_organization",
             "shedlock",
             // The instance's one restore barrier row: a restore holds the sends of every workspace.
             "restore_barrier",

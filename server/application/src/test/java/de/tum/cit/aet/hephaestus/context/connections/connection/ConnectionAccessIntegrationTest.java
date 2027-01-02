@@ -37,7 +37,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 
 /**
  * Who may call each operation that sets up, reads or cleans up a connection. The table holds every operation of
- * {@link #PACKAGES}, so a new one there fails here until it names its role.
+ * {@link #PACKAGES} and each one below a connection, so a new one there fails here until it names its role.
  */
 @TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
 class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
@@ -215,8 +215,9 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
             write(HttpMethod.POST, "/workspaces/gitlab/projects", null),
             write(HttpMethod.POST, "/github-installations/{installationId}/claim", null));
 
-    /** A member's own Slack choices, and the documents that they can read. */
+    /** A member's own Slack choices, the documents that they can read, and the switches that apply to them. */
     private static final List<Operation> PERSONAL = List.of(
+            read(CONNECTION + "/conversations"),
             new Operation(
                     HttpMethod.GET,
                     WORKSPACE + "/work/outline/documents/{itemId}/comparison",
@@ -310,6 +311,8 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
                                         : "isAuthenticated()"));
         assertThat(rulesOf(PERSONAL))
                 .isEqualTo(Map.of(
+                        "GET " + CONNECTION + "/conversations",
+                        "@workspaceSecure.isMember()",
                         "GET " + WORKSPACE + "/work/outline/collections",
                         "@workspaceSecure.isMemberWithoutElevation()",
                         "GET " + WORKSPACE + "/work/outline/documents",
@@ -468,11 +471,12 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         handlerMapping.getHandlerMethods().forEach((info, handler) -> {
             Class<?> controller = handler.getBeanType();
             var patterns = info.getPathPatternsCondition();
-            if (patterns == null || !inScope(controller)) return;
+            if (patterns == null) return;
             String rule = rule(handler);
             for (String pattern : patterns.getPatternValues()) {
                 // A webhook has its own root outside the API.
                 String path = Objects.requireNonNullElse(ApiPath.relative(pattern), pattern);
+                if (!inScope(controller) && !path.startsWith(CONNECTION + "/")) continue;
                 var methods = info.getMethodsCondition().getMethods();
                 // A mapping without a method answers every method, and no table entry can name it.
                 if (methods.isEmpty()) operations.add(new Mapped("ANY " + path, rule));

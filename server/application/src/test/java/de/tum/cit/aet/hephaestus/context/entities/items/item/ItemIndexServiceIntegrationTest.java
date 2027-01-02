@@ -53,6 +53,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.net.URI;
@@ -247,7 +248,7 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
     }
 
     private Instant followedSince(Connection connection, long item) {
-        return Objects.requireNonNull(new JdbcTemplate(dataSource)
+        return Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
                         .queryForObject(
                                 "SELECT followed_since FROM item_connection WHERE connection_id=? AND item_id=?",
                                 Timestamp.class,

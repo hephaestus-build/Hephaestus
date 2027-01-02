@@ -107,7 +107,6 @@ public class MentoringSettingsService {
     }
 
     private void record(WorkspaceContext workspace, Snapshot before, Snapshot after) {
-        if (before.equals(after)) return;
         audit.record(ConfigAuditEntry.updated(
                 ConfigAuditEntityType.MENTORING_SETTINGS, workspace.id(), workspace.id(), before, after));
     }

@@ -9,9 +9,13 @@ import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;
 import de.tum.cit.aet.hephaestus.platform.audit.Audited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.ProblemDetail;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -45,6 +49,11 @@ public class MentoringSettingsController {
 
     @GetMapping("/connections/{connectionId}/conversations")
     @Operation(summary = "Get whether Hephaestus takes part in the conversations of a connection")
+    @ApiResponse(responseCode = "200", description = "The switches that the tool of the connection has")
+    @ApiResponse(
+            responseCode = "404",
+            description = "The workspace has no connection with this ID",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @PreAuthorize("@workspaceSecure.isMember()")
     public ConnectionConversationsDTO getConnectionConversations(
             WorkspaceContext workspace, @PathVariable long connectionId) {
@@ -53,6 +62,19 @@ public class MentoringSettingsController {
 
     @PatchMapping("/connections/{connectionId}/conversations")
     @Operation(summary = "Turn the shared or the private conversations of a connection on or off")
+    @ApiResponse(responseCode = "200", description = "The switches after the change")
+    @ApiResponse(
+            responseCode = "400",
+            description = "The tool of the connection does not have these conversations",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "403",
+            description = "The account is not an admin of this workspace or needs a recent sign-in",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "404",
+            description = "The workspace has no connection with this ID",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @RequireAtLeastWorkspaceAdmin
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "MENTORING_SETTINGS")
     @RequiresRecentSignIn(refusal = "CONNECTION_CONVERSATIONS")

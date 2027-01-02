@@ -201,6 +201,20 @@ class AdminActionTest extends BaseUnitTest {
                         "{'before':{'firstDay':'2026-01-01','lastDay':'2026-01-05'},"
                                 + "'after':[{'firstDay':'2026-01-03','lastDay':'2026-01-05'}]}"),
                 new Entry(
+                        new AdminAction.MentoringChanged(42, false),
+                        "MENTORING_CHANGED",
+                        Write.STAGED,
+                        null,
+                        null,
+                        "{'enabled':false}"),
+                new Entry(
+                        new AdminAction.ReviewsChanged(42, true),
+                        "REVIEWS_CHANGED",
+                        Write.STAGED,
+                        null,
+                        null,
+                        "{'enabled':true}"),
+                new Entry(
                         new AdminAction.SilentModeChanged(true, null),
                         "SILENT_MODE_CHANGED",
                         Write.INDEPENDENT,
