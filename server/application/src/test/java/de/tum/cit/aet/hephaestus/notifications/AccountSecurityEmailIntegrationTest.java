@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.RestoreRows;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import jakarta.mail.Message;
 import jakarta.mail.MessagingException;
 import jakarta.mail.Multipart;
@@ -113,7 +114,13 @@ class AccountSecurityEmailIntegrationTest extends BaseIntegrationTest {
     private AccountSecurityEmailListener listener;
 
     @Test
+    @UnboundEntryPoint
     void erasureCannotLockTheAccountUntilTheSecurityNoticeCommits() {
+        // The publisher supplies its organization to the listener and to both transactions.
+        fixtureSql.first().bind().run(this::checkAccountLock);
+    }
+
+    private void checkAccountLock() {
         long id = Objects.requireNonNull(account(Account.Status.ACTIVE).getId());
         var change =
                 new AccountSecurityChangedEvent(id, AccountSecurityChangedEvent.Kind.PASSKEY_CHANGED, Instant.now());
