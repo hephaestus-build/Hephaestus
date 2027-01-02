@@ -100,15 +100,14 @@ class ItemPreviewAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         long repository = gitHub
                 ? rows.gitHubRepository(server, "previews/app")
                 : rows.gitLabProject(server, rows.gitLabRootGroup(space, first, server, "previews"), "previews/app");
-        for (long one : List.of(first, second)) {
-            rows.connect(tool, space, one, repository, reader);
-            StoredWorkFixtures.selectPlace(space, one, repository);
-        }
+        for (long one : List.of(first, second)) rows.connect(tool, space, one, repository, reader);
         long change = gitHub
                 ? rows.gitHubPullRequest(repository, 1, "Close files", reader, DAY)
                 : rows.gitLabMergeRequest(repository, 1, "Close files", reader, DAY);
-        var item = StoredWorkFixtures.selectWork(
-                space, StoredWorkFixtures.selectPlace(space, first, repository).itemId(), change);
+        var root = StoredWorkFixtures.selectPlace(space, first, repository);
+        var item = StoredWorkFixtures.selectWork(space, first, root.itemId(), change);
+        StoredWorkFixtures.selectPlace(space, second, repository);
+        StoredWorkFixtures.selectWork(space, second, root.itemId(), change);
 
         return new Work(tool, rows, space, first, second, repository, reader, account, item);
     }
