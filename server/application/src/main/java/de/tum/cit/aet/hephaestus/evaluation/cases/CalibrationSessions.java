@@ -1,11 +1,9 @@
-package de.tum.cit.aet.hephaestus.reviews.runs;
+package de.tum.cit.aet.hephaestus.evaluation.cases;
 
 import java.util.List;
 import java.util.UUID;
-import org.springframework.modulith.NamedInterface;
 
 /** The caller binds the owner before it resolves the addresses for cleanup. */
-@NamedInterface(name = "review", propagate = false)
 public interface CalibrationSessions {
     List<UUID> findConversationIds(long workspaceId, long accountId, boolean includeUnbound);
 

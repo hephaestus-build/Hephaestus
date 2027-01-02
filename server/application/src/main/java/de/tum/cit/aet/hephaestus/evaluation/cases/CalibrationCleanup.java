@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.reviews.runs.CalibrationPurge;
-import de.tum.cit.aet.hephaestus.reviews.runs.CalibrationSessions;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;

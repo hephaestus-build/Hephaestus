@@ -86,7 +86,6 @@ evaluation/configurations	evaluation evaluation/traces evaluation/cases	Evaluati
 evaluation/runs	evaluation evaluation/traces evaluation/cases evaluation/configurations	Execution and results
 evaluation/judgments	evaluation evaluation/traces evaluation/cases evaluation/configurations evaluation/runs	Assessment of results
 evaluation/studies	evaluation evaluation/traces evaluation/cases evaluation/configurations evaluation/runs evaluation/judgments	Research studies
-evaluation/privacy	evaluation evaluation/traces evaluation/cases evaluation/configurations evaluation/runs evaluation/judgments evaluation/studies	Personal data export and erasure
 operations	platform accounts organizations ai context notifications learning reviews profile plans mentoring evaluation	Installation and maintenance
 operations/installation	operations	Instance setup
 operations/health	operations	Service status
