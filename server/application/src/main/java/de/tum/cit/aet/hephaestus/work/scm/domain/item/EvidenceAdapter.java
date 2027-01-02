@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
+import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -34,23 +34,17 @@ class EvidenceAdapter implements Evidence {
     private final PullRequestReviewRepository reviews;
     private final RepositoryRepository repositories;
     private final IdentityProviderLookup providers;
+    private final IntegrationManifestRegistry manifests;
 
     /** Work in a source-control repository that the workspace monitors now. */
-    private record Monitored(
-            ItemRef item, Issue work, Repository repository, IntegrationKind provider, String serverUrl) {
-        String number() {
-            return ScmItemAccess.nativeNumber(
-                    provider, work instanceof PullRequest ? "pull request" : "issue", work.getNumber());
-        }
-
-        /** GitHub numbers issues and pull requests together, so the path tells them apart. */
+    private record Monitored(ItemRef item, Issue work, Repository repository, ScmManifest manifest, String serverUrl) {
         String subject() {
-            boolean issueByPath = provider == IntegrationKind.GITHUB && !(work instanceof PullRequest);
-            return repository.getNameWithOwner() + (issueByPath ? "/issues/" + work.getNumber() : number());
+            return manifest.subject(repository.getNameWithOwner(), item.kind(), work.getNumber());
         }
 
         String target() {
-            return provider.path() + ":" + repository.getNativeId() + number();
+            return manifest.kind().path() + ":" + repository.getNativeId()
+                    + manifest.nativeNumber(item.kind(), work.getNumber());
         }
     }
 
@@ -58,7 +52,7 @@ class EvidenceAdapter implements Evidence {
     public Optional<Place> place(long workspaceId, long itemId, String version, @Nullable String baseVersion) {
         return monitored(workspaceId, itemId)
                 .map(found -> new Place(
-                        found.provider().name(),
+                        found.manifest().kind().name(),
                         found.serverUrl(),
                         found.subject(),
                         found.work().getNativeId(),
@@ -100,9 +94,9 @@ class EvidenceAdapter implements Evidence {
             return Optional.empty();
         return providers.findById(repository.getProviderId()).flatMap(instance -> {
             var provider = IntegrationKind.of(instance.type());
-            return provider != null && provider.family() == IntegrationFamily.SCM
-                    ? Optional.of(new Monitored(item, work, repository, provider, instance.serverUrl()))
-                    : Optional.empty();
+            if (provider == null) return Optional.empty();
+            return ScmManifest.find(manifests, provider)
+                    .map(manifest -> new Monitored(item, work, repository, manifest, instance.serverUrl()));
         });
     }
 

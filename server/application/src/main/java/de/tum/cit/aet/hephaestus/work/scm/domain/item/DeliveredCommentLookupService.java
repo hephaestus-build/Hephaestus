@@ -24,9 +24,18 @@ public class DeliveredCommentLookupService implements DeliveredIssueCommentLooku
 
     @Override
     @WorkspaceAgnostic("Provider-ingest provenance for the same native issue across its monitoring workspaces")
-    public List<DeliveredComment> findForIssue(long issueId, ItemKind kind) {
-        var ids = sources.issueItems(kind.value(), issueId);
-        return ids.isEmpty() ? List.of() : posted.issueSummaries(ids);
+    public Set<Long> findForIssue(long issueId, ItemKind kind) {
+        var matches = sources.issueItems(kind.value(), issueId);
+        if (matches.isEmpty()) return Set.of();
+        var ids = matches.stream().map(ScmItemSourceQuery.IssueItem::id).toList();
+        return references(matches.getFirst().tool()).issueIds(posted.issueSummaries(ids));
+    }
+
+    private CommentReferences references(String kind) {
+        return tools.stream()
+                .filter(tool -> tool.kind().name().equals(kind))
+                .findFirst()
+                .orElseThrow();
     }
 
     @Override
@@ -35,11 +44,7 @@ public class DeliveredCommentLookupService implements DeliveredIssueCommentLooku
                 items.pullRequestItem(workspaceId, kind.value(), pullRequestId).orElse(null);
         if (item == null) return new CommentIds(Set.of(), Set.of(), Set.of());
         var receipts = posted.onPullRequest(workspaceId, item.getId());
-        var ids = tools.stream()
-                .filter(tool -> tool.kind().name().equals(item.getTool()))
-                .findFirst()
-                .orElseThrow()
-                .ids(receipts);
+        var ids = references(item.getTool()).ids(receipts);
         var comments = items.pullRequestComments(
                 workspaceId,
                 item.getId(),

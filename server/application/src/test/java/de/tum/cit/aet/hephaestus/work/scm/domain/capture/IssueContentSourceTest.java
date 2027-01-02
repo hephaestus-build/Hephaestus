@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentProvenance;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository.StoredComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuetype.IssueType;
@@ -37,7 +36,7 @@ import de.tum.cit.aet.hephaestus.work.spi.DeliveredIssueCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import java.time.Instant;
-import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -45,6 +44,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -83,9 +83,7 @@ class IssueContentSourceTest extends BaseUnitTest {
                 issueRepository,
                 issueCommentRepository,
                 new IssueEvidenceVersion(
-                        issueCommentRepository,
-                        new IssueCommentProvenance(mock(DeliveredIssueCommentLookup.class)),
-                        issueRepository));
+                        issueCommentRepository, mock(DeliveredIssueCommentLookup.class), issueRepository));
         lenient().when(issueCommentRepository.countByIssueId(ISSUE_ID)).thenReturn(0L);
         lenient().when(issueCommentRepository.findStoredByIssueId(ISSUE_ID)).thenReturn(List.of());
     }
@@ -220,7 +218,7 @@ class IssueContentSourceTest extends BaseUnitTest {
         assertThat(captured.completeness()).containsEntry(CORE, SourceCompleteness.COMPLETE);
     }
 
-    private static DeliveredIssueCommentLookup deliveries(List<DeliveredIssueCommentLookup.DeliveredComment> notes) {
+    private static DeliveredIssueCommentLookup deliveries(Set<Long> notes) {
         DeliveredIssueCommentLookup deliveries = mock(DeliveredIssueCommentLookup.class);
         lenient()
                 .when(deliveries.findForIssue(anyLong(), eq(ScmItemEvents.ISSUE)))
@@ -233,12 +231,8 @@ class IssueContentSourceTest extends BaseUnitTest {
     }
 
     private IssueEvidenceVersion versions(StoredComment... delivered) {
-        List<DeliveredIssueCommentLookup.DeliveredComment> notes = new ArrayList<>();
-        for (StoredComment comment : delivered)
-            notes.add(new DeliveredIssueCommentLookup.DeliveredComment(
-                    "gid://gitlab/Note/" + comment.getNativeId(), null));
-        return new IssueEvidenceVersion(
-                issueCommentRepository, new IssueCommentProvenance(deliveries(notes)), issueRepository);
+        var notes = Arrays.stream(delivered).map(StoredComment::getNativeId).collect(Collectors.toSet());
+        return new IssueEvidenceVersion(issueCommentRepository, deliveries(notes), issueRepository);
     }
 
     @Test

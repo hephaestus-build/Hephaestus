@@ -1,20 +1,85 @@
-package de.tum.cit.aet.hephaestus.work.scm.github.manifest;
+package de.tum.cit.aet.hephaestus.work.provider.github;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmManifest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls.Page;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls.WorkAddress;
 import de.tum.cit.aet.hephaestus.work.spi.Capabilities;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
-import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /** Per-kind capability declaration for GitHub. */
 @Component
-public class GitHubManifest implements IntegrationManifest {
+public class GitHubManifest implements ScmManifest {
+
+    private static final Pattern COMMIT_SHA = Pattern.compile("[0-9a-f]{7,64}");
+    private static final Set<String> TABS = Set.of("files", "changes", "commits", "checks");
+
+    @Override
+    public String reviewPrefix() {
+        return "pull";
+    }
+
+    @Override
+    public String nativeNumber(ItemKind kind, int number) {
+        return "#" + number;
+    }
+
+    /** Issues and pull requests share a number sequence. The path distinguishes the issue. */
+    @Override
+    public String subject(String path, ItemKind kind, int number) {
+        return kind.equals(ScmItemEvents.ISSUE)
+                ? path + "/issues/" + number
+                : ScmManifest.super.subject(path, kind, number);
+    }
+
+    /**
+     * {@code /owner/repo/pull/N[/tab]} or {@code /owner/repo/issues/N}. A repository is exactly two
+     * segments on GitHub.
+     */
+    @Override
+    public Optional<WorkAddress> workAddress(Page page) {
+        List<String> segments = page.segments();
+        if (segments.size() < 4) {
+            return Optional.empty();
+        }
+        Optional<Integer> number = ReviewedWorkUrls.number(segments.get(3));
+        if (number.isEmpty()) {
+            return Optional.empty();
+        }
+        String repositoryName = segments.get(0) + "/" + segments.get(1);
+        List<String> tail = segments.subList(4, segments.size());
+        return switch (segments.get(2)) {
+            case "pull" ->
+                isGitHubPullRequestTail(tail)
+                        ? Optional.of(new WorkAddress(repositoryName, ScmItemEvents.PULL_REQUEST, number.get()))
+                        : Optional.empty();
+            case "issues" ->
+                tail.isEmpty()
+                        ? Optional.of(new WorkAddress(repositoryName, ScmItemEvents.ISSUE, number.get()))
+                        : Optional.empty();
+            default -> Optional.empty();
+        };
+    }
+
+    private static boolean isGitHubPullRequestTail(List<String> tail) {
+        return tail.isEmpty()
+                || (tail.size() == 1 && TABS.contains(tail.get(0)))
+                || (tail.size() == 2
+                        && tail.get(0).equals("commits")
+                        && COMMIT_SHA.matcher(tail.get(1)).matches());
+    }
 
     @Override
     public IntegrationKind kind() {
@@ -46,7 +111,7 @@ public class GitHubManifest implements IntegrationManifest {
             return new ItemDescriptor.Words("pull request", "pull requests");
         if (descriptor.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW))
             return new ItemDescriptor.Words("pull request review", "pull request reviews");
-        return IntegrationManifest.super.nameFor(descriptor);
+        return ScmManifest.super.nameFor(descriptor);
     }
 
     @Override

@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.outline.manifest.OutlineManifest;
+import de.tum.cit.aet.hephaestus.work.provider.gitlab.GitLabManifest;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.FileItemDescriptor;
@@ -22,7 +23,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestReviewItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.RepositoryItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.manifest.GitLabManifest;
 import de.tum.cit.aet.hephaestus.work.slack.manifest.SlackManifest;
 import de.tum.cit.aet.hephaestus.work.spi.BoardReviewChoices;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
@@ -135,6 +135,15 @@ class WorkOptionsControllerTest extends BaseUnitTest {
                 .filter(row -> row.kind().equals("scm.pull_request"))
                 .findFirst()
                 .orElseThrow();
+        assertThat(rows.stream()
+                        .filter(row -> row.kind().equals("scm.repository"))
+                        .findFirst()
+                        .orElseThrow()
+                        .name()
+                        .one())
+                .isEqualTo("project");
+        assertThat(new PullRequestItemDescriptor().words().name().many()).isEqualTo("work");
+        assertThat(new PullRequestReviewItemDescriptor().words().name().one()).isEqualTo("review");
         assertThat(merge.name().many()).isEqualTo("merge requests");
         assertThat(merge.onWork()).containsExactly(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE);
         assertThat(merge.events())

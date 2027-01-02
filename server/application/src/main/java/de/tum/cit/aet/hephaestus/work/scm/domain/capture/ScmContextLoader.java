@@ -1,12 +1,13 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.context.ConversationContextQueryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.context.ScmConversationWorkQuery;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewRepositoryPreparer.CheckoutRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmManifest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamRepositorySettingsRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ContextLoadException;
@@ -25,10 +26,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
@@ -57,8 +56,6 @@ public class ScmContextLoader implements ContextLoader {
     static final String NONE_CONFIRMED = "No repository can be loaded now: access to this workspace's repositories is"
             + " not confirmed for this developer. The workspace does have repositories.";
 
-    private static final Pattern REVIEW_REF = Pattern.compile("(pull|merge-request)/[1-9][0-9]{0,8}");
-
     private final RepositoryCheckouts checkouts;
     private final ReviewRepositoryPreparer preparer;
     private final WorkspaceTeamRepositorySettingsRepository teamRepositorySettings;
@@ -66,6 +63,7 @@ public class ScmContextLoader implements ContextLoader {
     private final ScmConversationWorkQuery work;
     private final ConversationContextQueryRepository authoredWork;
     private final RepositoryReadAccess access;
+    private final IntegrationManifestRegistry manifests;
 
     /** Repositories the situation names, and authored pull requests it looks at to rank them. */
     static final int SITUATION_REPOSITORIES = 5;
@@ -108,14 +106,14 @@ public class ScmContextLoader implements ContextLoader {
         if (visible.isEmpty()) {
             return "## repos/\n\n" + NONE_CONFIRMED + "\n";
         }
-        String review = review(projects.kind());
+        var manifest = ScmManifest.find(manifests, projects.kind()).orElse(null);
         StringBuilder section = new StringBuilder("## repos/\n\n")
                 .append("Repositories that `load_context` loads here, with their Git history. ")
                 .append(CONFIRMED_ONLY)
                 .append(" A load without a ref")
                 .append(" takes the default branch. Add `@<branch>`, `@<commit sha>`");
-        if (review != null) {
-            section.append(" or `@").append(review).append("/<number>`");
+        if (manifest != null) {
+            section.append(" or `@").append(manifest.reviewPrefix()).append("/<number>`");
         }
         section.append(" for another version. Then read and search the files, and use `git log`, `git show`,")
                 .append(" `git diff` and `git blame` in the repository's directory.\n\n");
@@ -137,11 +135,10 @@ public class ScmContextLoader implements ContextLoader {
                     }
                     List<Integer> open = pullRequests.findNumbersByRepositoryIdAndState(
                             repository.id(), Issue.State.OPEN, Limit.of(LISTED_PULL_REQUESTS));
-                    if (!open.isEmpty() && review != null) {
+                    if (!open.isEmpty() && manifest != null) {
                         section.append(", open: ")
                                 .append(open.stream()
-                                        .map(number ->
-                                                ScmItemAccess.nativeNumber(projects.kind(), "pull request", number))
+                                        .map(number -> manifest.nativeNumber(ScmItemEvents.PULL_REQUEST, number))
                                         .collect(Collectors.joining(", ")));
                     }
                     section.append('\n');
@@ -169,7 +166,7 @@ public class ScmContextLoader implements ContextLoader {
         if (host.isEmpty() || visible.isEmpty() || !checkouts.enabled()) {
             return "";
         }
-        String review = review(projects.kind());
+        var manifest = ScmManifest.find(manifests, projects.kind()).orElse(null);
         Map<String, CheckoutRepository> byName = new LinkedHashMap<>();
         visible.stream()
                 .sorted(Comparator.comparing(CheckoutRepository::path))
@@ -202,11 +199,11 @@ public class ScmContextLoader implements ContextLoader {
             String defaultBranch = repository == null ? null : repository.defaultBranch();
             List<String> details = new ArrayList<>();
             if (defaultBranch != null) details.add("default " + defaultBranch);
-            if (review != null && !entry.getValue().isEmpty()) {
+            if (manifest != null && !entry.getValue().isEmpty()) {
                 details.add("your open "
                         + entry.getValue().stream()
                                 .limit(SITUATION_REVIEWS)
-                                .map(number -> "@" + review + "/" + number)
+                                .map(number -> "@" + manifest.reviewPrefix() + "/" + number)
                                 .collect(Collectors.joining(" "))
                         + (entry.getValue().size() > SITUATION_REVIEWS
                                 ? " and " + (entry.getValue().size() - SITUATION_REVIEWS) + " more"
@@ -304,7 +301,9 @@ public class ScmContextLoader implements ContextLoader {
 
             @Override
             public List<String> summary() {
-                boolean review = REVIEW_REF.matcher(ref).matches();
+                boolean review = ScmManifest.find(manifests, projects.kind())
+                        .flatMap(adapter -> adapter.reviewNumber(ref))
+                        .isPresent();
                 return review && defaultBranch != null && checkout.base() != null
                         ? List.of("sh", "-c", REVIEW_SUMMARY, "summary", defaultBranch)
                         : List.of();
@@ -342,14 +341,6 @@ public class ScmContextLoader implements ContextLoader {
         } catch (IllegalArgumentException malformed) {
             return Optional.empty();
         }
-    }
-
-    private static @Nullable String review(IntegrationKind kind) {
-        return switch (kind) {
-            case GITHUB -> "pull";
-            case GITLAB -> "merge-request";
-            default -> null;
-        };
     }
 
     private static ContextLoadException notVisible(String path) {

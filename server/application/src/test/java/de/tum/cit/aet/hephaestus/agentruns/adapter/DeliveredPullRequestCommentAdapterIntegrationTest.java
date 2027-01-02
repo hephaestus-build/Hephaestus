@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
@@ -30,7 +31,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredIssueCommentLookup;
-import de.tum.cit.aet.hephaestus.work.spi.DeliveredIssueCommentLookup.DeliveredComment;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup.CommentIds;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -74,6 +74,9 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
     private RepositoryRepository repositories;
 
     @Autowired
+    private IssueRepository storedIssues;
+
+    @Autowired
     private PullRequestRepository pullRequests;
 
     @Autowired
@@ -109,14 +112,27 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
 
     @Test
     void shouldFindOnlySummariesOfTheSameIssueAcrossWorkspacesEvenAfterRetraction() {
+        var project = project(ensureGitLabProvider(), 90_002L);
+        var issue = new Issue();
+        issue.setNativeId(44L);
+        issue.setProviderId(project.getProviderId());
+        issue.setRepository(project);
+        issue.setNumber(7);
+        issue.setTitle("An issue");
+        issue.setState(Issue.State.OPEN);
+        issue.setAuthor(owner);
+        issue.setHtmlUrl(project.getHtmlUrl() + "/-/issues/7");
+        issue.setCreatedAt(Instant.now());
+        issue.setUpdatedAt(Instant.now());
+        long issueId = storedIssues.save(issue).getId();
         for (var scope : Set.of(workspace, elsewhere)) {
-            var parent =
-                    itemWriter.upsert(new ItemRegistration(scope.getId(), ScmItemEvents.REPOSITORY, 42L, null, null));
+            var parent = itemWriter.upsert(
+                    new ItemRegistration(scope.getId(), ScmItemEvents.REPOSITORY, project.getId(), null, null));
             var item = itemWriter.upsert(
-                    new ItemRegistration(scope.getId(), ScmItemEvents.ISSUE, 44L, parent.itemId(), null));
+                    new ItemRegistration(scope.getId(), ScmItemEvents.ISSUE, issueId, parent.itemId(), null));
             var summary =
                     RetainedFeedbackTestData.onWork(jdbc, feedback, item, recipientAccountId, FeedbackState.DELIVERED);
-            copy(summary, FeedbackCopyKind.SUMMARY, scope.getWorkspaceSlug(), null);
+            copy(summary, FeedbackCopyKind.SUMMARY, "gid://gitlab/Note/" + scope.getId(), null);
             jdbc.update(
                     "UPDATE comment_placement SET state='RETRACTED',seen='GONE',wanted='GONE' WHERE workspace_id=? AND owner_id=?",
                     scope.getId(),
@@ -124,16 +140,13 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
             copy(
                     RetainedFeedbackTestData.onWork(jdbc, feedback, item, recipientAccountId, FeedbackState.DELIVERED),
                     FeedbackCopyKind.LINE_NOTE,
-                    "inline",
+                    "gid://gitlab/Note/987654321",
                     null);
         }
-        var result = reads.measure(() -> issues.findForIssue(44L, ScmItemEvents.ISSUE));
-        assertThat(result.value())
-                .containsExactlyInAnyOrder(
-                        new DeliveredComment(workspace.getWorkspaceSlug(), null),
-                        new DeliveredComment(elsewhere.getWorkspaceSlug(), null));
+        var result = reads.measure(() -> issues.findForIssue(issueId, ScmItemEvents.ISSUE));
+        assertThat(result.value()).containsExactlyInAnyOrder(workspace.getId(), elsewhere.getId());
         assertThat(result.cost().statements()).isEqualTo(2);
-        assertThat(issues.findForIssue(45L, ScmItemEvents.ISSUE)).isEmpty();
+        assertThat(issues.findForIssue(issueId + 1, ScmItemEvents.ISSUE)).isEmpty();
     }
 
     @Test
@@ -275,7 +288,7 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
         return DeliveryKeys.replyMarker(DeliveryKeys.key(DeliveryKeys.Kind.REPLY, workspace.getId(), key));
     }
 
-    private PullRequest pullRequest(IdentityProvider provider, long nativeId, int number) {
+    private Repository project(IdentityProvider provider, long nativeId) {
         Repository project = new Repository();
         project.setNativeId(nativeId);
         project.setProviderId(Objects.requireNonNull(provider.getId()));
@@ -283,7 +296,11 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
         project.setNameWithOwner("team/project-" + nativeId);
         project.setHtmlUrl(provider.getServerUrl() + "/team/project-" + nativeId);
         project.setDefaultBranch("main");
-        project = repositories.save(project);
+        return repositories.save(project);
+    }
+
+    private PullRequest pullRequest(IdentityProvider provider, long nativeId, int number) {
+        Repository project = project(provider, nativeId);
         PullRequest work = new PullRequest();
         work.setNativeId(nativeId);
         work.setProviderId(Objects.requireNonNull(provider.getId()));

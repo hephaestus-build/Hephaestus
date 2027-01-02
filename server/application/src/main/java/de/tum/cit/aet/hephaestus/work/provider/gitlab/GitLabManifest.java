@@ -1,13 +1,19 @@
-package de.tum.cit.aet.hephaestus.work.scm.gitlab.manifest;
+package de.tum.cit.aet.hephaestus.work.provider.gitlab;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmManifest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls.Page;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls.WorkAddress;
 import de.tum.cit.aet.hephaestus.work.spi.Capabilities;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
-import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 
@@ -16,7 +22,51 @@ import org.springframework.stereotype.Component;
  * can be told that connecting GitLab would wake a dormant practice.
  */
 @Component
-public class GitLabManifest implements IntegrationManifest {
+public class GitLabManifest implements ScmManifest {
+
+    private static final Set<String> TABS = Set.of("diffs", "commits", "pipelines", "reports");
+
+    @Override
+    public String reviewPrefix() {
+        return "merge-request";
+    }
+
+    @Override
+    public String nativeNumber(ItemKind kind, int number) {
+        return (kind.equals(ScmItemEvents.ISSUE) ? "#" : "!") + number;
+    }
+
+    /**
+     * {@code /namespace/[subgroups/]project/-/merge_requests|issues|work_items/N}. Split on the route
+     * marker, not on fixed positions, so nested groups work. A project work item names an issue only if
+     * one is mirrored under that number, which the caller's issue lookup decides; a group-level work item
+     * or epic has no project and is unsupported rather than guessed at.
+     */
+    @Override
+    public Optional<WorkAddress> workAddress(Page page) {
+        List<String> segments = page.segments();
+        int marker = segments.indexOf("-");
+        if (marker < 2 || segments.get(0).equals("groups") || segments.size() < marker + 3) {
+            return Optional.empty();
+        }
+        Optional<Integer> number = ReviewedWorkUrls.number(segments.get(marker + 2));
+        if (number.isEmpty()) {
+            return Optional.empty();
+        }
+        String repositoryName = String.join("/", segments.subList(0, marker));
+        List<String> tail = segments.subList(marker + 3, segments.size());
+        return switch (segments.get(marker + 1)) {
+            case "merge_requests" ->
+                tail.isEmpty() || (tail.size() == 1 && TABS.contains(tail.get(0)))
+                        ? Optional.of(new WorkAddress(repositoryName, ScmItemEvents.PULL_REQUEST, number.get()))
+                        : Optional.empty();
+            case "issues", "work_items" ->
+                tail.isEmpty()
+                        ? Optional.of(new WorkAddress(repositoryName, ScmItemEvents.ISSUE, number.get()))
+                        : Optional.empty();
+            default -> Optional.empty();
+        };
+    }
 
     @Override
     public IntegrationKind kind() {
@@ -40,7 +90,8 @@ public class GitLabManifest implements IntegrationManifest {
             return new ItemDescriptor.Words("merge request", "merge requests");
         if (descriptor.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW))
             return new ItemDescriptor.Words("merge request review", "merge request reviews");
-        return IntegrationManifest.super.nameFor(descriptor);
+        if (descriptor.kind().equals(ScmItemEvents.REPOSITORY)) return new ItemDescriptor.Words("project", "projects");
+        return ScmManifest.super.nameFor(descriptor);
     }
 
     @Override

@@ -2745,7 +2745,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 Timestamp.from(Instant.now())));
         var unavailable = Objects.requireNonNull(
                 productReferences.items(workspaceId, List.of(unavailableId)).get(unavailableId));
-        assertThat(unavailable.label()).isEqualTo("Pull or merge request");
+        assertThat(unavailable.label()).isEqualTo("Work");
         assertThat(unavailable.provider()).isNull();
         assertThat(unavailable.title()).isNull();
         assertThat(unavailable.url()).isNull();

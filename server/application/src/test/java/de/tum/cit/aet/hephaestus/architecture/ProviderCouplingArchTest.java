@@ -209,7 +209,12 @@ class ProviderCouplingArchTest {
     }
 
     @Test
-    void shouldExcludeOnlyTheFamilies() throws IOException {
+    void shouldExcludeOnlyTheFamiliesAndDeclaredProviderFolders() throws IOException {
+        var work = ROOT.resolve("work");
+        assertThat(inFamily(work.resolve("provider/github/Probe.java"))).isTrue();
+        assertThat(inFamily(work.resolve("provider/unknown/Probe.java"))).isFalse();
+        assertThat(inFamily(work.resolve("provider/Probe.java"))).isFalse();
+        assertThat(inFamily(work.resolve("support/github/Probe.java"))).isFalse();
         var checked = sources(SOURCES, path -> !inFamily(path));
         for (String family : FAMILIES) {
             try (var files = Files.walk(SOURCES)) {
@@ -292,9 +297,14 @@ class ProviderCouplingArchTest {
     }
 
     private static boolean inFamily(Path source) {
-        return source.startsWith(ROOT)
-                && source.getNameCount() > ROOT.getNameCount() + 2
-                && FAMILIES.contains(source.getName(ROOT.getNameCount() + 1).toString());
+        if (!source.startsWith(ROOT)) return false;
+        Path part = ROOT.relativize(source);
+        if (part.getNameCount() < 3) return false;
+        String folder = part.getName(1).toString();
+        return FAMILIES.contains(folder)
+                || (folder.equals("provider")
+                        && part.getNameCount() >= 4
+                        && PROVIDERS.contains(part.getName(2).toString().toUpperCase(Locale.ROOT)));
     }
 
     /** Each kind, and each match of {@code provider} in upper case, that the unit names. */

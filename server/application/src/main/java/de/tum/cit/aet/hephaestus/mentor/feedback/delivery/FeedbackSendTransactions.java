@@ -291,7 +291,7 @@ public class FeedbackSendTransactions {
         if (!actions.holds(owner)) return;
         String detail = switch (head) {
             case RATE_LIMITED -> "The provider’s rate limit blocked the head check.";
-            case READ_FAILED -> "Hephaestus could not check the head of the pull or merge request.";
+            case READ_FAILED -> "Hephaestus could not check the latest commit for this work.";
             case CURRENT, MOVED, SOURCE_BRANCH_MISSING, REPLACED -> null;
         };
         copies.recordPlannedError(workspaceId, feedbackId, copyIds, detail);

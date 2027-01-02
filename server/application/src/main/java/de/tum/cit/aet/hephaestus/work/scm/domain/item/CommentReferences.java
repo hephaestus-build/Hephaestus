@@ -12,10 +12,12 @@ public interface CommentReferences {
 
     CommentIds ids(List<DeliveredComment> receipts);
 
+    Set<Long> issueIds(List<DeliveredComment> receipts);
+
     static void add(Set<Long> ids, String text) {
         try {
             long id = Long.parseLong(text);
-            if (Long.toString(id).equals(text)) ids.add(id);
+            if (id > 0 && Long.toString(id).equals(text)) ids.add(id);
         } catch (NumberFormatException ignored) {
             // Opaque ids and numbers outside the mirror's bigint range cannot match a native id.
         }

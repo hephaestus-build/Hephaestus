@@ -1,12 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.spi.DeliveredIssueCommentLookup;
+import de.tum.cit.aet.hephaestus.work.provider.github.GitHubCommentReferences;
+import de.tum.cit.aet.hephaestus.work.provider.gitlab.GitLabCommentReferences;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredIssueCommentLookup.DeliveredComment;
 import java.util.List;
 import java.util.Set;
@@ -27,20 +25,24 @@ class IssueCommentProvenanceTest extends BaseUnitTest {
             new DeliveredComment(
                     "99999999999999999999999999", "https://example.com/#issuecomment-99999999999999999999999999"));
 
-    private final DeliveredIssueCommentLookup deliveries = mock(DeliveredIssueCommentLookup.class);
-    private final IssueCommentProvenance provenance = new IssueCommentProvenance(deliveries);
+    private final GitHubCommentReferences github = new GitHubCommentReferences();
+    private final GitLabCommentReferences gitlab = new GitLabCommentReferences();
 
     @Test
-    void shouldReadNativeIdsFromRecordedProviderIdentities() {
-        when(deliveries.findForIssue(42L, ScmItemEvents.ISSUE)).thenReturn(RECORDED);
-
-        assertThat(provenance.deliveredIds(42L)).isEqualTo(Set.of(600L, 601L, 602L));
+    void shouldInterpretOnlyReceiptsOfTheIssuesProvider() {
+        assertThat(github.issueIds(RECORDED)).isEqualTo(Set.of(600L, 602L));
+        assertThat(gitlab.issueIds(RECORDED)).isEqualTo(Set.of(601L, 602L));
     }
 
     @Test
     void shouldKeepEvidenceWhenRecordedIdentitiesCannotIdentifyAMirroredComment() {
-        when(deliveries.findForIssue(42L, ScmItemEvents.ISSUE)).thenReturn(UNUSABLE);
-
-        assertThat(provenance.deliveredIds(42L)).isEmpty();
+        assertThat(github.issueIds(UNUSABLE)).isEmpty();
+        assertThat(gitlab.issueIds(UNUSABLE)).isEmpty();
+        for (String id : List.of("0", "01", "-1", "9223372036854775808", "123/456")) {
+            assertThat(gitlab.issueIds(List.of(new DeliveredComment("gid://gitlab/Note/" + id, null))))
+                    .isEmpty();
+        }
+        assertThat(gitlab.issueIds(List.of(new DeliveredComment("gid://gitlab/DiffNote/123", null))))
+                .isEmpty();
     }
 }

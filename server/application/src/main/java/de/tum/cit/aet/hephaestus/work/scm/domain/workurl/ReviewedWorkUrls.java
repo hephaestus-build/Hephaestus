@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.workurl;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.io.ByteArrayOutputStream;
 import java.net.URI;
@@ -14,23 +12,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import java.util.Set;
 import java.util.regex.Pattern;
-import org.jspecify.annotations.Nullable;
 
 /**
  * Reads the address of a provider page into the piece of reviewed work it shows — and nothing more. The
  * address is never dereferenced: no request, no redirect, no DNS lookup, so what it names is decided by
  * its text alone and then proven against what Hephaestus already mirrored.
  *
- * <p>Two steps rather than one because the path grammar belongs to the provider, and the provider is the
- * workspace's connection, never a guess from the hostname: {@link #page} checks structure and yields the
- * origin the caller compares with the connected one, and only then {@link #workAddress} reads the path in
- * that provider's grammar.
- *
- * <p>The grammar is deliberately tight. A page that merely begins like a pull request's address is not
- * that pull request: only the known tabs of one are accepted, and anything else is unsupported rather than
- * stripped down to something that resolves.
+ * <p>Check the page origin against the connection before asking its adapter to interpret the path.
  */
 public final class ReviewedWorkUrls {
 
@@ -51,37 +40,7 @@ public final class ReviewedWorkUrls {
     /** Positive, no leading zero, and short enough that it cannot overflow an {@code int} unnoticed. */
     private static final Pattern NUMBER = Pattern.compile("[1-9][0-9]{0,9}");
 
-    /** Abbreviated or full SHA-1, or a SHA-256 object name. */
-    private static final Pattern COMMIT_SHA = Pattern.compile("[0-9a-f]{7,64}");
-
-    private static final Set<String> GITHUB_PULL_REQUEST_TABS = Set.of("files", "changes", "commits", "checks");
-    private static final Set<String> GITLAB_MERGE_REQUEST_TABS = Set.of("diffs", "commits", "pipelines", "reports");
-
-    /** GitLab separates a project's path from its own routes with this segment; no project may be named it. */
-    private static final String GITLAB_ROUTE_MARKER = "-";
-
-    /** A reserved top-level GitLab path: what follows is a group, never a project. */
-    private static final String GITLAB_GROUP_ROUTE = "groups";
-
-    private static final String GITLAB_NOTE_PREFIX = "gid://gitlab/Note/";
-
     private ReviewedWorkUrls() {}
-
-    /** GitLab specifies the numeric note identity; GitHub GraphQL IDs remain opaque. */
-    public static Optional<Long> commentNativeId(@Nullable IntegrationKind provider, @Nullable String ref) {
-        if (provider != IntegrationKind.GITLAB || ref == null || !ref.startsWith(GITLAB_NOTE_PREFIX)) {
-            return Optional.empty();
-        }
-        String suffix = ref.substring(GITLAB_NOTE_PREFIX.length());
-        if (!suffix.matches("[1-9][0-9]{0,18}")) {
-            return Optional.empty();
-        }
-        try {
-            return Optional.of(Long.parseLong(suffix));
-        } catch (NumberFormatException tooLarge) {
-            return Optional.empty();
-        }
-    }
 
     /**
      * Empty when {@code url} is not an absolute HTTPS address with a clean path. Query and fragment are cut
@@ -138,81 +97,7 @@ public final class ReviewedWorkUrls {
         return origin(uri);
     }
 
-    /** Empty when the page is not a pull request, merge request or issue in {@code provider}'s grammar. */
-    public static Optional<WorkAddress> workAddress(IntegrationKind provider, Page page) {
-        return switch (provider) {
-            case GITHUB -> gitHub(page.segments());
-            case GITLAB -> gitLab(page.segments());
-            default -> Optional.empty();
-        };
-    }
-
-    /**
-     * {@code /owner/repo/pull/N[/tab]} or {@code /owner/repo/issues/N}. A repository is exactly two
-     * segments on GitHub.
-     */
-    private static Optional<WorkAddress> gitHub(List<String> segments) {
-        if (segments.size() < 4) {
-            return Optional.empty();
-        }
-        Optional<Integer> number = number(segments.get(3));
-        if (number.isEmpty()) {
-            return Optional.empty();
-        }
-        String repositoryName = segments.get(0) + "/" + segments.get(1);
-        List<String> tail = segments.subList(4, segments.size());
-        return switch (segments.get(2)) {
-            case "pull" ->
-                isGitHubPullRequestTail(tail)
-                        ? Optional.of(new WorkAddress(repositoryName, ScmItemEvents.PULL_REQUEST, number.get()))
-                        : Optional.empty();
-            case "issues" ->
-                tail.isEmpty()
-                        ? Optional.of(new WorkAddress(repositoryName, ScmItemEvents.ISSUE, number.get()))
-                        : Optional.empty();
-            default -> Optional.empty();
-        };
-    }
-
-    private static boolean isGitHubPullRequestTail(List<String> tail) {
-        return tail.isEmpty()
-                || (tail.size() == 1 && GITHUB_PULL_REQUEST_TABS.contains(tail.get(0)))
-                || (tail.size() == 2
-                        && tail.get(0).equals("commits")
-                        && COMMIT_SHA.matcher(tail.get(1)).matches());
-    }
-
-    /**
-     * {@code /namespace/[subgroups/]project/-/merge_requests|issues|work_items/N}. Split on the route
-     * marker, not on fixed positions, so nested groups work. A project work item names an issue only if
-     * one is mirrored under that number, which the caller's issue lookup decides; a group-level work item
-     * or epic has no project and is unsupported rather than guessed at.
-     */
-    private static Optional<WorkAddress> gitLab(List<String> segments) {
-        int marker = segments.indexOf(GITLAB_ROUTE_MARKER);
-        if (marker < 2 || segments.get(0).equals(GITLAB_GROUP_ROUTE) || segments.size() < marker + 3) {
-            return Optional.empty();
-        }
-        Optional<Integer> number = number(segments.get(marker + 2));
-        if (number.isEmpty()) {
-            return Optional.empty();
-        }
-        String repositoryName = String.join("/", segments.subList(0, marker));
-        List<String> tail = segments.subList(marker + 3, segments.size());
-        return switch (segments.get(marker + 1)) {
-            case "merge_requests" ->
-                tail.isEmpty() || (tail.size() == 1 && GITLAB_MERGE_REQUEST_TABS.contains(tail.get(0)))
-                        ? Optional.of(new WorkAddress(repositoryName, ScmItemEvents.PULL_REQUEST, number.get()))
-                        : Optional.empty();
-            case "issues", "work_items" ->
-                tail.isEmpty()
-                        ? Optional.of(new WorkAddress(repositoryName, ScmItemEvents.ISSUE, number.get()))
-                        : Optional.empty();
-            default -> Optional.empty();
-        };
-    }
-
-    private static Optional<Integer> number(String segment) {
+    public static Optional<Integer> number(String segment) {
         if (!NUMBER.matcher(segment).matches()) {
             return Optional.empty();
         }
