@@ -35,6 +35,7 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
     // The path of a connected project can name its owner. One answer of GitLab changes the rows of every workspace.
     // The settings of a GitLab group name no person. A member who reads groups binds no workspace.
     // item_connection links work to its connection and names no person.
+    // One event of a provider changes the item of each workspace that reads it.
     private static final Set<String> SHARED_WORKSPACE_TABLES = Set.of(
             "captured_work",
             "comment_placement",
@@ -42,6 +43,7 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
             "gitlab.connected_project",
             "gitlab.workspace_group_settings",
             "item_connection",
+            "item_event_change",
             "practice_version_use",
             "problem",
             "finding",

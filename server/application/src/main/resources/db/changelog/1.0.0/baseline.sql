@@ -14377,7 +14377,7 @@ ALTER TABLE public.item_event_change ENABLE ALWAYS TRIGGER trg_item_event_change
 
 ALTER TABLE public.item_event_change ENABLE ROW LEVEL SECURITY;
 CREATE POLICY item_event_change_owner ON public.item_event_change TO hephaestus_app
-    USING (workspace_id = public.required_workspace()) WITH CHECK (workspace_id = public.required_workspace());
+    USING (workspace_id = coalesce(public.current_owner_workspace(), workspace_id)) WITH CHECK (workspace_id = coalesce(public.current_owner_workspace(), workspace_id));
 
 -- Shared native rows can disappear in a different workspace or during erasure outside any workspace.
 -- A trigger can invalidate only the imports of the row that changed, and returns no workspace data.

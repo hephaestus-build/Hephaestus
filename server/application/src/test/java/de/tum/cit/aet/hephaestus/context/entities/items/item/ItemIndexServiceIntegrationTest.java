@@ -233,16 +233,16 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         var first = connected(workspace, IdentityProviderType.GITHUB, 42);
         var second = connected(workspace, IdentityProviderType.GITHUB, 43);
         var root = new ItemKind(ItemKind.GITHUB_REPOSITORY);
-        long item = open(first, root, "root", null).itemId();
+        long item = open(first, root, "9001", null).itemId();
         var since = followedSince(first, item);
-        open(first, root, "root", null);
-        open(second, root, "root", null);
+        open(first, root, "9001", null);
+        open(second, root, "9001", null);
         assertThat(followedSince(first, item)).isEqualTo(since);
         assertThat(followedSince(second, item)).isAfter(since);
 
         transactions.executeWithoutResult(
                 status -> assertThat(imports.withdraw(first.toRef(), item)).isTrue());
-        open(first, root, "root", null);
+        open(first, root, "9001", null);
         assertThat(followedSince(first, item)).isAfter(followedSince(second, item));
     }
 
