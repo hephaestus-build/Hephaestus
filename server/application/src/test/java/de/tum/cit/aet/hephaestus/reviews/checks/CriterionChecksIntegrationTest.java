@@ -770,7 +770,7 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(HttpStatus.CONFLICT)
                 .expectBody()
                 .jsonPath("$.detail")
-                .isEqualTo("This dispute is already decided or was taken back.");
+                .isEqualTo("This dispute changed after you opened it. Look at it again.");
         http.delete()
                 .uri(reviews + "disputes/" + dispute)
                 .headers(h -> h.setBearerAuth(member))

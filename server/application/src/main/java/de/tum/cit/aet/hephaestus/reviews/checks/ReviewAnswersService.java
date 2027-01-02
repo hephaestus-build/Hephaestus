@@ -101,7 +101,8 @@ public class ReviewAnswersService {
                 checks.decide(workspace, ruling, clock.instant());
             });
         } catch (IllegalStateException changed) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, changed.getMessage(), changed);
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "This dispute changed after you opened it. Look at it again.", changed);
         } catch (IllegalArgumentException invalid) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "This decision does not fit what it is about.", invalid);
