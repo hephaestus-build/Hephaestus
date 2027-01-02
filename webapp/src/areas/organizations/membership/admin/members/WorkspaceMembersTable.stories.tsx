@@ -1,7 +1,7 @@
 import type { StoryContext } from "@storybook/react-vite";
 import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
-import { identityLabels } from "@/domain/items/identity-labels";
+import { memberLabels } from "@/domain/items/identity-labels";
 import { exampleReference } from "@/stories/integrations/test-data";
 
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -37,7 +37,7 @@ const meta = preview.meta({
 		layout: "fullscreen",
 	},
 	args: {
-		identityLabels,
+		identityLabels: memberLabels,
 		members,
 		rowCount: members.length,
 		teams: mockTeams,

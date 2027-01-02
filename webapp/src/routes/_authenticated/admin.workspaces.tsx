@@ -17,10 +17,7 @@ import {
 import type { AdminWorkspaceView } from "@/api/types.gen";
 import { useConfirmAccess } from "@/app/access/use-confirm-access";
 import { AdminWorkspacesTable } from "@/areas/organizations/workspaces/admin/workspaces/AdminWorkspacesTable";
-import type {
-	AppointOwnerDialogProps,
-	OwnerCandidate,
-} from "@/areas/organizations/workspaces/admin/workspaces/AppointOwnerDialog";
+import type { OwnerCandidate } from "@/areas/organizations/workspaces/admin/workspaces/AppointOwnerDialog";
 import { EmergencyAccessHistory } from "@/areas/organizations/workspaces/admin/workspaces/EmergencyAccessHistory";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { LoadOnOpen } from "@/components/patterns/content/LoadOnOpen";
@@ -41,16 +38,7 @@ import { toast } from "@/lib/toast";
 import { organizationAdminHead } from "@/modules/platform/navigation/shared/page-title";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
-const AppointOwnerDialog = lazy(async () => {
-	const [{ AppointOwnerDialog: Dialog }, { candidateLabels }] = await Promise.all([
-		import("@/areas/organizations/workspaces/admin/workspaces/AppointOwnerDialog"),
-		import("@/domain/items/candidate-labels"),
-	]);
-	function OwnerDialog(props: Omit<AppointOwnerDialogProps, "identityLabels">) {
-		return <Dialog {...props} identityLabels={candidateLabels} />;
-	}
-	return { default: OwnerDialog };
-});
+const AppointOwnerDialog = lazy(async () => import("./-AppointOwnerDialog"));
 
 export const Route = createFileRoute("/_authenticated/admin/workspaces")({
 	head: organizationAdminHead(PAGE_LABELS["instance-workspaces"]),

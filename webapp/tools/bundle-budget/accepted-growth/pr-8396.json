@@ -49,7 +49,7 @@
 			"reason": "New: the dialog that asks a question with a new review loads when it opens."
 		},
 		{
-			"load": "src/areas/organizations/workspaces/admin/workspaces/AppointOwnerDialog.tsx",
+			"load": "src/routes/_authenticated/-AppointOwnerDialog.tsx",
 			"growthBytes": 30543,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Split from the list of workspaces: the dialog that appoints an owner loads when it opens."

@@ -1,6 +1,6 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
-import { identityLabels } from "@/domain/items/identity-labels";
+import { memberLabels } from "@/domain/items/identity-labels";
 
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow, expectTablesScrollInPlace } from "@/stories/reflow";
@@ -19,7 +19,7 @@ const meta = preview.meta({
 	decorators: [withStandardPage],
 	tags: ["page"],
 	args: {
-		identityLabels,
+		identityLabels: memberLabels,
 		state: { status: "ready" },
 		teamsState: { status: "ready" },
 		workspaceSlug: "acme",
