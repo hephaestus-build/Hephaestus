@@ -7,7 +7,9 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
+import org.springframework.context.annotation.Primary;
 
+@Primary
 public class InMemoryEvidenceObjects implements EvidenceObjects {
     private record Address(long workspaceId, UUID id) {}
 
