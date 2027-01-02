@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
@@ -71,6 +72,8 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
 
     @BeforeEach
     void setUp() {
+        issues = fixtureSql.asWorkspaceCaller(issues);
+        lookup = fixtureSql.asWorkspaceCaller(lookup);
         databaseTestUtils.cleanDatabase();
         owner = persistUser("provenance-owner");
         workspace = createWorkspace("provenance", "Provenance", "provenance", AccountType.ORG, owner);
@@ -88,7 +91,8 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
             receipt(scope, issue, "note:987654321", true);
         }
         for (var scope : Set.of(workspace, elsewhere)) {
-            var result = reads.measure(() -> issues.findForIssue(scope.getId(), issueId));
+            var result = OrganizationJobs.workspace(scope.getId())
+                    .call(() -> reads.measure(() -> issues.findForIssue(scope.getId(), issueId)));
             assertThat(result.value()).containsExactly(scope.getId());
             assertThat(result.cost().statements()).isEqualTo(2);
         }
@@ -122,7 +126,8 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
         receipt(workspace, otherWork, "note:109", false);
         receipt(elsewhere, work, "note:209", false);
 
-        var recorded = reads.measure(() -> lookup.findForPullRequest(workspace.getId(), work.id()));
+        var recorded = OrganizationJobs.workspace(workspace.getId())
+                .call(() -> reads.measure(() -> lookup.findForPullRequest(workspace.getId(), work.id())));
         // The item, the receipts, and the comments and line comments of each source-control tool.
         assertThat(recorded.cost().statements()).isEqualTo(6);
         assertThat(recorded.value()).isEqualTo(new CommentIds(Set.of(101L, 102L, 104L), Set.of(201L, 202L), Set.of()));

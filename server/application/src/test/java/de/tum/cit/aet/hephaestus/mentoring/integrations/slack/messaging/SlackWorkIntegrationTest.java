@@ -259,23 +259,25 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .memberPageOnce(grant, "C1", null, 200);
 
         var access = new SourceOperations.Access(ws, reader, "review", "1", 1, "PERSONAL");
-        var snapshot = evidence.capture(access, id, null).orElseThrow();
-        assertThat(snapshot.sections()).isEmpty();
-        var pinned = sourceItems.pin(item, null);
-        assertThat(pinned.version().value()).isEqualTo(snapshot.revision());
-        assertThat(discussion.read(access, pinned)).singleElement().satisfies(section -> {
-            assertThat(section.scope()).isEqualTo("discussion");
-            assertThat(section.entries())
-                    .extracting(SourceOperations.Entry::text)
-                    .containsExactly(QUESTION, ANSWER);
+        OrganizationJobs.workspace(ws).run(() -> {
+            var snapshot = evidence.capture(access, id, null).orElseThrow();
+            assertThat(snapshot.sections()).isEmpty();
+            var pinned = sourceItems.pin(item, null);
+            assertThat(pinned.version().value()).isEqualTo(snapshot.revision());
+            assertThat(discussion.read(access, pinned)).singleElement().satisfies(section -> {
+                assertThat(section.scope()).isEqualTo("discussion");
+                assertThat(section.entries())
+                        .extracting(SourceOperations.Entry::text)
+                        .containsExactly(QUESTION, ANSWER);
+            });
+            assertThat(evidence.permits(access, id, snapshot.revision(), snapshot.dependencies()))
+                    .isTrue();
+            var denied = new SourceOperations.Access(ws, former, "review", "1", 1, "PERSONAL");
+            assertThat(evidence.capture(denied, id, null)).isEmpty();
+            assertThat(discussion.read(denied, pinned)).isEmpty();
+            assertThat(evidence.permits(denied, id, snapshot.revision(), snapshot.dependencies()))
+                    .isFalse();
         });
-        assertThat(evidence.permits(access, id, snapshot.revision(), snapshot.dependencies()))
-                .isTrue();
-        var denied = new SourceOperations.Access(ws, former, "review", "1", 1, "PERSONAL");
-        assertThat(evidence.capture(denied, id, null)).isEmpty();
-        assertThat(discussion.read(denied, pinned)).isEmpty();
-        assertThat(evidence.permits(denied, id, snapshot.revision(), snapshot.dependencies()))
-                .isFalse();
     }
 
     @Test

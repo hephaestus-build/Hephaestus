@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventChange;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceErased;
@@ -97,7 +98,11 @@ public class ItemEventService {
     }
 
     public UUID record(ItemEventInput input) {
-        boolean oncePerVersion = oncePerVersion(input.workspaceId(), input.itemId(), input.name(), input.sourceKey());
+        // No unique key covers a row with no version, so the item lock serializes the existence check.
+        var kind = input.itemVersion() == null
+                ? items.lockKind(input.workspaceId(), input.itemId()).map(ItemKind::new)
+                : items.kind(input.workspaceId(), input.itemId());
+        boolean oncePerVersion = oncePerVersion(kind, input.name(), input.sourceKey());
         UUID id = UUID.randomUUID();
         String version = input.itemVersion();
         var stop = stopped(input);
@@ -109,8 +114,6 @@ public class ItemEventService {
         String partKey = part == null ? null : part.key();
         if (version == null) {
             var fence = Objects.requireNonNull(input.pendingFence());
-            // No unique key covers a row with no version, so the item lock serializes the existence check.
-            items.lockByIdAndWorkspaceId(input.itemId(), input.workspaceId());
             if (repository.insertUnresolvedIfAbsent(
                             id,
                             input.workspaceId(),
@@ -195,7 +198,7 @@ public class ItemEventService {
             @Nullable String sourceKey,
             List<ItemEventChange> changed) {
         long workspaceId = item.workspaceId();
-        boolean oncePerVersion = oncePerVersion(workspaceId, item.itemId(), name, sourceKey);
+        boolean oncePerVersion = oncePerVersion(items.kind(workspaceId, item.itemId()), name, sourceKey);
         UUID id = UUID.randomUUID();
         if (repository.insertSettledIfAbsent(new ItemEventRepository.SettledOccasion(
                         id,
@@ -213,12 +216,11 @@ public class ItemEventService {
         publisher.publishEvent(new ItemEventRecorded(workspaceId, id, item.itemId()));
     }
 
-    private boolean oncePerVersion(long workspaceId, long itemId, ItemEventName name, @Nullable String sourceKey) {
-        var item = items.findByIdAndWorkspaceId(itemId, workspaceId)
-                .orElseThrow(() -> new IllegalArgumentException("Item does not belong to workspace"));
-        if (!name.value().startsWith(item.getKind().value() + "."))
+    private boolean oncePerVersion(Optional<ItemKind> stored, ItemEventName name, @Nullable String sourceKey) {
+        var kind = stored.orElseThrow(() -> new IllegalArgumentException("Item does not belong to workspace"));
+        if (!name.value().startsWith(kind.value() + "."))
             throw new IllegalArgumentException("Event does not belong to item kind");
-        boolean once = registry.oncePerVersion(item.getKind(), name);
+        boolean once = registry.oncePerVersion(kind, name);
         if (!once && sourceKey == null)
             throw new IllegalArgumentException("An event that can repeat at a version needs its own identity");
         return once;

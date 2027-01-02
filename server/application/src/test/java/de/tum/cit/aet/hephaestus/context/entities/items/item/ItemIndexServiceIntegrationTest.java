@@ -180,51 +180,53 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         var other = open(elsewhere, root, "9001", null);
         assertThat(a.itemId()).isEqualTo(b.itemId()).isNotEqualTo(other.itemId());
         assertThat(a.connectionId()).isNotEqualTo(b.connectionId());
-        assertThat(writer.find(workspace, a.itemId()).orElseThrow().ref()).isEqualTo(a);
-        assertThat(writer.imports(first.toRef())).doesNotContain(a.itemId());
-        var another = open(first, root, "9002", null);
-        long previous = 0;
-        for (var kind : List.of(issue, change)) {
-            var left = open(first, kind, "123", a);
-            var right = open(second, kind, "123", b);
-            assertThat(left.itemId()).isEqualTo(right.itemId()).isNotEqualTo(previous);
-            previous = left.itemId();
-            assertThatThrownBy(() -> open(first, kind, "123", other))
-                    .hasRootCauseInstanceOf(IllegalStateException.class);
-            assertThatThrownBy(() -> open(first, kind, "123", another))
-                    .hasRootCauseInstanceOf(IllegalStateException.class);
-            assertThatThrownBy(() -> open(second, kind, "123", another))
-                    .hasRootCauseInstanceOf(IllegalStateException.class);
-            assertThat(writer.childIds(workspace, a.itemId())).containsExactly(left.itemId());
-            assertThat(reads.repositoryItemId(workspace, left.itemId())).isEqualTo(a.itemId());
-            assertThat(open(first, kind, "123", a)).isEqualTo(left);
-            transactions.executeWithoutResult(status -> {
-                assertThat(imports.withdraw(first.toRef(), left.itemId())).isTrue();
-                assertThat(imports.withdraw(first.toRef(), left.itemId())).isFalse();
+        OrganizationJobs.workspace(workspace).run(() -> {
+            assertThat(writer.find(workspace, a.itemId()).orElseThrow().ref()).isEqualTo(a);
+            assertThat(writer.imports(first.toRef())).doesNotContain(a.itemId());
+            var another = open(first, root, "9002", null);
+            long previous = 0;
+            for (var kind : List.of(issue, change)) {
+                var left = open(first, kind, "123", a);
+                var right = open(second, kind, "123", b);
+                assertThat(left.itemId()).isEqualTo(right.itemId()).isNotEqualTo(previous);
+                previous = left.itemId();
+                assertThatThrownBy(() -> open(first, kind, "123", other))
+                        .hasRootCauseInstanceOf(IllegalStateException.class);
+                assertThatThrownBy(() -> open(first, kind, "123", another))
+                        .hasRootCauseInstanceOf(IllegalStateException.class);
+                assertThatThrownBy(() -> open(second, kind, "123", another))
+                        .hasRootCauseInstanceOf(IllegalStateException.class);
+                assertThat(writer.childIds(workspace, a.itemId())).containsExactly(left.itemId());
+                assertThat(reads.repositoryItemId(workspace, left.itemId())).isEqualTo(a.itemId());
+                assertThat(open(first, kind, "123", a)).isEqualTo(left);
+                transactions.executeWithoutResult(status -> {
+                    assertThat(imports.withdraw(first.toRef(), left.itemId())).isTrue();
+                    assertThat(imports.withdraw(first.toRef(), left.itemId())).isFalse();
+                    assertThat(items.findByIdAndWorkspaceId(left.itemId(), workspace)
+                                    .orElseThrow()
+                                    .getRemovedAt())
+                            .isNull();
+                    assertThat(imports.withdraw(second.toRef(), right.itemId())).isTrue();
+                });
                 assertThat(items.findByIdAndWorkspaceId(left.itemId(), workspace)
                                 .orElseThrow()
                                 .getRemovedAt())
-                        .isNull();
-                assertThat(imports.withdraw(second.toRef(), right.itemId())).isTrue();
-            });
-            assertThat(items.findByIdAndWorkspaceId(left.itemId(), workspace)
-                            .orElseThrow()
-                            .getRemovedAt())
-                    .isNotNull();
-        }
-        transactions.executeWithoutResult(status ->
-                assertThat(imports.withdraw(first.toRef(), a.itemId())).isTrue());
-        assertThat(writer.imports(second.toRef())).contains(b.itemId());
-        assertThat(writer.find(workspace, b.itemId()).orElseThrow().ref().connectionId())
-                .isEqualTo(b.connectionId());
-        assertThatThrownBy(() -> open(first, issue, "123", a)).hasRootCauseInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(() -> transactions.execute(status -> imports.supply(
-                        first.toRef(),
-                        new ConnectionVersion(first.getLifecycleGeneration() + 1, first.getCredentialsGeneration()),
-                        root,
-                        "9001",
-                        null)))
-                .hasRootCauseInstanceOf(IllegalStateException.class);
+                        .isNotNull();
+            }
+            transactions.executeWithoutResult(status ->
+                    assertThat(imports.withdraw(first.toRef(), a.itemId())).isTrue());
+            assertThat(writer.imports(second.toRef())).contains(b.itemId());
+            assertThat(writer.find(workspace, b.itemId()).orElseThrow().ref().connectionId())
+                    .isEqualTo(b.connectionId());
+            assertThatThrownBy(() -> open(first, issue, "123", a)).hasRootCauseInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> transactions.execute(status -> imports.supply(
+                            first.toRef(),
+                            new ConnectionVersion(first.getLifecycleGeneration() + 1, first.getCredentialsGeneration()),
+                            root,
+                            "9001",
+                            null)))
+                    .hasRootCauseInstanceOf(IllegalStateException.class);
+        });
     }
 
     @Test
@@ -285,7 +287,8 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
             return new ActionResult.Done("comment-17");
         }));
         assertThat(result).isInstanceOf(ActionResult.Done.class);
-        assertThat(writer.find(issue.workspaceId(), issue.itemId())
+        assertThat(OrganizationJobs.workspace(issue.workspaceId())
+                        .call(() -> writer.find(issue.workspaceId(), issue.itemId()))
                         .orElseThrow()
                         .removed())
                 .isTrue();
@@ -687,27 +690,29 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         long workspace = workspace();
         long foreignWorkspace = workspace();
         var item = root(workspace);
-        assertThatThrownBy(() -> writer.lock(workspace, item.itemId()))
-                .isInstanceOf(IllegalTransactionStateException.class);
-        transactions.executeWithoutResult(status -> {
-            writer.lock(workspace, item.itemId());
-            var other = new TransactionTemplate(Objects.requireNonNull(transactions.getTransactionManager()));
-            other.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-            var jdbc = new JdbcTemplate(dataSource);
-            assertThatThrownBy(() -> other.executeWithoutResult(ignored -> jdbc.queryForObject(
-                            "SELECT id FROM item WHERE workspace_id=? AND id=? FOR UPDATE NOWAIT",
-                            Long.class,
-                            workspace,
-                            item.itemId())))
-                    .rootCause()
-                    .isInstanceOfSatisfying(
-                            SQLException.class,
-                            failure -> assertThat(failure.getSQLState()).isEqualTo("55P03"));
+        OrganizationJobs.workspace(workspace).run(() -> {
+            assertThatThrownBy(() -> writer.lock(workspace, item.itemId()))
+                    .isInstanceOf(IllegalTransactionStateException.class);
+            transactions.executeWithoutResult(status -> {
+                writer.lock(workspace, item.itemId());
+                var other = new TransactionTemplate(Objects.requireNonNull(transactions.getTransactionManager()));
+                other.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+                var jdbc = new JdbcTemplate(dataSource);
+                assertThatThrownBy(() -> other.executeWithoutResult(ignored -> jdbc.queryForObject(
+                                "SELECT id FROM item WHERE workspace_id=? AND id=? FOR UPDATE NOWAIT",
+                                Long.class,
+                                workspace,
+                                item.itemId())))
+                        .rootCause()
+                        .isInstanceOfSatisfying(
+                                SQLException.class,
+                                failure -> assertThat(failure.getSQLState()).isEqualTo("55P03"));
+            });
+            transactions.executeWithoutResult(status -> writer.lock(workspace, item.itemId()));
+            assertThatThrownBy(() ->
+                            transactions.executeWithoutResult(status -> writer.lock(foreignWorkspace, item.itemId())))
+                    .isInstanceOf(IllegalArgumentException.class);
         });
-        transactions.executeWithoutResult(status -> writer.lock(workspace, item.itemId()));
-        assertThatThrownBy(
-                        () -> transactions.executeWithoutResult(status -> writer.lock(foreignWorkspace, item.itemId())))
-                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -732,26 +737,30 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
             assertThat(imports.withdraw(source.toRef(), removed.itemId())).isTrue();
         });
         var ids = Set.of(kept.itemId(), removed.itemId(), other.itemId());
-        assertThat(reads.items(workspace, ids))
-                .extracting(WorkItems.Stored::id)
-                .containsExactlyInAnyOrder(kept.itemId(), removed.itemId());
-        assertThat(reads.directory(workspace, Set.of(kind.value()), 0, 1))
-                .isEqualTo(new WorkItems.Directory(List.of(removed.itemId()), 2));
-        assertThat(reads.directory(workspace, Set.of(kind.value()), 1, 1))
-                .isEqualTo(new WorkItems.Directory(List.of(kept.itemId()), 2));
-        assertThat(reads.directory(workspace, Set.of(kind.value(), parent.kind().value()), 1, 2))
-                .isEqualTo(new WorkItems.Directory(List.of(parent.itemId()), 3));
-        assertThat(reads.scopeItems(workspace, kind.value(), Instant.EPOCH, Instant.parse("9999-01-01T00:00:00Z"), 2))
-                .containsExactly(kept.itemId());
-        assertThat(writer.findAll(workspace, ids)).containsOnlyKeys(kept.itemId(), removed.itemId());
-        assertThat(writer.find(workspace, kept.itemId()).orElseThrow().removed())
-                .isFalse();
-        assertThat(writer.find(workspace, removed.itemId()).orElseThrow().removed())
-                .isTrue();
-        assertThat(writer.find(workspace, other.itemId())).isEmpty();
-        var many = LongStream.rangeClosed(-65536, -1).boxed().collect(Collectors.toSet());
-        many.addAll(ids);
-        assertThat(reads.kinds(workspace, many)).containsOnlyKeys(kept.itemId(), removed.itemId());
+        OrganizationJobs.workspace(workspace).run(() -> {
+            assertThat(reads.items(workspace, ids))
+                    .extracting(WorkItems.Stored::id)
+                    .containsExactlyInAnyOrder(kept.itemId(), removed.itemId());
+            assertThat(reads.directory(workspace, Set.of(kind.value()), 0, 1))
+                    .isEqualTo(new WorkItems.Directory(List.of(removed.itemId()), 2));
+            assertThat(reads.directory(workspace, Set.of(kind.value()), 1, 1))
+                    .isEqualTo(new WorkItems.Directory(List.of(kept.itemId()), 2));
+            assertThat(reads.directory(
+                            workspace, Set.of(kind.value(), parent.kind().value()), 1, 2))
+                    .isEqualTo(new WorkItems.Directory(List.of(parent.itemId()), 3));
+            assertThat(reads.scopeItems(
+                            workspace, kind.value(), Instant.EPOCH, Instant.parse("9999-01-01T00:00:00Z"), 2))
+                    .containsExactly(kept.itemId());
+            assertThat(writer.findAll(workspace, ids)).containsOnlyKeys(kept.itemId(), removed.itemId());
+            assertThat(writer.find(workspace, kept.itemId()).orElseThrow().removed())
+                    .isFalse();
+            assertThat(writer.find(workspace, removed.itemId()).orElseThrow().removed())
+                    .isTrue();
+            assertThat(writer.find(workspace, other.itemId())).isEmpty();
+            var many = LongStream.rangeClosed(-65536, -1).boxed().collect(Collectors.toSet());
+            many.addAll(ids);
+            assertThat(reads.kinds(workspace, many)).containsOnlyKeys(kept.itemId(), removed.itemId());
+        });
     }
 
     @Test
@@ -787,7 +796,8 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
                             SQLException.class,
                             failure -> assertThat(failure.getSQLState()).isEqualTo("42501"));
         });
-        assertThat(writer.find(other.workspaceId(), other.itemId())
+        assertThat(OrganizationJobs.workspace(other.workspaceId())
+                        .call(() -> writer.find(other.workspaceId(), other.itemId()))
                         .orElseThrow()
                         .removed())
                 .isFalse();

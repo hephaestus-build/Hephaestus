@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.evaluation.runs;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRequestRejected;
@@ -26,7 +27,7 @@ class FinishedTrials {
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void on(TrialFinished event) {
         try {
-            adoption.adoptProven(event);
+            OrganizationJobs.workspace(event.workspaceId()).run(() -> adoption.adoptProven(event));
         } catch (EntityNotFoundException
                 | InvalidInputException
                 | ReviewRequestRejected

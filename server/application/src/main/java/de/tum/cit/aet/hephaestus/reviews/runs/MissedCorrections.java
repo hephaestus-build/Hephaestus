@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import de.tum.cit.aet.hephaestus.platform.persistence.events.ContentFree;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.reviews.runs.contract.AnotherLook;
@@ -35,7 +36,8 @@ class MissedCorrections {
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void on(Missed event) {
         try {
-            if (looks.request(look(event), () -> true) instanceof AnotherLook.Answer.Refused)
+            if (OrganizationJobs.workspace(event.workspaceId()).call(() -> looks.request(look(event), () -> true))
+                    instanceof AnotherLook.Answer.Refused)
                 log.info("No second look after a correction: reviewId={}", event.reviewId());
         } catch (SecurityException | EntityNotFoundException | InvalidInputException settled) {
             // The work is gone since, or nothing can be asked about it. Another attempt would get the same answer.

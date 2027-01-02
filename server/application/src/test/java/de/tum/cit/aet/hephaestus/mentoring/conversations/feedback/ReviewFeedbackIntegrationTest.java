@@ -636,7 +636,8 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
 
     /** Runs {@code second} while the open transaction of {@code first} holds its locks, then commits both. */
     private void inOrder(Runnable first, Runnable second) throws Exception {
-        var holder = HeldTransaction.holdIn(new TransactionTemplate(transactionManager), jdbc, first);
+        var holder = OrganizationJobs.workspace(workspace.getId())
+                .call(() -> HeldTransaction.holdIn(new TransactionTemplate(transactionManager), jdbc, first));
         var backend = new AtomicInteger();
         var waiting = CompletableFuture.runAsync(
                 OrganizationJobs.capture(() -> inTransaction(() -> {

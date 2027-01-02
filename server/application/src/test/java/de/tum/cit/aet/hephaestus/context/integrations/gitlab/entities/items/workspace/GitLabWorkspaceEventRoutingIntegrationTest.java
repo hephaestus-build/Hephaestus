@@ -2044,17 +2044,20 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         assertThat(AcrossWorkspaces.all(issueRepository))
                 .anyMatch(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId()));
         Workspace reviewed = workspaceRepository.findById(workspaceId).orElseThrow();
-        assertThat(practiceReviewCoverageService
-                        .scope(WorkspacePortFixtures.reviewWorkspace(reviewed))
+        assertThat(OrganizationJobs.workspace(workspaceId)
+                        .call(() ->
+                                practiceReviewCoverageService.scope(WorkspacePortFixtures.reviewWorkspace(reviewed)))
                         .repositories())
                 .extracting(ReviewRepositoryTarget::repositoryItemId)
                 .containsExactly(repositoryItemId);
-        assertThat(practiceReviewCoverageService
-                        .admission(WorkspacePortFixtures.reviewWorkspace(reviewed))
+        assertThat(OrganizationJobs.workspace(workspaceId)
+                        .call(() -> practiceReviewCoverageService.admission(
+                                WorkspacePortFixtures.reviewWorkspace(reviewed)))
                         .admits(repositoryItemId, "main", null, true))
                 .isTrue();
-        assertThat(practiceReviewCoverageService
-                        .admission(WorkspacePortFixtures.reviewWorkspace(reviewed))
+        assertThat(OrganizationJobs.workspace(workspaceId)
+                        .call(() -> practiceReviewCoverageService.admission(
+                                WorkspacePortFixtures.reviewWorkspace(reviewed)))
                         .admits(Long.MAX_VALUE, "main", null, true))
                 .isFalse();
 

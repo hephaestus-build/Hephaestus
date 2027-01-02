@@ -103,12 +103,14 @@ public final class StoredWorkFixtures {
     }
 
     private static long acting(long workspace, long parent) {
-        return Objects.requireNonNull(WorkspaceTestFixtures.monitorJdbc()
-                .queryForObject(
+        return WorkspaceTestFixtures.readInWorkspace(
+                WorkspaceTestFixtures.monitorJdbc(),
+                workspace,
+                jdbc -> Objects.requireNonNull(jdbc.queryForObject(
                         "SELECT public.acting_connection(workspace_id,id) FROM item WHERE workspace_id=? AND id=?",
                         Long.class,
                         workspace,
-                        parent));
+                        parent)));
     }
 
     private static ItemRef selectChild(

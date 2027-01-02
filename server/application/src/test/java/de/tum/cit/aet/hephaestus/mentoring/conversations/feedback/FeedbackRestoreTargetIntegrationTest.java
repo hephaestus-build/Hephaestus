@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.commands.action.RestoreCheckStore;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackState;
 import java.sql.Timestamp;
 import java.util.UUID;
@@ -27,7 +28,9 @@ class FeedbackRestoreTargetIntegrationTest extends AbstractFeedbackIntegrationTe
     void shouldSkipALaterCopyWhenTheCanonicalTargetWasRead(
             IdentityProviderType providerKind, boolean pullRequest, String providerTarget) {
         createReviewOn(mirrorWork(providerKind, pullRequest));
-        var target = workEvidence.work(workspace.getId(), itemId).orElseThrow();
+        var target = OrganizationJobs.workspace(workspace.getId())
+                .call(() -> workEvidence.work(workspace.getId(), itemId))
+                .orElseThrow();
         assertThat(target.target()).isEqualTo(providerTarget);
         assertThat(target.createdAt()).isEqualTo(AT);
         UUID feedbackId =

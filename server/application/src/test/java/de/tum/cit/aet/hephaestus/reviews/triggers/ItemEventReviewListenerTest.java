@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -42,7 +43,7 @@ class ItemEventReviewListenerTest {
 
     @BeforeEach
     void storeTheOccasion() {
-        when(transactions.write(any())).thenReturn(true);
+        when(transactions.writeOfWorkspace(eq(RECORDED.workspaceId()), any())).thenReturn(true);
     }
 
     @Test
@@ -57,7 +58,7 @@ class ItemEventReviewListenerTest {
 
     @Test
     void shouldRepeatThePublicationWhenTheOccasionCouldNotBeStored() {
-        when(transactions.write(any())).thenThrow(new IllegalStateException());
+        when(transactions.writeOfWorkspace(eq(RECORDED.workspaceId()), any())).thenThrow(new IllegalStateException());
 
         assertThatThrownBy(() -> listener.on(RECORDED)).isInstanceOf(IllegalStateException.class);
     }

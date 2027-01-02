@@ -19,6 +19,13 @@ import org.springframework.transaction.annotation.Transactional;
 public interface ItemRepository extends JpaRepository<Item, Long> {
     Optional<Item> findByIdAndWorkspaceId(long itemId, long workspaceId);
 
+    @Query("SELECT i.kind FROM Item i WHERE i.workspaceId = :workspaceId AND i.id = :itemId")
+    Optional<ItemKind> kind(long workspaceId, long itemId);
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    @NativeQuery("SELECT kind FROM item WHERE workspace_id=:workspaceId AND id=:itemId FOR UPDATE")
+    Optional<String> lockKind(long workspaceId, long itemId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT i FROM Item i WHERE i.workspaceId = :workspaceId AND i.id = :itemId")
     Optional<Item> lockByIdAndWorkspaceId(@Param("itemId") long itemId, @Param("workspaceId") long workspaceId);

@@ -44,8 +44,10 @@ public class ItemEventReviewListener {
     }
 
     private boolean store(ItemEventRecorded recorded) {
-        return transactions.write(() ->
-                items.lockIfPresent(recorded.workspaceId(), recorded.itemId()).isPresent()
+        return transactions.writeOfWorkspace(
+                recorded.workspaceId(),
+                () -> items.lockIfPresent(recorded.workspaceId(), recorded.itemId())
+                                .isPresent()
                         && decisions.record(recorded));
     }
 

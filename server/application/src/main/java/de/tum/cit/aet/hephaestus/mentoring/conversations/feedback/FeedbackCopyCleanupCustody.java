@@ -4,16 +4,11 @@ import de.tum.cit.aet.hephaestus.context.commands.action.ActionState;
 import de.tum.cit.aet.hephaestus.context.commands.action.AgentActions;
 import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
-import de.tum.cit.aet.hephaestus.context.entities.items.registry.RegisteredItemLabels;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyUnresolved;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -34,8 +29,7 @@ public class FeedbackCopyCleanupCustody {
     private final FeedbackRepository feedback;
     private final FeedbackCopyRepository copies;
     private final AgentActions actions;
-    private final WorkItems work;
-    private final RegisteredItemLabels labels;
+    private final SendPlaces places;
     private final Optional<UnresolvedCopyChecks> checks;
 
     /**
@@ -193,24 +187,12 @@ public class FeedbackCopyCleanupCustody {
         for (UUID id : feedbackIds) if (UnresolvedCopyChecks.unanswered(actions, workspaceId, id)) unanswered.add(id);
         if (unanswered.isEmpty()) return Map.of();
         var rows = feedback.findByWorkspaceIdAndIdIn(workspaceId, unanswered);
-        var urls = urls(
+        var urls = places.urls(
                 workspaceId,
                 rows.stream().map(Feedback::getItemId).filter(Objects::nonNull).collect(Collectors.toSet()));
         return rows.stream()
                 .collect(Collectors.toMap(
                         Feedback::getId, row -> row.getItemId() == null ? "" : urls.getOrDefault(row.getItemId(), "")));
-    }
-
-    private Map<Long, String> urls(long workspaceId, Set<Long> itemIds) {
-        if (itemIds.isEmpty()) return Map.of();
-        var items = work.items(workspaceId, itemIds).stream()
-                .map(row -> new ItemRef(workspaceId, row.id(), new ItemKind(row.kind()), row.connectionId()))
-                .toList();
-        var urls = new HashMap<Long, String>();
-        labels.labels(workspaceId, items).forEach((id, label) -> {
-            if (label.url() != null) urls.put(id, label.url());
-        });
-        return urls;
     }
 
     /**

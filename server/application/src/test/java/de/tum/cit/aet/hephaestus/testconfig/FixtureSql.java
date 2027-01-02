@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.tenancy.TenancyBypass;
@@ -141,7 +142,7 @@ public class FixtureSql {
 
     /**
      * The same service for a test with more than one workspace. Each call runs in the workspace that its first argument
-     * names by id or by slug, as the request of that address or the job of that workspace runs. A call inside a
+     * names by id, slug or item, as the request of that address or the job of that workspace runs. A call inside a
      * transaction keeps the workspace of that transaction. Never pass the result to the code under test.
      */
     @SuppressWarnings("unchecked") // The proxy has the class of the service.
@@ -154,6 +155,9 @@ public class FixtureSql {
                     || TransactionSynchronizationManager.isActualTransactionActive()) return call.proceed();
             long workspace = switch (Objects.requireNonNull(call.getArguments()[0])) {
                 case Long id -> id;
+                case ItemRef item -> item.workspaceId();
+                case java.util.List<?> items
+                when !items.isEmpty() && items.getFirst() instanceof ItemRef item -> item.workspaceId();
                 case String slug ->
                     read(rows -> Objects.requireNonNull(
                             rows.queryForObject("SELECT id FROM workspace WHERE slug = ?", Long.class, slug)));

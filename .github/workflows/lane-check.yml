@@ -1,0 +1,89 @@
+# Written by a lane's check. It exists on this temporary branch only.
+name: Lane check
+run-name: Lane check (all)
+on:
+  push:
+    branches: ["tmp/**"]
+permissions: {}
+jobs:
+  strict:
+    name: Strict compile
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-caches
+      - name: Compile with Error Prone and NullAway
+        working-directory: server
+        run: ./gradlew :application:compileTestJava -x :application:processResources --continue
+  package:
+    name: Server package
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          install: "frozen"
+      - uses: ./.github/actions/setup-caches
+      - name: Name the review engine build
+        run: |
+          build=$(node scripts/review-engine-build.ts)
+          [[ $build =~ ^[0-9a-f]{64}$ ]]
+          echo "$build" > server/application/src/main/resources/review-engine-build
+      - run: vp run build:webapp
+      - working-directory: server
+        run: ./gradlew :application:bootJar :application:processTestResources -PcompileAnalysis=false
+      - uses: ./.github/actions/upload-artifact-retry
+        with:
+          name: server-build-${{ github.run_id }}
+          path: |
+            server/application/build/classes/java/main
+            server/application/build/resources
+            server/application/build/libs/hephaestus-application-*.jar
+            server/generated-clients/build/libs/hephaestus-generated-clients-*.jar
+            !server/**/*-sources.jar
+            !server/**/*-javadoc.jar
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+  classes:
+    name: Server test classes
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-caches
+      - working-directory: server
+        run: ./gradlew :application:compileTestJava -PcompileAnalysis=false -x :application:processResources
+      - uses: ./.github/actions/upload-artifact-retry
+        with:
+          name: server-test-classes-${{ github.run_id }}
+          path: server/application/build/classes/java/test
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+  tests:
+    name: Server tests
+    needs: [package, classes]
+    uses: ./.github/workflows/ci-tests.yml
+    permissions:
+      contents: read
+      actions: read
+    with:
+      postgres_base_sha: c2f2f25f61ac33bee0a8a4d8e3d228ffbf1d316f
+      postgres_image_changed: "false"
+      migration_only: "false"
+      full_integration: "true"

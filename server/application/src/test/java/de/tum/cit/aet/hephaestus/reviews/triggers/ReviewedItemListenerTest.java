@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewedItems;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewCompleted;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
@@ -29,7 +30,7 @@ class ReviewedItemListenerTest extends BaseUnitTest {
 
     @Test
     void shouldSkipTheLookupWithoutASource() {
-        new ReviewedItemListener(reviews, List.of()).onReviewCompleted(event);
+        new ReviewedItemListener(reviews, List.of(), mock(OwnerScope.class)).onReviewCompleted(event);
         verifyNoInteractions(reviews);
     }
 
@@ -53,7 +54,7 @@ class ReviewedItemListenerTest extends BaseUnitTest {
         ReviewedItems offline = (ref, version) -> {
             throw failure;
         };
-        var listener = new ReviewedItemListener(reviews, List.of(unavailable, offline));
+        var listener = new ReviewedItemListener(reviews, List.of(unavailable, offline), mock(OwnerScope.class));
         assertThatThrownBy(() -> listener.onReviewCompleted(event)).isSameAs(failure);
     }
 }

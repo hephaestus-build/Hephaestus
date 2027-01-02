@@ -123,7 +123,7 @@ public class ItemIndexService {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<ItemKind> lockIfPresent(long workspaceId, long itemId) {
-        return repository.lockByIdAndWorkspaceId(itemId, workspaceId).map(Item::getKind);
+        return repository.lockKind(workspaceId, itemId).map(ItemKind::new);
     }
 
     /** The observation identifies a native revision. Only the selected source can pin the corresponding work. */

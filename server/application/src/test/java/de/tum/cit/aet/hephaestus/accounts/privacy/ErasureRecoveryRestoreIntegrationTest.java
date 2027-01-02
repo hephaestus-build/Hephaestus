@@ -1743,7 +1743,11 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                             .call(() ->
                                     stops.find(workspaceId, owner).orElseThrow().excludes(project.nativeId())))
                     .isTrue();
-            assertThat(items.find(workspaceId, item).orElseThrow().removed()).isFalse();
+            assertThat(OrganizationJobs.workspace(workspaceId)
+                            .call(() -> items.find(workspaceId, item))
+                            .orElseThrow()
+                            .removed())
+                    .isFalse();
             assertThat(readersOf(workspaceId, item)).containsExactly(peer);
             assertThat(stoppedProjects(workspaceId, peer)).isEmpty();
         }
@@ -3745,7 +3749,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                         project.serverId(),
                         new ItemKind(ItemKind.GITLAB_PROJECT),
                         Long.toString(project.nativeId()))
-                .flatMap(item -> items.find(gitLabWorkspace.getId(), item))
+                .flatMap(item -> OrganizationJobs.workspace(gitLabWorkspace.getId())
+                        .call(() -> items.find(gitLabWorkspace.getId(), item)))
                 .map(item -> !item.removed())
                 .orElse(false);
     }

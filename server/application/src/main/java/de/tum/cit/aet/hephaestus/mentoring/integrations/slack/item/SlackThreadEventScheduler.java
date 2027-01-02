@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.SweepRowFailures;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.testmode.ConditionalOnEvaluation;
 import de.tum.cit.aet.hephaestus.platform.testmode.EvaluationClockStep;
@@ -108,33 +109,36 @@ public class SlackThreadEventScheduler {
                                         candidate.threadTs(),
                                         candidate.lastReviewedTs())
                                 < MIN_GROWTH) continue;
-                Boolean recorded = transactions.execute(status -> {
-                    // Resolve the item only after the erasure and channel locks exclude a concurrent withdrawal.
-                    workspaces.holdForErasure(List.of(candidate.workspaceId()));
-                    if (!connections.shareActive(candidate.workspaceId(), connectionId)
-                            || channels.hold(candidate.workspaceId(), candidate.channelId())
-                                    .isEmpty()) return false;
-                    var current = candidates.itemId(candidate.workspaceId(), candidate.threadId());
-                    if (current.isEmpty()) return false;
-                    var item = new ItemRef(candidate.workspaceId(), current.get(), ThreadEvents.THREAD, connectionId);
-                    ItemSnapshot pinned;
-                    try {
-                        pinned = source.pin(item, null);
-                    } catch (ItemCaptureException unavailable) {
-                        status.setRollbackOnly();
-                        return false;
-                    }
-                    items.record(new ItemEventInput(
-                            candidate.workspaceId(),
-                            item.itemId(),
-                            ThreadEvents.SETTLED,
-                            pinned.version().value(),
-                            null,
-                            FoundBy.SYNC,
-                            null,
-                            null));
-                    return true;
-                });
+                Boolean recorded = OrganizationJobs.workspace(candidate.workspaceId())
+                        .call(() -> transactions.execute(status -> {
+                            // Resolve the item only after the erasure and channel locks exclude a concurrent
+                            // withdrawal.
+                            workspaces.holdForErasure(List.of(candidate.workspaceId()));
+                            if (!connections.shareActive(candidate.workspaceId(), connectionId)
+                                    || channels.hold(candidate.workspaceId(), candidate.channelId())
+                                            .isEmpty()) return false;
+                            var current = candidates.itemId(candidate.workspaceId(), candidate.threadId());
+                            if (current.isEmpty()) return false;
+                            var item = new ItemRef(
+                                    candidate.workspaceId(), current.get(), ThreadEvents.THREAD, connectionId);
+                            ItemSnapshot pinned;
+                            try {
+                                pinned = source.pin(item, null);
+                            } catch (ItemCaptureException unavailable) {
+                                status.setRollbackOnly();
+                                return false;
+                            }
+                            items.record(new ItemEventInput(
+                                    candidate.workspaceId(),
+                                    item.itemId(),
+                                    ThreadEvents.SETTLED,
+                                    pinned.version().value(),
+                                    null,
+                                    FoundBy.SYNC,
+                                    null,
+                                    null));
+                            return true;
+                        }));
                 if (Boolean.TRUE.equals(recorded)) offered++;
             } catch (RuntimeException failure) {
                 SweepRowFailures.skipUnlessTransient(
