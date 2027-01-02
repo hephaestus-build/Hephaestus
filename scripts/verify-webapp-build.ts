@@ -162,12 +162,13 @@ function build(commit: string): Built {
 	const tree = commit.slice(0, 12);
 	const archive = path.join(directory, `${tree}.tar`);
 	const copy = path.join(directory, tree);
+	// The head's pnpm and Node.js build both trees, so the comparison measures only the code. A change
+	// of either pin would otherwise fail the base's own `devEngines` check here.
+	const env = { ...process.env, PNPM_CONFIG_PM_ON_FAIL: "ignore" };
 	git("archive", `--prefix=${tree}/`, `--output=${archive}`, commit);
 	run("tar", ["-xf", archive, "-C", directory], ROOT);
 	if (differs(commit, "pnpm-lock.yaml")) {
 		refuseStaleInstall("its build cannot be compared with the base's own install");
-		// The head's Node.js builds both trees, so the comparison measures only the code. A change
-		// of the Node.js pin would otherwise fail the base's own `devEngines` check here.
 		run(
 			process.execPath,
 			[
@@ -180,6 +181,7 @@ function build(commit: string): Built {
 				"--runtime-on-fail=ignore",
 			],
 			copy,
+			env,
 		);
 	} else {
 		// The same install: a junction, because Windows creates one without extra rights.
@@ -192,7 +194,7 @@ function build(commit: string): Built {
 	// A base from before this comparison checks its own committed baseline in its build; in update
 	// mode it writes that throwaway copy's file instead of failing on a stale number there.
 	run(process.execPath, [viteCli(copy), "-C", "webapp", "build"], copy, {
-		...process.env,
+		...env,
 		BUNDLE_BUDGET: "update",
 		BUNDLE_MEASURE_ONLY: "1",
 	});

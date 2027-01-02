@@ -111,8 +111,53 @@
 		},
 		{
 			"description": "Held at 19.2 for the entry bundle budget: docs/contributor/dependencies.mdx § Held versions",
-			"matchPackageNames": ["react", "react-dom"],
+			"matchPackageNames": ["react", "react-dom", "@types/react", "@types/react-dom"],
 			"allowedVersions": "<19.3"
+		},
+		{
+			"description": "Held for a bundle budget or the lint: docs/contributor/dependencies.mdx § Held versions",
+			"matchPackageNames": ["lucide-react"],
+			"allowedVersions": "<=1.41.0"
+		},
+		{
+			"description": "Held for a bundle budget or the lint: docs/contributor/dependencies.mdx § Held versions",
+			"matchPackageNames": ["recharts"],
+			"allowedVersions": "<=3.8.0"
+		},
+		{
+			"description": "Held for a bundle budget or the lint: docs/contributor/dependencies.mdx § Held versions",
+			"matchPackageNames": ["@shadcn/lint"],
+			"allowedVersions": "<=0.1.0"
+		},
+		{
+			"description": "Held for a bundle budget or the lint: docs/contributor/dependencies.mdx § Held versions",
+			"matchPackageNames": ["@tanstack/react-router"],
+			"allowedVersions": "<=1.170.46"
+		},
+		{
+			"description": "Held for a bundle budget or the lint: docs/contributor/dependencies.mdx § Held versions",
+			"matchPackageNames": ["@tanstack/react-router-devtools"],
+			"allowedVersions": "<=1.167.2"
+		},
+		{
+			"description": "Held for a bundle budget or the lint: docs/contributor/dependencies.mdx § Held versions",
+			"matchPackageNames": ["@tanstack/router-plugin"],
+			"allowedVersions": "<=1.168.48"
+		},
+		{
+			"description": "Held for a bundle budget or the lint: docs/contributor/dependencies.mdx § Held versions",
+			"matchPackageNames": ["@tanstack/react-table"],
+			"allowedVersions": "<=9.3.1"
+		},
+		{
+			"description": "Held for a bundle budget or the lint: docs/contributor/dependencies.mdx § Held versions",
+			"matchPackageNames": ["streamdown"],
+			"allowedVersions": "<=2.7.1"
+		},
+		{
+			"description": "Held for a bundle budget or the lint: docs/contributor/dependencies.mdx § Held versions",
+			"matchPackageNames": ["oxc-transform-react"],
+			"allowedVersions": "<=0.152.0"
 		},
 		{
 			"description": "Held for the webapp's type check: docs/contributor/dependencies.mdx § Held versions",

@@ -33,7 +33,7 @@
 	},
 	"pnpm-lock.yaml": {
 		"envPackages": 17,
-		"packages": 1559,
+		"packages": 1581,
 		"importers": {
 			".": {
 				"direct": {
@@ -42,7 +42,7 @@
 				},
 				"transitive": {
 					"prod": 0,
-					"all": 779
+					"all": 787
 				}
 			},
 			"docs": {
@@ -51,8 +51,8 @@
 					"dev": 10
 				},
 				"transitive": {
-					"prod": 581,
-					"all": 726
+					"prod": 596,
+					"all": 744
 				}
 			},
 			"evals": {
@@ -72,7 +72,7 @@
 				},
 				"transitive": {
 					"prod": 16,
-					"all": 596
+					"all": 618
 				}
 			},
 			"figma-plugin": {
@@ -82,7 +82,7 @@
 				},
 				"transitive": {
 					"prod": 2,
-					"all": 182
+					"all": 192
 				}
 			},
 			"scripts/api-generator": {
@@ -101,8 +101,8 @@
 					"dev": 42
 				},
 				"transitive": {
-					"prod": 195,
-					"all": 817
+					"prod": 196,
+					"all": 821
 				}
 			}
 		}
